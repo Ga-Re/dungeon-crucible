@@ -34,8 +34,8 @@ export interface FrameSource {
  * to its storey's footprint, so outside it only the storey below (with its own fog) shows.
  */
 export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: number }) {
-  const [below, setBelow] = useState(false);
-  const belowRef = useRef(false);
+  const [below, setBelow] = useState<'' | 'below' | 'through'>('');
+  const belowRef = useRef<'' | 'below' | 'through'>('');
   const hostRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`): this view sets up again when its source changes. */
   const glRef = useRef<HTMLDivElement>(null);
@@ -121,7 +121,9 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       const now = Date.now();
       // The storey this view draws; a storey below shows under it only while the frame has one.
       const frame = top ? frameAt(top.frame, depth) : null;
-      const hasBelow = !!top && (top.frame.below?.length ?? 0) > depth;
+      // Beneath an underground the map itself, seen through (A.8): darkened, not blurred.
+      const through = depth === 0 && !!top?.frame.through;
+      const hasBelow = !top || (top.frame.below?.length ?? 0) <= depth ? '' : through ? 'through' : 'below';
       if (hasBelow !== belowRef.current) {
         belowRef.current = hasBelow;
         setBelow(hasBelow);
@@ -183,12 +185,15 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
       }
       r.setCamera(camera);
-      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn. None yet:
-      // not cut (an empty path is no valid clip and would leave the last one standing).
-      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip]) : '';
+      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn; an
+      // underground fades out at its edge (A.8). None yet: not cut (an empty path is no valid clip
+      // and would leave the last one standing).
+      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip, through]) : '';
       if (key !== clipKey) {
         clipKey = key;
-        host.style.clipPath = f.storeyClip?.length ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
+        const d = f.storeyClip?.length ? clipPath(f.storeyClip, camera, s) : '';
+        host.style.clipPath = d && !through ? `path(evenodd, '${d}')` : '';
+        host.style.maskImage = d && through ? softMask(d, s, f.map.grid.cellWidth * camera.zoom * SOFT_EDGE_CELLS) : '';
       }
       drawOverlay(overlay, f, camera, s, now - latest.receivedAt);
       host.style.visibility = 'visible';
@@ -207,9 +212,9 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#000', overflow: 'hidden' }}>
-      {/* The storey below (E-40): blurred and darker, under this one – deeper ones more so. */}
+      {/* The storey below (E-40): blurred and darker, under this one – deeper ones more so; the map around an underground darker but sharp (A.8). */}
       {below && (
-        <div style={{ position: 'absolute', inset: 0, filter: 'blur(3px) brightness(0.6)' }}>
+        <div style={{ position: 'absolute', inset: 0, filter: below === 'through' ? THROUGH_FILTER : 'blur(3px) brightness(0.6)' }}>
           <TableView source={source} depth={depth + 1} />
         </div>
       )}
@@ -220,6 +225,19 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       <canvas ref={cutRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', visibility: 'hidden' }} />
     </div>
   );
+}
+
+/** How the map around an underground looks (A.8): darkened, sharp. */
+export const THROUGH_FILTER = 'brightness(0.45) saturate(0.8)';
+/** How wide an underground's edge fades out (cells). */
+export const SOFT_EDGE_CELLS = 0.4;
+
+/** A mask of the SVG path `d` (screen px) with an edge blurred over `edge` px: white inside. */
+export function softMask(d: string, s: { width: number; height: number }, edge: number): string {
+  const w = Math.round(s.width);
+  const h = Math.round(s.height);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><filter id="e" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${Math.max(0.5, edge / 2).toFixed(1)}"/></filter><path d="${d}" fill="#fff" fill-rule="evenodd" filter="url(#e)"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
 /** The storey of the frame a view of `depth` draws: the frame itself, or one of those below it. */

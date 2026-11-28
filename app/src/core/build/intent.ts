@@ -228,7 +228,7 @@ export const undergroundSchema = z.object({
   id,
   storey: id,
   entrances: z.array(z.object({ id, x: z.number(), y: z.number(), area: polygonSchema, secret: z.boolean().default(false) })).default([]),
-  /** Width of the soft edge where the surface fades out (map px); none: the default. */
+  /** How long the TV fades into and out of it (seconds, O-A3); none: 0.8 s. */
   fade: z.number().min(0).optional(),
   /** Ask the DM before switching; switch back once no player character is in an entrance. */
   confirm: z.boolean().default(false),

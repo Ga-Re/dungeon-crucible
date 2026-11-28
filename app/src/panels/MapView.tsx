@@ -37,7 +37,7 @@ import type { MessageKey } from '../i18n/en';
 import { drawDmOverlay, rotateHandleAt, SOUND_HANDLE_PX, type OverlayState } from '../render/dmOverlay';
 import { isSoundRef } from '../core/sound';
 import { fitView, toMap, toScreen, viewAt, type View } from '../render/viewTransform';
-import { storeysBelow } from '../core/storeyShape';
+import { storeysShown } from '../core/storeyShape';
 import { otherEnd, stairsOn } from '../core/stairs';
 import { stairShapes } from '../render/stairPicture';
 import { fogOptions } from '../render/fogOptions';
@@ -45,10 +45,10 @@ import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
-import { TableView, type FrameSource } from '../table/TableView';
+import { softMask, SOFT_EDGE_CELLS, TableView, type FrameSource } from '../table/TableView';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
-  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dmFramesBelow, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dmFramesBelow, dmBelowRaster, undergroundNow, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   editableHere, shownInForge, activateAsset, placeHere, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -121,7 +121,11 @@ function DmMap() {
   const dmFogHidden = useStore((s) => s.dmFogHidden);
   // Another command panel open: the leak check waits behind it (one panel at a time).
   const otherCommand = useStore((s) => !!(s.placing || s.wallCommand || s.areaCommand || s.calibration || s.lookCommand));
-  const hasBelow = useStore((s) => storeysBelow(s.scene.map.storeys ?? [], s.scene.map.storey ?? '').length > 0);
+  // What shows beneath the storey worked on: the storeys below (E-40), or the map around an underground (A.8).
+  const beneath = useStore((s) => {
+    const b = storeysShown(s.scene.map.storeys ?? [], s.scene.map.intent?.undergrounds ?? [], s.scene.map.storey ?? '');
+    return b.ids.length === 0 ? '' : b.through ? 'through' : 'below';
+  });
   // The storeys below as frames, placed by this window's camera (E-40).
   const belowSource = useMemo<FrameSource>(() => ({
     current: () => {
@@ -133,6 +137,7 @@ function DmMap() {
       const frame = dmFramesBelow({ centerX: c.x, centerY: c.y, zoom: v.zoom, rotation: v.rot, ...s });
       return frame ? { frame, receivedAt: Date.now() } : null;
     },
+    raster: dmBelowRaster,
   }), []);
   const wrapRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`). */
@@ -269,7 +274,11 @@ function DmMap() {
         if (camKey !== lastCam) {
           lastCam = camKey;
           // None yet: not cut (an empty path is no valid clip and would leave the last one standing).
-          canvas.style.clipPath = fp?.length ? `path(evenodd, '${screenPath(fp, v2)}')` : '';
+          const d = fp?.length ? screenPath(fp, v2) : '';
+          const through = !!state.scene.map.storey && !!undergroundNow(state.scene.map.storey);
+          canvas.style.clipPath = d && !through ? `path(evenodd, '${d}')` : '';
+          // An underground fades out at its edge (A.8).
+          canvas.style.maskImage = d && through ? softMask(d, s, state.scene.map.grid.cellWidth * v2.zoom * SOFT_EDGE_CELLS) : '';
           const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
           r.setCamera({ centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot });
         }
@@ -912,8 +921,8 @@ function DmMap() {
   return (
     <div ref={wrapRef} className="map-wrap">
       {/* The storeys below the one worked on (E-40): blurred under it, everything shown. */}
-      {hasBelow && (
-        <div className="storey-underlay" aria-hidden="true">
+      {beneath && (
+        <div className={`storey-underlay ${beneath}`} aria-hidden="true">
           <TableView source={belowSource} depth={1} />
         </div>
       )}

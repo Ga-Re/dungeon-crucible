@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { pickVariantPicture } from '../app/campaign';
-import { addStorey, setStoreyImage, areaToFootprint, clearFootprint, deleteStorey, moveTokenToStorey, renameStorey, setTvStorey, setWorkingStorey, useStore } from '../app/store';
+import { addStorey, setStoreyImage, setUnderground, setUndergroundFade, undergroundNow, areaToFootprint, clearFootprint, deleteStorey, moveTokenToStorey, renameStorey, setTvStorey, setWorkingStorey, useStore } from '../app/store';
 
 export function StoreyList() {
   const { t } = useI18n();
@@ -17,6 +17,9 @@ export function StoreyList() {
   const forge = useStore((s) => s.layer === 'map');
   const selectedToken = useStore((s) => (s.layer !== 'map' ? s.selectedTokenId : null));
   const selectedZone = useStore((s) => (s.layer === 'map' && s.scene.map.storey ? s.selectedZoneId : null));
+  // The cellar worked on (level −1) can be an underground seen through the map (E-62, A.8).
+  const cellar = useStore((s) => s.layer === 'map' && (s.scene.map.storeys ?? []).find((x) => x.id === s.scene.map.storey)?.level === -1);
+  const underground = useStore((s) => (s.scene.map.storey ? undergroundNow(s.scene.map.storey) : null));
   const handDrawn = useStore((s) => (s.scene.map.storeys ?? []).find((x) => x.id === s.scene.map.storey)?.footprint.length ?? 0);
   const [editing, setEditing] = useState<string | null>(null);
   const [pictureError, setPictureError] = useState<string | null>(null);
@@ -83,6 +86,20 @@ export function StoreyList() {
         <div className="library-buttons">
           <button className="btn sm" disabled={!selectedZone} title={t('storey.areaHint')} onClick={() => selectedZone && areaToFootprint(selectedZone)}><Icon name="zone" />{t('storey.addArea')}</button>
           {handDrawn > 0 && <button className="btn sm" onClick={clearFootprint}><Icon name="close" />{t('storey.clearArea')}</button>}
+        </div>
+      )}
+      {cellar && (
+        <div className="storey-underground">
+          <label className="cmd-check" title={t('storey.undergroundHint')}>
+            <input type="checkbox" checked={!!underground} onChange={(e) => setUnderground(here, e.target.checked)} />
+            {t('storey.underground')}
+          </label>
+          {underground && (
+            <label className="cmd-field">
+              <span>{t('storey.fade')}</span>
+              <input type="number" min={0} max={10} step={0.1} defaultValue={underground.fade ?? 0.8} key={`${underground.id}:${underground.fade ?? 0.8}`} onBlur={(e) => setUndergroundFade(here, Number(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+            </label>
+          )}
         </div>
       )}
       {forge && (

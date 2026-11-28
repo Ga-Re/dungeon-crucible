@@ -10,7 +10,7 @@ import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions, type Storey
 import type { AreaTemplate, FogBiome, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind } from '../core/scene';
 import { isSoundRef } from '../core/sound';
 import { findLeaks, type Leak } from '../core/leaks';
-import { storeyFootprint, storeysBelow } from '../core/storeyShape';
+import { storeyFootprint, storeysShown, undergroundOf, UNDERGROUND_FADE_S } from '../core/storeyShape';
 import { otherEnd, stairAt } from '../core/stairs';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
@@ -49,10 +49,10 @@ import type { TerrainBiome } from '../core/build/terrainKeys';
 import { CliffCache, cliffLines, cliffWalls, reliefLines } from '../core/build/terrain/cliffs';
 import { materialCliffOptions } from '../core/build/terrain/cliffMaterial';
 import type { TerrainShape } from '../render/pixi/terrain';
-import { tvRaster } from '../core/build/terrain/tvRaster';
+import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, type Opening, type RockLook, type RoomEntry, type RoomFloor, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -1172,10 +1172,11 @@ export function answerStairAsk(tokenId: string, yes: boolean): void {
   const pcs = [...state.scene.tokens, ...(state.scene.offStoreyTokens ?? [])].filter((x) => x.kind === 'pc');
   const allThere = t.kind === 'pc' && pcs.length > 0 && pcs.every((x) => (x.storey ?? '') === ask.to);
   if (allThere && state.scenePath && state.scenePath === state.tvScenePath && (state.scene.tvStorey ?? '') !== ask.to) {
+    const from = state.scene.tvStorey ?? '';
     if (ask.to) state.scene.tvStorey = ask.to;
     else delete state.scene.tvStorey;
-    if (state.layer === 'scene') cutTv(state.nextTransition ?? tvTransition().kind);
-    state.nextTransition = null;
+    if (state.layer === 'scene') cutTvStorey(from, ask.to);
+    else state.nextTransition = null;
   }
   markDirty();
   recomputeVision();
@@ -3722,13 +3723,59 @@ export function setTvStorey(id: string): void {
   if (state.layer === 'map' || !state.mapDoc || (state.scene.tvStorey ?? '') === id) return;
   if (id && !state.scene.map.storeys?.some((x) => x.id === id)) return;
   checkpoint();
+  const from = state.scene.tvStorey ?? '';
   if (id) state.scene.tvStorey = id;
   else delete state.scene.tvStorey;
   markDirty();
-  if (state.layer === 'scene' && state.scenePath && state.scenePath === state.tvScenePath) {
-    cutTv(state.nextTransition ?? tvTransition().kind);
-    state.nextTransition = null;
-  }
+  if (state.layer === 'scene' && state.scenePath && state.scenePath === state.tvScenePath) cutTvStorey(from, id);
+  emit();
+}
+
+/**
+ * The TV changes from storey `from` to `to` (E-40): with the transition chosen for this change,
+ * else into or out of an underground with its own fade (O-A3), else with the map's.
+ */
+function cutTvStorey(from: string, to: string): void {
+  const m = state.scene.map;
+  const ug = undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], to) ?? undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], from);
+  if (state.nextTransition || !ug) cutTv(state.nextTransition ?? tvTransition().kind);
+  else cutTv('fade', { kind: 'fade', seconds: Math.min(10, ug.fade ?? UNDERGROUND_FADE_S) });
+  state.nextTransition = null;
+}
+
+/** The underground the cellar `id` is (E-62, A.8); none: not one. */
+export function undergroundNow(id: string): Underground | null {
+  const m = state.scene.map;
+  return undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], id);
+}
+
+/**
+ * Makes the cellar `id` (level −1) an underground seen through the surface, or an ordinary cellar
+ * again – its entrances go with it (E-62, A.8). One undoable step.
+ */
+export function setUnderground(id: string, on: boolean): void {
+  const m = state.scene.map;
+  if (state.layer !== 'map' || m.storeys?.find((s) => s.id === id)?.level !== -1 || !!undergroundNow(id) === on) return;
+  checkpoint();
+  const list = m.intent?.undergrounds ?? [];
+  const next = on ? [...list, { id: freshId('ug'), storey: id, entrances: [], confirm: false, leaveOff: true }] : list.filter((u) => u.storey !== id);
+  const { undergrounds: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(next.length ? { undergrounds: next } : {}) };
+  markDirty();
+  emit();
+}
+
+/** How long the TV fades into and out of the underground `id` (seconds, O-A3). One undoable step. */
+export function setUndergroundFade(id: string, seconds: number): void {
+  const m = state.scene.map;
+  const ug = undergroundNow(id);
+  if (state.layer !== 'map' || !ug || !Number.isFinite(seconds)) return;
+  const fade = Math.min(10, Math.max(0, Math.round(seconds * 10) / 10));
+  if ((ug.fade ?? UNDERGROUND_FADE_S) === fade) return;
+  checkpoint();
+  const { fade: _f, ...rest } = ug;
+  m.intent = { ...m.intent, undergrounds: (m.intent?.undergrounds ?? []).map((u) => (u.id === ug.id ? { ...rest, ...(fade === UNDERGROUND_FADE_S ? {} : { fade }) } : u)) };
+  markDirty();
   emit();
 }
 
@@ -4395,20 +4442,25 @@ export function produceFrame(now: number): PlayerFrame {
   // with its own fog only.
   const st = tv.scene.map.storey;
   const def = st ? tv.scene.map.storeys?.find((x) => x.id === st) : undefined;
-  state.frame = def ? { ...top, storeyClip: tvFootprint(def, tv.scene), below: framesBelow(tv, now) } : top;
+  const shown = storeysShown(tv.scene.map.storeys ?? [], tv.scene.map.intent?.undergrounds ?? [], st ?? '');
+  state.frame = def ? { ...top, storeyClip: tvFootprint(def, tv.scene), below: framesBelow(tv, now, shown.ids), ...(shown.through ? { through: true } : {}) } : top;
   return state.frame;
 }
 
 /** The TV's terrain while it waits for the DM to take map changes over (E-30): held with `tvMap`. */
 let tvTerrain: TerrainState | null | undefined;
 
-const rasterMemo: { terrain: TerrainState | null; fog: unknown; key: string; blocks: ReadonlyMap<string, RasterBlock>; frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion' | 'rockGround' | 'rockVoid' | 'rockLook'> | null } = {
-  terrain: null,
-  fog: null,
-  key: '',
-  blocks: new Map(),
-  frame: null,
-};
+interface RasterMemo {
+  terrain: TerrainState | null;
+  fog: unknown;
+  key: string;
+  blocks: ReadonlyMap<string, RasterBlock>;
+  frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion' | 'rockGround' | 'rockVoid' | 'rockLook'> | null;
+}
+const newRasterMemo = (): RasterMemo => ({ terrain: null, fog: null, key: '', blocks: new Map(), frame: null });
+/** The TV's own storey's terrain, and that of each storey shown beneath it (E-40, A.8), by storey. */
+const rasterMemo = newRasterMemo();
+const belowRasters = new Map<string, RasterMemo>();
 
 /**
  * What of its terrain the TV may know (E-85): worked out again only when the terrain, the fog, the
@@ -4416,14 +4468,13 @@ const rasterMemo: { terrain: TerrainState | null; fog: unknown; key: string; blo
  * change, so they compare by identity; areas are changed in place, so the rest compares by content.
  * Undiscovered secret areas count also when hidden in the scene or on an inactive layer.
  */
-function tvRasterOf(scene: Scene): NonNullable<ProjectionOptions['raster']> | null {
-  const terrain = tvTerrainNow();
+function tvRasterOf(scene: Scene, terrain: TerrainState | null = tvTerrainNow(), memo: RasterMemo = rasterMemo): NonNullable<ProjectionOptions['raster']> | null {
   // A drawn map has its ground even before the first step (E-87), a picture map terrain only once painted (E-60).
   if (!terrain && !scene.map.drawn) return null;
   const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle, ...rockOf(scene) };
   if (!terrain) {
-    rasterMemo.blocks = new Map();
-    Object.assign(rasterMemo, { terrain: null, fog: null, key: '', frame: null });
+    memo.blocks = new Map();
+    Object.assign(memo, { terrain: null, fog: null, key: '', frame: null });
     return { stepFt: 10, palette: [defaultTerrainBiome(scene.map.mapType, scene.map.biome)], ...look, blocks: {} };
   }
   const active = activeLayers(scene.map.layers, scene.layersOn);
@@ -4435,22 +4486,27 @@ function tvRasterOf(scene: Scene): NonNullable<ProjectionOptions['raster']> | nu
     grid: scene.map.grid,
   };
   const key = JSON.stringify([view.stack, view.activeLayers, view.hidden, view.grid]);
-  if (terrain !== rasterMemo.terrain || scene.fog !== rasterMemo.fog || key !== rasterMemo.key || !rasterMemo.frame) {
-    Object.assign(rasterMemo, { terrain, fog: scene.fog, key });
+  if (terrain !== memo.terrain || scene.fog !== memo.fog || key !== memo.key || !memo.frame) {
+    Object.assign(memo, { terrain, fog: scene.fog, key });
     const r = tvRaster(terrain, view);
-    rasterMemo.blocks = new Map([...r.values()].map((v) => [v.checksum, v.block]));
+    memo.blocks = new Map([...r.values()].map((v) => [v.checksum, v.block]));
     // The TV learns a biome's name only if its blocks use it (E-88): one painted only where it may
     // not look stays unnamed.
     const used = new Set([0]);
     for (const { block } of r.values()) (['biome2', 'biome3', 'biome4'] as const).forEach((ch, k) => block.planes[ch].some((v) => v > 0) && used.add(k + 1));
-    rasterMemo.frame = { stepFt: terrain.stepFt, palette: terrain.biomePalette.map((b, i) => (used.has(i) ? b : null)), blocks: Object.fromEntries([...r].map(([k, v]) => [k, v.checksum])) };
+    memo.frame = { stepFt: terrain.stepFt, palette: terrain.biomePalette.map((b, i) => (used.has(i) ? b : null)), blocks: Object.fromEntries([...r].map(([k, v]) => [k, v.checksum])) };
   }
-  return { ...rasterMemo.frame, ...look };
+  return { ...memo.frame, ...look };
 }
 
-/** The terrain blocks the TV's last frame names, by checksum: `pushRaster` sends those it lacks. */
+let allBlocks: { parts: readonly ReadonlyMap<string, RasterBlock>[]; out: ReadonlyMap<string, RasterBlock> } | null = null;
+
+/** The terrain blocks the TV's last frame names – its own storey's and those beneath – by checksum: `pushRaster` sends those it lacks. */
 export function tvRasterBlocks(): ReadonlyMap<string, RasterBlock> {
-  return rasterMemo.blocks;
+  const parts = [rasterMemo.blocks, ...[...belowRasters.values()].map((m) => m.blocks)];
+  if (parts.length === 1) return rasterMemo.blocks;
+  if (!allBlocks || allBlocks.parts.length !== parts.length || allBlocks.parts.some((p, i) => p !== parts[i])) allBlocks = { parts, out: new Map(parts.flatMap((p) => [...p])) };
+  return allBlocks.out;
 }
 
 /** The TV's frame of one view: its storey with its own fog, light and figures; the TV's own carries its terrain. */
@@ -4489,12 +4545,13 @@ function tvStructuresOf(sc: Scene): ProjectionOptions['structures'] {
 let belowCache: { key: string; views: TvView[] } | null = null;
 
 /**
- * The frames of the storeys below the TV's (E-40), nearest first: each built from the scene file
- * like the TV's own, with its own fog – only what players found there. Rebuilt when anything changed.
+ * The frames of the storeys `ids` shown beneath the TV's (E-40; for an underground the map itself,
+ * A.8), nearest first: each built from the scene file like the TV's own, with its own fog – only
+ * what players found there – and its terrain as far as they may know it. Rebuilt when anything changed.
  */
-function framesBelow(tv: TvView, now: number): StoreyFrame[] {
+function framesBelow(tv: TvView, now: number, ids: readonly string[]): StoreyFrame[] {
   const storeys = tv.scene.map.storeys ?? [];
-  const ids = storeysBelow(storeys, tv.scene.map.storey ?? '');
+  for (const k of [...belowRasters.keys()]) if (!ids.includes(k)) belowRasters.delete(k);
   if (!ids.length) return [];
   // Storeys below change with the documents only, never with a pointer move.
   // The DM working in the TV's scene on a storey below it (fog, figures): every change goes to the
@@ -4517,9 +4574,12 @@ function framesBelow(tv: TvView, now: number): StoreyFrame[] {
     };
   }
   return belowCache.views.map((v) => {
-    const def = storeys.find((x) => x.id === v.scene.map.storey);
-    const f = frameOf(v, now, null);
-    // Storeys below go without their terrain: their drawn footprint.
+    const id = v.scene.map.storey ?? '';
+    const def = storeys.find((x) => x.id === id);
+    let memo = belowRasters.get(id);
+    if (!memo) belowRasters.set(id, (memo = newRasterMemo()));
+    const f = frameOf(v, now, null, tvRasterOf(v.scene, tvTerrainNow(), memo));
+    // Their footprint as drawn (their carved rooms with their own terrain, not sent here).
     return def ? { ...f, storeyClip: footprintOfStorey(def) } : f;
   });
 }
@@ -4575,42 +4635,54 @@ function tvKnownBlocks(): ReadonlyMap<string, RasterBlock> {
   return knownBlocks.blocks;
 }
 
-let dmBelow: { key: string; frames: StoreyFrame[] } | null = null;
+let dmBelow: { key: string; terrain: TerrainState | null; frames: StoreyFrame[]; through: boolean } | null = null;
 let dmSeq = 0;
+const dmBelowRasters = new Map<string, RasterMemo>();
+
+/** The terrain blocks of the storeys beneath in the DM window, by checksum (its views resolve them like the TV's). */
+export const dmBelowRaster = new RasterCache(RASTER_TV_CAPACITY);
 
 /**
- * For the DM window (E-40): the storeys below the one the DM works on, as frames with nothing
- * fogged (the DM sees all), placed by the DM window's camera `cam` (CSS px). Null: none below.
+ * For the DM window (E-40): the storeys below the one the DM works on – for an underground the map
+ * itself around it (A.8) – as frames with nothing fogged (the DM sees all), with their terrain,
+ * placed by the DM window's camera `cam` (CSS px). Null: none below.
  */
 export function dmFramesBelow(cam: { centerX: number; centerY: number; zoom: number; rotation: 0 | 90 | 180 | 270; width: number; height: number }): PlayerFrame | null {
-  const ids = storeysBelow(state.scene.map.storeys ?? [], state.scene.map.storey ?? '');
+  const { ids, through } = storeysShown(state.scene.map.storeys ?? [], state.scene.map.intent?.undergrounds ?? [], state.scene.map.storey ?? '');
   if (!ids.length || !state.mapDoc) return null;
   const key = `${viewVersion}|${state.storey}|${state.layer}|${ids.join(',')}`;
-  if (dmBelow?.key !== key) {
+  const terrain = ownTerrain();
+  if (dmBelow?.key !== key || dmBelow.terrain !== terrain) {
     const docs = docsFromView();
     const m = state.scene.map;
     const o = m.origin ?? { x: 0, y: 0 };
     const all = rectPolygon(o.x, o.y, o.x + m.widthPx, o.y + m.heightPx);
     dmSeq++;
+    for (const k of [...dmBelowRasters.keys()]) if (!ids.includes(k)) dmBelowRasters.delete(k);
     dmBelow = {
       key,
+      terrain,
+      through,
       frames: ids.map((id) => {
         const scene = sceneFromDocuments(docs.map, docs.ov, state.scene.map.imageUrl, state.scene.table, state.layer, id);
         // The DM sees everything there: no fog, no darkness.
         scene.fog = { revealed: [all], remembered: [] };
         scene.ambient = 'lit';
         const def = scene.map.storeys?.find((x) => x.id === id);
+        let memo = dmBelowRasters.get(id);
+        if (!memo) dmBelowRasters.set(id, (memo = newRasterMemo()));
+        const raster = tvRasterOf(scene, terrain, memo);
+        dmBelowRaster.add(memo.blocks);
         // Its own counter, no transitions of the TV's (DM window only).
-        const f = { ...frameOf({ scene, visible: [all], lights: [], turn: 0, resource: state.mapResource, runs: {} }, Date.now(), null), seq: dmSeq, cut: { n: 0, play: 'cut' as const, ms: 0 } };
-        const t = ownTerrain();
-        return def ? { ...f, storeyClip: storeyFootprint(def, t ? storeyHollows(scene, shownTerrain(scene, t), false) : NO_POLYGONS) } : f;
+        const f = { ...frameOf({ scene, visible: [all], lights: [], turn: 0, resource: state.mapResource, runs: {} }, Date.now(), null, raster), seq: dmSeq, cut: { n: 0, play: 'cut' as const, ms: 0 } };
+        return def ? { ...f, storeyClip: storeyFootprint(def, terrain ? storeyHollows(scene, shownTerrain(scene, terrain), false) : NO_POLYGONS) } : f;
       }),
     };
   }
   const now = Date.now();
   // Placed as the DM window shows the map; fresh, so the view never takes them as stale.
   const frames = dmBelow.frames.map((f) => ({ ...f, issuedAt: now, zoom: cam.zoom, center: { x: cam.centerX, y: cam.centerY }, rotation: cam.rotation, display: { widthPx: Math.max(1, Math.round(cam.width)), heightPx: Math.max(1, Math.round(cam.height)) }, blackout: false }));
-  return { ...frames[0], below: frames };
+  return { ...frames[0], below: frames, ...(dmBelow.through ? { through: true } : {}) };
 }
 
 /** The footprint of the storey the DM works on (E-40); none for the map itself. */

@@ -180,7 +180,11 @@ export const StoreyFrameSchema = z.object({
 });
 
 /** What the TV shows: its storey, and the storeys below it nearest first, each with its own fog (E-40). */
-export const PlayerFrameSchema = StoreyFrameSchema.extend({ below: z.array(StoreyFrameSchema).max(16).optional() });
+export const PlayerFrameSchema = StoreyFrameSchema.extend({
+  below: z.array(StoreyFrameSchema).max(16).optional(),
+  /** An underground (E-62, A.8): the map itself shows beneath, darkened but sharp, and the edge of the footprint is soft. */
+  through: z.boolean().optional(),
+});
 
 export type PlayerFrame = z.infer<typeof PlayerFrameSchema>;
 export type StoreyFrame = z.infer<typeof StoreyFrameSchema>;

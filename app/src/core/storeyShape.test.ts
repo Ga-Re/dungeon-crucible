@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isInside } from './poly/fog';
 import { rectPolygon } from './fogModel';
-import { storeyFootprint, storeysBelow } from './storeyShape';
+import { storeyFootprint, storeysBelow, storeysShown, UNDERGROUND_FADE_S, undergroundOf } from './storeyShape';
 import type { MapStorey } from './sidecar';
 
 const st = (id: string, level: number, footprint = [] as MapStorey['footprint']): MapStorey => ({ id, name: id, level, footprint });
@@ -27,5 +27,22 @@ describe('storeys below', () => {
   });
   it('a cellar has nothing below it here', () => {
     expect(storeysBelow(storeys, 'cellar')).toEqual([]);
+  });
+});
+
+describe('an underground seen through the surface (E-62, A.8)', () => {
+  const storeys = [st('up', 1), st('cave', -1), st('vault', -1), st('deep', -2)];
+  const undergrounds = [{ id: 'ug', storey: 'cave', entrances: [], confirm: false, leaveOff: true }, { id: 'ug2', storey: 'deep', entrances: [], confirm: false, leaveOff: true, fade: 2 }];
+  it('a cellar marked so shows the map itself around it, seen through; another cellar nothing', () => {
+    expect(storeysShown(storeys, undergrounds, 'cave')).toEqual({ ids: [''], through: true });
+    expect(storeysShown(storeys, undergrounds, 'vault')).toEqual({ ids: [], through: false });
+  });
+  it('only a cellar right below the map: deeper ones are maps of their own', () => {
+    expect(undergroundOf(storeys, undergrounds, 'deep')).toBeNull();
+    expect(storeysShown(storeys, undergrounds, 'deep')).toEqual({ ids: [], through: false });
+  });
+  it('storeys above keep theirs; the fade is its own or 0.8 s', () => {
+    expect(storeysShown(storeys, undergrounds, 'up')).toEqual({ ids: [''], through: false });
+    expect(undergroundOf(storeys, undergrounds, 'cave')?.fade ?? UNDERGROUND_FADE_S).toBe(0.8);
   });
 });

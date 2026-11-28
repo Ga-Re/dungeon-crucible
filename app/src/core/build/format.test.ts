@@ -38,6 +38,7 @@ const intent = {
   // Version 16 (E-92).
   rockLook: 'black' as const,
   rockGround: true,
+  rooms: [{ id: 'rm-a', x: 140, y: 140, name: 'Crypt', floor: 'wood' as const }],
 };
 const INTENT_KEYS = Object.keys(intent) as (keyof typeof intent)[];
 const pickIntent = (m: Record<string, unknown>) => Object.fromEntries(INTENT_KEYS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]));

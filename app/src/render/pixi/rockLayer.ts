@@ -27,6 +27,8 @@ export interface RockInput {
   readonly grid: GridConfig;
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   readonly rockGround: boolean;
+  /** On a storey: untouched shows as rock only behind the rooms' walls (`rockField`). */
+  readonly rockVoid: boolean;
   readonly look: RockLook;
   readonly lightAngle: number;
 }
@@ -113,7 +115,7 @@ const reversed = (pts: readonly Pt[]) => [...pts].reverse();
 
 interface KeptField {
   readonly refs: readonly (RasterBlock | undefined)[];
-  readonly ground: boolean;
+  readonly ground: string;
   readonly texture: Texture;
   readonly any: boolean;
 }
@@ -148,7 +150,7 @@ export function createRockLayer(): RockLayer {
   /** The block keys whose field must be drawn: every block with any rock, and on rock ground all over the area. */
   const blockKeys = (input: RockInput): string[] => {
     const keys = new Set(input.source.blocks.keys());
-    if (input.rockGround) {
+    if (input.rockGround && !input.rockVoid) {
       const a = toCellSpace(input.grid, { x: input.area.x, y: input.area.y });
       const b = toCellSpace(input.grid, { x: input.area.x + input.area.width, y: input.area.y + input.area.height });
       for (let by = Math.floor(Math.min(a.y, b.y) / BLOCK_CELLS); by <= Math.floor(Math.max(a.y, b.y) / BLOCK_CELLS); by++)
@@ -163,9 +165,10 @@ export function createRockLayer(): RockLayer {
     const refs: (RasterBlock | undefined)[] = [];
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) refs.push(input.source.blocks.get(`${bx + dx}_${by + dy}`));
     const kept = fields.get(key);
-    if (kept && kept.ground === input.rockGround && kept.refs.every((r, i) => r === refs[i])) return kept;
+    const ground = `${input.rockGround}|${input.rockVoid}`;
+    if (kept && kept.ground === ground && kept.refs.every((r, i) => r === refs[i])) return kept;
     kept?.texture.destroy(true);
-    const field = rockField(input.source, input.rockGround, bx, by);
+    const field = rockField(input.source, input.rockGround, bx, by, input.rockVoid);
     // RGBA, rock in red: rows of single bytes would break WebGL's four-byte row alignment.
     const data = new Uint8Array(field.length * 4);
     let any = false;
@@ -175,7 +178,7 @@ export function createRockLayer(): RockLayer {
       if (v) any = true;
     });
     const texture = new Texture({ source: new BufferImageSource({ resource: data, width: FIELD_SIDE, height: FIELD_SIDE, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }) });
-    const next = { refs, ground: input.rockGround, texture, any };
+    const next = { refs, ground, texture, any };
     fields.set(key, next);
     return next;
   };

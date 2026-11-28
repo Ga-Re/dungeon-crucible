@@ -19,12 +19,12 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
 import { OpeningFields } from './OpeningCommandPanel';
-import type { WallLine } from '../core/build/intent';
+import { ROOM_FLOORS, type RoomFloor, type WallLine } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
 import { CREATURE_DRAG } from './MapView';
@@ -265,6 +265,7 @@ function MapProperties() {
   const selStair = useStore((s) => s.selectedStairId);
   const selLine = useStore((s) => s.selectedWallLine?.id ?? null);
   const selOpening = useStore((s) => s.selectedOpening);
+  const selRoom = useStore((s) => s.selectedRoom);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -311,6 +312,8 @@ function MapProperties() {
         <PlacedAssetProperties id={placedAsset} />
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />
+      ) : selRoom && !zone ? (
+        <RoomProperties />
       ) : zone ? (
         <>
           <div className="row"><label>{t('props.name')}</label><span><span className="swatch" style={{ background: zone.color }} /> {zone.name}</span></div>
@@ -320,6 +323,30 @@ function MapProperties() {
         </>
       ) : <p className="hint">{t('props.noSelection')}</p>}
     </div>
+  );
+}
+
+/** The selected room (Map Forge, E-92): its area and style, a name and a floor of its own. */
+function RoomProperties() {
+  const { t } = useI18n();
+  useStore((s) => [s.selectedRoom, s.scene.map.intent]);
+  const room = selectedRoomNow();
+  if (!room) return null;
+  const entry = roomEntryOf(state.scene, roomsOf(state.scene, ownTerrainShown()), room);
+  const auto = room.style === 'built' ? 'flagstone' : 'cave';
+  return (
+    <>
+      <div className="row"><label>{t('room.title')}</label><span className="mono hint">{t('room.area', { n: room.areaCells.toFixed(1) })}</span></div>
+      <div className="row"><label htmlFor="room-name">{t('props.name')}</label>
+        <input id="room-name" value={entry?.name ?? ''} placeholder={t('room.unnamed')} onChange={(e) => updateSelectedRoom({ name: e.target.value })} />
+      </div>
+      <div className="row"><label htmlFor="room-floor">{t('room.floor')}</label>
+        <select id="room-floor" value={entry?.floor ?? ''} onChange={(e) => updateSelectedRoom({ floor: (e.target.value || null) as RoomFloor | null })}>
+          <option value="">{t('room.floor.auto', { floor: t(`room.floor.${auto}` as MessageKey) })}</option>
+          {ROOM_FLOORS.map((f) => <option key={f} value={f}>{t(`room.floor.${f}` as MessageKey)}</option>)}
+        </select>
+      </div>
+    </>
   );
 }
 

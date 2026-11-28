@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, readDoc, saveCampaign } from './campaign';
 import { duplicateLibraryMap } from './library';
-import { abortTerrainStroke, applyFogArea, applyMapToTv, beginTerrainStroke, setTool, terrainShape, terrainStrokePath, cancelTerrainCommand, checkpoint, dropRoomCorner, finishRoomPolygon, finishTerrainCommand, roomPolygonCorners, fogAll, markDirty, moveTerrainStroke, produceFrame, redo, setTerrainPreview, setTvScene, setWorkspace, sightWalls, startTerrainCommand, state, tvRasterBlocks, undo, updateTerrainCommand } from './store';
+import { abortTerrainStroke, applyFogArea, applyMapToTv, beginTerrainStroke, setTool, terrainShape, terrainStrokePath, cancelTerrainCommand, checkpoint, dropRoomCorner, finishRoomPolygon, finishTerrainCommand, roomPolygonCorners, fogAll, markDirty, moveTerrainStroke, produceFrame, redo, setTvStorey, setWorkingStorey, workingFootprint, setTerrainPreview, setTvScene, setWorkspace, sightWalls, startTerrainCommand, state, tvRasterBlocks, undo, updateTerrainCommand } from './store';
 import { terrainOf, setTerrain } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { MapSidecarSchema } from '../core/sidecar';
@@ -12,7 +12,7 @@ import { rasterChecksum } from '../core/build/terrain/tvRaster';
 import { biomeWeightsAt, classId, groundAt, paintBiome } from '../core/build/terrain/groundTool';
 import { defaultTerrainBiome } from '../core/build/intent';
 import { emptyTerrain, encodeTerrain, EncodeCache, pointOf, setPoints } from '../core/build/terrain/state';
-import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import { applyRock, roomPoints, VOID_RIM } from '../core/build/terrain/rock';
 
 /** The terrain of an open map (E-84): out of the documents while open, back in every write. Files in memory. */
 let files: Map<string, string>;
@@ -87,10 +87,10 @@ describe('rock on a drawn map (E-92)', () => {
     expect(walls()).toBeGreaterThan(0);
     beginTerrainStroke(at(3.5, 3.5));
     moveTerrainStroke(at(8.5, 3.5), { straight: false, invert: true }, true);
-    expect(solid(5, 3)).toBe(255);
+    expect(solid(5, 3.5)).toBe(255);
     expect(walls()).toBe(0);
     undo();
-    expect(solid(5, 3)).toBe(1);
+    expect(solid(5, 3.5)).toBe(1);
   });
 
   it('the room tool spans a rectangle from the press; a polygon is clicked corner by corner, Esc takes the last back', async () => {
@@ -122,6 +122,49 @@ describe('rock on a drawn map (E-92)', () => {
     await newSceneOnMap(MAP);
     setTvScene(state.scenePath);
     expect(produceFrame(1).map.raster).toMatchObject({ rockGround: false, rockLook: 'rock' });
+  });
+});
+
+describe('a storey out of carved rooms (E-92)', () => {
+  /** An open map with a cellar: untouched there is nothing, two rooms are carved, cells (2, 2)–(5, 4) and (20, 20)–(23, 22). */
+  async function cellar() {
+    const grid = createSampleScene().map.grid;
+    const c = (x: number, y: number) => ({ x: x * grid.cellWidth, y: y * grid.cellHeight });
+    let t = emptyTerrain(['dungeon']);
+    for (const [a, b] of [[c(2, 2), c(5, 4)], [c(20, 20), c(23, 22)]] as const) t = applyRock(t, 'cellar', roomPoints('rect', [a, b], grid), 'carve', 'built');
+    const doc = { ...mapSidecarFromScene(createSampleScene(), DRAWN_RESOURCE, 'map'), name: 'Keep', storeys: [{ id: 'cellar', name: 'Cellar', level: -1, footprint: [] }], terrain: await encodeTerrain(t, new EncodeCache()) };
+    files.set(MAP, JSON.stringify(doc));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    return grid;
+  }
+
+  it('the rooms carved there are its footprint, with the rock behind their walls; they are walled in', async () => {
+    const grid = await cellar();
+    expect(workingFootprint()).toBeNull();
+    setWorkingStorey('cellar');
+    const fp = workingFootprint()!;
+    expect(fp).toHaveLength(2);
+    const xs = fp.flatMap((p) => p.outer.map(([x]) => x));
+    expect(Math.min(...xs)).toBeCloseTo(2 * grid.cellWidth - (VOID_RIM / 4) * grid.cellWidth);
+    expect(sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith('rock:'))).toHaveLength(8);
+    expect(terrainShape()).toMatchObject({ rockGround: true, rockVoid: true });
+  });
+
+  it('the TV gets the footprint of the rooms found only', async () => {
+    const grid = await cellar();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    setWorkingStorey('cellar');
+    setTvStorey('cellar');
+    fogAll(false);
+    applyFogArea(rectPolygon(0, 0, 8 * grid.cellWidth, 8 * grid.cellHeight), 'reveal');
+    const frame = produceFrame(1);
+    expect(frame.map.raster).toMatchObject({ rockGround: true, rockVoid: true });
+    expect(frame.storeyClip).toHaveLength(1);
+    fogAll(true);
+    expect(produceFrame(2).storeyClip).toHaveLength(2);
   });
 });
 
@@ -252,7 +295,7 @@ describe('terrain on the TV (E-85)', () => {
     setWorkspace('play');
     setTvScene(state.scenePath);
     const { mapType, biome } = state.scene.map;
-    expect(produceFrame(1).map.raster).toEqual({ stepFt: 10, palette: [defaultTerrainBiome(mapType, biome)], perspective: 0.45, erosion: true, lightAngle: state.scene.map.lightAngle, rockGround: false, rockLook: 'rock', blocks: {} });
+    expect(produceFrame(1).map.raster).toEqual({ stepFt: 10, palette: [defaultTerrainBiome(mapType, biome)], perspective: 0.45, erosion: true, lightAngle: state.scene.map.lightAngle, rockGround: false, rockVoid: false, rockLook: 'rock', blocks: {} });
   });
 });
 

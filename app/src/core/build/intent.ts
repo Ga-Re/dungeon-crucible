@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { idSchema } from '../documents';
 import { polygonSchema } from '../poly/types';
-import { BLOCK_KEY, biomePaletteSchema, OPENING_KINDS, ROCK_LOOKS, stepFtSchema, WALL_LINE_STYLES, type TerrainBiome } from './terrainKeys';
+import { BLOCK_KEY, biomePaletteSchema, OPENING_KINDS, ROCK_LOOKS, ROOM_FLOORS, stepFtSchema, WALL_LINE_STYLES, type TerrainBiome } from './terrainKeys';
 import type { FogBiome, MapType } from '../scene';
 
 const id = idSchema;
@@ -20,7 +20,7 @@ const point = z.object({ x: z.number(), y: z.number() });
 
 /* ---------------------------------------------------------------- terrain (E-46, E-49, E-55, E-58) */
 
-export { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './terrainKeys';
+export { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, ROOM_FLOORS, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './terrainKeys';
 const blockKey = z.string().regex(BLOCK_KEY, 'block key must be <bx>_<by>');
 const base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'must be Base64');
 
@@ -236,6 +236,17 @@ export const undergroundSchema = z.object({
 });
 export type Underground = z.infer<typeof undergroundSchema>;
 
+/* ---------------------------------------------------------------- rooms (E-92) */
+
+export type RoomFloor = (typeof ROOM_FLOORS)[number];
+
+/**
+ * A room's name and floor, anchored at a point (version 16, E-92): the room the point lies in
+ * carries them, also when it grows; a point in the rock is orphaned.
+ */
+export const roomEntrySchema = z.object({ id, x: z.number(), y: z.number(), name: z.string().max(200).optional(), floor: z.enum(ROOM_FLOORS).optional(), storey: storeyRef });
+export type RoomEntry = z.infer<typeof roomEntrySchema>;
+
 /* ---------------------------------------------------------------- the whole */
 
 /** The intent fields of a map file (version 14). */
@@ -258,6 +269,8 @@ export const mapIntentSchema = z.object({
   rockLook: z.enum(ROCK_LOOKS).optional(),
   /** Untouched ground is solid rock (dungeons, caves; version 16, E-92), also where the map grows; none: open. */
   rockGround: z.boolean().optional(),
+  /** Names and floors of rooms, anchored at points (version 16, E-92). */
+  rooms: z.array(roomEntrySchema).optional(),
 });
 export type MapIntent = z.infer<typeof mapIntentSchema>;
 
@@ -265,7 +278,7 @@ const INTENT_FIELDS = Object.keys(mapIntentSchema.shape) as (keyof MapIntent)[];
 
 /** Every id the intent uses (for new ids that are never one already in the file). */
 export function intentIds(m: MapIntent): string[] {
-  const lists = [m.wallLines, m.openings, m.paths, m.crossings, m.waterSources, m.prefabs, m.derived?.regions, m.undergrounds, m.undergrounds?.flatMap((u) => u.entrances)];
+  const lists = [m.wallLines, m.openings, m.rooms, m.paths, m.crossings, m.waterSources, m.prefabs, m.derived?.regions, m.undergrounds, m.undergrounds?.flatMap((u) => u.entrances)];
   return lists.flatMap((xs) => (xs ?? []).map((x) => x.id));
 }
 

@@ -5,10 +5,12 @@ import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
 import type { RockLook, TerrainBiome } from '../core/build/terrainKeys';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import type { FloorChoice } from '../core/build/floors';
+import { findRooms } from '../core/build/rooms';
 import type { Opening, WallLine } from '../core/build/intent';
 import { WALL_LINE_LOOKS } from '../core/build/wallLines';
 import { brushPoints } from '../core/build/terrain/stepTool';
-import { emptyTerrain, type TerrainState } from '../core/build/terrain/state';
+import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushWeights, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
@@ -24,8 +26,10 @@ export interface VisualScene {
   readonly grid: GridConfig;
   readonly map: Size;
   readonly camera: Camera;
-  /** Rock (E-92): untouched ground is rock, and how it looks; none: open ground. */
-  readonly rock?: { readonly look: RockLook };
+  /** Rock (E-92): untouched ground is rock, and how it looks; `void`: a storey's (shown only behind walls); none: open ground. */
+  readonly rock?: { readonly look: RockLook; readonly void?: boolean };
+  /** Rooms' own floors (E-92). */
+  readonly floors?: readonly FloorChoice[];
   /** Wall lines and openings (E-92), with the openings' state (`<id>` open, `<id>:found`). */
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
@@ -113,6 +117,15 @@ function openingsAll(): Opening[] {
   ];
 }
 
+/** The dungeon with floorboards in its square hall (closed at the corridor and the cave passage), the room at (3, 3). */
+function woodHall(): VisualScene {
+  const terrain = dungeon();
+  const barriers = [{ x1: 2 * CELL, y1: 5 * CELL, x2: 3 * CELL, y2: 5 * CELL }, { x1: 6 * CELL, y1: 1.5 * CELL, x2: 6 * CELL, y2: 4.5 * CELL }];
+  const rooms = findRooms({ source: { blocks: shownStack(terrain, 'map', []), missingIsUnknown: false }, rockGround: true, grid: GRID, area: { x: 0, y: 0, ...SMALL }, barriers });
+  const hall = rooms.at(c(3, 3))!;
+  return { ...small(terrain), rock: { look: 'rock' }, floors: [{ kind: 'wood', polygons: hall.outline, along: 'x' }] };
+}
+
 const small = (terrain: TerrainState): VisualScene => ({ terrain, grid: GRID, map: SMALL, camera: fitCamera(SMALL, VISUAL_VIEW, 0) });
 
 /** The scenes by name; each builds its terrain when asked. */
@@ -127,6 +140,9 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'rock-black': () => ({ ...small(dungeon()), rock: { look: 'black' } }),
   // Close: where the built hall meets the cave passage, the crown and the cave face.
   'rock-close': () => ({ terrain: dungeon(), grid: GRID, map: SMALL, camera: { centerX: 6.5 * CELL, centerY: 3.5 * CELL, zoom: 512 / (4 * CELL), rotation: 0 }, rock: { look: 'rock' } }),
+  // Floors (E-92): boards in the square hall, slabs elsewhere; the same as a storey, untouched shown only behind the walls.
+  'floors': () => woodHall(),
+  'floors-storey': () => ({ ...woodHall(), rock: { look: 'rock', void: true } }),
   // Wall lines (E-92): every style, a castle wall with towers.
   'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
   'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),

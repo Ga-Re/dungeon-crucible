@@ -2,9 +2,9 @@
  * Solid rock (E-48, E-92, Teil B §16.1–16.2): a support point of the rock raster is carved
  * (`solid` 1), filled (255) or untouched (0) – untouched is what the map's ground is: rock on a
  * map with rock ground (dungeons, caves; also where the map grows), open elsewhere. A carved point
- * keeps the style it was carved in (`solidStyle`: cave or built). Carving and filling paint the
- * points a brush or a room shape covers, its border included, so a room of whole cells is exactly
- * as large as drawn.
+ * keeps the style it was carved in (`solidStyle`: cave or built). Carving paints the points a brush
+ * or a room shape covers, its border included, filling only its inner ones – so a room carved or a
+ * pillar filled of whole cells is exactly as large as drawn.
  *
  * Walls: a quarter cell is room when all four of its support points are hollow, else rock. Where
  * room meets rock, the edge between the two quarter cells is a piece of wall – traced exactly on
@@ -42,7 +42,13 @@ export type RoomShape = 'rect' | 'circle' | 'polygon' | 'freehand';
 /** `t` with `points` (global support points) of `stack`'s base carved in `style` or filled. */
 export function applyRock(t: TerrainState, stack: string, points: readonly (readonly [number, number])[], mode: 'carve' | 'fill', style: RockStyle): TerrainState {
   if (!points.length) return t;
-  if (mode === 'fill') return setPoints(t, stack, 'solid', points.map(([x, y]) => [x, y, ROCK]));
+  if (mode === 'fill') {
+    // Only the shape's inner points: rock is a quarter cell wherever one corner is rock, so with its
+    // border a filled shape would come out a quarter cell larger on each side; carved shapes keep it.
+    const set = new Set(points.map(([x, y]) => `${x},${y}`));
+    const inner = points.filter(([x, y]) => set.has(`${x - 1},${y}`) && set.has(`${x + 1},${y}`) && set.has(`${x},${y - 1}`) && set.has(`${x},${y + 1}`));
+    return inner.length ? setPoints(t, stack, 'solid', inner.map(([x, y]) => [x, y, ROCK])) : t;
+  }
   const carved = setPoints(t, stack, 'solid', points.map(([x, y]) => [x, y, HOLLOW]));
   return setPoints(carved, stack, 'solidStyle', points.map(([x, y]) => [x, y, ROCK_STYLE[style]]));
 }
@@ -338,14 +344,41 @@ function dropStraight(points: Pt[], closed: boolean): Pt[] {
 export const FIELD_BORDER = 1;
 export const FIELD_SIDE = BLOCK_POINTS + 2 * FIELD_BORDER;
 /**
+ * On a storey untouched is nothing (E-92): it closes the rooms carved into it like rock, but shows
+ * as rock only this many quarter cells round them – behind their walls; the storey's footprint
+ * reaches as far.
+ */
+export const VOID_RIM = 2;
+
+/**
  * What the rock of block (bx, by) is drawn from: per quarter cell (with a border of one from the
  * neighbours, so blocks meet without a seam) 255 where rock – unknown counting as untouched
- * ground (the TV's, under fog anyway) – and 0 elsewhere.
+ * ground (the TV's, under fog anyway) – and 0 elsewhere. `rockVoid` (a storey): untouched counts
+ * only within `VOID_RIM` of a room.
  */
-export function rockField(source: CliffSource, rockGround: boolean, bx: number, by: number): Uint8Array {
+export function rockField(source: CliffSource, rockGround: boolean, bx: number, by: number, rockVoid = false): Uint8Array {
   const out = new Uint8Array(FIELD_SIDE * FIELD_SIDE);
   const ox = bx * BLOCK_POINTS - FIELD_BORDER;
   const oy = by * BLOCK_POINTS - FIELD_BORDER;
+  if (rockVoid) {
+    // The rooms around, as far as the rim reaches beyond the field.
+    const r = VOID_RIM;
+    const side = FIELD_SIDE + 2 * r;
+    const room = new Uint8Array(side * side);
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) room[y * side + x] = isRoom(cellKind(source, true, ox - r + x, oy - r + y)) ? 1 : 0;
+    const nearRoom = (x: number, y: number) => {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (room[(y + r + dy) * side + (x + r + dx)]) return true;
+      return false;
+    };
+    for (let y = 0; y < FIELD_SIDE; y++)
+      for (let x = 0; x < FIELD_SIDE; x++) {
+        if (room[(y + r) * side + (x + r)]) continue;
+        const filled = cellKind(source, false, ox + x, oy + y) === ROCK_CELL;
+        const known = cellKind(source, true, ox + x, oy + y) !== UNKNOWN_CELL;
+        out[y * FIELD_SIDE + x] = filled || (known && nearRoom(x, y)) ? 255 : 0;
+      }
+    return out;
+  }
   for (let y = 0; y < FIELD_SIDE; y++)
     for (let x = 0; x < FIELD_SIDE; x++) {
       const k = cellKind(source, rockGround, ox + x, oy + y);
@@ -370,4 +403,10 @@ export function rockAt(source: CliffSource, rockGround: boolean, grid: GridConfi
   const c = toCellSpace(grid, p);
   const k = cellKind(source, rockGround, Math.floor(c.x * SUBDIVISIONS), Math.floor(c.y * SUBDIVISIONS));
   return !isRoom(k);
+}
+
+/** The quarter cell (cx, cy): room in a style ('cave' | 'built'), or none (rock, not known). */
+export function roomCellStyle(source: CliffSource, rockGround: boolean, cx: number, cy: number): RockStyle | null {
+  const k = cellKind(source, rockGround, cx, cy);
+  return isRoom(k) ? (k - 1 === ROCK_STYLE.built ? 'built' : 'cave') : null;
 }

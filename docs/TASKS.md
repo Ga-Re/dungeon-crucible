@@ -1439,6 +1439,22 @@ Branch: `feature/procedural-forge-phase-0`.
   ein Klick Türen und Fallgitter, eine Geheimtür wird zuerst gefunden; für den DM sind Geheimtüren markiert.
   Geprüft: 938 Tests, Build mit Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Türen in
   Wandlinie und Felsgang). DM 2026-11-28: passt. Offen für d: Durchbruch als „schwieriges Gelände“ markieren.
+  ◐ **d)** Räume (`core/build/rooms.ts`): Hohlräume des Felses in der Kartenfläche, je Viertelfeld; Wandlinien,
+  geschlossene Türen, ungefundene Geheimtüren, Fenster, Schießscharten und herabgelassene Fallgitter trennen; je Raum
+  Umriss (mit Löchern), Fläche, Stil, Beschriftungspunkt. Raumeinträge (`rooms`, Karte v16) über den Ankerpunkt:
+  Name und Boden im Eigenschaften-Panel (Auswählen klickt einen Raum an, die Auswahl zeigt den Umriss, der Name
+  steht im Raum), verwaiste Einträge mit Hinweis; „Raum aufdecken“ deckt einen erkannten Raum auf, wo kein Bereich
+  ist. Leck-Prüfung: die bestehende Sichtprüfung sieht die neuen Wände schon. Böden (`core/build/floors.ts`,
+  `render/pixi/floorLayer.ts`): gemauert Steinplatten, Höhle natürlicher Boden, Wahl pro Raum (Steinplatten,
+  Holzdielen längs der längeren Seite, Höhle); gemalte Bodenklassen gehen vor. Platten nach einem Hash der Lage statt
+  WFC (DM und TV legen dasselbe), in **halben Feldern** (½ × ½ bis 1 × 1 Feld) statt Viertelfeldern – zur Abnahme.
+  TV: Böden nur im Erkundeten, außerhalb unentdeckter geheimer Bereiche. Stockwerk-Grundfläche: auf einem Stockwerk
+  schließt Unberührtes Räume wie Fels, zeigt sich aber nur als schmaler Fels hinter ihren Wänden (`VOID_RIM`); die
+  ausgehöhlten Räume samt diesem Rand zählen zur gezeichneten Grundfläche dazu – am TV nur die, die er kennen darf
+  (Frame v10: `rockVoid`, `floors`). Eine leere Grundfläche schneidet nicht mehr mit einem alten Ausschnitt.
+  Durchbruch: schraffierter Bereich (ein Feld zu jeder Seite) nur im DM-Overlay. Geprüft: 954 Tests, Build mit
+  Tisch-Bundle-Prüfung, Bildvergleiche (zwei neue Szenen: Holzdielen, Stockwerk), echte App (Raum benennen, Holzboden,
+  Keller aus einem Raum, Durchbruch). Offen: Abnahme durch den DM.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

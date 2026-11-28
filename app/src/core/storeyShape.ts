@@ -1,16 +1,17 @@
 /**
  * Storeys (DC-020, E-40): the area a storey covers and the storeys beneath it. A storey covers
- * the area drawn for it by hand (from the rasters again with DC-129); outside it, the storey below
- * shows (blurred). The map itself covers everything, so nothing beneath it shows. Pure.
+ * the area drawn for it by hand and the rooms carved into it (E-92, `hollowFootprint`); outside
+ * it, the storey below shows (blurred). The map itself covers everything, so nothing beneath it
+ * shows. Pure.
  */
 import { union, type Geom } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import type { Polygon } from './poly/types';
 import type { MapStorey } from './sidecar';
 
-/** The area `storey` covers (map px): its hand-drawn footprint, joined. */
-export function storeyFootprint(storey: MapStorey): Polygon[] {
-  const parts: Polygon[] = [...storey.footprint];
+/** The area `storey` covers (map px): its hand-drawn footprint and `hollows` (its carved rooms), joined. */
+export function storeyFootprint(storey: MapStorey, hollows: readonly Polygon[] = []): Polygon[] {
+  const parts: Polygon[] = [...storey.footprint, ...hollows];
   if (!parts.length) return [];
   try {
     return fromClip(union(asGeom([parts[0]]) as Geom, ...parts.slice(1).map((p) => asGeom([p]) as Geom)) as [number, number][][][]);

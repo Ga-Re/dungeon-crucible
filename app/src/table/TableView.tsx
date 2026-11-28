@@ -170,7 +170,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const origin = f.map.drawnOrigin ?? { x: 0, y: 0 };
         r.setTerrain(
           ras
-            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
+            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
             : null,
         );
         // Stairs (E-44) as pictures drawn here from their place – under the fog like the assets.
@@ -183,11 +183,12 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
       }
       r.setCamera(camera);
-      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn.
-      const key = f.storeyClip ? JSON.stringify([camera, s, f.storeyClip]) : '';
+      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn. None yet:
+      // not cut (an empty path is no valid clip and would leave the last one standing).
+      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip]) : '';
       if (key !== clipKey) {
         clipKey = key;
-        host.style.clipPath = f.storeyClip ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
+        host.style.clipPath = f.storeyClip?.length ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
       }
       drawOverlay(overlay, f, camera, s, now - latest.receivedAt);
       host.style.visibility = 'visible';

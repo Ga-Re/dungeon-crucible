@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID, type GridConfig } from '../../grid';
 import { BLOCK_CELLS, SUBDIVISIONS } from './block';
 import { emptyTerrain, pointOf, shownStack, type TerrainState } from './state';
-import { applyRock, FIELD_BORDER, RockCache, FIELD_SIDE, HOLLOW, ROCK, rockField, rockLines, rockWalls, roomPoints, ROCK_STYLE } from './rock';
+import { applyRock, FIELD_BORDER, RockCache, FIELD_SIDE, HOLLOW, ROCK, rockField, rockLines, rockWalls, roomPoints, ROCK_STYLE, VOID_RIM } from './rock';
 import { UNKNOWN_STEP } from './tvRaster';
 import { withPoints } from './block';
 
@@ -183,6 +183,22 @@ describe('the rock field a block is drawn from', () => {
     const f = field(dungeon([[0, 0, 33, 3, 'cave']]));
     expect(at(f, -1, 1)).toBe(255);
     expect(at(f, BLOCK_CELLS * SUBDIVISIONS, 1)).toBe(0);
+  });
+
+  it('on a storey untouched shows as rock only round its rooms; filled rock everywhere', () => {
+    let t = dungeon([[2, 2, 5, 4, 'built']]);
+    t = applyRock(t, S, roomPoints('rect', [{ x: 1000, y: 1000 }, { x: 1200, y: 1200 }], grid), 'fill', 'built');
+    const f = rockField({ blocks: shownStack(t, S, []), missingIsUnknown: false }, true, 0, 0, true);
+    const q = SUBDIVISIONS;
+    expect(at(f, 3 * q, 3 * q)).toBe(0);
+    // Behind the wall: within the rim.
+    expect(at(f, 5 * q, 3 * q)).toBe(255);
+    expect(at(f, 5 * q + VOID_RIM - 1, 3 * q)).toBe(255);
+    // Beyond it: nothing.
+    expect(at(f, 5 * q + VOID_RIM + 1, 3 * q)).toBe(0);
+    expect(at(f, 8 * q, 8 * q)).toBe(0);
+    // Filled rock shows wherever it is.
+    expect(at(f, 11 * q, 11 * q)).toBe(255);
   });
 
   it('on the TV unknown counts as untouched ground: rock on rock ground, open elsewhere', () => {

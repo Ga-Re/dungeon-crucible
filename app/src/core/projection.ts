@@ -13,13 +13,15 @@ import type { Scene } from './scene';
 import type { TransitionPlay } from './transition';
 import { stairsOn } from './stairs';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
-import { intersection } from 'polyclip-ts';
+import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, stepFtSchema, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './build/terrainKeys';
 import { isInside } from './poly/fog';
 import type { Point } from './geometry';
 import { clipWallLines, tvWallLines, type TvWallLine } from './build/wallLines';
 import { tvOpenings, type PlacedOpening } from './build/openings';
+import type { FloorChoice } from './build/floors';
+import { ROOM_FLOORS } from './build/terrainKeys';
 
 export const FRAME_VERSION = 10;
 
@@ -99,6 +101,7 @@ export const StoreyFrameSchema = z.object({
         lightAngle: z.number(),
         /** Untouched ground is rock, and how rock looks (E-92). */
         rockGround: z.boolean(),
+        rockVoid: z.boolean(),
         rockLook: z.enum(ROCK_LOOKS),
         blocks: z.record(z.string().regex(BLOCK_KEY), z.string().regex(/^[0-9a-f]{16}$/)),
       })
@@ -113,6 +116,8 @@ export const StoreyFrameSchema = z.object({
         towers: z.array(z.object({ x: z.number(), y: z.number() })).max(5000),
       })
       .nullable(),
+    /** Rooms' own floors (E-92): their outlines cut to what the players explored, outside undiscovered secret areas. */
+    floors: z.array(z.object({ kind: z.enum(ROOM_FLOORS), polygons: z.array(polygonSchema).max(500), along: z.enum(['x', 'y']) })).max(2000),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
     openings: z
       .array(
@@ -203,8 +208,8 @@ export interface ProjectionOptions {
   cut?: { n: number; play: TransitionPlay; ms: number };
   /** The terrain the TV may know (`tvRaster`): its checksums by block; none: no terrain. */
   /** Wall lines (cut at their openings, a secret door not found left whole) and openings as the DM's side worked them out (E-92); the TV gets what it may know of them. */
-  structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[] } | null;
-  raster?: { stepFt: 5 | 10 | 15 | 20; palette: readonly (TerrainBiome | null)[]; perspective: number; erosion: boolean; lightAngle: number; rockGround: boolean; rockLook: RockLook; blocks: Readonly<Record<string, string>> } | null;
+  structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[]; floors: readonly FloorChoice[] } | null;
+  raster?: { stepFt: 5 | 10 | 15 | 20; palette: readonly (TerrainBiome | null)[]; perspective: number; erosion: boolean; lightAngle: number; rockGround: boolean; rockVoid: boolean; rockLook: RockLook; blocks: Readonly<Record<string, string>> } | null;
 }
 
 /** Light for the players: only inside what they see now, so a light in remembered or hidden areas gives nothing away. */
@@ -228,14 +233,28 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
  * outside undiscovered secret areas – from the lines and openings the DM's side worked out
  * (`structures`: the openings in rock need its rock), else from the map's lines alone.
  */
-function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map'], 'wallLines' | 'openings'> {
+function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map'], 'wallLines' | 'openings' | 'floors'> {
   const open = openArea(scene.fog, o.visible);
   const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
   const s = o.structures;
-  if (!s) return { wallLines: tvWallLines(scene.map.intent?.wallLines ?? [], scene.map.storey, scene.map.grid, open, locked), openings: [] };
+  if (!s) return { wallLines: tvWallLines(scene.map.intent?.wallLines ?? [], scene.map.storey, scene.map.grid, open, locked), openings: [], floors: [] };
   const lines = clipWallLines(s.lines, open, locked);
   const towers = s.towers.filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y])).map((p) => ({ x: p.x, y: p.y }));
-  return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked) };
+  // A floor's outline only where it was explored: it says no more than the explored floor shows.
+  const known = (ps: readonly Polygon[]): Polygon[] => {
+    if (!open.length || !ps.length) return [];
+    try {
+      const shown = intersection(asGeom(ps), asGeom(open));
+      return fromClip(locked.length ? difference(shown, asGeom(locked)) : shown);
+    } catch {
+      return [];
+    }
+  };
+  const floors = s.floors.flatMap((f) => {
+    const polygons = known(f.polygons);
+    return polygons.length ? [{ kind: f.kind, polygons, along: f.along }] : [];
+  });
+  return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked), floors };
 }
 
 export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFrame {
@@ -264,7 +283,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       showGrid: o.showGrid,
       drawnOrigin: scene.map.drawn ? { x: scene.map.origin?.x ?? 0, y: scene.map.origin?.y ?? 0 } : null,
       ...tvStructures(scene, o),
-      raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
+      raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockVoid: o.raster.rockVoid, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
       ...(scene.map.look?.crop || scene.map.look?.adjust ? { look: { ...(scene.map.look.crop ? { crop: { ...scene.map.look.crop } } : {}), ...(scene.map.look.adjust ? { adjust: { ...scene.map.look.adjust } } : {}) } } : {}),
     },
     fog: {

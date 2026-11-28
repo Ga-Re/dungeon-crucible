@@ -54,6 +54,7 @@ import {
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
   roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
+  selectRoom, roomsOf, ownTerrainShown, revealRoomAt, selectedRoomNow, roomEntryOf, orphanedRoomEntries,
   placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -267,7 +268,8 @@ function DmMap() {
         const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}|${getVersion()}`;
         if (camKey !== lastCam) {
           lastCam = camKey;
-          canvas.style.clipPath = fp ? `path(evenodd, '${screenPath(fp, v2)}')` : '';
+          // None yet: not cut (an empty path is no valid clip and would leave the last one standing).
+          canvas.style.clipPath = fp?.length ? `path(evenodd, '${screenPath(fp, v2)}')` : '';
           const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
           r.setCamera({ centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot });
         }
@@ -411,6 +413,7 @@ function DmMap() {
       wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
       wallLineSelection: wallLineSelectionOf(),
       openingGhost: state.tool === 'opening' ? openingGhost(mouse.current) : null,
+      rooms: roomOverlayOf(),
       openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
       heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
@@ -441,6 +444,18 @@ function DmMap() {
     const walls = c.walls.map((w) => (c.flip && w.kind === 'cliff' ? { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 } : w));
     const b = c.start ? wallTarget(mouse.current, altHeld.current) : null;
     return { kind: c.kind, walls, next: c.start && b ? (turn ? { a: b, b: c.start } : { a: c.start, b }) : null };
+  };
+
+  /** Rooms in the Map Forge (E-92): the selected one's outline, the names given, orphaned entries. */
+  const roomOverlayOf = (): OverlayState['rooms'] => {
+    if (state.ws !== 'forge' || state.layer !== 'map') return null;
+    const rooms = roomsOf(state.scene, ownTerrainShown());
+    const sel = selectedRoomNow();
+    const names = rooms.rooms.flatMap((r) => {
+      const e = roomEntryOf(state.scene, rooms, r);
+      return e?.name ? [{ at: r.label, name: e.name }] : [];
+    });
+    return { selected: sel ? sel.outline : null, names, orphans: orphanedRoomEntries().map((e) => ({ x: e.x, y: e.y })) };
   };
 
   /** The selected wall line with its points (E-92), in the Map Forge. */
@@ -681,7 +696,10 @@ function DmMap() {
           }
           if (state.selectedStairId) selectStair(null);
         }
-        selectZone(zoneAt(p));
+        const zone = zoneAt(p);
+        selectZone(zone);
+        // A room (E-92) in the Map Forge, where no area is: selected for its name and floor.
+        if (state.layer === 'map' && state.ws === 'forge') selectRoom(zone ? null : roomsOf(state.scene, ownTerrainShown()).at(p) ? p : null);
         return;
       }
       case 'light':
@@ -727,8 +745,10 @@ function DmMap() {
         return;
       }
       case 'reveal-room': {
+        // An area drawn there, else the room found there (E-92).
         const z = zoneAt(p);
         if (z) revealZone(z);
+        else revealRoomAt(p);
         return;
       }
       case 'wall':

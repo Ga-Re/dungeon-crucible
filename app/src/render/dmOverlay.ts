@@ -81,7 +81,9 @@ export interface OverlayState {
   wallLineSelection?: { points: readonly Point[]; closed: boolean; point: number | null } | null;
   /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
   openingGhost?: { a: Point; b: Point } | null;
-  openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean }[];
+  openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: readonly Point[] }[];
+  /** Rooms (E-92): the selected one's outline, the names given (at their label points), entries whose point lies in no room. */
+  rooms?: { selected: readonly Polygon[] | null; names: readonly { at: Point; name: string }[]; orphans: readonly Point[] } | null;
 }
 
 const labels = new WeakMap<readonly Polygon[], Point>();
@@ -398,10 +400,70 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
     g.restore();
   }
+  if (o.rooms) {
+    const r = o.rooms;
+    g.save();
+    if (r.selected) {
+      g.lineWidth = 2 * px;
+      g.setLineDash([8 * px, 5 * px]);
+      g.strokeStyle = 'rgba(90,160,255,.95)';
+      g.fillStyle = 'rgba(90,160,255,.1)';
+      g.beginPath();
+      for (const poly of r.selected)
+        for (const ring of [poly.outer, ...poly.holes]) {
+          ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+          g.closePath();
+        }
+      g.fill('evenodd');
+      g.stroke();
+      g.setLineDash([]);
+    }
+    for (const n of r.names) label(g, n.name, n.at.x, n.at.y, px);
+    g.strokeStyle = 'rgba(230,90,80,.95)';
+    g.lineWidth = 2 * px;
+    for (const p of r.orphans) {
+      g.beginPath();
+      g.moveTo(p.x - 6 * px, p.y - 6 * px);
+      g.lineTo(p.x + 6 * px, p.y + 6 * px);
+      g.moveTo(p.x + 6 * px, p.y - 6 * px);
+      g.lineTo(p.x - 6 * px, p.y + 6 * px);
+      g.stroke();
+    }
+    g.restore();
+  }
   if (o.openingMarks?.length) {
     g.save();
     g.lineWidth = 3 * px;
     for (const m of o.openingMarks) {
+      // Difficult terrain round a breach: hatched (DM only).
+      if (m.rough?.length) {
+        g.save();
+        g.beginPath();
+        m.rough.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+        g.closePath();
+        g.fillStyle = 'rgba(226,160,60,.12)';
+        g.fill();
+        g.setLineDash([5 * px, 4 * px]);
+        g.lineWidth = 1.5 * px;
+        g.strokeStyle = 'rgba(226,160,60,.85)';
+        g.stroke();
+        g.clip();
+        const xs = m.rough.map((p) => p.x);
+        const ys = m.rough.map((p) => p.y);
+        const x0 = Math.min(...xs);
+        const y0 = Math.min(...ys);
+        const span = Math.max(...xs) - x0 + Math.max(...ys) - y0;
+        g.setLineDash([]);
+        g.lineWidth = 1 * px;
+        g.strokeStyle = 'rgba(226,160,60,.6)';
+        g.beginPath();
+        for (let d = 0; d <= span; d += 9 * px) {
+          g.moveTo(x0 + d, y0);
+          g.lineTo(x0 + d - span, y0 + span);
+        }
+        g.stroke();
+        g.restore();
+      }
       if (!m.secret && !m.selected) continue;
       g.setLineDash(m.secret && !m.found ? [6 * px, 4 * px] : []);
       g.strokeStyle = m.selected ? 'rgba(90,160,255,.95)' : 'rgba(167,123,243,.95)';

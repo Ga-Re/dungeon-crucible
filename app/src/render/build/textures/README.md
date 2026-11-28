@@ -25,6 +25,8 @@ generated pattern, so every slot is optional. File name = slot, `.webp` (preferr
 | `band-<material>-<height>-<module>` | the face of a cliff seen from the front, strata running along it (E-90, `../cliffTextures.ts`): per material (`earth`, `granite`, `limestone`, `sandstone`, `desert-sandstone`, `clay`, `peat`, `cave-rock`, `ice`, `ashlar`, `rubble`, `brick`, `wood`), band height (`low`, `high`, `very-high`) and module (`a`, `b`, `c`, `crack`, `ledge`); every module starts and ends with the same columns of `a`, so any order joins | strip 1024 × 256 / 512 / 768 px, seamless along its width |
 | `terrain-ground-<biome>` | the ground of a terrain biome under and over its cliffs (E-87) | square, seamless, 512 px |
 | `line-<style>` | a line structure seen from above, cut out (transparent), seamless along its length (E-92, `../wallLineTextures.ts`): `palisade`, `fence`, `drystone`, `hedge`, `castle` (the top of a castle wall with battlements) | strip 1024 px wide, 80–208 px tall |
+| `door-wood`, `door-iron`, `door-portcullis`, `door-window` | a closed door leaf (wood, iron), a portcullis in its stone grooves, a window in its stone frame – seen from above, cut out, lying along their width (E-92, `../../pixi/openingLayer.ts`) | 512 px wide |
+| `part-pillar-top`, `part-rubble` | the top of a square stone pillar (jambs, archways) and a heap of rubble (breaches), seen from above, cut out | square, 512 px |
 | `part-tower` | the open top of a round castle tower seen from above, cut out | square, 512 px, transparent background |
 | `terrain-<biome>-<class>` | a ground class as the biome shows it (E-88): `grass`, `tallgrass`, `earth`, `rock`, `gravel`, `moss`, `leaves`, `paving`, `snow` – only where the biome has the class (Teil B §13.1) | square, seamless, 512 px |
 
@@ -59,3 +61,5 @@ its higher bands after its low one, the other modules as edits of A at the same 
 columns offline (built walls over a few pixels only, so posts and joints do not double).
 The five line strips and the tower (E-92, DC-129b) were generated the same way on 2026-11-28: first on ground, then
 edited by Higgsfield onto a plain white background, cut out (white made transparent) and made seamless offline.
+The four opening pictures, the pillar and the rubble (E-92, DC-129c) were generated the same way on 2026-11-28, directly
+on a plain white background, and cut out offline.

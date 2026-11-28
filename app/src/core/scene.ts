@@ -258,6 +258,8 @@ export interface Scene {
   effectsOn: Record<string, boolean>;
   /** Doors of placed assets by door id (`<placement>:door`, inside `<placement>:in<n>`; E-29) → open. Not listed: closed. */
   assetDoorsOpen: Record<string, boolean>;
+  /** Openings of the map's intent (E-92): `<id>` → open, `<id>:found` → a secret door found. Not listed: closed, not found. */
+  openingsOpen: Record<string, boolean>;
   /** Houses showing their interior (E-29), by placement id. Not listed: outside. */
   interiorsOn: Record<string, boolean>;
   /** What this scene hides of the map's drawing (E-59): elements by id, derived objects by key; none in the Map Forge. */

@@ -19,9 +19,11 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, updateWallLine, deleteSelectedWallLine, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
+import { OPENING_LOOKS } from '../core/build/openings';
+import { OpeningFields } from './OpeningCommandPanel';
 import type { WallLine } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -262,6 +264,7 @@ function MapProperties() {
   const selSound = useStore((s) => s.selectedSoundId);
   const selStair = useStore((s) => s.selectedStairId);
   const selLine = useStore((s) => s.selectedWallLine?.id ?? null);
+  const selOpening = useStore((s) => s.selectedOpening);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -298,7 +301,9 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {selLine ? (
+      {selOpening ? (
+        <OpeningProperties id={selOpening} />
+      ) : selLine ? (
         <WallLineProperties id={selLine} />
       ) : selStair ? (
         <StairProperties id={selStair} />
@@ -315,6 +320,27 @@ function MapProperties() {
         </>
       ) : <p className="hint">{t('props.noSelection')}</p>}
     </div>
+  );
+}
+
+/** The selected opening (Map Forge, E-92): kind and look, width in a wall line, delete. */
+function OpeningProperties({ id }: { id: string }) {
+  const { t } = useI18n();
+  const o = useStore((s) => s.scene.map.intent?.openings?.find((x) => x.id === id));
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!o) return null;
+  const value = { kind: o.kind, material: o.material ?? OPENING_LOOKS[o.kind].material, secret: o.secret, hinge: o.hinge ?? 'start', opensTo: o.opensTo ?? 'left' } as const;
+  return (
+    <>
+      <div className="row"><label>{t('opening.title')}</label><span>{t(`opening.kind.${o.kind}` as MessageKey)}</span></div>
+      <OpeningFields value={value} onChange={(patch) => updateOpening(id, patch)} />
+      {o.wall && (
+        <div className="row"><label htmlFor="op-width">{t('opening.width')}</label>
+          <input id="op-width" type="number" min={0.25} max={6} step={0.25} value={Number((o.width / cell).toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v >= 0.25 && v <= 6) updateOpening(id, { width: v * cell }); }} />
+        </div>
+      )}
+      <button className="btn sm danger" onClick={() => deleteSelectedOpening()}><Icon name="trash" />{t('opening.delete')}</button>
+    </>
   );
 }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID, type GridConfig } from '../grid';
 import type { WallLine } from './intent';
-import { clipWallLines, shownWallLines, wallLineShadows, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallLineWalls } from './wallLines';
+import { clipWallLines, shownWallLines, wallLineShadows, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallPieceWalls } from './wallLines';
+import { cutWallLines } from './openings';
 
 /**
  * Wall lines (E-48, E-64, E-92, Teil B §16.1, §17.2): thin walls and line structures drawn as
@@ -34,20 +35,17 @@ describe('drawing a wall line', () => {
 });
 
 describe('what a wall line does', () => {
+  const walls = (l: WallLine) => wallPieceWalls(cutWallLines([l], []));
+
   it('a blocking style is a wall of sight along its line, each segment its own', () => {
-    const walls = wallLineWalls([line([[1, 1], [5, 1], [5, 4]])]);
-    expect(walls).toHaveLength(2);
-    expect(walls[0]).toMatchObject({ id: 'wl-a:0', kind: 'wall', x1: 100, y1: 100, x2: 500, y2: 100 });
+    const w = walls(line([[1, 1], [5, 1], [5, 4]]));
+    expect(w).toHaveLength(2);
+    expect(w[0]).toMatchObject({ id: 'wl-a:0', kind: 'wall', x1: 100, y1: 100, x2: 500, y2: 100 });
   });
 
   it('a fence or dry stone wall blocks no sight; a closed line has its closing segment', () => {
-    expect(wallLineWalls([line([[1, 1], [5, 1]], { style: 'fence' })])).toEqual([]);
-    expect(wallLineWalls([line([[1, 1], [5, 1], [5, 4]], { closed: true })])).toHaveLength(3);
-  });
-
-  it('only the lines of the storey shown', () => {
-    expect(wallLineWalls([line([[1, 1], [5, 1]], { storey: 'cellar' })], 'cellar')).toHaveLength(1);
-    expect(wallLineWalls([line([[1, 1], [5, 1]], { storey: 'cellar' })])).toEqual([]);
+    expect(walls(line([[1, 1], [5, 1]], { style: 'fence' }))).toEqual([]);
+    expect(walls(line([[1, 1], [5, 1], [5, 4]], { closed: true }))).toHaveLength(3);
   });
 });
 

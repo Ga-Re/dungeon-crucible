@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { idSchema } from '../documents';
 import { polygonSchema } from '../poly/types';
-import { BLOCK_KEY, biomePaletteSchema, ROCK_LOOKS, stepFtSchema, WALL_LINE_STYLES, type TerrainBiome } from './terrainKeys';
+import { BLOCK_KEY, biomePaletteSchema, OPENING_KINDS, ROCK_LOOKS, stepFtSchema, WALL_LINE_STYLES, type TerrainBiome } from './terrainKeys';
 import type { FogBiome, MapType } from '../scene';
 
 const id = idSchema;
@@ -20,7 +20,7 @@ const point = z.object({ x: z.number(), y: z.number() });
 
 /* ---------------------------------------------------------------- terrain (E-46, E-49, E-55, E-58) */
 
-export { BLOCK_KEY, ROCK_LOOKS, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './terrainKeys';
+export { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './terrainKeys';
 const blockKey = z.string().regex(BLOCK_KEY, 'block key must be <bx>_<by>');
 const base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'must be Base64');
 
@@ -84,7 +84,6 @@ export const wallLineSchema = z.object({
 export type WallLine = z.infer<typeof wallLineSchema>;
 
 /** Teil B §16.5. Open, closed and found are scene state (`doors[id]`, `<id>:found`, A.4). */
-export const OPENING_KINDS = ['door', 'double-door', 'portcullis', 'window', 'arrow-slit', 'archway', 'breach'] as const;
 const SECRET_KINDS: readonly string[] = ['door', 'double-door'];
 
 export const openingSchema = z

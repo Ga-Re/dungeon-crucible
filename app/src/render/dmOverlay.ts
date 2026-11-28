@@ -79,6 +79,9 @@ export interface OverlayState {
   /** "Wandlinie" (E-92): the line so far and where its next point would go; the selected line with its points. */
   wallLineDraft?: { points: readonly Point[]; next: Point | null } | null;
   wallLineSelection?: { points: readonly Point[]; closed: boolean; point: number | null } | null;
+  /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
+  openingGhost?: { a: Point; b: Point } | null;
+  openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean }[];
 }
 
 const labels = new WeakMap<readonly Polygon[], Point>();
@@ -389,6 +392,37 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.setLineDash([]);
     g.fillStyle = 'rgba(226,160,60,.95)';
     for (const p of pts) {
+      g.beginPath();
+      g.arc(p.x, p.y, 4 * px, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+  if (o.openingMarks?.length) {
+    g.save();
+    g.lineWidth = 3 * px;
+    for (const m of o.openingMarks) {
+      if (!m.secret && !m.selected) continue;
+      g.setLineDash(m.secret && !m.found ? [6 * px, 4 * px] : []);
+      g.strokeStyle = m.selected ? 'rgba(90,160,255,.95)' : 'rgba(167,123,243,.95)';
+      g.beginPath();
+      g.moveTo(m.a.x, m.a.y);
+      g.lineTo(m.b.x, m.b.y);
+      g.stroke();
+    }
+    g.restore();
+  }
+  if (o.openingGhost) {
+    const { a, b } = o.openingGhost;
+    g.save();
+    g.lineWidth = 4 * px;
+    g.strokeStyle = 'rgba(226,160,60,.95)';
+    g.beginPath();
+    g.moveTo(a.x, a.y);
+    g.lineTo(b.x, b.y);
+    g.stroke();
+    g.fillStyle = 'rgba(226,160,60,.95)';
+    for (const p of [a, b]) {
       g.beginPath();
       g.arc(p.x, p.y, 4 * px, 0, Math.PI * 2);
       g.fill();

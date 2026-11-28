@@ -165,6 +165,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             ],
           },
           { label: 'group.wallLines', buttons: [{ id: 'wallline:draw', icon: 'wallline', label: 'tool.wallLine' }] },
+          { label: 'group.openings', buttons: [{ id: 'opening:place', icon: 'door', label: 'tool.opening' }] },
           { label: 'group.snapping', buttons: [{ id: 'toggle:quarter', icon: 'quarter', label: 'tool.quarterSnap' }] },
         ],
       },

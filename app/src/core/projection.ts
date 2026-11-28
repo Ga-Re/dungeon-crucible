@@ -15,8 +15,11 @@ import { stairsOn } from './stairs';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
-import { BLOCK_KEY, ROCK_LOOKS, stepFtSchema, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './build/terrainKeys';
-import { tvWallLines } from './build/wallLines';
+import { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, stepFtSchema, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './build/terrainKeys';
+import { isInside } from './poly/fog';
+import type { Point } from './geometry';
+import { clipWallLines, tvWallLines, type TvWallLine } from './build/wallLines';
+import { tvOpenings, type PlacedOpening } from './build/openings';
 
 export const FRAME_VERSION = 10;
 
@@ -110,6 +113,20 @@ export const StoreyFrameSchema = z.object({
         towers: z.array(z.object({ x: z.number(), y: z.number() })).max(5000),
       })
       .nullable(),
+    /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
+    openings: z
+      .array(
+        z.object({
+          kind: z.enum(OPENING_KINDS),
+          a: z.object({ x: z.number(), y: z.number() }),
+          b: z.object({ x: z.number(), y: z.number() }),
+          open: z.boolean(),
+          hinge: z.enum(['start', 'end']),
+          opensTo: z.enum(['left', 'right']),
+          material: z.enum(['wood', 'iron', 'stone']),
+        }),
+      )
+      .max(5000),
     /** How the picture is cut and adjusted (E-42); its turn is in `rotation`. Numbers only. */
     look: z.object({ crop: z.object({ x: z.number(), y: z.number(), w: z.number().positive(), h: z.number().positive() }).optional(), adjust: z.object({ brightness: z.number(), contrast: z.number(), saturation: z.number(), hue: z.number() }).optional() }).optional(),
   }),
@@ -185,6 +202,8 @@ export interface ProjectionOptions {
   /** The TV's last change of picture (DC-105); none: no transition yet. */
   cut?: { n: number; play: TransitionPlay; ms: number };
   /** The terrain the TV may know (`tvRaster`): its checksums by block; none: no terrain. */
+  /** Wall lines (cut at their openings, a secret door not found left whole) and openings as the DM's side worked them out (E-92); the TV gets what it may know of them. */
+  structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[] } | null;
   raster?: { stepFt: 5 | 10 | 15 | 20; palette: readonly (TerrainBiome | null)[]; perspective: number; erosion: boolean; lightAngle: number; rockGround: boolean; rockLook: RockLook; blocks: Readonly<Record<string, string>> } | null;
 }
 
@@ -202,6 +221,21 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
   };
   const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.flicker ? { flicker: l.flicker } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
+}
+
+/**
+ * The wall lines and openings the TV may know (E-85, E-92): cut to what the players explored and
+ * outside undiscovered secret areas – from the lines and openings the DM's side worked out
+ * (`structures`: the openings in rock need its rock), else from the map's lines alone.
+ */
+function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map'], 'wallLines' | 'openings'> {
+  const open = openArea(scene.fog, o.visible);
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const s = o.structures;
+  if (!s) return { wallLines: tvWallLines(scene.map.intent?.wallLines ?? [], scene.map.storey, scene.map.grid, open, locked), openings: [] };
+  const lines = clipWallLines(s.lines, open, locked);
+  const towers = s.towers.filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y])).map((p) => ({ x: p.x, y: p.y }));
+  return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked) };
 }
 
 export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFrame {
@@ -229,7 +263,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       grid: { type: g.type, cellWidth: g.cellWidth, cellHeight: g.cellHeight, originX: g.originX, originY: g.originY, rotationDeg: g.rotationDeg, feetPerCell: g.feetPerCell },
       showGrid: o.showGrid,
       drawnOrigin: scene.map.drawn ? { x: scene.map.origin?.x ?? 0, y: scene.map.origin?.y ?? 0 } : null,
-      wallLines: tvWallLines(scene.map.intent?.wallLines ?? [], scene.map.storey, scene.map.grid, openArea(scene.fog, o.visible), [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape)),
+      ...tvStructures(scene, o),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
       ...(scene.map.look?.crop || scene.map.look?.adjust ? { look: { ...(scene.map.look.crop ? { crop: { ...scene.map.look.crop } } : {}), ...(scene.map.look.adjust ? { adjust: { ...scene.map.look.adjust } } : {}) } } : {}),
     },

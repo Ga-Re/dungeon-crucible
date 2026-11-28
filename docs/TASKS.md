@@ -1425,6 +1425,20 @@ Branch: `feature/procedural-forge-phase-0`.
   Türme 35); weich und einmal gedeckt (in eine eigene grobe Textur gezeichnet); im Fels-Untergrund keine Sonne. Zaun (DM):
   kein durchgehender Schatten – jeder Pfosten wirft einen kurzen, die Latten liegen als dünne Linien versetzt am
   Boden (Lage der Pfosten und Latten im Bild `line-fence` gemessen).
+  ◐ **c)** Öffnungen (`core/build/openings.ts`): in einer Wandlinie auf der Linie am nächsten Punkt, so breit wie
+  gesetzt; ohne Linie quer im Felsgang, von Fels zu Fels die kürzeste Spanne (gerade oder diagonal). Sicht nach Art
+  und Zustand (O-A2): Tür zu sperrt, offen frei; Geheimtür ist Wand, bis sie gefunden ist; Fenster durchsichtig;
+  Schießscharte nur aus einem Feld davor (neue Wandart `slit`); Fallgitter, Torbogen, Durchbruch frei. Öffnungen
+  schneiden ihre Lücke in die Linie (eine ungefundene Geheimtür nur für die Sicht). Zustand ist Szenenzustand
+  (`doors`: `<id>` offen, `<id>:found`). TV (E-85): nur im Erkundeten, nie eine ungefundene Geheimtür, ohne IDs.
+  Darstellung (`render/pixi/openingLayer.ts`): Türblatt (offen um 90° am Anschlag zur gewählten Seite), Doppeltür
+  zwei Blätter, Fallgitter (hochgezogen blass), Fenster, Schießscharte, Pfeiler an Zargen und Torbögen, Geröll im
+  Durchbruch; neue Bilder mit Higgsfield (Holz-, Eisentür, Fallgitter, Fenster, Pfeiler, Geröll). Tab BAUEN:
+  Öffnung (Befehls-Panel Art, Material, Geheim, Anschlag, Richtung; Vorschau an der Stelle, wo sie säße);
+  Auswählen: Öffnung wählen und verschieben, Entf löscht, Eigenschaften mit Breite; im Spiel öffnet und schließt
+  ein Klick Türen und Fallgitter, eine Geheimtür wird zuerst gefunden; für den DM sind Geheimtüren markiert.
+  Geprüft: 938 Tests, Build mit Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen). Offen: Abnahme durch den
+  DM, Prüfung in der echten App.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

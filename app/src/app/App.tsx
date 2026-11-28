@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startTerrainCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -159,6 +159,7 @@ function Ribbon() {
     if (b.id === 'area:create') return tool === 'area';
     if (b.id === 'walls:draw') return tool === 'wall';
     if (b.id === 'wallline:draw') return tool === 'wall-line';
+    if (b.id === 'opening:place') return tool === 'opening';
     if (b.id.startsWith('terrain:')) return flags.terrainTool === b.id.slice(8);
     if (b.id === 'toggle:quarter') return flags.quarter;
     if (b.id === 'toggle:heightLines') return flags.heightLines;
@@ -203,6 +204,7 @@ function Ribbon() {
       case 'terrain:rockFill': return startTerrainCommand('rockFill');
       case 'terrain:room': return startTerrainCommand('room');
       case 'wallline:draw': return startWallLineCommand();
+      case 'opening:place': return startOpeningCommand();
       case 'toggle:heightLines': return setHeightLines(!flags.heightLines);
       case 'toggle:quarter': return setTerrainQuarter(!flags.quarter);
       case 'leak:check': return setLeakCheck(!state.leakCheck);

@@ -5,6 +5,19 @@ import { shownStack } from '../core/build/terrain/state';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { VISUAL_SCENES, VISUAL_VIEW } from './scenes';
 import { shownWallLines } from '../core/build/wallLines';
+import { cutWallLines, placeOpenings } from '../core/build/openings';
+import type { VisualScene } from './scenes';
+
+/** The scene's wall lines cut at its openings, and the openings, as the DM's view draws them. */
+function structures(scene: VisualScene) {
+  if (!scene.wallLines && !scene.openings) return {};
+  const lines = scene.wallLines ?? [];
+  const placed = placeOpenings(scene.openings ?? [], lines, { source: { blocks: shownStack(scene.terrain, 'map', []), missingIsUnknown: false }, rockGround: !!scene.rock }, scene.grid, undefined, scene.openingState ?? {});
+  return {
+    walls: { lines: cutWallLines(lines, placed), towers: shownWallLines(lines, undefined, scene.grid).towers },
+    openings: placed.filter((o) => !(o.secret && !o.found)).map((o) => ({ kind: o.kind, a: o.a, b: o.b, open: o.open, hinge: o.hinge, opensTo: o.opensTo, material: o.material })),
+  };
+}
 
 async function main() {
   const name = new URLSearchParams(location.search).get('scene') ?? '';
@@ -26,7 +39,7 @@ async function main() {
     erosion: true,
     rockGround: !!scene.rock,
     rockLook: scene.rock?.look ?? 'rock',
-    ...(scene.wallLines ? { walls: shownWallLines(scene.wallLines, undefined, scene.grid) } : {}),
+    ...structures(scene),
     lightAngle: 45,
     area: { x: 0, y: 0, ...scene.map },
     overPicture: false,

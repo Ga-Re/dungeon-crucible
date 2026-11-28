@@ -13,6 +13,7 @@ import { AreaCommandPanel } from './AreaCommandPanel';
 import { WallCommandPanel } from './WallCommandPanel';
 import { TerrainCommandPanel } from './TerrainCommandPanel';
 import { WallLineCommandPanel } from './WallLineCommandPanel';
+import { OpeningCommandPanel } from './OpeningCommandPanel';
 import { brushOutline, snapLasso } from '../core/build/terrain/stepTool';
 import { assetShapes, footprintOf, hitsPlacement, ROTATE_STEP } from '../core/placement';
 import { drawnPlacements } from '../core/interiors';
@@ -53,6 +54,7 @@ import {
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
   roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
+  placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
@@ -68,7 +70,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine',
+  stair: 'hint.stair', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening',
 };
 
 type Drag =
@@ -77,6 +79,7 @@ type Drag =
   | { kind: 'measure'; a: Point; b: Point }
   | { kind: 'terrain' }
   | { kind: 'wall-line-point'; id: string; index: number; moved: boolean }
+  | { kind: 'opening-move'; id: string; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
   | { kind: 'area-corner'; at: VertexRef }
@@ -319,6 +322,9 @@ function DmMap() {
         else if (state.wallLineCommand) {
           if (!dropWallLinePoint()) cancelWallLineCommand();
           return;
+        } else if (state.openingCommand) {
+          endOpeningCommand();
+          return;
         }
         drag.current = null;
         polygonDraft.current = [];
@@ -351,6 +357,7 @@ function DmMap() {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (state.wallCommand) undoWallPoint();
         else if (state.wallLineCommand) dropWallLinePoint();
+        else if (state.selectedOpening) deleteSelectedOpening();
         else if (state.selectedWallLine) deleteSelectedWallLine();
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
@@ -403,6 +410,8 @@ function DmMap() {
       terrainDraft: terrainDraftOf(),
       wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
       wallLineSelection: wallLineSelectionOf(),
+      openingGhost: state.tool === 'opening' ? openingGhost(mouse.current) : null,
+      openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
       heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : null,
@@ -542,6 +551,10 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'opening':
+        // "Öffnung" (E-92): where its ghost shows.
+        placeOpening(p);
+        return;
       case 'wall-line':
         // "Wandlinie" (E-92): each press a point (Alt: any angle).
         addWallLinePoint(p, e.altKey);
@@ -583,6 +596,11 @@ function DmMap() {
           else selectLight(light);
           return;
         }
+        // An opening (E-92): a door or portcullis opens or shuts, a secret door is found first.
+        if (state.ws === 'play') {
+          const opening = openingAt(p, cell * 0.45);
+          if (opening && toggleOpening(opening)) return;
+        }
         if (state.ws === 'play') {
           const door = sightWalls(state.scene).find((w) => (w.kind === 'door' || w.kind === 'secret-door') && Math.hypot((w.x1 + w.x2) / 2 - p.x, (w.y1 + w.y2) / 2 - p.y) < cell * 0.45);
           if (door && (door.kind === 'door' || door.open)) {
@@ -612,6 +630,14 @@ function DmMap() {
         }
         if (state.layer === 'map') {
           const tol = HANDLE_PX / view.current.zoom;
+          // Openings (E-92): selected and dragged along their line or passage.
+          const opening = state.ws === 'forge' ? openingAt(p, tol) : null;
+          if (opening) {
+            selectOpening(opening);
+            drag.current = { kind: 'opening-move', id: opening, moved: false };
+            return;
+          }
+          if (state.selectedOpening) selectOpening(null);
           // Wall lines (E-92): a point is grabbed to move it, a line selected.
           const line = state.ws === 'forge' ? wallLineAt(p, tol) : null;
           if (line) {
@@ -781,6 +807,9 @@ function DmMap() {
     } else if (d.kind === 'fog-path' || d.kind === 'area-path') {
       const last = d.path[d.path.length - 1];
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
+    } else if (d.kind === 'opening-move') {
+      updateOpening(d.id, { x: p.x, y: p.y }, !d.moved);
+      d.moved = true;
     } else if (d.kind === 'wall-line-point') {
       moveWallLinePoint(d.id, d.index, p, e.altKey, !d.moved);
       d.moved = true;
@@ -927,6 +956,7 @@ function DmMap() {
       {ws === 'forge' && <WallCommandPanel />}
       {ws === 'forge' && <TerrainCommandPanel />}
       {ws === 'forge' && <WallLineCommandPanel />}
+      {ws === 'forge' && <OpeningCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

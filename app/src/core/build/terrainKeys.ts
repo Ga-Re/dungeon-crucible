@@ -18,6 +18,9 @@ export type RockLook = (typeof ROCK_LOOKS)[number];
 /** The styles of wall lines (E-48, E-64; Teil B §16.1, §17.2). */
 export const WALL_LINE_STYLES = ['stone', 'brick', 'wood', 'palisade', 'fence', 'drystone', 'hedge'] as const;
 
+/** The kinds of openings (Teil B §16.5). */
+export const OPENING_KINDS = ['door', 'double-door', 'portcullis', 'window', 'arrow-slit', 'archway', 'breach'] as const;
+
 /** Height of one step (E-46). */
 export const stepFtSchema = z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20)]);
 

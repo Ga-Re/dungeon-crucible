@@ -64,18 +64,6 @@ export function snapWallPoint(prev: Point | null, p: Point, grid: GridConfig, fr
   return toGrid(a.x + ux * steps, a.y + uy * steps);
 }
 
-/** The walls of sight of the lines on `storey` (none: the map itself) whose style blocks sight. */
-export function wallLineWalls(lines: readonly WallLine[], storey?: string): Wall[] {
-  const walls: Wall[] = [];
-  for (const line of lines) {
-    if ((line.storey ?? undefined) !== storey) continue;
-    if (!WALL_LINE_LOOKS[line.style].sight && !line.fortified) continue;
-    const pts = line.closed ? [...line.points, line.points[0]!] : line.points;
-    for (let i = 0; i + 1 < pts.length; i++) walls.push({ id: `${line.id}:${i}`, kind: 'wall', x1: pts[i]!.x, y1: pts[i]!.y, x2: pts[i + 1]!.x, y2: pts[i + 1]!.y });
-  }
-  return walls;
-}
-
 /** Where a castle wall's towers stand (map px): its corners, its ends, and evenly along runs longer than six cells. */
 export function towerPoints(line: WallLine, grid: GridConfig): Point[] {
   if (!line.fortified) return [];
@@ -131,7 +119,7 @@ export interface TvWallLine {
  * an edge of either; a piece keeps its line's look, not its id. A closed line comes back as an open
  * one round (its first point again at its end).
  */
-export function clipWallLines(lines: readonly WallLine[], open: readonly Polygon[], locked: readonly Polygon[]): TvWallLine[] {
+export function clipWallLines(lines: readonly (Pick<WallLine, 'points' | 'style' | 'thickness'> & { closed?: boolean; fortified?: boolean })[], open: readonly Polygon[], locked: readonly Polygon[]): TvWallLine[] {
   if (!open.length) return [];
   const rings = [...open, ...locked].flatMap((p) => [p.outer, ...p.holes]);
   const shown = (p: Point) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]);
@@ -317,4 +305,19 @@ export function wallLineShadows(input: { lines: readonly TvWallLine[]; towers: r
     out.push(hull([...ring, ...ring.map((c) => ({ x: c.x + dir.x * towerLen, y: c.y + dir.y * towerLen }))]));
   }
   return out;
+}
+
+/** The walls of sight of line pieces (`cutWallLines`, every opening cut out) whose style blocks sight. */
+export function wallPieceWalls(pieces: readonly (TvWallLine & { id: string })[]): Wall[] {
+  const walls: Wall[] = [];
+  const count = new Map<string, number>();
+  for (const piece of pieces) {
+    if (!WALL_LINE_LOOKS[piece.style].sight && !piece.fortified) continue;
+    for (let i = 0; i + 1 < piece.points.length; i++) {
+      const n = count.get(piece.id) ?? 0;
+      count.set(piece.id, n + 1);
+      walls.push({ id: `${piece.id}:${n}`, kind: 'wall', x1: piece.points[i]!.x, y1: piece.points[i]!.y, x2: piece.points[i + 1]!.x, y2: piece.points[i + 1]!.y });
+    }
+  }
+  return walls;
 }

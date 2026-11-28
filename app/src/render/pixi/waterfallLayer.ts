@@ -34,6 +34,20 @@ const LIP_CELLS = 0.4;
 /** How far (cells) the spray reaches up over the fall's foot, hiding where it ends (DM 2026-11-28). */
 const OVER_CELLS = 0.45;
 
+/** `band` with each top vertex moved `d` px further from its foot: up over the edge. */
+function withTopRaised(band: BandMesh, d: number): BandMesh {
+  const positions = Float32Array.from(band.positions);
+  // Vertices come in pairs: top, then foot.
+  for (let i = 0; i + 3 < positions.length; i += 4) {
+    const dx = positions[i]! - positions[i + 2]!;
+    const dy = positions[i + 1]! - positions[i + 3]!;
+    const len = Math.hypot(dx, dy) || 1;
+    positions[i] = positions[i]! + (dx / len) * d;
+    positions[i + 1] = positions[i + 1]! + (dy / len) * d;
+  }
+  return { ...band, positions };
+}
+
 /** `points` moved `d` px to their upper side (the left, higher ground). */
 function upward(points: readonly Pt[], d: number): Pt[] {
   return points.map((p, i) => {
@@ -174,10 +188,11 @@ export function createWaterfallLayer(): WaterfallLayer {
       clear();
       for (const f of falls) {
         // u in cells, as the shaders read it; it starts above the edge, the face's own width below it.
+        // The face's own band (its foot where the cliff's is), its top drawn up over the edge.
         const lip = cell * LIP_CELLS;
         const width = f.width + lip;
-        const band = cliffBand(upward(f.points, lip), false, width, { textureLength: cell, lightAngle, widthFactor: (p) => (f.width * f.widthFactor(p) + lip) / width, footSmooth: f.footSmooth });
         const face = cliffBand(f.points, false, f.width, { textureLength: cell, lightAngle, widthFactor: f.widthFactor, footSmooth: f.footSmooth });
+        const band = withTopRaised(face, lip);
         const length = band.uvs[band.uvs.length - 2]!;
         const margin = [f.margin[0] / cell, f.margin[1] / cell];
         // Higher falls run faster and throw more spray.

@@ -1,0 +1,241 @@
+/**
+ * Scattering by rules (E-50, E-94, Teil B §4, §13.3–13.4): each rule lays a grid over the world;
+ * per grid cell a hash of the map's seed, the rule and the cell's place jitters a candidate and
+ * decides whether it stands – as likely as the rule's density times how well its conditions hold
+ * there. So the same intent gives the same picture, and an edit changes only its surroundings.
+ * Layers go in order (large, medium, small): a candidate keeps clear of the earlier layers'
+ * candidates (as their own conditions allow them, without their clearing – so a block needs only
+ * its neighbours). Each object has a stable key `scatter:<rule>:<i>_<j>:<n>` (E-51). Grid space
+ * (cells) inside, map px out. Pure.
+ */
+import { fromCellSpace, type GridConfig } from '../../grid';
+import { BLOCK_CELLS, BLOCK_POINTS, SUBDIVISIONS, type RasterBlock } from '../terrain/block';
+import { GROUND_CLASSES } from '../terrain/groundTool';
+import { WATER_ON } from '../terrain/water';
+import { hashNoise } from '../variance';
+import type { TerrainBiome } from '../terrainKeys';
+import type { BlockFields } from './fields';
+import { SCATTER_LAYERS, type Range, type Rule, type RuleSet, type ScatterGroup } from './schema';
+
+/** A picture a rule can pick (E-69: by tags). */
+export interface ScatterAsset {
+  readonly id: string;
+  readonly tags: readonly string[];
+  /** Its width on the map at scale 1 (cells). */
+  readonly cells: number;
+  /** A crown: drawn over the figures, see-through over one (E-94). */
+  readonly canopy?: boolean;
+}
+
+/** An object placed by a rule. */
+export interface Placed {
+  readonly key: string;
+  readonly rule: string;
+  readonly group: ScatterGroup;
+  readonly layer: (typeof SCATTER_LAYERS)[number];
+  readonly asset: string;
+  /** Map px. */
+  readonly x: number;
+  readonly y: number;
+  /** Width on the map (map px). */
+  readonly size: number;
+  /** Degrees. */
+  readonly rotation: number;
+  readonly canopy: boolean;
+  /** Radius (map px) of the circle at its foot that blocks sight; none: it does not. */
+  readonly sight?: number;
+}
+
+export interface ScatterContext {
+  readonly blocks: ReadonlyMap<string, RasterBlock>;
+  readonly grid: GridConfig;
+  /** The map's biomes by palette place; the rules of each. */
+  readonly palette: readonly (TerrainBiome | null)[];
+  readonly rules: ReadonlyMap<TerrainBiome, RuleSet>;
+  readonly assets: readonly ScatterAsset[];
+  /** The fields of block (bx, by) (kept by the caller). */
+  fieldsOf(bx: number, by: number): BlockFields;
+  /** The map's seed. */
+  readonly seed: number;
+}
+
+/** A string's hash, for seeding by rule id. */
+function idHash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+const smooth = (e0: number, e1: number, v: number) => {
+  if (e1 <= e0) return v >= e1 ? 1 : 0;
+  const x = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+  return x * x * (3 - 2 * x);
+};
+
+/** How well `v` lies in `r`: 1 inside, falling to 0 over its soft edge. */
+function inRange(v: number, r: Range): number {
+  let w = 1;
+  if (r.min !== undefined) w *= r.soft ? smooth(r.min - r.soft, r.min, v) : v >= r.min ? 1 : 0;
+  if (r.max !== undefined) w *= r.soft ? 1 - smooth(r.max, r.max + r.soft, v) : v <= r.max ? 1 : 0;
+  return w;
+}
+
+/** What a rule reads at a place (cells, grid space): fields, ground class, water, rock, biome. */
+interface Site {
+  readonly fields: BlockFields;
+  /** The support point's place in its block (and its fields). */
+  readonly o: number;
+  readonly block: RasterBlock | undefined;
+  readonly cellBlock: RasterBlock | undefined;
+  readonly c: number;
+}
+
+function siteAt(ctx: ScatterContext, cx: number, cy: number): Site {
+  const px = Math.round(cx * SUBDIVISIONS);
+  const py = Math.round(cy * SUBDIVISIONS);
+  const bx = Math.floor(px / BLOCK_POINTS);
+  const by = Math.floor(py / BLOCK_POINTS);
+  const fx = Math.floor(cx);
+  const fy = Math.floor(cy);
+  const cbx = Math.floor(fx / BLOCK_CELLS);
+  const cby = Math.floor(fy / BLOCK_CELLS);
+  return {
+    fields: ctx.fieldsOf(bx, by),
+    o: (py - by * BLOCK_POINTS) * BLOCK_POINTS + (px - bx * BLOCK_POINTS),
+    block: ctx.blocks.get(`${bx}_${by}`),
+    cellBlock: ctx.blocks.get(`${cbx}_${cby}`),
+    c: (fy - cby * BLOCK_CELLS) * BLOCK_CELLS + (fx - cbx * BLOCK_CELLS),
+  };
+}
+
+/** The ground class at a site: the painted one holding at least half, else `auto`. */
+function groundAt(s: Site): string {
+  const b = s.block;
+  if (!b) return 'auto';
+  const c = b.planes.ground1Class[s.o]!;
+  return c && b.planes.ground1Weight[s.o]! >= 128 ? (GROUND_CLASSES[c - 1] ?? 'auto') : 'auto';
+}
+
+/** The palette place whose biome holds most at a site. */
+function biomeSlot(s: Site): number {
+  const b = s.cellBlock;
+  if (!b) return 0;
+  const w = [b.planes.biome1[s.c]!, b.planes.biome2[s.c]!, b.planes.biome3[s.c]!, b.planes.biome4[s.c]!];
+  return w.reduce((best, v, i) => (v > w[best]! ? i : best), 0);
+}
+
+/**
+ * How well `rule` holds at a site (0 … 1): never on unknown ground, on water or in rock. A rule
+ * blocking sight reads only the place itself (E-94); others keep half a cell off rock.
+ */
+function weight(rule: Rule, s: Site): number {
+  const f = s.fields;
+  if (!f.known[s.o]) return 0;
+  const b = s.block;
+  if (b && (b.planes.water[s.o]! >= WATER_ON || b.planes.solid[s.o] === 255)) return 0;
+  if (!rule.sight && f.distRock[s.o]! < 0.5) return 0;
+  if (rule.when.ground && !rule.when.ground.includes(groundAt(s) as never)) return 0;
+  let w = 1;
+  for (const [name, r] of Object.entries(rule.when.fields)) {
+    if (!r) continue;
+    w *= inRange((f as unknown as Record<string, Float32Array>)[name]![s.o]!, r);
+    if (!w) return 0;
+  }
+  return w;
+}
+
+interface Candidate {
+  readonly rule: Rule;
+  readonly key: string;
+  /** Grid space (cells). */
+  readonly x: number;
+  readonly y: number;
+  readonly n: number;
+}
+
+/** The candidates of `rule` whose conditions let them stand in the cells x0 … x1, y0 … y1 (before keeping clear). */
+function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y0: number, x1: number, y1: number): Candidate[] {
+  const out: Candidate[] = [];
+  const seed = (ctx.seed ^ idHash(rule.id)) | 0;
+  const sp = rule.spacing;
+  const reach = rule.cluster?.radius ?? 0;
+  for (let j = Math.floor((y0 - reach) / sp); j <= Math.floor((y1 + reach) / sp); j++)
+    for (let i = Math.floor((x0 - reach) / sp); i <= Math.floor((x1 + reach) / sp); i++) {
+      const kx = (i + 0.2 + 0.6 * hashNoise(i, j, seed)) * sp;
+      const ky = (j + 0.2 + 0.6 * hashNoise(i, j, seed + 1)) * sp;
+      const stands = (x: number, y: number, salt: number) => {
+        const s = siteAt(ctx, x, y);
+        if (biomeSlot(s) !== slot) return false;
+        return hashNoise(i * 31 + salt, j, seed + 2) < rule.density * weight(rule, s);
+      };
+      const key = `scatter:${rule.id}:${i}_${j}`;
+      if (rule.type === 'point') {
+        if (kx >= x0 && kx < x1 && ky >= y0 && ky < y1 && stands(kx, ky, 0)) out.push({ rule, key: `${key}:0`, x: kx, y: ky, n: 0 });
+        continue;
+      }
+      // A cluster: its kernel decides; satellites round it stand where their own place allows.
+      if (!stands(kx, ky, 0)) continue;
+      const [lo, hi] = rule.cluster!.count;
+      const count = lo + Math.floor(hashNoise(i, j, seed + 3) * (hi - lo + 1));
+      for (let n = 0; n <= count; n++) {
+        const a = hashNoise(i * 7 + n, j, seed + 4) * Math.PI * 2;
+        const r = n === 0 ? 0 : Math.sqrt(hashNoise(i * 7 + n, j, seed + 5)) * rule.cluster!.radius;
+        const x = kx + Math.cos(a) * r;
+        const y = ky + Math.sin(a) * r;
+        if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
+        if (n > 0 && weight(rule, siteAt(ctx, x, y)) <= hashNoise(i * 7 + n, j, seed + 6)) continue;
+        out.push({ rule, key: `${key}:${n}`, x, y, n });
+      }
+    }
+  return out;
+}
+
+/** The objects of block (bx, by): those standing in its cells. */
+export function scatterBlock(ctx: ScatterContext, bx: number, by: number): Placed[] {
+  const x0 = bx * BLOCK_CELLS;
+  const y0 = by * BLOCK_CELLS;
+  const x1 = x0 + BLOCK_CELLS;
+  const y1 = y0 + BLOCK_CELLS;
+  const out: Placed[] = [];
+  /** Earlier layers' candidates near the block, to keep clear of; `local`: of a rule blocking sight. */
+  const earlier: { x: number; y: number; r: number; local: boolean }[] = [];
+  const margin = 3;
+  ctx.palette.forEach((biome, slot) => {
+    if (!biome) return;
+    const set = ctx.rules.get(biome);
+    if (!set) return;
+    for (const layer of SCATTER_LAYERS) {
+      const rules = set.rules.filter((r) => r.layer === layer);
+      const near: { x: number; y: number; r: number; local: boolean }[] = [];
+      for (const rule of rules) {
+        const assets = ctx.assets.filter((a) => rule.assets.tags.every((t) => a.tags.includes(t)));
+        if (!assets.length) continue;
+        for (const c of candidates(ctx, slot, rule, x0 - margin, y0 - margin, x1 + margin, y1 + margin)) {
+          near.push({ x: c.x, y: c.y, r: rule.footprint, local: !!rule.sight });
+          if (c.x < x0 || c.x >= x1 || c.y < y0 || c.y >= y1) continue;
+          // What blocks sight keeps clear only of what blocks sight: so it depends on local data alone.
+          if (earlier.some((e) => (e.local || !rule.sight) && Math.hypot(e.x - c.x, e.y - c.y) < e.r + rule.footprint * 0.5)) continue;
+          const seed = (ctx.seed ^ idHash(c.key)) | 0;
+          const asset = assets[Math.floor(hashNoise(1, 2, seed) * assets.length)]!;
+          const scale = rule.scale[0] + (rule.scale[1] - rule.scale[0]) * hashNoise(3, 4, seed);
+          const at = fromCellSpace(ctx.grid, { x: c.x, y: c.y });
+          out.push({
+            key: c.key,
+            rule: rule.id,
+            group: rule.group,
+            layer,
+            asset: asset.id,
+            x: at.x,
+            y: at.y,
+            size: asset.cells * scale * ctx.grid.cellWidth,
+            rotation: rule.rotate ? Math.floor(hashNoise(5, 6, seed) * 360) : 0,
+            canopy: !!asset.canopy,
+            ...(rule.sight ? { sight: rule.sight * scale * ctx.grid.cellWidth } : {}),
+          });
+        }
+      }
+      earlier.push(...near);
+    }
+  });
+  return out;
+}

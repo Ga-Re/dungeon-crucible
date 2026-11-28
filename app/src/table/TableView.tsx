@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame, type StoreyFrame } from '../core/projection';
 import type { RasterCache } from '../core/build/terrain/tvRaster';
+import { applyMask, createSoftMask } from './softMask';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
 import { fogOptions, lookFromWire } from '../render/fogOptions';
@@ -56,6 +57,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
     let raf = 0;
     let lastSeq = -1;
     let map: ReturnType<typeof bindMap> | null = null;
+    const mask = createSoftMask(host.ownerDocument);
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
 
@@ -186,14 +188,14 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       }
       r.setCamera(camera);
       // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn; an
-      // underground fades out at its edge (A.8). None yet: not cut (an empty path is no valid clip
-      // and would leave the last one standing).
-      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip, through]) : '';
+      // underground fades out at its edge (A.8) – cut hard until its mask's picture is made. None
+      // yet: not cut (an empty path is no valid clip and would leave the last one standing).
+      const soft = through && f.storeyClip?.length ? mask.style(f.storeyClip, f.map.grid.cellWidth * SOFT_EDGE_CELLS, camera, s) : null;
+      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip, soft]) : '';
       if (key !== clipKey) {
         clipKey = key;
-        const d = f.storeyClip?.length ? clipPath(f.storeyClip, camera, s) : '';
-        host.style.clipPath = d && !through ? `path(evenodd, '${d}')` : '';
-        host.style.maskImage = d && through ? softMask(d, s, f.map.grid.cellWidth * camera.zoom * SOFT_EDGE_CELLS) : '';
+        host.style.clipPath = f.storeyClip?.length && !soft ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
+        applyMask(host, soft);
       }
       drawOverlay(overlay, f, camera, s, now - latest.receivedAt);
       host.style.visibility = 'visible';
@@ -203,6 +205,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 
     return () => {
       disposed = true;
+      mask.dispose();
       cancelAnimationFrame(raf);
       map?.dispose();
       renderer?.destroy();
@@ -231,14 +234,6 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 export const THROUGH_FILTER = 'brightness(0.45) saturate(0.8)';
 /** How wide an underground's edge fades out (cells). */
 export const SOFT_EDGE_CELLS = 0.4;
-
-/** A mask of the SVG path `d` (screen px) with an edge blurred over `edge` px: white inside. */
-export function softMask(d: string, s: { width: number; height: number }, edge: number): string {
-  const w = Math.round(s.width);
-  const h = Math.round(s.height);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><filter id="e" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${Math.max(0.5, edge / 2).toFixed(1)}"/></filter><path d="${d}" fill="#fff" fill-rule="evenodd" filter="url(#e)"/></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-}
 
 /** The storey of the frame a view of `depth` draws: the frame itself, or one of those below it. */
 function frameAt(frame: PlayerFrame, depth: number): StoreyFrame | null {

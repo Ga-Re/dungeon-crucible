@@ -9,7 +9,9 @@
 // drawn map with cliffs, materials, ground classes and shading, the camera zooming from the whole
 // map (baked blocks) to play distance – seen from an underground below it (E-62, A.8) as the TV
 // shows one: the map in a renderer of its own, darkened, under the underground's renderer, which
-// is masked to its outline with a soft edge made anew for every move of the camera.
+// is masked to its outline with a soft edge placed anew for every move of the camera.
+// VITE_BENCH_UNDERGROUND=off leaves the underground out (the map alone, the party on it), to tell
+// what the underground costs.
 //
 // What is measured: the intervals between animation frames (requestAnimationFrame cadence), not
 // GPU completion; and the video's dropped frames.
@@ -20,7 +22,8 @@ import { createMapVideo } from '../render/mapImages';
 import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
 import { benchTerrain, benchUnderground, TERRAIN_CELL, TERRAIN_GRID, TERRAIN_MAP, terrainCamera, terrainFog, terrainTokens, UNDERGROUND } from './bench-terrain';
 import { hollowFootprint } from '../core/build/rooms';
-import { clipPath, softMask, SOFT_EDGE_CELLS, THROUGH_FILTER } from '../table/TableView';
+import { SOFT_EDGE_CELLS, THROUGH_FILTER } from '../table/TableView';
+import { applyMask, createSoftMask } from '../table/softMask';
 import type { Renderer } from '../render/pixi/renderer';
 import type { Polygon } from '../core/poly/types';
 import { shownStack } from '../core/build/terrain/state';
@@ -35,6 +38,7 @@ const STABLE_MS = 1_500;
 const VIDEO_PATH: string = import.meta.env.VITE_BENCH_VIDEO ?? '';
 const QUALITY = (import.meta.env.VITE_BENCH_QUALITY ?? 'medium') as 'off' | 'medium' | 'high';
 const TERRAIN = import.meta.env.VITE_BENCH_SCENE === 'terrain';
+const UNDER = TERRAIN && import.meta.env.VITE_BENCH_UNDERGROUND !== 'off';
 const TARGET_BACKING = { width: 3840, height: 2160 };
 const MISSED_LISTED = 50;
 
@@ -132,13 +136,14 @@ async function main() {
   // Fog first, then the map (ADR-0010: never a map without its fog).
   renderer.setFog(TERRAIN ? terrainFog() : benchFog(), fog);
   // With the underground the party is below: no figures on the map.
-  renderer.setTokens(TERRAIN ? [] : benchTokens());
+  renderer.setTokens(UNDER ? [] : TERRAIN ? terrainTokens() : benchTokens());
   let video: HTMLVideoElement | null = null;
-  let videoNote: string;
-  let below: { renderer: Renderer; host: HTMLDivElement; outline: Polygon[] } | null = null;
-  if (TERRAIN) {
+  let videoNote = 'none (the terrain scene has a drawn map)';
+  let below: { renderer: Renderer; host: HTMLDivElement; outline: Polygon[]; mask: ReturnType<typeof createSoftMask> } | null = null;
+  // The map's terrain, with the underground's stack carved too.
+  const terrain = TERRAIN ? benchUnderground(benchTerrain()) : null;
+  if (terrain) {
     say('Building the terrain …');
-    const terrain = benchUnderground(benchTerrain());
     renderer.setMap({ blank: true, ...TERRAIN_MAP });
     renderer.setTerrain({
       source: { blocks: shownStack(terrain, 'map', []), missingIsUnknown: false },
@@ -154,6 +159,8 @@ async function main() {
       overPicture: false,
     });
     await renderer.drawn();
+  }
+  if (UNDER && terrain) {
     // The map darkened beneath, the underground on top in a renderer of its own (as TableView).
     const surface = document.createElement('div');
     surface.style.cssText = `position:absolute;inset:0;filter:${THROUGH_FILTER}`;
@@ -172,9 +179,9 @@ async function main() {
     const caves = { blocks: shownStack(terrain, UNDERGROUND, []), missingIsUnknown: false };
     under.setTerrain({ source: caves, grid: TERRAIN_GRID, palette: terrain.biomePalette, stepFt: terrain.stepFt, perspective: BAND_PER_10_FT, erosion: true, rockGround: true, rockVoid: true, rockLook: 'rock', lightAngle: 45, area: { x: 0, y: 0, ...TERRAIN_MAP }, overPicture: false });
     await under.drawn();
-    below = { renderer: under, host, outline: hollowFootprint({ source: caves, grid: TERRAIN_GRID, area: { x: 0, y: 0, ...TERRAIN_MAP } }) };
-    videoNote = 'none (the terrain scene has a drawn map)';
-  } else {
+    below = { renderer: under, host, outline: hollowFootprint({ source: caves, grid: TERRAIN_GRID, area: { x: 0, y: 0, ...TERRAIN_MAP } }), mask: createSoftMask() };
+  }
+  if (!TERRAIN) {
     try {
       if (!VIDEO_PATH) throw new Error('VITE_BENCH_VIDEO is not set');
       video = await createMapVideo(assetUrlFor(VIDEO_PATH));
@@ -192,8 +199,8 @@ async function main() {
     renderer.setCamera(camera);
     if (below) {
       below.renderer.setCamera(camera);
-      // The soft edge of the underground's outline, made anew as the TV does when the camera moves.
-      below.host.style.maskImage = softMask(clipPath(below.outline, camera, size), size, TERRAIN_CELL * camera.zoom * SOFT_EDGE_CELLS);
+      // The soft edge of the underground's outline, placed anew as the TV does when the camera moves.
+      applyMask(below.host, below.mask.style(below.outline, TERRAIN_CELL * SOFT_EDGE_CELLS, camera, size));
     }
   };
   say(`Warming up (${WARM_UP_MS / 1000} s) …`);
@@ -221,7 +228,7 @@ async function main() {
     canvas: `${canvas.width}×${canvas.height}`,
     refreshHz,
     measureSeconds: MEASURE_MS / 1000,
-    scene: TERRAIN ? 'terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors; seen through from an underground (second renderer, soft mask per frame)' : 'video map',
+    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors${UNDER ? '; seen through from an underground (second renderer, soft mask placed per frame)' : '; no underground'}` : 'video map',
     fog: QUALITY === 'off' ? 'soft edges (still)' : `living fog, quality ${QUALITY}`,
     video: videoNote,
     frames,

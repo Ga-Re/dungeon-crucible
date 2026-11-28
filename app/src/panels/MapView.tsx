@@ -45,7 +45,8 @@ import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
-import { softMask, SOFT_EDGE_CELLS, TableView, type FrameSource } from '../table/TableView';
+import { SOFT_EDGE_CELLS, TableView, type FrameSource } from '../table/TableView';
+import { applyMask, createSoftMask } from '../table/softMask';
 import {
   type AppState, addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dismissSceneAsk, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
@@ -162,6 +163,7 @@ function DmMap() {
     let raf = 0;
     let pushed = -1;
     let lastCam = '';
+    const mask = createSoftMask(canvas.ownerDocument);
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
     const fit = () => {
@@ -270,17 +272,18 @@ function DmMap() {
         const v2 = view.current;
         // On a storey (E-40) the map is cut to its footprint; the storeys below show around it.
         const fp = workingFootprint();
-        const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}|${getVersion()}`;
+        const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
+        const cam = { centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot };
+        // An underground fades out at its edge (A.8): cut hard until its mask's picture is made.
+        const through = !!state.scene.map.storey && !!undergroundNow(state.scene.map.storey);
+        const soft = through && fp?.length ? mask.style(fp, state.scene.map.grid.cellWidth * SOFT_EDGE_CELLS, cam, s) : null;
+        const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}|${getVersion()}|${soft?.image ?? ''}`;
         if (camKey !== lastCam) {
           lastCam = camKey;
           // None yet: not cut (an empty path is no valid clip and would leave the last one standing).
-          const d = fp?.length ? screenPath(fp, v2) : '';
-          const through = !!state.scene.map.storey && !!undergroundNow(state.scene.map.storey);
-          canvas.style.clipPath = d && !through ? `path(evenodd, '${d}')` : '';
-          // An underground fades out at its edge (A.8).
-          canvas.style.maskImage = d && through ? softMask(d, s, state.scene.map.grid.cellWidth * v2.zoom * SOFT_EDGE_CELLS) : '';
-          const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
-          r.setCamera({ centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot });
+          canvas.style.clipPath = fp?.length && !soft ? `path(evenodd, '${screenPath(fp, v2)}')` : '';
+          applyMask(canvas, soft);
+          r.setCamera(cam);
         }
       }
       const dpr = window.devicePixelRatio || 1;
@@ -295,6 +298,7 @@ function DmMap() {
     raf = requestAnimationFrame(tick);
     return () => {
       disposed = true;
+      mask.dispose();
       cancelAnimationFrame(raf);
       map?.dispose();
       renderer?.destroy();

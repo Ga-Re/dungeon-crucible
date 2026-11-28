@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID, type GridConfig } from '../../grid';
 import { BLOCK_CELLS, SUBDIVISIONS } from './block';
 import { emptyTerrain, pointOf, shownStack, type TerrainState } from './state';
-import { applyRock, FIELD_BORDER, FIELD_SIDE, HOLLOW, ROCK, rockField, rockLines, rockWalls, roomPoints, ROCK_STYLE } from './rock';
+import { applyRock, FIELD_BORDER, RockCache, FIELD_SIDE, HOLLOW, ROCK, rockField, rockLines, rockWalls, roomPoints, ROCK_STYLE } from './rock';
 import { UNKNOWN_STEP } from './tvRaster';
 import { withPoints } from './block';
 
@@ -141,6 +141,21 @@ describe('walls where room meets rock', () => {
   it('a missing block on the TV is unknown, not hollow: no wall along its edge', () => {
     const t = dungeon([]);
     expect(rockLines({ blocks: shownStack(t, S, []), missingIsUnknown: true }, { grid, area: AREA, rockGround: true })).toEqual([]);
+  });
+
+  it('a block is worked out again only when it or a neighbour it reads changed', () => {
+    const cache = new RockCache();
+    const opts = { grid, area: { x: 0, y: 0, width: 9600, height: 9600 }, rockGround: true };
+    let t = dungeon([[2, 2, 5, 4, 'built'], [40, 40, 44, 43, 'cave'], [70, 70, 72, 72, 'cave']]);
+    const first = rockLines({ blocks: shownStack(t, S, []), missingIsUnknown: false }, opts, cache);
+    const before = cache.computed;
+    // Another room in block 2_2: it and the three blocks reading it (1_1, 2_1, 1_2) are worked out again, the rest kept.
+    t = applyRock(t, S, roomPoints('rect', [cell(80, 80), cell(83, 82)], grid), 'carve', 'built');
+    const next = rockLines({ blocks: shownStack(t, S, []), missingIsUnknown: false }, opts, cache);
+    expect(cache.computed - before).toBe(4);
+    expect(cache.byBlock.size).toBeGreaterThan(4);
+    expect(next.length).toBe(first.length + 1);
+    expect(rockLines({ blocks: shownStack(t, S, []), missingIsUnknown: false }, opts)).toEqual(next);
   });
 
   it('the walls block sight both ways', () => {

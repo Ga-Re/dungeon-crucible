@@ -7,7 +7,8 @@
  * edge (not in caves, not over built walls) with small bare stone caps here and there; scree in a
  * few heaps at the foot and rare stones on the rim. The same
  * lines as the DM's one-way walls (`core/build/terrain/cliffs.ts`); built anew only when the
- * blocks shown or the look change. Above the map, under the grid. Shared by the DM window and the TV.
+ * blocks shown or the look change; solid rock over all of it (`rockLayer.ts`, E-92). Above the map,
+ * under the grid. Shared by the DM window and the TV.
  */
 import { Container, Graphics, Mesh, type Renderer, type Texture } from 'pixi.js';
 import { bandFoot, cliffBand } from '../../core/build/geom/band';

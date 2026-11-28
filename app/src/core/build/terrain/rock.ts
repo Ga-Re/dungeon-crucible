@@ -95,8 +95,15 @@ const UNKNOWN_CELL = 255;
 /** Room cells: 1 + style. */
 const roomCell = (style: number) => 1 + style;
 
-/** The walls of the rock of `source` (one stack as shown). */
-export function rockLines(source: CliffSource, opts: RockOptions): RockLine[] {
+/** Each block's wall pieces with the blocks and the look they were read from; one per stack shown. */
+export class RockCache {
+  readonly byBlock = new Map<string, { readonly refs: readonly (RasterBlock | undefined)[]; readonly look: string; readonly segments: ReadonlyMap<number, readonly [Pt, Pt][]> }>();
+  /** Blocks worked out so far (for tests and measuring). */
+  computed = 0;
+}
+
+/** The walls of the rock of `source` (one stack as shown); a block's pieces are kept in `cache` until it or a neighbour it reads changes. */
+export function rockLines(source: CliffSource, opts: RockOptions, cache = new RockCache()): RockLine[] {
   const segments = new Map<number, [Pt, Pt][]>();
   const keys = new Set<string>();
   for (const key of source.blocks.keys()) {
@@ -113,10 +120,26 @@ export function rockLines(source: CliffSource, opts: RockOptions): RockLine[] {
     const y = (cy + 0.5) / SUBDIVISIONS;
     return x > Math.min(a0.x, a1.x) && x < Math.max(a0.x, a1.x) && y > Math.min(a0.y, a1.y) && y < Math.max(a0.y, a1.y);
   };
-  for (const key of keys) {
+  const look = JSON.stringify([opts.rockGround, opts.area, opts.grid, source.missingIsUnknown]);
+  for (const key of [...keys].sort()) {
     const [bx, by] = key.split('_').map(Number) as [number, number];
-    blockEdges(source, opts.rockGround, bx, by, inArea, segments);
+    // A block's cells read its right and lower neighbours' first points.
+    const refs = [key, `${bx + 1}_${by}`, `${bx}_${by + 1}`, `${bx + 1}_${by + 1}`].map((k) => source.blocks.get(k));
+    let kept = cache.byBlock.get(key);
+    if (!kept || kept.look !== look || kept.refs.some((r, i) => r !== refs[i])) {
+      const own = new Map<number, [Pt, Pt][]>();
+      blockEdges(source, opts.rockGround, bx, by, inArea, own);
+      kept = { refs, look, segments: own };
+      cache.byBlock.set(key, kept);
+      cache.computed++;
+    }
+    for (const [kind, list] of kept.segments) {
+      let all = segments.get(kind);
+      if (!all) segments.set(kind, (all = []));
+      for (const seg of list) all.push([seg[0], seg[1]]);
+    }
   }
+  for (const key of cache.byBlock.keys()) if (!keys.has(key)) cache.byBlock.delete(key);
   const out: RockLine[] = [];
   for (const kind of [...segments.keys()].sort((p, q) => p - q)) {
     const style: RockStyle = kind - 1 === ROCK_STYLE.built ? 'built' : 'cave';

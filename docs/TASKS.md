@@ -1394,6 +1394,20 @@ Branch: `feature/procedural-forge-phase-0`.
   neue Dungeon- und Höhlenkarten voller Fels; b) Wandlinien mit Stilen und Wehrmauer, ihre Sichtwände; c) Öffnungen
   mit Zuständen, Geheimtür, Schießscharte (neue Wandart) und Fallgitter nach E-92; d) Räume, Leck-Prüfung, Bodenplatten
   per WFC, Stockwerk-Grundfläche; e) Untergrund mit Eingängen, Durchblick und eigenem Nebel (A.8).
+  ◐ **a)** Kern (`core/build/terrain/rock.ts`): Stützpunkt ausgehöhlt (1), gefüllt (255) oder unberührt (0 = Untergrund
+  der Karte, `rockGround`); Raumformen Rechteck, Kreis, Polygon, Freihand; Wände dort, wo Raum-Viertelfelder auf Fels
+  treffen, exakt auf den Viertelfeld-Linien (Fels links); gemauert gerade, Treppen schräger und runder Kanten begradigt
+  (eine Kerbe bleibt); Höhle über eine halbe Zelle geglättet und wandernd, an den Enden fest, so dass sie an Mauern
+  anschließt; keine Wand jenseits der Kartenfläche oder an Unbekanntem (TV). Sichtwände in beide Richtungen
+  (`sightWalls`), je Block zwischengespeichert. Karte v16: `rockLook` (Fels, Schwarz), `rockGround`; TV-Frame 10
+  trägt beides. Darstellung (`render/pixi/rockLayer.ts`): Felsfläche je Block aus dem Fels-Feld (Draufsicht
+  `terrain-dungeon-rock` oder schwarz, auf die Kartenfläche begrenzt); gemauert: Krone aus `wall-dungeon-stone`,
+  dunkle Kante, AO; Höhle: schmales Höhlenfels-Band im Ton der Draufsicht (DM), AO, Rand auf der Felsseite. Tab
+  BAUEN: Auswählen, Aushöhlen, Füllen, Raum (Befehls-Panel: Stil, Pinsel/Form, Größe; Alt umgekehrt; Polygon per
+  Klick, Doppelklick/Enter, Esc); „Neue gezeichnete Karte“ fragt nach dem Untergrund; Karteneinstellungen: Untergrund
+  und Fels-Look. Geprüft: 902 Tests, Bildvergleiche (drei Fels-Szenen), echte App mit eigenem Profil (neue Fels-Karte,
+  Raum, Höhlengang per Maus); 96 × 96 Felder: alle Wände 40 ms, beim Malen nur die geänderten Blöcke. Offen:
+  Abnahme durch den DM in der echten App; Bench mit Dungeon-Teil.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

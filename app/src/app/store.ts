@@ -53,7 +53,7 @@ import { tvRaster } from '../core/build/terrain/tvRaster';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
 import { defaultTerrainBiome, intentIds, type RockLook } from '../core/build/intent';
-import { applyRock, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
+import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
 import { commitStart, layerOf, mapSidecarFromScene, mapSidecarPath, sceneFromDocuments, sceneOverrideFromScene, startOf, type ViewLayer } from '../core/persistence';
@@ -2260,6 +2260,7 @@ const cliffMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; 
 const cliffCaches = new Map<string, CliffCache>();
 
 const rockMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
+const rockCaches = new Map<string, RockCache>();
 const terrainWallsMemo = new WeakMap<readonly Wall[], { rock: readonly Wall[]; all: readonly Wall[] }>();
 
 /** The walls of the terrain `scene` shows: its cliffs' one-way walls and its rock's (E-92); the same list while they stay. */
@@ -2283,7 +2284,10 @@ function rockWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[
   const look = JSON.stringify(opts);
   const hit = rockMemo.get(blocks);
   if (hit?.look === look) return hit.walls;
-  const walls = rockWalls(rockLines({ blocks, missingIsUnknown: false }, opts), scene.map.grid);
+  const view = JSON.stringify(terrainView(scene));
+  let cache = rockCaches.get(view);
+  if (!cache) rockCaches.set(view, (cache = new RockCache()));
+  const walls = rockWalls(rockLines({ blocks, missingIsUnknown: false }, opts, cache), scene.map.grid);
   rockMemo.set(blocks, { look, walls });
   return walls;
 }

@@ -14,7 +14,7 @@ import type { Pt } from '../../core/build/geom/contours';
 import { noise2 } from '../../core/build/handDrawn';
 import { BLOCK_CELLS, BLOCK_POINTS, type RasterBlock } from '../../core/build/terrain/block';
 import type { CliffSource } from '../../core/build/terrain/cliffs';
-import { FIELD_BORDER, FIELD_SIDE, rockField, rockLines, type RockLine } from '../../core/build/terrain/rock';
+import { FIELD_BORDER, FIELD_SIDE, RockCache, rockField, rockLines, type RockLine } from '../../core/build/terrain/rock';
 import type { RockLook } from '../../core/build/terrainKeys';
 import { hashNoise } from '../../core/build/variance';
 import { fromCellSpace, toCellSpace, type GridConfig } from '../../core/grid';
@@ -133,6 +133,7 @@ export function createRockLayer(): RockLayer {
   const walls = new Container();
   view.addChild(fills, walls);
   const fields = new Map<string, KeptField>();
+  const lineCache = new RockCache();
 
   const free = (node: Container) => {
     for (const child of node.removeChildren()) {
@@ -182,7 +183,7 @@ export function createRockLayer(): RockLayer {
   return {
     view,
     lines(input) {
-      return input ? rockLines(input.source, { grid: input.grid, area: input.area, rockGround: input.rockGround }) : [];
+      return input ? rockLines(input.source, { grid: input.grid, area: input.area, rockGround: input.rockGround }, lineCache) : [];
     },
     set(input, lines, textures, cave, patches) {
       free(fills);

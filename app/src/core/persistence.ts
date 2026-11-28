@@ -149,7 +149,8 @@ export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights'
   // An element's layer (E-28) and storey (E-40), when it has them.
   const onLayer = (el: { layer?: string; storey?: string }) => ({ ...(el.layer ? { layer: el.layer } : {}), ...(el.storey ? { storey: el.storey } : {}) });
   return {
-    walls: walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, ...onLayer(w) })),
+    // Drawn walls only: arrow slits come from openings (E-92), never from the file's walls.
+    walls: walls.flatMap((w) => (w.kind === 'slit' ? [] : [{ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, ...onLayer(w) }])),
     zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}), ...onLayer(z) })),
     lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, ...onLayer(l) })),
     sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade, ...onLayer(x) })),

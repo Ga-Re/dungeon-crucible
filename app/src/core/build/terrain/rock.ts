@@ -364,3 +364,10 @@ export function rockWalls(lines: readonly RockLine[], grid: GridConfig): Wall[] 
   });
   return walls;
 }
+
+/** Whether the quarter cell under map point `p` is rock (or not known: nothing passes there). */
+export function rockAt(source: CliffSource, rockGround: boolean, grid: GridConfig, p: Point): boolean {
+  const c = toCellSpace(grid, p);
+  const k = cellKind(source, rockGround, Math.floor(c.x * SUBDIVISIONS), Math.floor(c.y * SUBDIVISIONS));
+  return !isRoom(k);
+}

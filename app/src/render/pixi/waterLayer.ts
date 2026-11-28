@@ -13,8 +13,10 @@ import { BufferImageSource, Container, Geometry, Mesh, Shader, Texture } from 'p
 import { BLOCK_CELLS, BLOCK_POINTS, type RasterBlock } from '../../core/build/terrain/block';
 import type { CliffSource } from '../../core/build/terrain/cliffs';
 import { FIELD_BORDER, FIELD_SIDE } from '../../core/build/terrain/rock';
-import { findWater, flowArrow, flowField, waterField, winterAt, type FoundWater, type WaterAt } from '../../core/build/terrain/water';
-import type { WaterKind } from '../../core/build/terrainKeys';
+import { findWater, flowArrow, flowField, shoreField, waterField, winterAt, type FoundWater, type WaterAt } from '../../core/build/terrain/water';
+import type { TerrainBiome, WaterKind } from '../../core/build/terrainKeys';
+import { biomeWeightsAtPx } from '../../core/build/terrain/groundSample';
+import type { WaterTextures } from '../build/waterTextures';
 import { fromCellSpace, type GridConfig } from '../../core/grid';
 import { supportPointAt } from '../../core/build/terrain/groundTool';
 
@@ -115,6 +117,10 @@ in vec2 vWorld;
 in vec2 vLocal;
 uniform sampler2D uField;
 uniform sampler2D uFlow;
+uniform sampler2D uIce;
+uniform sampler2D uFoam;
+uniform sampler2D uHem;
+uniform float uHemWidth;
 uniform vec2 uOrigin;
 uniform float uCell;
 uniform float uTime;
@@ -165,7 +171,17 @@ void main() {
   if (vWorld.x < uArea.x || vWorld.y < uArea.y || vWorld.x > uArea.z || vWorld.y > uArea.w) discard;
   vec4 f = blend(uField, vLocal);
   float water = smoothstep(0.42, 0.58, f.r);
-  if (water <= 0.0) discard;
+  // The shore's wet hem (its biome's picture): out to a frayed edge on the dry side, and the bed under the water.
+  vec2 wc = vWorld / uCell;
+  float hemD = blend(uFlow, vLocal).a * 255.0 / 31.0 / 4.0;
+  float fray = (n(wc * 2.3) * 0.6 + n(wc * 6.1) * 0.4 - 0.5) * uHemWidth * 0.7;
+  float hemA = uHemWidth > 0.0 ? 1.0 - smoothstep(uHemWidth * 0.45, uHemWidth, hemD + fray) : 0.0;
+  vec4 hem = vec4(texture(uHem, wc / 3.0).rgb * hemA * 0.95, hemA * 0.95);
+  if (water <= 0.0) {
+    if (hem.a <= 0.0) discard;
+    finalColor = hem;
+    return;
+  }
   float depth = f.g * 255.0 / 16.0;
   float shore = f.b * 255.0 / 31.0 / 4.0;
   // A: 1 where it flows plus 2 · the kind (clear, murky, bog, frozen, dry).
@@ -175,20 +191,18 @@ void main() {
   if (kind > 3.5) {
     // Dried up: a damp, darker bed, darkest where it was deepest; no waves.
     float bed = water * mix(0.18, 0.4, smoothstep(0.0, 4.0, depth)) * (0.85 + 0.3 * n(vWorld / uCell * 3.0)) * smoothstep(0.0, 0.6, shore);
-    finalColor = vec4(vec3(0.16, 0.13, 0.1) * bed, bed);
+    finalColor = vec4(vec3(0.16, 0.13, 0.1) * bed, bed) + hem * (1.0 - bed);
     return;
   }
   if (kind > 2.5) {
-    // Ice: pale and still, cracks of noise, snow drifted at the shore, frosty white at the very edge.
+    // Ice (its picture): darker where it is deep, snow drifted at the shore.
     vec2 w = vWorld / uCell;
-    float crack = smoothstep(0.035, 0.0, abs(n(w * 1.7) - 0.5)) * 0.6 + smoothstep(0.03, 0.0, abs(n(w * 4.3 + 7.1) - 0.5)) * 0.35;
     float drift = (1.0 - smoothstep(0.0, 0.9, shore)) * smoothstep(0.35, 0.7, n(w * 2.2) * 0.7 + n(w * 6.0) * 0.3 + (1.0 - smoothstep(0.0, 0.9, shore)) * 0.3);
-    vec3 ice = mix(vec3(0.72, 0.84, 0.9), vec3(0.5, 0.66, 0.76), smoothstep(0.0, 8.0, depth)) * (0.94 + 0.12 * n(w * 9.0));
-    ice = mix(ice, vec3(0.92, 0.96, 0.99), clamp(crack, 0.0, 1.0) * 0.8);
-    ice = mix(ice, vec3(0.95, 0.97, 0.99), drift);
-    // Thin and grey-clear at the shore, so its edge runs out instead of showing the mask.
-    float ia = water * mix(0.35, 0.94, smoothstep(0.0, 0.45, shore));
-    finalColor = vec4(ice * ia, ia);
+    vec3 ice = texture(uIce, w / 4.0).rgb * mix(1.0, 0.82, smoothstep(0.0, 8.0, depth));
+    ice = mix(ice, vec3(0.95, 0.97, 0.99), drift * 0.8);
+    // Thin at the shore, so its edge runs out instead of showing the mask.
+    float ia = water * mix(0.35, 0.95, smoothstep(0.0, 0.45, shore));
+    finalColor = vec4(ice * ia, ia) + hem * (1.0 - ia);
     return;
   }
   vec2 w = vWorld / uCell;
@@ -241,13 +255,17 @@ void main() {
   // Foam along the shore: a narrow, frayed hem that moves; on flowing water streaks of flecks.
   float edge = 1.0 - smoothstep(0.0, 0.3, shore);
   float foam = edge * smoothstep(0.62 - edge * 0.45, 0.72 - edge * 0.45, froth) + flowing * smoothstep(0.6, 0.72, froth) * (0.25 + 0.45 * flowSpeed);
-  c = mix(c, vec3(0.86, 0.9, 0.88), clamp(foam, 0.0, 1.0) * 0.7);
+  // The foam's picture, drifting a little.
+  vec4 ft = texture(uFoam, w / 2.0 + vec2(uTime * 0.01, 0.0));
+  vec3 foamC = mix(vec3(0.86, 0.9, 0.88), ft.rgb / max(ft.a, 0.01), ft.a);
+  c = mix(c, foamC, clamp(foam, 0.0, 1.0) * 0.75);
   // Shallow water lets the ground show through; running water is stirred up and shows less of it.
   float alpha = water * mix(max(mix(0.4, 0.74, flowing), 0.4 + seeThrough * 1.2), 0.93, smoothstep(0.0, 3.0, depth));
   // Murky and bog water run out softly at the shore (clear water is see-through there anyway).
   alpha *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.4, shore)), step(0.5, kind));
   alpha = max(alpha, clamp(foam, 0.0, 1.0) * 0.8 * water);
-  finalColor = vec4(c * alpha, alpha);
+  // Over the hem lying under it (the bed at the shore).
+  finalColor = vec4(c * alpha, alpha) + hem * (1.0 - alpha);
 }`;
 
 interface Kept {
@@ -256,12 +274,20 @@ interface Kept {
   readonly texture: Texture;
   readonly flow: Texture;
   readonly any: boolean;
+  /** The biome its shore's hem is in (none: no hem). */
+  readonly biome: TerrainBiome | null;
 }
+
+/**
+ * How wide the wet hem of a shore is, by biome (cells): until the rules of DC-131 come, a simple
+ * one of the biome's own (E-93) – wide in the swamp and on sand, narrow on rock.
+ */
+const HEM_CELLS: Record<TerrainBiome, number> = { temperate: 0.45, desert: 0.6, swamp: 0.7, winter: 0.5, dungeon: 0.35 };
 
 export interface WaterLayer {
   readonly view: Container;
   /** Shows the water of `input`; true if that changed what is drawn. */
-  set(input: WaterInput | null, bodies?: WaterBodies): boolean;
+  set(input: WaterInput | null, bodies?: WaterBodies, textures?: WaterTextures | null): boolean;
   /** Moves the waves to `seconds`; true while there is water to move. */
   setTime(seconds: number): boolean;
   destroy(): void;
@@ -302,8 +328,8 @@ export function createWaterLayer(): WaterLayer {
 
   return {
     view,
-    set(input, given) {
-      const key = input ? JSON.stringify([input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.source.missingIsUnknown]) : '';
+    set(input, given, textures) {
+      const key = input ? JSON.stringify([!!textures, input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.source.missingIsUnknown]) : '';
       if (key === shownKey && input?.source.blocks === shownBlocks) return false;
       shownKey = key;
       shownBlocks = input?.source.blocks ?? null;
@@ -333,16 +359,30 @@ export function createWaterLayer(): WaterLayer {
         if (!k || k.look !== look || k.refs.some((r, i) => r !== refs[i])) {
           if (k) drop(k);
           const data = waterField(input.source, input.stepFt, bx, by, bodyAt);
-          let any = false;
+          let wet = false;
           for (let i = 0; i < data.length; i += 4)
             if (data[i]) {
-              any = true;
+              wet = true;
               break;
             }
+          // The shore's hem reaches into blocks next to water too.
+          const shore = shoreField(input.source, input.stepFt, bx, by);
+          const near = shore.findIndex((d) => d < 255);
           const texture = fieldTexture(data);
-          // Only where there is water is its flow due.
-          const flow = fieldTexture(any ? flowField(bodies, bx, by) : new Uint8Array(4 * FIELD_SIDE * FIELD_SIDE));
-          k = { refs, look, texture, flow, any };
+          // Only where there is water is its flow due; A holds how far the shore is.
+          const flowData = wet ? flowField(bodies, bx, by) : new Uint8Array(4 * FIELD_SIDE * FIELD_SIDE);
+          for (let i = 0; i < shore.length; i++) flowData[i * 4 + 3] = shore[i]!;
+          const flow = fieldTexture(flowData);
+          // The hem's biome: the strongest where the block's water first comes near.
+          let biome: TerrainBiome | null = null;
+          if (near >= 0 && input.palette) {
+            const px = bx * BLOCK_POINTS - FIELD_BORDER + (near % FIELD_SIDE);
+            const py = by * BLOCK_POINTS - FIELD_BORDER + Math.floor(near / FIELD_SIDE);
+            const w = biomeWeightsAtPx(input.source.blocks, input.grid, fromCellSpace(input.grid, { x: px / 4, y: py / 4 }));
+            const slot = w.reduce((best, v, i) => (v > w[best]! && input.palette![i] ? i : best), 0);
+            biome = (input.palette[slot] as TerrainBiome | null) ?? null;
+          }
+          k = { refs, look, texture, flow, any: wet || near >= 0, biome };
           kept.set(blockKey, k);
         }
         if (!k.any) continue;
@@ -361,7 +401,10 @@ export function createWaterLayer(): WaterLayer {
           resources: {
             uField: k.texture.source,
             uFlow: k.flow.source,
-            waterUniforms: { uOrigin: { value: [bx * BLOCK_POINTS, by * BLOCK_POINTS], type: 'vec2<f32>' }, uCell: { value: cell, type: 'f32' }, uTime: { value: 0, type: 'f32' }, uLight: { value: [Math.cos(a), Math.sin(a)], type: 'vec2<f32>' }, uArea: { value: area, type: 'vec4<f32>' } },
+            uIce: (textures?.ice ?? Texture.WHITE).source,
+            uFoam: (textures?.foam ?? Texture.WHITE).source,
+            uHem: ((k.biome && textures?.hem.get(k.biome)) || Texture.WHITE).source,
+            waterUniforms: { uHemWidth: { value: k.biome && textures ? HEM_CELLS[k.biome] : 0, type: 'f32' }, uOrigin: { value: [bx * BLOCK_POINTS, by * BLOCK_POINTS], type: 'vec2<f32>' }, uCell: { value: cell, type: 'f32' }, uTime: { value: 0, type: 'f32' }, uLight: { value: [Math.cos(a), Math.sin(a)], type: 'vec2<f32>' }, uArea: { value: area, type: 'vec4<f32>' } },
           },
         });
         shaders.push(shader);

@@ -4,7 +4,7 @@ import { FIELD_BORDER, FIELD_SIDE } from './rock';
 import { emptyTerrain, pointOf, setPoints, shownStack, type TerrainState } from './state';
 import { brushWeights } from './groundTool';
 import { lassoPoints } from './stepTool';
-import { findWater, winterAt, flowField, paintWater, waterfalls, waterField, WATER_ON, FLOW_DEPTH_FT, SHORE_REACH } from './water';
+import { findWater, shoreField, winterAt, flowField, paintWater, waterfalls, waterField, WATER_ON, FLOW_DEPTH_FT, SHORE_REACH } from './water';
 import { cliffLines } from './cliffs';
 
 /**
@@ -287,5 +287,18 @@ describe('kinds and levels set by hand (E-93, package d)', () => {
     const w = findWater(source(t), 10, [], { settings: [{ px: 28, py: 28, kind: 'frozen' }] });
     const f = waterField(source(t), 10, 0, 0, (px, py) => w.at(px, py));
     expect(f[((28 + FIELD_BORDER) * FIELD_SIDE + 32 + FIELD_BORDER) * 4 + 3]).toBe(2 * 3);
+  });
+});
+
+describe('the shore\'s hem (E-93, package d)', () => {
+  it('per point how far it lies from water: 0 in it, a little at the shore, 255 far off', () => {
+    const t = fill(basin(), [4, 4], [12, 10]);
+    const f = shoreField(source(t), 10, 0, 0);
+    const at = (px: number, py: number) => f[(py + FIELD_BORDER) * FIELD_SIDE + px + FIELD_BORDER]!;
+    expect(at(32, 28)).toBe(0);
+    // One support point outside the water (x 15 next to 16).
+    expect(at(15, 28)).toBe(31);
+    expect(at(13, 28)).toBe(93);
+    expect(at(2, 2)).toBe(255);
   });
 });

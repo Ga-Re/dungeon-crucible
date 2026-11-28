@@ -2,8 +2,8 @@
  * Waterfalls (E-93, Teil B §12.3): where water lies at a cliff's top (`waterfalls` in
  * `core/build/terrain/water.ts`), a band over the cliff's face along that run – streaks of water
  * falling down it, faster the higher it is, whiter towards the foot, its sides ragged; beside it
- * the rock is wet and dark. At its foot spray churns out onto the lower ground. All in the shader,
- * moved by `setTime`. Drawn over the cliffs and the ground hanging over their edge. Shared by the
+ * the rock is wet and dark. At its foot spray churns out onto the lower ground, coloured by the
+ * foam's picture. Moved by `setTime`. Drawn over the cliffs and the ground hanging over their edge. Shared by the
  * DM window and the TV.
  */
 import { Container, Mesh, Texture, type Geometry, type Shader } from 'pixi.js';
@@ -80,6 +80,7 @@ uniform float uTime;
 uniform float uLength;
 uniform vec2 uMargin;
 uniform float uStrength;
+uniform sampler2D uTexture;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) {
   vec2 i = floor(p);
@@ -101,14 +102,17 @@ void main() {
   // Beside the fall it rises from the foot, not from a line along it; a fine mist round it all.
   a *= mix(smoothstep(0.0, 0.25, v), 1.0, smoothstep(-0.05, 0.1, inside));
   a = clamp(a + side * (1.0 - smoothstep(0.0, reach, v)) * smoothstep(0.0, 0.2, v + max(inside, 0.0)) * 0.22, 0.0, 1.0) * 0.9;
-  vec3 c = vec3(0.9, 0.94, 0.95);
+  // The foam's picture, churned along with the spray (white without it).
+  // Its see-through parts are white spray too (the picture is premultiplied).
+  vec4 ft = texture(uTexture, vec2(u * 0.5 + t * 0.05, v * 0.4 - t * 0.3));
+  vec3 c = mix(vec3(0.92, 0.95, 0.96), ft.rgb / max(ft.a, 0.01), ft.a) * 0.97;
   finalColor = vec4(c * a, a);
 }`;
 
 export interface WaterfallLayer {
   readonly view: Container;
   /** Shows `falls` (map px; `cell` the grid's cell, `lightAngle` the light's direction); true if that changed what is drawn. */
-  set(falls: readonly FallShape[], cell: number, lightAngle: number): boolean;
+  set(falls: readonly FallShape[], cell: number, lightAngle: number, foam: Texture | null): boolean;
   /** Moves the water to `seconds`; true while there is a waterfall. */
   setTime(seconds: number): boolean;
   destroy(): void;
@@ -129,16 +133,16 @@ export function createWaterfallLayer(): WaterfallLayer {
       child.destroy();
     }
   };
-  const add = (band: BandMesh, fragment: string, uniforms: Record<string, { value: number | number[]; type: string }>) => {
-    const m = mesh(band, fragment, Texture.WHITE, undefined, undefined, { uTime: { value: 0, type: 'f32' }, ...uniforms });
+  const add = (band: BandMesh, fragment: string, uniforms: Record<string, { value: number | number[]; type: string }>, texture: Texture = Texture.WHITE) => {
+    const m = mesh(band, fragment, texture, undefined, undefined, { uTime: { value: 0, type: 'f32' }, ...uniforms });
     shaders.push(m.shader!);
     view.addChild(m);
   };
 
   return {
     view,
-    set(falls, cell, lightAngle) {
-      const key = JSON.stringify([falls.map((f) => [f.points, f.width, f.footSmooth, f.built, f.dropFt, f.margin]), cell, lightAngle]);
+    set(falls, cell, lightAngle, foam) {
+      const key = JSON.stringify([falls.map((f) => [f.points, f.width, f.footSmooth, f.built, f.dropFt, f.margin]), cell, lightAngle, !!foam]);
       if (key === shownKey) return false;
       shownKey = key;
       clear();
@@ -154,7 +158,7 @@ export function createWaterfallLayer(): WaterfallLayer {
         // The foot is longer or shorter than the top where the line bends: its margins by the same share.
         const footLength = spray.uvs[spray.uvs.length - 2]!;
         const k = length > 0 ? footLength / length : 1;
-        add(spray, SPRAY, { uLength: { value: footLength, type: 'f32' }, uMargin: { value: [margin[0]! * k, margin[1]! * k], type: 'vec2<f32>' }, uStrength: { value: strength, type: 'f32' } });
+        add(spray, SPRAY, { uLength: { value: footLength, type: 'f32' }, uMargin: { value: [margin[0]! * k, margin[1]! * k], type: 'vec2<f32>' }, uStrength: { value: strength, type: 'f32' } }, foam ?? Texture.WHITE);
       }
       return true;
     },

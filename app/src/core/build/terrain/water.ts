@@ -92,6 +92,55 @@ export function flowArrow(grid: GridConfig, hint: { readonly x: number; readonly
   return { px: Math.round(c.x * SUBDIVISIONS), py: Math.round(c.y * SUBDIVISIONS), angle: ((hint.angle - grid.rotationDeg) * Math.PI) / 180 };
 }
 
+/** Distances (chamfer 1, √2, two passes) from every non-zero point of `dist` (its start value the cap) to the nearest zero, in place. */
+function chamfer(dist: Float32Array, side: number): void {
+  const D = Math.SQRT2;
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const i = y * side + x;
+      if (!dist[i]) continue;
+      let d = dist[i]!;
+      if (x > 0) d = Math.min(d, dist[i - 1]! + 1);
+      if (y > 0) d = Math.min(d, dist[i - side]! + 1);
+      if (x > 0 && y > 0) d = Math.min(d, dist[i - side - 1]! + D);
+      if (x + 1 < side && y > 0) d = Math.min(d, dist[i - side + 1]! + D);
+      dist[i] = d;
+    }
+  for (let y = side - 1; y >= 0; y--)
+    for (let x = side - 1; x >= 0; x--) {
+      const i = y * side + x;
+      if (!dist[i]) continue;
+      let d = dist[i]!;
+      if (x + 1 < side) d = Math.min(d, dist[i + 1]! + 1);
+      if (y + 1 < side) d = Math.min(d, dist[i + side]! + 1);
+      if (x + 1 < side && y + 1 < side) d = Math.min(d, dist[i + side + 1]! + D);
+      if (x > 0 && y + 1 < side) d = Math.min(d, dist[i + side - 1]! + D);
+      dist[i] = d;
+    }
+}
+
+/**
+ * How far each support point of block (bx, by) (with a border of one) lies from water, for the
+ * shore's hem: 0 in water, quarter cells · 31 on dry ground, 255 beyond `SHORE_REACH`.
+ */
+export function shoreField(source: CliffSource, stepFt: number, bx: number, by: number): Uint8Array {
+  const read = reader(source, stepFt);
+  const r = SHORE_REACH;
+  const side = FIELD_SIDE + 2 * r;
+  const ox = bx * BLOCK_POINTS - FIELD_BORDER - r;
+  const oy = by * BLOCK_POINTS - FIELD_BORDER - r;
+  const dist = new Float32Array(side * side);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) dist[y * side + x] = (read(ox + x, oy + y)?.water ?? 0) >= WATER_ON ? 0 : r + 1;
+  chamfer(dist, side);
+  const out = new Uint8Array(FIELD_SIDE * FIELD_SIDE);
+  for (let y = 0; y < FIELD_SIDE; y++)
+    for (let x = 0; x < FIELD_SIDE; x++) {
+      const d = dist[(y + r) * side + (x + r)]!;
+      out[y * FIELD_SIDE + x] = d > r ? 255 : Math.round(d * 31);
+    }
+  return out;
+}
+
 /** Reads a support point's water and height (ft) across blocks; null where unknown. */
 export function reader(source: CliffSource, stepFt: number) {
   const point = (px: number, py: number): { water: number; step: number; h: number } | null => {
@@ -371,30 +420,7 @@ export function waterField(source: CliffSource, stepFt: number, bx: number, by: 
       heights[i] = p?.h ?? 0;
       dist[i] = (p?.water ?? 0) >= WATER_ON ? r : 0;
     }
-  // Distance to the shore: two passes of a chamfer (1, √2), capped at the reach.
-  const D = Math.SQRT2;
-  for (let y = 0; y < side; y++)
-    for (let x = 0; x < side; x++) {
-      const i = y * side + x;
-      if (!dist[i]) continue;
-      let d = dist[i]!;
-      if (x > 0) d = Math.min(d, dist[i - 1]! + 1);
-      if (y > 0) d = Math.min(d, dist[i - side]! + 1);
-      if (x > 0 && y > 0) d = Math.min(d, dist[i - side - 1]! + D);
-      if (x + 1 < side && y > 0) d = Math.min(d, dist[i - side + 1]! + D);
-      dist[i] = d;
-    }
-  for (let y = side - 1; y >= 0; y--)
-    for (let x = side - 1; x >= 0; x--) {
-      const i = y * side + x;
-      if (!dist[i]) continue;
-      let d = dist[i]!;
-      if (x + 1 < side) d = Math.min(d, dist[i + 1]! + 1);
-      if (y + 1 < side) d = Math.min(d, dist[i + side]! + 1);
-      if (x + 1 < side && y + 1 < side) d = Math.min(d, dist[i + side + 1]! + D);
-      if (x > 0 && y + 1 < side) d = Math.min(d, dist[i + side - 1]! + D);
-      dist[i] = d;
-    }
+  chamfer(dist, side);
   for (let y = 0; y < FIELD_SIDE; y++)
     for (let x = 0; x < FIELD_SIDE; x++) {
       const i = (y + r) * side + (x + r);

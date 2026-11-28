@@ -1524,7 +1524,13 @@ Branch: `feature/procedural-forge-phase-0`.
   Typ und Spiegel in den Eigenschaften, je ein Undo-Schritt. Darstellung im Shader: trüb grünbraun, Moor dunkelbraun
   (beide decken mehr), Eis hell mit Rissen und Schneeverwehungen am Ufer, ausgetrocknet ein feuchtes dunkles Bett; Eis
   und trockene Betten stürzen nicht als Wasserfall. TV: je erkundetem Körper auch der Typ. Geprüft: 1017 Tests, Build,
-  Bildvergleiche (zwei neue Szenen: Arten, Winter), echte App. Offen in d: Ufer-Saum, Klang, Texturen mit Higgsfield.
+  Bildvergleiche (zwei neue Szenen: Arten, Winter), echte App.
+  Teil 2 – Texturen und Ufer-Saum (DM 2026-11-28: Look passt, weiter mit Higgsfield): mit Higgsfield (Seedream 5.5)
+  Eis (`water-ice`) und der nasse Ufer-Saum je Biom (`shore-hem-<biom>`: Schlamm mit Kieseln, nasser Sand, Moorschlamm
+  mit Schilfstoppeln, gefrorener Schnee-Schlamm, nasser Höhlenfels); Schaum und Gischt aus dem vorhandenen
+  `water-foam` (DC-107f). Der Saum reicht je nach Biom 0,35–0,7 Feld ausgefranst aufs Trockene und liegt als Bett unter
+  flachem Wasser – eine eigene einfache Regel bis DC-131 (je Block das Biom, wo sein Wasser zuerst nahe kommt).
+  Geprüft: 1018 Tests, Build, Bildvergleiche (neun Wasser-Szenen neu). Offen in d: Abnahme der Texturen, Klang.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

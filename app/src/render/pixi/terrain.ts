@@ -35,6 +35,7 @@ import type { FloorChoice } from '../../core/build/floors';
 import { createWaterLayer, waterBodiesOf, type FlowHintAt, type WaterBodies, type WaterLevel, type WaterSettingAt } from './waterLayer';
 import { supportPointAt } from '../../core/build/terrain/groundTool';
 import { createWaterfallLayer, WET_CELLS, type FallShape } from './waterfallLayer';
+import { waterTextures, type WaterTextures } from '../build/waterTextures';
 import { waterfalls } from '../../core/build/terrain/water';
 import { createFloorLayer, floorTextures, type FloorTextures } from './floorLayer';
 import type { Point } from '../../core/geometry';
@@ -284,6 +285,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   // Waterfalls over the cliffs and the ground hanging over their edge (E-93).
   const falls = createWaterfallLayer();
   live.addChild(ground.view, floors.view, water.view, cliffs, shade.view, above, falls.view, rock.view, wallLines.view, openings.view);
+  /** The foam's picture, for the spray at waterfalls. */
+  let waterFoam: Texture | null = null;
   /** The cliff lines shown, as planned: where water falls over them. */
   let shownLines: readonly PlannedLine[] = [];
   /** How often the wall lines changed: baked blocks from before are due. */
@@ -406,14 +409,15 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
           const { width, footSmooth, wander } = faceOf(planned.dropFt, main, s.perspective, cell);
           return [{ points: f.points, width, widthFactor: wander, footSmooth, built: BUILT.has(main), dropFt: planned.dropFt, margin: f.margin }];
         });
-    return falls.set(shapes, cell, s.lightAngle);
+    return falls.set(shapes, cell, s.lightAngle, waterFoam);
   };
 
-  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures) => {
+  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures) => {
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
     const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette };
     const bodies = waterBodiesOf(waterInput);
-    if (water.set(waterInput, bodies)) wallBuilds++;
+    if (water.set(waterInput, bodies, waterPictures)) wallBuilds++;
+    waterFoam = waterPictures.foam;
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
     if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
@@ -545,7 +549,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         ground.set(null);
         shade.set(null);
         water.set(null);
-        falls.set([], 0, 0);
+        falls.set([], 0, 0, null);
         shownLines = [];
         bake.update(null);
         clearCliffs();
@@ -555,12 +559,13 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const [loaded, rockPictures, linePictures, openingPictures, floorPictures] = await Promise.all([
+        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures] = await Promise.all([
           Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
           Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
           wallLineTextures(),
           openingTextures(),
           floorTextures(),
+          waterTextures(),
         ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
@@ -573,7 +578,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         );
         if (stale()) return;
         shown = next;
-        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures);
+        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,

@@ -949,7 +949,7 @@ function DmMap() {
     view.current = viewAt(w, { x: mx, y: my }, zoom, view.current.rot);
   };
 
-  const terrainHint: Record<string, MessageKey> = { step: 'hint.terrain', ground: 'hint.terrainGround', biome: 'hint.terrainBiome', fill: 'hint.terrainFill', relief: 'hint.terrainRelief', slope: 'hint.terrainSlope', carve: 'hint.rockCarve', rockFill: 'hint.rockFill', room: 'hint.rockRoom' };
+  const terrainHint: Record<string, MessageKey> = { step: 'hint.terrain', ground: 'hint.terrainGround', biome: 'hint.terrainBiome', fill: 'hint.terrainFill', relief: 'hint.terrainRelief', slope: 'hint.terrainSlope', carve: 'hint.rockCarve', rockFill: 'hint.rockFill', room: 'hint.rockRoom', water: 'hint.water' };
   const hintKey = tool === 'select' && ws === 'forge' ? 'hint.selectForge' : tool === 'terrain' ? terrainHint[terrainTool] : HINTS[tool];
   return (
     <div ref={wrapRef} className="map-wrap">

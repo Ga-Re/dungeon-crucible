@@ -175,7 +175,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const origin = f.map.drawnOrigin ?? { x: 0, y: 0 };
         r.setTerrain(
           ras
-            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
+            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), ...(f.map.water.length ? { waterLevels: f.map.water } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
             : null,
         );
         // Stairs (E-44) as pictures drawn here from their place – under the fog like the assets.

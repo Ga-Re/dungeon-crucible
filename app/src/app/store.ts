@@ -43,7 +43,7 @@ import { History } from '../core/history';
 import { setTerrain, terrainBroken, terrainOf } from './terrain';
 import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, brushPoints, lassoPoints, snapLasso, stepAt, strokeStep, type BrushShape, type StepMode } from '../core/build/terrain/stepTool';
-import { biomeWeightsAt, brushCells, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, type GroundClass } from '../core/build/terrain/groundTool';
+import { biomeWeightsAt, brushCells, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, supportPointPx, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope, reliefFtAt, type ReliefMode } from '../core/build/terrain/heightTool';
 import type { TerrainBiome } from '../core/build/terrainKeys';
 import { CliffCache, cliffLines, cliffWalls, reliefLines } from '../core/build/terrain/cliffs';
@@ -58,6 +58,7 @@ import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
+import { findWater, paintWater } from '../core/build/terrain/water';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -1446,7 +1447,7 @@ function clearWallEditing(): void {
 
 export type TerrainPreview = 'live' | 'outline';
 /** The terrain tools: steps, ground classes, biomes, filling ground, fine height, slopes (E-87 – E-89) and rock: carving, filling, rooms (E-92). */
-export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope' | 'carve' | 'rockFill' | 'room';
+export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope' | 'carve' | 'rockFill' | 'room' | 'water';
 
 export interface TerrainCommand {
   /** Which terrain tool (E-87, E-88): steps, ground classes, biomes, or filling ground. */
@@ -1695,7 +1696,7 @@ function cover(c: TerrainCommand, s: NonNullable<typeof stroke>, path: readonly 
   // A lasso and a room are worked out from the path each time.
   if (((c.tool === 'step' || c.tool === 'carve' || c.tool === 'rockFill') && c.shape === 'lasso') || c.tool === 'room') return;
   const touched =
-    c.tool === 'ground' || c.tool === 'relief' || c.tool === 'slope' ? brushWeights(path, c.sizeCells, c.softness, grid)
+    c.tool === 'ground' || c.tool === 'relief' || c.tool === 'slope' || c.tool === 'water' ? brushWeights(path, c.sizeCells, c.softness, grid)
     : c.tool === 'biome' ? brushCells(path, c.sizeCells, c.softness, grid)
     : brushPoints(path, c.shape === 'square' ? 'square' : 'round', c.sizeCells, grid, state.terrainQuarter).map(([x, y]) => [x, y, 1] as [number, number, number]);
   for (const pt of touched) {
@@ -1710,6 +1711,8 @@ function painted(c: TerrainCommand, s: NonNullable<typeof stroke>, invert: boole
   const grid = state.scene.map.grid;
   const scaled = [...s.covered.values()].map(([x, y, w]) => [x, y, w * c.strength] as const);
   if (c.tool === 'ground') return paintGround(s.base, s.stack, scaled, invert ? 'auto' : c.groundClass);
+  // Water (E-93): painted up to full where the brush is; Alt takes it away.
+  if (c.tool === 'water') return paintWater(s.base, s.stack, scaled, invert);
   // Alt takes cells back to the map's first biome.
   if (c.tool === 'biome') return paintBiome(s.base, s.stack, scaled, invert ? s.base.biomePalette[0]! : c.biome);
   // Fine height (E-89): Alt lowers instead of raising and the other way round; strength is the mode's own.
@@ -4765,7 +4768,24 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     cut: state.tvCut,
     raster,
     structures: tvStructuresOf(tv.scene),
+    water: tvWaterOf(tv.scene),
   });
+}
+
+const waterMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; out: NonNullable<ProjectionOptions['water']> }>();
+
+/** The water bodies of the TV's scene as the DM works them out (E-93): from the whole terrain, so a lake's level is right before all its shore is explored. */
+function tvWaterOf(sc: Scene): ProjectionOptions['water'] {
+  const terrain = tvTerrainNow();
+  if (!terrain) return null;
+  const blocks = shownTerrain(sc, terrain);
+  const key = JSON.stringify([terrain.stepFt, sc.map.grid]);
+  const hit = waterMemo.get(blocks);
+  if (hit?.key === key) return hit.out;
+  const found = findWater({ blocks, missingIsUnknown: false }, terrain.stepFt);
+  const out = found.bodies.map((b) => ({ samples: b.samples.map(([x, y]) => supportPointPx(sc.map.grid, x, y)), levelFt: b.levelFt, flowing: b.flowing }));
+  waterMemo.set(blocks, { key, out });
+  return out;
 }
 
 /** The wall lines and openings of the TV's scene as worked out (E-92): the projection cuts them to what the players know. */

@@ -203,6 +203,7 @@ function Ribbon() {
       case 'terrain:carve': return startTerrainCommand('carve');
       case 'terrain:rockFill': return startTerrainCommand('rockFill');
       case 'terrain:room': return startTerrainCommand('room');
+      case 'terrain:water': return startTerrainCommand('water');
       case 'wallline:draw': return startWallLineCommand();
       case 'opening:place': return startOpeningCommand();
       case 'toggle:heightLines': return setHeightLines(!flags.heightLines);

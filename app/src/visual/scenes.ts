@@ -11,6 +11,7 @@ import type { Opening, WallLine } from '../core/build/intent';
 import { WALL_LINE_LOOKS } from '../core/build/wallLines';
 import { brushPoints } from '../core/build/terrain/stepTool';
 import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
+import { paintWater } from '../core/build/terrain/water';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushWeights, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
@@ -60,6 +61,16 @@ function heights(): TerrainState {
   t = applyStroke(t, 'map', poly([[9, 1], [12, 1], [12, 4], [9, 4]]), 'raise', 2);
   t = paintRelief(t, 'map', brushWeights([c(4, 10)], 6, 1, GRID), 'raise', { amountFt: 8, strength: 1, startFt: 0 });
   t = paintRelief(t, 'map', brushWeights([c(9, 8), c(12, 12)], 2, 0.2, GRID), 'lower', { amountFt: 6, strength: 1, startFt: 0 });
+  return t;
+}
+
+/** Water (E-93): a lake in a basin of fine height, deepest in its middle; a brook down a hill. */
+function waters(): TerrainState {
+  let t = emptyTerrain(['temperate']);
+  t = paintRelief(t, 'map', brushWeights([c(4.5, 5)], 7, 0.8, GRID), 'lower', { amountFt: 8, strength: 1, startFt: 0 });
+  t = paintWater(t, 'map', brushWeights([c(4.5, 5)], 5.4, 0.15, GRID), false);
+  t = paintRelief(t, 'map', brushWeights([c(11, 4)], 7, 1, GRID), 'raise', { amountFt: 10, strength: 1, startFt: 0 });
+  t = paintWater(t, 'map', brushWeights([c(11.2, 2.6), c(11, 4.5), c(10, 6.5), c(10.5, 9), c(9.5, 12)], 0.9, 0.2, GRID), false);
   return t;
 }
 
@@ -143,6 +154,9 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   // Floors (E-92): boards in the square hall, slabs elsewhere; the same as a storey, untouched shown only behind the walls.
   'floors': () => woodHall(),
   'floors-storey': () => ({ ...woodHall(), rock: { look: 'rock', void: true } }),
+  // Water (E-93): a lake and a brook; close on the lake's shore.
+  'water': () => small(waters()),
+  'water-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 6 * CELL, centerY: 4 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
   // Wall lines (E-92): every style, a castle wall with towers.
   'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
   'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),
@@ -151,6 +165,8 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'openings-doors': () => ({ ...VISUAL_SCENES['openings']!(), camera: { centerX: 6 * CELL, centerY: 4 * CELL, zoom: 512 / (8 * CELL), rotation: 0 } }),
   'openings-more': () => ({ ...VISUAL_SCENES['openings']!(), camera: { centerX: 7.5 * CELL, centerY: 7 * CELL, zoom: 512 / (8 * CELL), rotation: 0 } }),
   'castle-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 11 * CELL, centerY: 4.5 * CELL, zoom: 512 / (7 * CELL), rotation: 0 }, wallLines: wallLines() }),
+  // The bench map close on its lake and the brook off the plateau (E-93).
+  'bench-water': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: { centerX: 36 * TERRAIN_GRID.cellWidth, centerY: 18 * TERRAIN_GRID.cellWidth, zoom: 512 / (14 * TERRAIN_GRID.cellWidth), rotation: 0 } }),
   // The bench map far out: drawn from baked blocks.
   'bench-far': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: fitCamera(TERRAIN_MAP, VISUAL_VIEW, 0) }),
 };

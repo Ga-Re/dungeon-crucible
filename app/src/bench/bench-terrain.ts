@@ -8,6 +8,7 @@ import { applyStroke, brushPoints, lassoPoints } from '../core/build/terrain/ste
 import { brushCells, brushWeights, paintBiome, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import { paintWater } from '../core/build/terrain/water';
 import type { BenchArea } from './bench-scene';
 
 // The terrain benchmark scene (DC-126, E-91): a large drawn map as the Map Forge paints it – four
@@ -68,6 +69,10 @@ export function benchTerrain(): TerrainState {
     t = paintRelief(t, STACK, brushWeights([c(x(36), y(40)), c(x(44), y(44))], 2, 0.2, TERRAIN_GRID), 'lower', { amountFt: 6, strength: 1, startFt: 0 });
     ground([c(x(4), y(24)), c(x(12), y(26))], 5, 'gravel');
   }
+  // Water (E-93): a lake in a basin below the middle plateau, a brook running off the plateau into it.
+  t = paintRelief(t, STACK, brushWeights([c(37, 23)], 7, 0.8, TERRAIN_GRID), 'lower', { amountFt: 7, strength: 1, startFt: 0 });
+  t = paintWater(t, STACK, brushWeights([c(37, 23)], 5.5, 0.2, TERRAIN_GRID), false);
+  t = paintWater(t, STACK, brushWeights([c(34, 10), c(35, 14), c(36.5, 18), c(37, 21)], 1.1, 0.2, TERRAIN_GRID), false);
   // A ridge of rock down the middle with a dungeon in it (E-92): built halls joined by a built
   // corridor, a cave passage to a round cave.
   const room = (shape: 'rect' | 'circle', a: Point, b: Point, style: 'cave' | 'built') => (t = applyRock(t, STACK, roomPoints(shape, [a, b], TERRAIN_GRID), 'carve', style));

@@ -152,6 +152,11 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         ],
       },
       {
+        // Water (E-47, E-93).
+        label: 'tab.water',
+        groups: [{ label: 'group.water', buttons: [{ id: 'terrain:water', icon: 'water', label: 'tool.water' }] }],
+      },
+      {
         // Rock, dungeons and wall lines (E-48, E-92).
         label: 'tab.build',
         groups: [

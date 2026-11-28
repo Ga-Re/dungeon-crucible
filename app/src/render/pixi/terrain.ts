@@ -32,6 +32,7 @@ import { wallLineTextures, type WallLineTextures } from '../build/wallLineTextur
 import type { TvWallLine } from '../../core/build/wallLines';
 import type { TvOpening } from '../../core/build/openings';
 import type { FloorChoice } from '../../core/build/floors';
+import { createWaterLayer, waterBodiesOf, type WaterLevel } from './waterLayer';
 import { createFloorLayer, floorTextures, type FloorTextures } from './floorLayer';
 import type { Point } from '../../core/geometry';
 import { rockTextures, type RockTextures } from '../build/rockTextures';
@@ -61,6 +62,8 @@ export interface TerrainShape {
   readonly openings?: readonly TvOpening[];
   /** Rooms' own floors (E-92): where a room chose one, its outline; the TV's cut to what it may know. Built rooms lay stone slabs anyway. */
   readonly floors?: readonly FloorChoice[];
+  /** The TV's water levels from the DM (E-93), each told by a point in its body; none: as found in the blocks. */
+  readonly waterLevels?: readonly WaterLevel[];
   /** The ground's area (map px): the map's. */
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   /** Over a picture or video map (E-60, E-90): only what is painted shows, without light and shadow (the picture has its own). */
@@ -75,6 +78,8 @@ export interface TerrainLayer {
   ready(): Promise<void>;
   /** Before a frame at `scale` (device px per map px): far out, baked blocks show (E-90). True if more baking is due. */
   prepare(scale: number): boolean;
+  /** Moves the water's waves to `seconds` (E-93); true while there is water to move. */
+  setTime(seconds: number): boolean;
   destroy(): void;
 }
 
@@ -228,7 +233,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -253,7 +258,9 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   const openings = createOpeningLayer();
   // Floors of rooms over the ground (E-92), under everything standing on it.
   const floors = createFloorLayer();
-  live.addChild(ground.view, floors.view, cliffs, shade.view, above, rock.view, wallLines.view, openings.view);
+  // Water over the ground and floors, under the cliffs that fall into it (E-93).
+  const water = createWaterLayer();
+  live.addChild(ground.view, floors.view, water.view, cliffs, shade.view, above, rock.view, wallLines.view, openings.view);
   /** How often the wall lines changed: baked blocks from before are due. */
   let wallBuilds = 0;
   const bake = createTerrainBake(renderer, live);
@@ -358,11 +365,19 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures) => {
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
+    const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}) };
+    const bodies = waterBodiesOf(waterInput);
+    if (water.set(waterInput, bodies)) wallBuilds++;
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
     if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture });
-    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle });
+    // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
+    const levelAt = (px: number, py: number) => {
+      const b = bodies.at(px, py);
+      return b && !b.flowing ? b.levelFt : null;
+    };
+    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle, water: { key: bodies.key, levelAt } });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.
     const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
     // Painting that leaves every cliff as it was – fine height away from erosion edges, ground away
@@ -512,8 +527,10 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     },
     ready: () => building,
     prepare: (scale) => bake.prepare(scale),
+    setTime: (seconds) => water.setTime(seconds),
     destroy() {
       destroyed = true;
+      water.destroy();
       clearCliffs();
       rock.destroy();
       wallLines.destroy();

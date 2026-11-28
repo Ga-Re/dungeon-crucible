@@ -1480,6 +1480,16 @@ Branch: `feature/procedural-forge-phase-0`.
   Aufgeteilt in vier Pakete nach E-93, jedes vom DM einzeln abgenommen: a) Malen, Wasserkörper, Shader, TV, Bench;
   b) Fließfeld, Fließrichtung, Wasserfälle mit Gischt; c) Quellen-Werkzeug; d) Typ und Spiegel von Hand, Ufer-Saum,
   Eis, Klang. Branch `feature/procedural-forge-phase-3`.
+  ◐ **a)** Wasser (`core/build/terrain/water.ts`): malen in die Wasser-Ebene (weicher Pinsel, Alt nimmt weg);
+  Wasserkörper je Stufe – stehend bis zum niedrigsten Rand (Überlauf), sonst fließend am Hang; je Block ein Feld mit
+  Wasser, Tiefe, Abstand zum Ufer und Art. Darstellung (`render/pixi/waterLayer.ts`): Farbe nach Tiefe (am Ufer hell,
+  in der Mitte dunkel), flaches Wasser lässt den Grund durch, feine Wellen mit leichtem Glanz zur Lichtrichtung,
+  ausgefranster Uferschaum, alles im Shader; über Boden und Böden, unter Klippen; für die Schattierung ist stehendes
+  Wasser flach (Schlagschatten fallen weiter darauf). TV: der DM rechnet die Körper aus dem ganzen Gelände, das Frame
+  trägt je erkundetem Körper einen Punkt mit Spiegel und Art (ohne IDs), der TV nimmt die Form aus seinen Blöcken
+  (Frame `water`). Tab WASSER mit „Wasser malen“. Bench: See und Bach vom Plateau. Geprüft: 988 Tests, Build mit
+  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Wasser in einer Halle). Offen: Abnahme durch den
+  DM; Bench am TV.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

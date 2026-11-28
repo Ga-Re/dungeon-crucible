@@ -28,7 +28,8 @@ async function main() {
   canvas.style.width = `${VISUAL_VIEW.width}px`;
   canvas.style.height = `${VISUAL_VIEW.height}px`;
   document.body.appendChild(canvas);
-  const r = await createRenderer({ canvas, size: VISUAL_VIEW, resolution: 1 });
+  // A fixed moment: water's waves the same in every picture.
+  const r = await createRenderer({ canvas, size: VISUAL_VIEW, resolution: 1, now: () => 12_000 });
   r.setMap({ blank: true, ...scene.map });
   r.setTerrain({
     source: { blocks: shownStack(scene.terrain, 'map', []), missingIsUnknown: false },

@@ -23,7 +23,7 @@ import { tvOpenings, type PlacedOpening } from './build/openings';
 import type { FloorChoice } from './build/floors';
 import { ROOM_FLOORS } from './build/terrainKeys';
 
-export const FRAME_VERSION = 10;
+export const FRAME_VERSION = 11;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;

@@ -1422,7 +1422,9 @@ Branch: `feature/procedural-forge-phase-0`.
   Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Linien per Maus). DM 2026-11-28: passt, aber
   der Schattenwurf fehlte – jetzt wirft jede Linie ihren Schatten von der Sonne des Geländes (50°, Lichtrichtung der
   Karte) weg, so lang wie ihr Stil hoch ist (Mauern 10 ft, Holz 8, Hecke 6, Zaun 4, Trockenmauer 3, Burgmauer 25,
-  Türme 35); weich und einmal gedeckt (in eine eigene grobe Textur gezeichnet); im Fels-Untergrund keine Sonne.
+  Türme 35); weich und einmal gedeckt (in eine eigene grobe Textur gezeichnet); im Fels-Untergrund keine Sonne. Zaun (DM):
+  kein durchgehender Schatten – jeder Pfosten wirft einen kurzen, die Latten liegen als dünne Linien versetzt am
+  Boden (Lage der Pfosten und Latten im Bild `line-fence` gemessen).
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

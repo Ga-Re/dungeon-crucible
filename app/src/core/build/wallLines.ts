@@ -216,6 +216,55 @@ export function tvWallLines(lines: readonly WallLine[], storey: string | undefin
   return pieces.length || towers.length ? { lines: pieces, towers } : null;
 }
 
+/**
+ * A fence as its picture (`line-fence`) shows it, measured there: the picture repeats every
+ * thickness × 12.8 along the line; its five posts stand at these shares of that length, its two rails
+ * run at these offsets across it (shares of the thickness, + to the right of the line) and heights.
+ */
+const FENCE_STRIP = 1024 / 80;
+const FENCE_POSTS = [0.069, 0.273, 0.471, 0.675, 0.87];
+const FENCE_RAILS = [
+  { across: -0.2, ft: 3.2 },
+  { across: 0.11, ft: 2 },
+];
+
+/** A fence's shadows: a short one swept from each post, and each rail moved away from the sun as a thin line (light falls through between). */
+function fenceShadows(line: TvWallLine, cell: number, dir: Point, reach: (ft: number) => number): Point[][] {
+  const w = line.thickness * cell;
+  const strip = w * FENCE_STRIP;
+  const post = w * 0.4;
+  const out: Point[][] = [];
+  const rail = Math.max(1, w * 0.17) / 2;
+  let along = 0;
+  for (let i = 0; i + 1 < line.points.length; i++) {
+    const p = line.points[i]!;
+    const q = line.points[i + 1]!;
+    const l = Math.hypot(q.x - p.x, q.y - p.y);
+    if (l < 1e-6) continue;
+    const t = { x: (q.x - p.x) / l, y: (q.y - p.y) / l };
+    const n = { x: -t.y, y: t.x };
+    for (const r of FENCE_RAILS) {
+      const off = r.across * w;
+      const d = reach(r.ft);
+      const shift = (c: Point, s: number) => ({ x: c.x + n.x * (off + s) + dir.x * d, y: c.y + n.y * (off + s) + dir.y * d });
+      out.push([shift(p, -rail), shift(q, -rail), shift(q, rail), shift(p, rail)]);
+    }
+    // The posts on this segment: where the picture puts them along the line.
+    const first = Math.ceil(along / strip) - 1;
+    for (let k = first; (k * strip) < along + l; k++)
+      for (const f of FENCE_POSTS) {
+        const s = (k + f) * strip - along;
+        if (s < 0 || s > l) continue;
+        const c = { x: p.x + t.x * s, y: p.y + t.y * s };
+        const foot = [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ x: c.x + (t.x * a + n.x * b) * (post / 2), y: c.y + (t.y * a + n.y * b) * (post / 2) })));
+        const len = reach(WALL_LINE_LOOKS.fence.heightFt);
+        out.push(hull([...foot, ...foot.map((v) => ({ x: v.x + dir.x * len, y: v.y + dir.y * len }))]));
+      }
+    along += l;
+  }
+  return out;
+}
+
 /** A convex hull (Andrew's monotone chain), counter-clockwise in map coordinates. */
 function hull(points: readonly Point[]): Point[] {
   const pts = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
@@ -246,6 +295,10 @@ export function wallLineShadows(input: { lines: readonly TvWallLine[]; towers: r
   const reach = (ft: number) => (ft * pxPerFt) / Math.tan(sunElevation);
   const out: Point[][] = [];
   for (const line of input.lines) {
+    if (line.style === 'fence' && !line.fortified) {
+      out.push(...fenceShadows(line, cell, dir, reach));
+      continue;
+    }
     const half = ((line.fortified ? FORTIFIED_THICKNESS : line.thickness) * cell) / 2;
     const len = reach(line.fortified ? FORTIFIED_HEIGHT_FT : WALL_LINE_LOOKS[line.style].heightFt);
     for (let i = 0; i + 1 < line.points.length; i++) {

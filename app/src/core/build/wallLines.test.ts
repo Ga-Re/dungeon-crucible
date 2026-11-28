@@ -126,3 +126,23 @@ describe('cast shadows of wall lines', () => {
     expect(Math.max(...tower[0]!.map((p) => p.x))).toBeCloseTo(110 + 700);
   });
 });
+
+describe('the shadow of a fence', () => {
+  it('no solid band: a short shadow per post and each rail as a thin line moved away from the sun', () => {
+    const fence = line([[1, 1], [9, 1]], { style: 'fence', thickness: 0.12 });
+    const polys = wallLineShadows({ lines: [{ points: fence.points, style: 'fence', thickness: 0.12, fortified: false }], towers: [] }, 100, 20, 90, Math.PI / 4, 110);
+    const solid = wallLineShadows({ lines: [{ points: fence.points, style: 'stone', thickness: 0.12, fortified: false }], towers: [] }, 100, 20, 90, Math.PI / 4, 110);
+    expect(solid).toHaveLength(1);
+    // Posts every fifth of the picture's length (0.12 cell × 12.8 = 1.54 cells): about 26 posts over 8 cells, and two rails.
+    expect(polys.length).toBeGreaterThan(20);
+    const area = (ps: { x: number; y: number }[][]) => ps.reduce((sum, p) => sum + Math.abs(p.reduce((s, q, i) => s + q.x * p[(i + 1) % p.length]!.y - p[(i + 1) % p.length]!.x * q.y, 0)) / 2, 0);
+    expect(area(polys)).toBeLessThan(area(solid) / 3);
+    // Light falling south (20 px per ft, sun at 45°): the posts (4 ft) reach 80 px from the fence, the rails lie as
+    // thin lines 64 px (3.2 ft) and 40 px (2 ft) south of it.
+    const ys = polys.flatMap((p) => p.map((q) => q.y));
+    expect(Math.min(...ys)).toBeGreaterThan(90);
+    expect(Math.max(...ys)).toBeCloseTo(100 + 2.4 + 80, 0);
+    const thin = polys.filter((p) => Math.max(...p.map((q) => q.y)) - Math.min(...p.map((q) => q.y)) < 3);
+    expect(thin.map((p) => Math.round(p[0]!.y)).sort()).toEqual([140, 161]);
+  });
+});

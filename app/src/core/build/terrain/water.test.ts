@@ -4,7 +4,8 @@ import { FIELD_BORDER, FIELD_SIDE } from './rock';
 import { emptyTerrain, pointOf, setPoints, shownStack, type TerrainState } from './state';
 import { brushWeights } from './groundTool';
 import { lassoPoints } from './stepTool';
-import { findWater, paintWater, waterField, WATER_ON, FLOW_DEPTH_FT, SHORE_REACH } from './water';
+import { findWater, flowField, paintWater, waterfalls, waterField, WATER_ON, FLOW_DEPTH_FT, SHORE_REACH } from './water';
+import { cliffLines } from './cliffs';
 
 /**
  * Water (E-47, E-93, Teil B §12.1): painted into the water plane; bodies per step – a lake fills to
@@ -121,5 +122,135 @@ describe('the water field a block is drawn from', () => {
     const [, depth, , flags] = at(waterField(source(t), 10, 0, 0, (px, py) => w.at(px, py)), 40, 10);
     expect(depth).toBe(FLOW_DEPTH_FT * 16);
     expect(flags & 1).toBe(1);
+  });
+});
+
+describe('the flow (E-93, Teil B §12.1)', () => {
+  /** A ramp falling 1 ft per cell to the right, cells 0–20, with a brook along it. */
+  function brook(): TerrainState {
+    let t = emptyTerrain(['temperate']);
+    const ramp: [number, number, number][] = [];
+    for (let y = 0; y <= 20; y++) for (let x = 0; x <= 80; x++) ramp.push([x, y, Math.round((20 - x / 4) * 16)]);
+    return fill(setPoints(t, S, 'relief', ramp), [1, 2], [18, 3]);
+  }
+
+  it('on a slope water flows downhill, faster the steeper', () => {
+    const w = findWater(source(brook()), 10);
+    const [dx, dy, speed] = w.flow(40, 10)!;
+    expect(dx).toBeGreaterThan(0.95);
+    expect(Math.abs(dy)).toBeLessThan(0.1);
+    expect(speed).toBeGreaterThan(0);
+    // Twice as steep: faster.
+    let t = emptyTerrain(['temperate']);
+    const ramp: [number, number, number][] = [];
+    for (let y = 0; y <= 20; y++) for (let x = 0; x <= 80; x++) ramp.push([x, y, Math.round((40 - x / 2) * 16)]);
+    t = fill(setPoints(t, S, 'relief', ramp), [1, 2], [18, 3]);
+    expect(findWater(source(t), 10).flow(40, 10)![2]).toBeGreaterThan(speed);
+    expect(w.flow(2, 30)).toBeNull();
+  });
+
+  it('an arrow in a lake leaves its level', () => {
+    // Filled to its edge: 10 ft deep.
+    const lake = fill(basin(), [4, 4], [12, 10]);
+    const w = findWater(source(lake), 10, [{ px: 28, py: 28, angle: 0 }]);
+    expect(w.bodies[0]!.flowing).toBe(false);
+    expect(w.bodies[0]!.levelFt).toBe(10);
+  });
+
+  it('on flat ground water stands – an arrow in it makes it flow its way', () => {
+    const flat = fill(emptyTerrain(['temperate']), [2, 2], [20, 4]);
+    expect(findWater(source(flat), 10).bodies[0]!.flowing).toBe(false);
+    // An arrow pointing down (90°) at cell (5, 3).
+    const w = findWater(source(flat), 10, [{ px: 20, py: 12, angle: Math.PI / 2 }]);
+    expect(w.bodies[0]!.flowing).toBe(true);
+    expect(w.bodies[0]!.levelFt).toBeNull();
+    const [dx, dy, speed] = w.flow(60, 12)!;
+    expect(dy).toBeGreaterThan(0.95);
+    expect(Math.abs(dx)).toBeLessThan(0.1);
+    expect(speed).toBeGreaterThan(0.2);
+    // An arrow outside water steers nothing.
+    expect(findWater(source(flat), 10, [{ px: 200, py: 200, angle: 0 }]).bodies[0]!.flowing).toBe(false);
+  });
+
+  it('between two arrows the flow turns from one to the other', () => {
+    const flat = fill(emptyTerrain(['temperate']), [2, 2], [30, 4]);
+    const w = findWater(source(flat), 10, [{ px: 12, py: 12, angle: 0 }, { px: 116, py: 12, angle: Math.PI / 2 }]);
+    expect(w.flow(14, 12)![0]).toBeGreaterThan(0.9);
+    expect(w.flow(114, 12)![1]).toBeGreaterThan(0.9);
+    const [mx, my] = w.flow(64, 12)!;
+    expect(mx).toBeGreaterThan(0.3);
+    expect(my).toBeGreaterThan(0.3);
+  });
+
+  it('on a slope the slope wins over an arrow', () => {
+    const w = findWater(source(brook()), 10, [{ px: 40, py: 10, angle: Math.PI }]);
+    expect(w.flow(40, 10)![0]).toBeGreaterThan(0.9);
+  });
+
+  it('a block\'s flow field: direction and speed per point, none where dry', () => {
+    const w = findWater(source(brook()), 10);
+    const f = flowField(w, 0, 0);
+    expect(f.length).toBe(FIELD_SIDE * FIELD_SIDE * 4);
+    const o = ((10 + FIELD_BORDER) * FIELD_SIDE + 40 + FIELD_BORDER) * 4;
+    expect(f[o]!).toBeGreaterThan(240);
+    expect(Math.abs(f[o + 1]! - 128)).toBeLessThan(10);
+    expect(f[o + 2]!).toBeGreaterThan(0);
+    const dry = ((30 + FIELD_BORDER) * FIELD_SIDE + 2 + FIELD_BORDER) * 4;
+    expect([f[dry], f[dry + 1], f[dry + 2]]).toEqual([128, 128, 0]);
+  });
+});
+
+describe('waterfalls (E-93, Teil B §12.3)', () => {
+  /** A plateau of step 1 on the left half (cells 0–10), lower ground to the right; a brook across the edge. */
+  function edge(water = true): TerrainState {
+    let t = emptyTerrain(['temperate']);
+    const pts: [number, number, number][] = [];
+    for (let y = 0; y <= 80; y++) for (let x = 0; x <= 40; x++) pts.push([x, y, 1]);
+    t = setPoints(t, S, 'step', pts);
+    return water ? fill(t, [6, 8], [14, 10]) : t;
+  }
+  const lines = (t: TerrainState) => cliffLines(source(t), { grid, noiseCells: 0 });
+
+  it('where water lies at a cliff\'s top it falls: a run of the line as wide as the water', () => {
+    const t = edge();
+    const falls = waterfalls(lines(t), source(t), grid);
+    expect(falls).toHaveLength(1);
+    const ys = falls[0]!.points.map((p) => p.y);
+    // The brook runs from cell 8 to 10 (y 800–1000 px), give or take a point at either end.
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(700);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(1100);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(150);
+    expect(falls[0]!.drop).toBe(1);
+    expect(falls[0]!.margin).toEqual([0, 0]);
+    // With a margin for the wet rock beside it: that much longer at either end.
+    const wide = waterfalls(lines(t), source(t), grid, 50)[0]!;
+    expect(wide.points.length).toBeGreaterThan(falls[0]!.points.length);
+    for (const m of wide.margin) {
+      expect(m).toBeGreaterThanOrEqual(50);
+      expect(m).toBeLessThan(60);
+    }
+  });
+
+  it('a closed line falls as one where water crosses its seam', () => {
+    // An island of step 1, cells 4–10, a brook across it from top to bottom: a fall at either edge.
+    let t = emptyTerrain(['temperate']);
+    t = setPoints(t, S, 'step', lassoPoints([c(4, 4), c(10, 4), c(10, 10), c(4, 10)], grid).map(([x, y]) => [x, y, 1] as [number, number, number]));
+    t = fill(t, [6, 2], [8, 12]);
+    const ls = lines(t);
+    const falls = waterfalls(ls, source(t), grid);
+    expect(falls).toHaveLength(2);
+    // The same line begun in the middle of a fall.
+    const line = ls[falls[0]!.line]!;
+    const mid = falls[0]!.points[Math.floor(falls[0]!.points.length / 2)]!;
+    const j = line.points.findIndex((p) => p.x === mid.x && p.y === mid.y);
+    const turned = { ...line, points: [...line.points.slice(j), ...line.points.slice(0, j)] };
+    const again = waterfalls([turned], source(t), grid);
+    expect(again).toHaveLength(2);
+    expect(again.map((f) => f.points.length).sort()).toEqual(falls.map((f) => f.points.length).sort());
+  });
+
+  it('no water at the top, no waterfall', () => {
+    const t = edge(false);
+    expect(waterfalls(lines(t), source(t), grid)).toEqual([]);
   });
 });

@@ -274,14 +274,14 @@ describe('player projection (fail-closed)', () => {
     for (const odd of [{ perspective: 3 }, { lightAngle: 'x' }]) expect(parsePlayerFrame({ ...frame, map: { ...frame.map, raster: { ...raster, ...odd } } }, 0, 0).ok).toBe(false);
   });
 
-  it('water (E-93): a body\'s level only once a point of it was explored, outside undiscovered secret areas, without ids', () => {
+  it('water (E-93): a body\'s level only once a point of it was explored, outside undiscovered secret areas, without ids; its arrows only where explored', () => {
     const scene = createSampleScene();
     scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
-    const lake = { samples: [{ x: 900, y: 900 }, { x: 650, y: 650 }], levelFt: 4, flowing: false };
-    const hidden = { samples: [{ x: 1200, y: 1200 }], levelFt: 2, flowing: false };
-    const brook = { samples: [{ x: 100, y: 100 }], levelFt: null, flowing: true };
+    const lake = { samples: [{ x: 900, y: 900 }, { x: 650, y: 650 }], levelFt: 4, flowing: false, hints: [] };
+    const hidden = { samples: [{ x: 1200, y: 1200 }], levelFt: 2, flowing: false, hints: [{ x: 1200, y: 1200, angle: 0 }] };
+    const brook = { samples: [{ x: 100, y: 100 }], levelFt: null, flowing: true, hints: [{ x: 120, y: 100, angle: 90 }, { x: 900, y: 100, angle: 0 }] };
     const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), water: [lake, hidden, brook] });
-    expect(frame.map.water).toEqual([{ x: 650, y: 650, levelFt: 4, flowing: false }, { x: 100, y: 100, levelFt: null, flowing: true }]);
+    expect(frame.map.water).toEqual([{ x: 650, y: 650, levelFt: 4, flowing: false, flow: [] }, { x: 100, y: 100, levelFt: null, flowing: true, flow: [{ x: 120, y: 100, angle: 90 }] }]);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
     // In a secret area not yet found: nothing.
     scene.zones = [...scene.zones, { id: 'z-secret', name: 'S', shape: [rectPolygon(600, 600, 700, 700)], secret: true, discovered: false } as (typeof scene.zones)[number]];

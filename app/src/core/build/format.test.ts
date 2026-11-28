@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readDocument } from '../documents';
 import { mapSidecarFromScene, mapSidecarPath, sceneFromDocuments, sceneOverrideFromScene } from '../persistence';
 import { MAP_VERSION, MapSidecarSchema, SceneOverrideSchema } from '../sidecar';
+import { intentIds } from './intent';
 import { createSampleScene } from '../../sample/crypt';
 
 /** Old drawn walls and doors (E-33) as files before version 14 held them. */
@@ -39,6 +40,8 @@ const intent = {
   rockLook: 'black' as const,
   rockGround: true,
   rooms: [{ id: 'rm-a', x: 140, y: 140, name: 'Crypt', floor: 'wood' as const }],
+  // Version 17 (E-93).
+  flowHints: [{ id: 'fl-a', x: 300, y: 200, angle: 45 }],
 };
 const INTENT_KEYS = Object.keys(intent) as (keyof typeof intent)[];
 const pickIntent = (m: Record<string, unknown>) => Object.fromEntries(INTENT_KEYS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]));
@@ -73,11 +76,11 @@ describe('map file version 15: the cliff band\'s width per map (E-87)', () => {
 describe('map file version 16: the look of solid rock per map (E-92)', () => {
   const v15 = () => ({ ...mapSidecarFromScene(createSampleScene(), 'builtin:crypt', 'map'), schemaVersion: 15 });
 
-  it('a version 15 map reads as version 16, nothing else changed; without a look the rock is seen from above', () => {
+  it('a version 15 map reads as the current version, nothing else changed; without a look the rock is seen from above', () => {
     const r = readDocument('map', MapSidecarSchema, JSON.stringify(v15()));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.schemaVersion).toBe(16);
+    expect(r.value.schemaVersion).toBe(MAP_VERSION);
     expect(r.value.rockLook).toBeUndefined();
     expect(r.value.rockGround).toBeUndefined();
     expect({ ...r.raw, schemaVersion: 15 }).toEqual(v15());
@@ -90,11 +93,32 @@ describe('map file version 16: the look of solid rock per map (E-92)', () => {
   });
 });
 
+describe('map file version 17: flow hints (E-93)', () => {
+  const v16 = () => ({ ...mapSidecarFromScene(createSampleScene(), 'builtin:crypt', 'map'), schemaVersion: 16 });
+
+  it('a version 16 map reads as version 17, nothing else changed; without hints water flows by the slope only', () => {
+    const r = readDocument('map', MapSidecarSchema, JSON.stringify(v16()));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.schemaVersion).toBe(17);
+    expect(r.value.flowHints).toBeUndefined();
+    expect({ ...r.raw, schemaVersion: 16 }).toEqual(v16());
+  });
+
+  it('a hint is a point and a direction, on a storey if it is not the map\'s; its id counts as used', () => {
+    const hint = { id: 'fl-a', x: 120, y: 80, angle: 90, storey: 'st-b' };
+    const r = readDocument('map', MapSidecarSchema, JSON.stringify({ ...v16(), schemaVersion: 17, flowHints: [hint] }));
+    expect(r.ok && r.value.flowHints).toEqual([hint]);
+    expect(intentIds({ flowHints: [hint] })).toEqual(['fl-a']);
+    expect(readDocument('map', MapSidecarSchema, JSON.stringify({ ...v16(), schemaVersion: 17, flowHints: [{ ...hint, angle: 'north' }] })).ok).toBe(false);
+  });
+});
+
 describe('map file version 14 (E-46 – E-77, DC-121)', () => {
-  it('map version 16, scene version 14, the same in the file rules', async () => {
+  it('map version 17, scene version 14, the same in the file rules', async () => {
     const { DOCUMENT_VERSIONS } = await import('../documents');
     const { SCENE_VERSION } = await import('../sidecar');
-    expect(MAP_VERSION).toBe(16);
+    expect(MAP_VERSION).toBe(17);
     expect(SCENE_VERSION).toBe(14);
     expect(DOCUMENT_VERSIONS.map).toBe(MAP_VERSION);
     expect(DOCUMENT_VERSIONS.scene).toBe(SCENE_VERSION);

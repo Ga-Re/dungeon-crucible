@@ -20,7 +20,7 @@ export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' |
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 1,
-  map: 16,
+  map: 17,
   scene: 14,
   creature: 1,
   asset: 3,
@@ -93,6 +93,8 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
     14: (doc) => doc,
     // Version 16 adds the look of solid rock per map (E-92): none yet, rock seen from above.
     15: (doc) => doc,
+    // Version 17 adds arrows for the flow of water (E-93): none yet, water flows by the slope.
+    16: (doc) => doc,
   },
   // The same for the scene's own areas and its overrides of map areas.
   scene: {

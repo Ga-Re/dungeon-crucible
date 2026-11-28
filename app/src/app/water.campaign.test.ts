@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { applyFogArea, beginTerrainStroke, fogAll, moveTerrainStroke, produceFrame, setTvScene, setWorkspace, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
+import { addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -77,5 +77,47 @@ describe('water (E-93)', () => {
     expect(water).toHaveLength(1);
     expect(water[0]).toMatchObject({ flowing: false });
     expect(water[0]!.levelFt).toBeGreaterThan(-6);
+  });
+
+  it('"Fließrichtung": an arrow where the drag starts, pointing its way, only on water; dragged again it turns; Alt removes it – each one step of undo', async () => {
+    const grid = await basin();
+    paint(grid);
+    startFlowCommand();
+    expect(state.tool).toBe('flow');
+    const at = { x: 6 * grid.cellWidth, y: 6 * grid.cellHeight };
+    expect(addFlowHint({ x: 18 * grid.cellWidth, y: 18 * grid.cellHeight }, 0)).toBeNull();
+    const id = addFlowHint(at, 90)!;
+    expect(state.scene.map.intent?.flowHints).toEqual([{ id, x: at.x, y: at.y, angle: 90 }]);
+    expect(flowHintAt({ x: at.x + 5, y: at.y }, grid.cellWidth * 0.5)).toBe(id);
+    expect(flowHintMarks()).toEqual([{ id, x: at.x, y: at.y, angle: 90 }]);
+    aimFlowHint(id, 180, true);
+    aimFlowHint(id, 200, false);
+    expect(state.scene.map.intent?.flowHints?.[0]?.angle).toBe(200);
+    undo();
+    expect(state.scene.map.intent?.flowHints?.[0]?.angle).toBe(90);
+    removeFlowHint(id);
+    expect(state.scene.map.intent?.flowHints).toBeUndefined();
+    undo();
+    expect(state.scene.map.intent?.flowHints).toHaveLength(1);
+  });
+
+  it('the TV gets an arrow with its body, only where explored; a lake keeps its level', async () => {
+    const grid = await basin();
+    paint(grid);
+    const at = { x: 6 * grid.cellWidth, y: 6 * grid.cellHeight };
+    addFlowHint(at, 90);
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    fogAll(false);
+    // Explored: the lake's upper left, not the arrow.
+    applyFogArea(rectPolygon(0, 0, 5 * grid.cellWidth, 5 * grid.cellHeight), 'reveal');
+    let water = produceFrame(1).map.water;
+    expect(water).toHaveLength(1);
+    expect(water[0]).toMatchObject({ flowing: false, flow: [] });
+    applyFogArea(rectPolygon(0, 0, 7 * grid.cellWidth, 7 * grid.cellHeight), 'reveal');
+    water = produceFrame(2).map.water;
+    expect(water[0]!.flow).toEqual([{ x: at.x, y: at.y, angle: 90 }]);
   });
 });

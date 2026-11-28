@@ -1491,6 +1491,21 @@ Branch: `feature/procedural-forge-phase-0`.
   Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Wasser in einer Halle). Bench am TV
   (`docs/benchmarks/2026-11-28-water.md`): 59,9 FPS, 0,06 % verpasst, erfüllt. DM 2026-11-28: weiter mit b; den Look
   nimmt der DM am Ende von DC-130 per Vergleichsbild ab.
+  ◐ **b)** Fließfeld (`water.ts`): fließendes Wasser läuft das geglättete Gefälle seines Körpers hinab, schneller je
+  steiler; auf flachem Gelände lenken die Pfeile des DM (`flowHints`, Karte v17, ältere Karten ohne Änderung
+  hochgestuft); flaches Wasser (höchstens 1 ft tief) mit Pfeil fließt, ein See behält seinen Spiegel; am Hang gewinnt
+  das Gefälle. Darstellung: Flow-Map-Technik (zwei
+  Phasen des Musters entlang der Strömung), Schaumstreifen in Fließrichtung, mehr bei schnellem Wasser; fließendes
+  Wasser deckt mehr. Wasserfälle (`render/pixi/waterfallLayer.ts`): wo Wasser an einer Klippenoberkante liegt, ein
+  Band über der Klippenfläche mit fallenden Streifen, unten weißer, ausgefranste Seiten, daneben je 0,3 Feld nasser
+  dunkler Fels, Gischt am Fuß (höhere Fälle stärker); alles im Shader. Werkzeug „Fließrichtung“ im Tab WASSER: auf
+  Wasser ziehen setzt einen Pfeil (nicht auf trockenem Boden), einen Pfeil ziehen dreht ihn, Alt+Klick entfernt ihn;
+  je ein Undo-Schritt. TV: je
+  erkundetem Körper die Pfeile, deren Punkt erkundet ist (Projektionstest); Fließfeld und Wasserfälle leitet der TV
+  aus seinen Blöcken ab. Bench: der Bach vom Plateau stürzt jetzt als Wasserfall in den See. Geprüft: Tests,
+  Build mit Tisch-Bundle-Prüfung, Bildvergleiche (vier neue Szenen), echte App (Karte v16 gelesen, Pfeile setzen,
+  drehen, entfernen; Fluss strömt). Nach dem Review: ein Wasserfall über der Naht einer geschlossenen Klippenlinie
+  bleibt ganz; das Fließfeld wird erst gerechnet, wenn es gebraucht wird. 1001 Tests. Offen: Abnahme durch den DM.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

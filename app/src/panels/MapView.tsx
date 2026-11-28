@@ -57,6 +57,7 @@ import {
   roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
   selectRoom, roomsOf, ownTerrainShown, revealRoomAt, selectedRoomNow, roomEntryOf, orphanedRoomEntries,
   placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
+  addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
@@ -72,7 +73,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow',
 };
 
 type Drag =
@@ -82,6 +83,8 @@ type Drag =
   | { kind: 'terrain' }
   | { kind: 'wall-line-point'; id: string; index: number; moved: boolean }
   | { kind: 'opening-move'; id: string; moved: boolean }
+  /** "Fließrichtung" (E-93): a new arrow from where the drag started (`id` once put), or one being turned. */
+  | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
   | { kind: 'area-corner'; at: VertexRef }
@@ -428,6 +431,7 @@ function DmMap() {
       wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
       wallLineSelection: wallLineSelectionOf(),
       openingGhost: state.tool === 'opening' ? openingGhost(mouse.current) : null,
+      flowArrows: state.ws === 'forge' && (state.tool === 'flow' || (state.tool === 'terrain' && state.terrainCommand?.tool === 'water')) ? flowHintMarks().map((h) => ({ at: h, angle: h.angle })) : [],
       rooms: roomOverlayOf(),
       openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
       heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
@@ -564,7 +568,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -581,6 +585,17 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'flow': {
+        // "Fließrichtung" (E-93): Alt+click removes an arrow; a drag from an arrow turns it, from elsewhere puts one.
+        const hit = flowHintAt(p, Math.max(cell * 0.3, 14 / view.current.zoom));
+        if (e.altKey) {
+          if (hit) removeFlowHint(hit);
+          return;
+        }
+        const h = hit ? state.scene.map.intent?.flowHints?.find((x) => x.id === hit) : null;
+        drag.current = { kind: 'flow', id: hit, from: h ? { x: h.x, y: h.y } : p, down: p, start: h?.angle ?? 0, moved: false };
+        return;
+      }
       case 'opening':
         // "Öffnung" (E-92): where its ghost shows.
         placeOpening(p);
@@ -870,6 +885,18 @@ function DmMap() {
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'opening-move') {
       updateOpening(d.id, { x: p.x, y: p.y }, !d.moved);
+      d.moved = true;
+    } else if (d.kind === 'flow') {
+      // Only once dragged a little: a click changes nothing.
+      if (!d.moved && Math.hypot(p.x - d.down.x, p.y - d.down.y) * view.current.zoom < 8) return;
+      if (!d.id) {
+        // A new arrow points the drag's way (none off water).
+        d.id = addFlowHint(d.from, (Math.atan2(p.y - d.from.y, p.x - d.from.x) * 180) / Math.PI);
+        if (!d.id) drag.current = null;
+      } else {
+        // An arrow grabbed anywhere turns by as much as the pointer turned round it.
+        aimFlowHint(d.id, d.start + angleOf(d.from, p) - angleOf(d.from, d.down), !d.moved);
+      }
       d.moved = true;
     } else if (d.kind === 'wall-line-point') {
       moveWallLinePoint(d.id, d.index, p, e.altKey, !d.moved);

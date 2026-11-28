@@ -5,10 +5,17 @@
  * that height, its depth the level over the ground (a lake, a pond). Else it flows (a brook down a
  * slope): its surface follows the ground, drawn `FLOW_DEPTH_FT` deep. A field per block holds what
  * the shader needs: water, depth, distance to the shore and the kind. Heights in ft: step · step
- * height + fine height. Unknown points (the TV's) hold no water. Pure.
+ * height + fine height. Unknown points (the TV's) hold no water.
+ *
+ * The flow (package b): downhill along the body's smoothed slope, faster the steeper; where the
+ * ground is flat, the DM's arrows (`flowHints`) steer it, and water on flat ground (no deeper than
+ * `STAND_TOLERANCE_FT`) with an arrow in it flows – a lake keeps its level.
+ * Where water lies at a cliff's top it falls: a waterfall along that run of the cliff line. Pure.
  */
-import { BLOCK_POINTS, type RasterBlock } from './block';
-import type { CliffSource } from './cliffs';
+import { toCellSpace, type GridConfig } from '../../grid';
+import type { Pt } from '../geom/contours';
+import { BLOCK_POINTS, SUBDIVISIONS, type RasterBlock } from './block';
+import type { CliffLine, CliffSource } from './cliffs';
 import { RELIEF_PER_FT } from './heightTool';
 import { FIELD_BORDER, FIELD_SIDE } from './rock';
 import { pointOf, setPoints, type TerrainState } from './state';
@@ -24,6 +31,15 @@ export const SHORE_REACH = 8;
 const STAND_TOLERANCE_FT = 1;
 /** How many points a body keeps to be told by. */
 const SAMPLES = 256;
+/** How far (support points) the slope is evened out for the flow. */
+const FLOW_SMOOTH = 3;
+/** The slope (ft per support point) at which water runs fastest. */
+const FAST_SLOPE = 0.75;
+/** Below this slope (ft per support point) arrows steer the flow fully, above `STEEP` not at all. */
+const FLAT = 0.04;
+const STEEP = 0.2;
+/** How fast water steered by arrows runs on flat ground (0–1). */
+const ARROW_SPEED = 0.4;
 
 /** `t` with water painted at `touched` ([x, y, strength 0–1]): never less than there was; `erase` takes it away by the strength. */
 export function paintWater(t: TerrainState, stack: string, touched: readonly (readonly [number, number, number])[], erase: boolean): TerrainState {
@@ -50,6 +66,21 @@ export interface FoundWater {
   readonly bodies: readonly WaterBody[];
   /** The body at support point (px, py); none: no water there. */
   at(px: number, py: number): WaterBody | null;
+  /** Which way and how fast the water at support point (px, py) runs: a unit direction (support point space) and 0–1; none: no water there. */
+  flow(px: number, py: number): readonly [number, number, number] | null;
+}
+
+/** An arrow for the flow in support points: where, and which way (radians, support point space; 0: +x). */
+export interface FlowArrow {
+  readonly px: number;
+  readonly py: number;
+  readonly angle: number;
+}
+
+/** A hint (map px, degrees in map coordinates) as an arrow in support points. */
+export function flowArrow(grid: GridConfig, hint: { readonly x: number; readonly y: number; readonly angle: number }): FlowArrow {
+  const c = toCellSpace(grid, hint);
+  return { px: Math.round(c.x * SUBDIVISIONS), py: Math.round(c.y * SUBDIVISIONS), angle: ((hint.angle - grid.rotationDeg) * Math.PI) / 180 };
 }
 
 /** Reads a support point's water and height across blocks; null where unknown. */
@@ -67,10 +98,10 @@ function reader(source: CliffSource, stepFt: number) {
   return point;
 }
 
-/** The water bodies of `source`: per step, standing at their spill point or flowing. */
-export function findWater(source: CliffSource, stepFt: number): FoundWater {
+/** The water bodies of `source`: per step, standing at their spill point or flowing; `arrows` steer the flow on flat ground. */
+export function findWater(source: CliffSource, stepFt: number, arrows: readonly FlowArrow[] = []): FoundWater {
   const keys = [...source.blocks.keys()].map((k) => k.split('_').map(Number) as [number, number]);
-  if (!keys.length) return { bodies: [], at: () => null };
+  if (!keys.length) return { bodies: [], at: () => null, flow: () => null };
   const bx0 = Math.min(...keys.map(([x]) => x));
   const by0 = Math.min(...keys.map(([, y]) => y));
   const x0 = bx0 * BLOCK_POINTS;
@@ -92,6 +123,8 @@ export function findWater(source: CliffSource, stepFt: number): FoundWater {
     }
   const part = new Int32Array(w * h).fill(-1);
   const bodies: WaterBody[] = [];
+  /** Per body: whether it stands no deeper than the tolerance – water on flat ground, not a lake. */
+  const shallow: boolean[] = [];
   const near = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
   for (let start = 0; start < w * h; start++) {
     if (!water[start] || part[start] !== -1) continue;
@@ -126,7 +159,22 @@ export function findWater(source: CliffSource, stepFt: number): FoundWater {
     const every = Math.max(1, Math.ceil(members.length / SAMPLES));
     const samples = members.filter((_, n) => n % every === 0).map((i) => [x0 + (i % w), y0 + Math.floor(i / w)] as const);
     bodies.push({ index: id, levelFt: flowing ? null : level, flowing, samples });
+    shallow.push(level - Math.min(...members.map((i) => height[i]!)) <= STAND_TOLERANCE_FT);
   }
+  // The arrows by the body they lie in; water on flat ground with one flows, a lake keeps its level.
+  const arrowsOf = new Map<number, FlowArrow[]>();
+  for (const a of arrows) {
+    const x = a.px - x0;
+    const y = a.py - y0;
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    const id = part[y * w + x]!;
+    if (id < 0) continue;
+    arrowsOf.set(id, [...(arrowsOf.get(id) ?? []), a]);
+    const b = bodies[id]!;
+    if (!b.flowing && shallow[id]) bodies[id] = { ...b, levelFt: null, flowing: true };
+  }
+  // Worked out only when asked for: finding the bodies alone needs no flow.
+  let flow: Float32Array | null = null;
   return {
     bodies,
     at(px, py) {
@@ -136,7 +184,115 @@ export function findWater(source: CliffSource, stepFt: number): FoundWater {
       const id = part[y * w + x]!;
       return id >= 0 ? bodies[id]! : null;
     },
+    flow(px, py) {
+      const x = px - x0;
+      const y = py - y0;
+      if (x < 0 || y < 0 || x >= w || y >= h || part[y * w + x]! < 0) return null;
+      flow ??= flowOf(part, height, w, h, x0, y0, arrowsOf);
+      const i = (y * w + x) * 3;
+      return [flow[i]!, flow[i + 1]!, flow[i + 2]!];
+    },
   };
+}
+
+/**
+ * The flow at every water point (x, y, speed per point): down the body's slope, evened out over
+ * `FLOW_SMOOTH` points, as fast as it is steep; where the ground is flat, the arrows of its body
+ * blended by their nearness.
+ */
+function flowOf(part: Int32Array, height: Float32Array, w: number, h: number, x0: number, y0: number, arrowsOf: ReadonlyMap<number, readonly FlowArrow[]>): Float32Array {
+  const n = w * h;
+  // The slope within each body: its neighbours in the same body, one-sided at its shore.
+  const gx = new Float32Array(n);
+  const gy = new Float32Array(n);
+  const mask = new Float32Array(n);
+  const slopeAlong = (i: number, j: number, k: number, id: number) => {
+    const a = j >= 0 && part[j] === id;
+    const b = k >= 0 && part[k] === id;
+    if (a && b) return (height[k]! - height[j]!) / 2;
+    if (b) return height[k]! - height[i]!;
+    if (a) return height[i]! - height[j]!;
+    return 0;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const id = part[i]!;
+      if (id < 0) continue;
+      mask[i] = 1;
+      gx[i] = slopeAlong(i, x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1, id);
+      gy[i] = slopeAlong(i, y > 0 ? i - w : -1, y + 1 < h ? i + w : -1, id);
+    }
+  const sx = blur(gx, w, h, FLOW_SMOOTH);
+  const sy = blur(gy, w, h, FLOW_SMOOTH);
+  const sm = blur(mask, w, h, FLOW_SMOOTH);
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const id = part[i]!;
+    if (id < 0) continue;
+    const m = sm[i]! || 1;
+    // Downhill.
+    let dx = -sx[i]! / m;
+    let dy = -sy[i]! / m;
+    const slope = Math.hypot(dx, dy);
+    let speed = Math.min(1, slope / FAST_SLOPE);
+    if (slope > 0) {
+      dx /= slope;
+      dy /= slope;
+    }
+    const arrows = arrowsOf.get(id);
+    if (arrows) {
+      const x = x0 + (i % w);
+      const y = y0 + Math.floor(i / w);
+      let ax = 0;
+      let ay = 0;
+      for (const a of arrows) {
+        const near = 1 / ((a.px - x) ** 2 + (a.py - y) ** 2 + 16);
+        ax += Math.cos(a.angle) * near;
+        ay += Math.sin(a.angle) * near;
+      }
+      const len = Math.hypot(ax, ay) || 1;
+      const t = smooth(FLAT, STEEP, slope);
+      dx = (ax / len) * (1 - t) + dx * t;
+      dy = (ay / len) * (1 - t) + dy * t;
+      const d = Math.hypot(dx, dy) || 1;
+      dx /= d;
+      dy /= d;
+      speed = Math.max(speed, ARROW_SPEED * (1 - t));
+    }
+    out[i * 3] = dx;
+    out[i * 3 + 1] = dy;
+    out[i * 3 + 2] = speed;
+  }
+  return out;
+}
+
+/** `v` summed over a square of ±`r` around each point (two passes). */
+function blur(v: Float32Array, w: number, h: number, r: number): Float32Array {
+  const a = new Float32Array(v.length);
+  for (let y = 0; y < h; y++) {
+    let sum = 0;
+    for (let x = -r; x < w; x++) {
+      if (x + r < w) sum += v[y * w + x + r]!;
+      if (x - r - 1 >= 0) sum -= v[y * w + x - r - 1]!;
+      if (x >= 0) a[y * w + x] = sum;
+    }
+  }
+  const b = new Float32Array(v.length);
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let y = -r; y < h; y++) {
+      if (y + r < h) sum += a[(y + r) * w + x]!;
+      if (y - r - 1 >= 0) sum -= a[(y - r - 1) * w + x]!;
+      if (y >= 0) b[y * w + x] = sum;
+    }
+  }
+  return b;
+}
+
+function smooth(e0: number, e1: number, v: number): number {
+  const x = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+  return x * x * (3 - 2 * x);
 }
 
 /** What the field needs to know of the body at a point: its level (none: flowing). */
@@ -204,5 +360,94 @@ export function waterField(source: CliffSource, stepFt: number, bx: number, by: 
       out[o + 2] = Math.min(r * 31, Math.round(dist[i]! * 31));
       out[o + 3] = body?.flowing ? 1 : 0;
     }
+  return out;
+}
+
+/** The flow a block is drawn with, as `FoundWater.flow` gives it: RGBA per support point (border of one) – R, G the direction (128 ± 127), B the speed (0–255); none where dry: 128, 128, 0. */
+export function flowField(found: Pick<FoundWater, 'flow'>, bx: number, by: number): Uint8Array {
+  const out = new Uint8Array(FIELD_SIDE * FIELD_SIDE * 4);
+  const ox = bx * BLOCK_POINTS - FIELD_BORDER;
+  const oy = by * BLOCK_POINTS - FIELD_BORDER;
+  for (let y = 0; y < FIELD_SIDE; y++)
+    for (let x = 0; x < FIELD_SIDE; x++) {
+      const o = (y * FIELD_SIDE + x) * 4;
+      const f = found.flow(ox + x, oy + y);
+      out[o] = Math.round(128 + (f?.[0] ?? 0) * 127);
+      out[o + 1] = Math.round(128 + (f?.[1] ?? 0) * 127);
+      out[o + 2] = Math.round((f?.[2] ?? 0) * 255);
+    }
+  return out;
+}
+
+/** Whether water lies at the support point nearest to `p` (map px). */
+export function waterAtPx(source: CliffSource, grid: GridConfig, p: Pt): boolean {
+  const c = toCellSpace(grid, p);
+  const px = Math.round(c.x * SUBDIVISIONS);
+  const py = Math.round(c.y * SUBDIVISIONS);
+  const bx = Math.floor(px / BLOCK_POINTS);
+  const by = Math.floor(py / BLOCK_POINTS);
+  const b = source.blocks.get(`${bx}_${by}`);
+  if (!b) return false;
+  const i = (py - by * BLOCK_POINTS) * BLOCK_POINTS + (px - bx * BLOCK_POINTS);
+  return b.planes.step[i] !== UNKNOWN_STEP && b.planes.water[i]! >= WATER_ON;
+}
+
+/** A run of a cliff line water falls over: its points (map px, top edge, higher ground on the left), the steps it drops, the line it is on. */
+export interface Waterfall {
+  readonly points: readonly Pt[];
+  readonly drop: number;
+  /** Its place in the lines given. */
+  readonly line: number;
+  /** How far (map px) the run reaches beyond the water at its start and its end: the wet rock beside it. */
+  readonly margin: readonly [number, number];
+}
+
+/** How far into a cliff's upper side (cells) water is looked for. */
+const FALL_REACH = 0.35;
+
+/**
+ * Where water lies at a cliff's top it falls (Teil B §12.3): the runs of the lines with water a
+ * little into their upper side, a point longer at either end so the fall covers the water's width,
+ * and `margin` (map px) further for the wet rock beside it.
+ */
+export function waterfalls(lines: readonly CliffLine[], source: CliffSource, grid: GridConfig, margin = 0): Waterfall[] {
+  const reach = grid.cellWidth * FALL_REACH;
+  const out: Waterfall[] = [];
+  const wetAt = (pts: readonly Pt[], i: number, closed: boolean) => {
+    const k = pts.length;
+    const a = pts[closed ? (i - 1 + k) % k : Math.max(0, i - 1)]!;
+    const b = pts[closed ? (i + 1) % k : Math.min(k - 1, i + 1)]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return waterAtPx(source, grid, { x: pts[i]!.x + ((b.y - a.y) / len) * reach, y: pts[i]!.y - ((b.x - a.x) / len) * reach });
+  };
+  lines.forEach((line, n) => {
+    let pts = line.points;
+    if (pts.length < 2) return;
+    let wet = pts.map((_, i) => wetAt(pts, i, line.closed));
+    if (line.closed) {
+      // Round a closed line from a dry point, so water over its seam falls as one; all wet: one fall round it.
+      const dry = wet.indexOf(false);
+      if (dry > 0) {
+        pts = [...pts.slice(dry), ...pts.slice(0, dry)];
+        wet = [...wet.slice(dry), ...wet.slice(0, dry)];
+      }
+      pts = [...pts, pts[0]!];
+      wet = [...wet, wet[0]!];
+    }
+    const step = (i: number) => Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.y - pts[i]!.y);
+    for (let i = 0; i < pts.length; i++) {
+      if (!wet[i]) continue;
+      let j = i;
+      while (j + 1 < pts.length && wet[j + 1]) j++;
+      let from = Math.max(0, i - 1);
+      let to = Math.min(pts.length - 1, j + 1);
+      let before = 0;
+      while (from > 0 && before < margin) before += step(--from);
+      let after = 0;
+      while (to < pts.length - 1 && after < margin) after += step(to++);
+      if (to > from) out.push({ points: pts.slice(from, to + 1), drop: line.drop, line: n, margin: [before, after] });
+      i = j;
+    }
+  });
   return out;
 }

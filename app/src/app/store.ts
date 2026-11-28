@@ -53,12 +53,12 @@ import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain
 import { isInside } from '../core/poly/fog';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type FlowHint, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
-import { findWater, paintWater } from '../core/build/terrain/water';
+import { findWater, flowArrow, paintWater, waterAtPx } from '../core/build/terrain/water';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -77,7 +77,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow';
 
 export interface LogEntry {
   at: number;
@@ -2155,6 +2155,72 @@ export function placeOpening(p: Point): void {
   emit();
 }
 
+/* ---------------------------------------------------------------- flow hints (E-93) */
+
+/** The arrows for the flow on the storey `sc` shows (E-93). */
+function flowHintsOf(sc: Scene): FlowHint[] {
+  return (sc.map.intent?.flowHints ?? []).filter((h) => (h.storey ?? null) === (sc.map.storey ?? null));
+}
+
+/** Sets the map's arrows for the flow: unsaved. Take a step of undo before. */
+function setFlowHints(list: readonly FlowHint[]): void {
+  const m = state.scene.map;
+  const { flowHints: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { flowHints: [...list] } : {}) };
+  markDirty();
+  emit();
+}
+
+/** Starts "Fließrichtung" in the Map Forge (E-93): a drag on water puts an arrow, Alt removes one. */
+export function startFlowCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('flow');
+}
+
+/** The arrow of the storey shown nearest to `p` within `tol` px; none: null. */
+export function flowHintAt(p: Point, tol: number): string | null {
+  let best: { id: string; d: number } | null = null;
+  for (const h of flowHintsOf(state.scene)) {
+    const d = Math.hypot(h.x - p.x, h.y - p.y);
+    if (d <= tol && (!best || d < best.d)) best = { id: h.id, d };
+  }
+  return best?.id ?? null;
+}
+
+/** Puts an arrow at `at` pointing `angle` degrees (map coordinates) on the storey shown – one step of undo; none off water. */
+export function addFlowHint(at: Point, angle: number): string | null {
+  const t = ownTerrain();
+  if (!t || !waterAtPx({ blocks: shownTerrain(state.scene, t), missingIsUnknown: false }, state.scene.map.grid, at)) return null;
+  checkpoint();
+  const id = freshId('fl');
+  const storey = state.scene.map.storey;
+  setFlowHints([...(state.scene.map.intent?.flowHints ?? []), { id, x: at.x, y: at.y, angle: Math.round(angle), ...(storey ? { storey } : {}) }]);
+  return id;
+}
+
+/** Turns an arrow to `angle` degrees – one step of undo unless `undo` is false (dragging). */
+export function aimFlowHint(id: string, angle: number, undo: boolean): void {
+  const list = [...(state.scene.map.intent?.flowHints ?? [])];
+  const i = list.findIndex((h) => h.id === id);
+  if (i < 0) return;
+  if (undo) checkpoint();
+  list[i] = { ...list[i]!, angle: Math.round(angle) };
+  setFlowHints(list);
+}
+
+/** Removes an arrow – one step of undo. */
+export function removeFlowHint(id: string): void {
+  const list = state.scene.map.intent?.flowHints ?? [];
+  if (!list.some((h) => h.id === id)) return;
+  checkpoint();
+  setFlowHints(list.filter((h) => h.id !== id));
+}
+
+/** What the DM's overlay draws of the arrows on the storey shown. */
+export function flowHintMarks(): { id: string; x: number; y: number; angle: number }[] {
+  return flowHintsOf(state.scene).map((h) => ({ id: h.id, x: h.x, y: h.y, angle: h.angle }));
+}
+
 /** The opening of the storey shown whose gap `p` lies in (within `tol` px); none: null. */
 export function openingAt(p: Point, tol: number): string | null {
   let best: { id: string; d: number } | null = null;
@@ -2960,9 +3026,16 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     ...rockOf(sc),
     ...structureShapes(structuresOf(sc, terrain)),
     ...floorShapes(sc, terrain),
+    ...flowShapes(sc),
     area: mapArea(sc),
     overPicture: !sc.map.drawn,
   };
+}
+
+/** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints'> {
+  const hints = flowHintsOf(sc);
+  return hints.length ? { flowHints: hints.map((h) => ({ x: h.x, y: h.y, angle: h.angle })) } : {};
 }
 
 /** One-way walls per shown blocks and grid (kept with the blocks); segments per view, so storeys never push each other out. */
@@ -4774,16 +4847,26 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
 
 const waterMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; out: NonNullable<ProjectionOptions['water']> }>();
 
-/** The water bodies of the TV's scene as the DM works them out (E-93): from the whole terrain, so a lake's level is right before all its shore is explored. */
+/**
+ * The water bodies of the TV's scene as the DM works them out (E-93): from the whole terrain, so a
+ * lake's level is right before all its shore is explored; each with the arrows lying in it.
+ */
 function tvWaterOf(sc: Scene): ProjectionOptions['water'] {
   const terrain = tvTerrainNow();
   if (!terrain) return null;
   const blocks = shownTerrain(sc, terrain);
-  const key = JSON.stringify([terrain.stepFt, sc.map.grid]);
+  const hints = flowHintsOf(sc);
+  const key = JSON.stringify([terrain.stepFt, sc.map.grid, hints]);
   const hit = waterMemo.get(blocks);
   if (hit?.key === key) return hit.out;
-  const found = findWater({ blocks, missingIsUnknown: false }, terrain.stepFt);
-  const out = found.bodies.map((b) => ({ samples: b.samples.map(([x, y]) => supportPointPx(sc.map.grid, x, y)), levelFt: b.levelFt, flowing: b.flowing }));
+  const arrows = hints.map((h) => flowArrow(sc.map.grid, h));
+  const found = findWater({ blocks, missingIsUnknown: false }, terrain.stepFt, arrows);
+  const out = found.bodies.map((b) => ({
+    samples: b.samples.map(([x, y]) => supportPointPx(sc.map.grid, x, y)),
+    levelFt: b.levelFt,
+    flowing: b.flowing,
+    hints: hints.filter((_, i) => found.at(arrows[i]!.px, arrows[i]!.py) === b).map((h) => ({ x: h.x, y: h.y, angle: h.angle })),
+  }));
   waterMemo.set(blocks, { key, out });
   return out;
 }

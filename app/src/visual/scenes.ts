@@ -35,6 +35,8 @@ export interface VisualScene {
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
   readonly openingState?: Readonly<Record<string, boolean>>;
+  /** Arrows for the flow on flat ground (E-93): map px, degrees. */
+  readonly flowHints?: readonly { readonly x: number; readonly y: number; readonly angle: number }[];
 }
 
 const CELL = 70;
@@ -73,6 +75,24 @@ function waters(): TerrainState {
   t = paintWater(t, 'map', brushWeights([c(11.2, 2.6), c(11, 4.5), c(10, 6.5), c(10.5, 9), c(9.5, 12)], 0.9, 0.2, GRID), false);
   return t;
 }
+
+/** Waterfalls (E-93): a brook off a 20 ft plateau into a pool, a wide fall off a 10 ft terrace into the flat river below. */
+function falls(): TerrainState {
+  let t = emptyTerrain(['temperate']);
+  t = applyStroke(t, 'map', poly([[0, 0], [14, 0], [14, 4], [0, 4]]), 'raise', 1);
+  t = applyStroke(t, 'map', poly([[0, 0], [7, 0], [7, 2.5], [0, 2.5]]), 'raise', 2);
+  // The pool under the high fall: a hollow of fine height.
+  t = paintRelief(t, 'map', brushWeights([c(4, 6)], 3.5, 0.8, GRID), 'lower', { amountFt: 5, strength: 1, startFt: 0 });
+  t = paintWater(t, 'map', brushWeights([c(3.5, 0), c(4, 2), c(4, 4.2)], 1, 0.2, GRID), false);
+  t = paintWater(t, 'map', brushWeights([c(4, 6)], 2.8, 0.2, GRID), false);
+  // A wide brook over the terrace's edge into the river.
+  t = paintWater(t, 'map', brushWeights([c(10.5, 0), c(10.5, 4.3)], 1.6, 0.2, GRID), false);
+  t = paintWater(t, 'map', brushWeights([c(0, 10), c(14, 10)], 1.5, 0.2, GRID), false);
+  return t;
+}
+
+/** The river of `falls` steered to the right on flat ground (E-93). */
+const FLOW_RIGHT = [{ x: 2 * CELL, y: 10 * CELL, angle: 0 }, { x: 12 * CELL, y: 10 * CELL, angle: 0 }];
 
 /** A dungeon in rock: a built hall, a slanted built room joined to it, a winding cave passage to a round cave. */
 function dungeon(): TerrainState {
@@ -157,6 +177,11 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   // Water (E-93): a lake and a brook; close on the lake's shore.
   'water': () => small(waters()),
   'water-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 6 * CELL, centerY: 4 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
+  // Waterfalls and flow (E-93): close on the high fall and its pool; the wide fall into a river steered by arrows.
+  'waterfall': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
+  'waterfall-close': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 3 * CELL, zoom: 512 / (2.5 * CELL), rotation: 0 } }),
+  'water-flow': () => ({ ...small(falls()), flowHints: FLOW_RIGHT }),
+  'water-flow-close': () => ({ ...small(falls()), flowHints: FLOW_RIGHT, camera: { centerX: 7 * CELL, centerY: 10 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
   // Wall lines (E-92): every style, a castle wall with towers.
   'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
   'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),

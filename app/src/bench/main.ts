@@ -22,7 +22,8 @@ import { createMapVideo } from '../render/mapImages';
 import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
 import { benchTerrain, benchUnderground, TERRAIN_CELL, TERRAIN_GRID, TERRAIN_MAP, terrainCamera, terrainFog, terrainTokens, UNDERGROUND } from './bench-terrain';
 import { hollowFootprint } from '../core/build/rooms';
-import { SOFT_EDGE_CELLS, THROUGH_FILTER } from '../table/TableView';
+import { BENEATH_RESOLUTION, SOFT_EDGE_CELLS, THROUGH_FILTER } from '../table/TableView';
+import { stillFog } from '../render/fogOptions';
 import { applyMask, createSoftMask } from '../table/softMask';
 import type { Renderer } from '../render/pixi/renderer';
 import type { Polygon } from '../core/poly/types';
@@ -125,7 +126,8 @@ async function main() {
 
   const canvas = document.createElement('canvas');
   stage.appendChild(canvas);
-  const renderer = await createRenderer({ canvas, size: viewSize(), resolution: window.devicePixelRatio });
+  // With the underground, the map beneath is drawn as the TV draws a storey beneath: at half the resolution, its fog at rest.
+  const renderer = await createRenderer({ canvas, size: viewSize(), resolution: window.devicePixelRatio * (UNDER ? BENEATH_RESOLUTION : 1) });
   const onResize = () => renderer.resize(viewSize());
   window.addEventListener('resize', onResize);
   const cell = TERRAIN ? TERRAIN_CELL : BENCH_CELL;
@@ -134,7 +136,7 @@ async function main() {
       ? { opacity: 1, softEdge: BENCH_SOFT_EDGE }
       : { opacity: 1, living: { quality: QUALITY, cellSizePx: cell, edge: 1.2, motion: 1, biome: 'nebel', strength: 1 } };
   // Fog first, then the map (ADR-0010: never a map without its fog).
-  renderer.setFog(TERRAIN ? terrainFog() : benchFog(), fog);
+  renderer.setFog(TERRAIN ? terrainFog() : benchFog(), UNDER ? stillFog(fog) : fog);
   // With the underground the party is below: no figures on the map.
   renderer.setTokens(UNDER ? [] : TERRAIN ? terrainTokens() : benchTokens());
   let video: HTMLVideoElement | null = null;
@@ -216,19 +218,21 @@ async function main() {
   const threshold = refreshMs * 1.5;
   const frames = summarize(intervals, threshold);
   const warnings: string[] = [];
+  // The picture on top: the underground's (the map beneath is drawn at half the resolution on purpose).
+  const top = below?.host.querySelector('canvas') ?? canvas;
   if (windowAfter !== windowBefore) warnings.push(`The window changed during the measurement (${windowBefore} → ${windowAfter}).`);
-  if (canvas.width !== TARGET_BACKING.width || canvas.height !== TARGET_BACKING.height)
-    warnings.push(`The picture is ${canvas.width}×${canvas.height}, not 3840×2160: the budget is for 4K.`);
+  if (top.width !== TARGET_BACKING.width || top.height !== TARGET_BACKING.height)
+    warnings.push(`The picture is ${top.width}×${top.height}, not 3840×2160: the budget is for 4K.`);
   if (!video && !TERRAIN) warnings.push('No video map: only fog, tokens and camera were measured.');
   const result: BenchReport = {
     date: new Date().toISOString(),
     userAgent: navigator.userAgent,
     gpu: describeGpu(canvas),
     window: windowAfter,
-    canvas: `${canvas.width}×${canvas.height}`,
+    canvas: `${top.width}×${top.height}`,
     refreshHz,
     measureSeconds: MEASURE_MS / 1000,
-    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors${UNDER ? '; seen through from an underground (second renderer, soft mask placed per frame)' : '; no underground'}` : 'video map',
+    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors${UNDER ? '; seen through from an underground (second renderer; the map beneath at half resolution, its fog at rest; soft mask placed per frame)' : '; no underground'}` : 'video map',
     fog: QUALITY === 'off' ? 'soft edges (still)' : `living fog, quality ${QUALITY}`,
     video: videoNote,
     frames,

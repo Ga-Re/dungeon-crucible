@@ -15,7 +15,7 @@ import type { RasterCache } from '../core/build/terrain/tvRaster';
 import { applyMask, createSoftMask } from './softMask';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
-import { fogOptions, lookFromWire } from '../render/fogOptions';
+import { fogOptions, lookFromWire, stillFog } from '../render/fogOptions';
 import { bindMap } from '../render/mapBinding';
 import { stairShapes } from '../render/stairPicture';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
@@ -61,7 +61,8 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
 
-    void createRenderer({ canvas, size: size(), resolution: window.devicePixelRatio || 1, background: '#000000' }).then((r) => {
+    // A storey beneath another is darkened or blurred: drawn at half the resolution (E-40, A.8).
+    void createRenderer({ canvas, size: size(), resolution: (window.devicePixelRatio || 1) * (depth > 0 ? BENEATH_RESOLUTION : 1), background: '#000000' }).then((r) => {
       if (disposed) {
         r.destroy();
         return;
@@ -184,7 +185,9 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const look = lookFromWire(f.fog.look);
         r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
         // Another scene's fog comes at once, never grown out of the fog before (DC-105).
-        r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
+        const fogLook = fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut });
+        // Beneath another storey the fog rests (E-40, A.8).
+        r.setFog(f.fog.open, depth > 0 ? stillFog(fogLook) : fogLook);
       }
       r.setCamera(camera);
       // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn; an
@@ -229,6 +232,9 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
     </div>
   );
 }
+
+/** The share of the screen's resolution a storey beneath another is drawn at (E-40, A.8; DM 2026-11-28, for the 4K budget). */
+export const BENEATH_RESOLUTION = 0.5;
 
 /** How the map around an underground looks (A.8): darkened, sharp. */
 export const THROUGH_FILTER = 'brightness(0.45) saturate(0.8)';

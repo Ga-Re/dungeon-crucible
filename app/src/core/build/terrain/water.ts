@@ -83,8 +83,8 @@ export function flowArrow(grid: GridConfig, hint: { readonly x: number; readonly
   return { px: Math.round(c.x * SUBDIVISIONS), py: Math.round(c.y * SUBDIVISIONS), angle: ((hint.angle - grid.rotationDeg) * Math.PI) / 180 };
 }
 
-/** Reads a support point's water and height across blocks; null where unknown. */
-function reader(source: CliffSource, stepFt: number) {
+/** Reads a support point's water and height (ft) across blocks; null where unknown. */
+export function reader(source: CliffSource, stepFt: number) {
   const point = (px: number, py: number): { water: number; step: number; h: number } | null => {
     const bx = Math.floor(px / BLOCK_POINTS);
     const by = Math.floor(py / BLOCK_POINTS);

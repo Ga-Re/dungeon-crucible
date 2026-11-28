@@ -14,6 +14,10 @@ import { WallCommandPanel } from './WallCommandPanel';
 import { TerrainCommandPanel } from './TerrainCommandPanel';
 import { WallLineCommandPanel } from './WallLineCommandPanel';
 import { OpeningCommandPanel } from './OpeningCommandPanel';
+import { SourceCommandPanel } from './SourceCommandPanel';
+import { supportPointPx } from '../core/build/terrain/groundTool';
+import type { River } from '../core/build/terrain/river';
+import type { GridConfig } from '../core/grid';
 import { brushOutline, snapLasso } from '../core/build/terrain/stepTool';
 import { assetShapes, footprintOf, hitsPlacement, ROTATE_STEP } from '../core/placement';
 import { drawnPlacements } from '../core/interiors';
@@ -58,6 +62,7 @@ import {
   selectRoom, roomsOf, ownTerrainShown, revealRoomAt, selectedRoomNow, roomEntryOf, orphanedRoomEntries,
   placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
   addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
+  acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
@@ -73,7 +78,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source',
 };
 
 type Drag =
@@ -154,6 +159,9 @@ function DmMap() {
   const space = useRef(false);
   /** Alt held: area parts are drawn without snapping (shown so in the preview). */
   const altHeld = useRef(false);
+  /** "Quelle": the wheel's motion not yet a notch of width; the ghost as drawn, per river. */
+  const wheelWidth = useRef(0);
+  const riverShown = useRef<{ river: River; grid: GridConfig; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
@@ -343,6 +351,10 @@ function DmMap() {
         } else if (state.openingCommand) {
           endOpeningCommand();
           return;
+        } else if (state.sourceCommand) {
+          // "Quelle" (E-93): the ghost goes first, then the tool.
+          cancelSource();
+          return;
         }
         drag.current = null;
         polygonDraft.current = [];
@@ -364,6 +376,12 @@ function DmMap() {
         else if (state.wallCommand) finishWallCommand();
         else if (state.calibration) finishCalibration();
         else if (state.terrainCommand) finishTerrainCommand();
+        else if (state.sourceCommand) acceptSource();
+      }
+      // "Quelle" (E-93): R lets the river meander otherwise.
+      if (state.sourceCommand && e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+        rerollSource();
+        return;
       }
       // Calibrating: arrow keys move the grid by 1 px (Shift: 10 px).
       const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -431,6 +449,7 @@ function DmMap() {
       wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
       wallLineSelection: wallLineSelectionOf(),
       openingGhost: state.tool === 'opening' ? openingGhost(mouse.current) : null,
+      riverGhost: state.tool === 'source' ? riverGhostOf() : null,
       flowArrows: state.ws === 'forge' && (state.tool === 'flow' || (state.tool === 'terrain' && state.terrainCommand?.tool === 'water')) ? flowHintMarks().map((h) => ({ at: h, angle: h.angle })) : [],
       rooms: roomOverlayOf(),
       openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
@@ -452,6 +471,18 @@ function DmMap() {
       covers: state.ws === 'forge' ? (assetExtras(state.scene).covers ?? []) : [],
       changed: new Set(currentChanges().filter((c) => c.status === 'changed').map((c) => c.id)),
     };
+  };
+
+  /** "Quelle" (E-93): the river proposed, its widths in map px, its lakes as map points. */
+  const riverGhostOf = (): OverlayState['riverGhost'] => {
+    const r = sourceGhost();
+    if (!r) return null;
+    const grid = state.scene.map.grid;
+    // Worked out once per river, not every frame.
+    if (riverShown.current?.river !== r || riverShown.current.grid !== grid) {
+      riverShown.current = { river: r, grid, ghost: { path: r.path, widths: r.widths.map((w) => w * grid.cellWidth), lakes: r.lakes.map(([x, y]) => supportPointPx(grid, x, y)), cell: grid.cellWidth } };
+    }
+    return riverShown.current.ghost;
   };
 
   /** "Draw walls": the pieces so far and the one following the pointer (snapped as it will be). */
@@ -585,6 +616,10 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'source':
+        // "Quelle" (E-93): a river proposed from here.
+        updateSourceCommand({ at: p });
+        return;
       case 'flow': {
         // "Fließrichtung" (E-93): Alt+click removes an arrow; a drag from an arrow turns it, from elsewhere puts one.
         const hit = flowHintAt(p, Math.max(cell * 0.3, 14 / view.current.zoom));
@@ -968,6 +1003,18 @@ function DmMap() {
   };
 
   const onWheel = (e: React.WheelEvent) => {
+    // "Quelle" (E-93): with a river proposed the wheel makes it wider or narrower – a quarter cell per notch
+    // (a trackpad's small steps add up); a pinch still zooms.
+    const sc = state.sourceCommand;
+    if (sc?.at && state.tool === 'source' && !e.ctrlKey) {
+      wheelWidth.current += e.deltaY;
+      const notches = Math.trunc(wheelWidth.current / 100);
+      if (notches) {
+        wheelWidth.current -= notches * 100;
+        updateSourceCommand({ widthCells: sc.widthCells - notches * 0.25 });
+      }
+      return;
+    }
     const r = glRef.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
@@ -1046,6 +1093,7 @@ function DmMap() {
       {ws === 'forge' && <TerrainCommandPanel />}
       {ws === 'forge' && <WallLineCommandPanel />}
       {ws === 'forge' && <OpeningCommandPanel />}
+      {ws === 'forge' && <SourceCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

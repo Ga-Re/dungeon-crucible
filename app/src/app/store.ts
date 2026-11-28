@@ -59,6 +59,7 @@ import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
 import { findWater, flowArrow, paintWater, waterAtPx } from '../core/build/terrain/water';
+import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -77,7 +78,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source';
 
 export interface LogEntry {
   at: number;
@@ -136,6 +137,8 @@ export interface AppState {
   selectedWallLine: { id: string; point: number | null } | null;
   /** "Öffnung" (E-92): the kind and look of the next opening. */
   openingCommand: OpeningCommand | null;
+  /** "Quelle" (E-93): where the river proposed starts, how wide, its meander. */
+  sourceCommand: SourceCommand | null;
   /** An opening selected in the Map Forge (E-92). */
   selectedOpening: string | null;
   /** A room selected in the Map Forge (E-92): the point it was clicked at (rooms are found by point). */
@@ -300,6 +303,7 @@ function initial(): AppState {
     wallLineCommand: null,
     selectedWallLine: null,
     openingCommand: null,
+    sourceCommand: null,
     selectedOpening: null,
     selectedRoom: null,
     terrainCommand: null,
@@ -714,6 +718,7 @@ export function activateSession(tabId: string): boolean {
     state.wallCommand = null;
     state.wallLineCommand = null;
     state.openingCommand = null;
+    state.sourceCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
   }
@@ -1036,6 +1041,7 @@ export function setWorkspace(ws: WorkspaceId): void {
     state.wallCommand = null;
     state.wallLineCommand = null;
     state.openingCommand = null;
+    state.sourceCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
     if (!(scene && activateSession(scene.id))) {
@@ -1050,6 +1056,7 @@ export function setWorkspace(ws: WorkspaceId): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   // Placing goes on in the Map Forge and the Orchestrator only (DC-116).
@@ -1069,6 +1076,7 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'wall') state.wallCommand = null;
   if (tool !== 'wall-line') state.wallLineCommand = null;
   if (tool !== 'opening') state.openingCommand = null;
+  if (tool !== 'source') state.sourceCommand = null;
   if (tool !== 'terrain') endTerrainCommand();
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
@@ -1434,6 +1442,7 @@ function clearWallEditing(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.selectedWallIds = [];
   state.selectedWallLine = null;
@@ -1526,6 +1535,7 @@ export function startTerrainCommand(tool: TerrainTool = 'step'): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.areaCommand = null;
   dropCalibration();
   state.tool = 'terrain';
@@ -1880,6 +1890,7 @@ export function startWallLineCommand(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.areaCommand = null;
   dropCalibration();
   state.wallLineCommand = { ...lastWallLineLook, points: [] };
@@ -1954,6 +1965,7 @@ export function finishWallLineCommand(): void {
   finishWallLine();
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   if (state.tool === 'wall-line') state.tool = 'select';
   emit();
 }
@@ -1962,6 +1974,7 @@ export function finishWallLineCommand(): void {
 export function cancelWallLineCommand(): void {
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   if (state.tool === 'wall-line') state.tool = 'select';
   emit();
 }
@@ -2111,6 +2124,7 @@ export function updateOpeningCommand(patch: Partial<OpeningCommand>): void {
 
 export function endOpeningCommand(): void {
   state.openingCommand = null;
+  state.sourceCommand = null;
   if (state.tool === 'opening') state.tool = 'select';
   emit();
 }
@@ -2219,6 +2233,96 @@ export function removeFlowHint(id: string): void {
 /** What the DM's overlay draws of the arrows on the storey shown. */
 export function flowHintMarks(): { id: string; x: number; y: number; angle: number }[] {
   return flowHintsOf(state.scene).map((h) => ({ id: h.id, x: h.x, y: h.y, angle: h.angle }));
+}
+
+/* ---------------------------------------------------------------- the source tool (E-93) */
+
+export interface SourceCommand {
+  /** Where the river starts (map px); none: not clicked yet. */
+  at: Point | null;
+  /** Its width at the source (cells). */
+  widthCells: number;
+  /** Picks its meander ("Neu würfeln"). */
+  seed: number;
+}
+
+/** The last width chosen, for the next time the tool starts. */
+let lastSourceWidth = 1;
+let riverMemo: { key: string; blocks: ReadonlyMap<string, RasterBlock>; river: River } | null = null;
+
+const newSeed = () => Math.floor(Math.random() * 1_000_000);
+
+/** Starts "Quelle" in the Map Forge (E-93): a click proposes a river as a ghost, OK takes it. */
+export function startSourceCommand(): void {
+  if (state.layer !== 'map') return;
+  // Terrain that could not be read stays as it is (E-55): no river is put into it.
+  if (!terrainEditable()) {
+    if (state.mapFile && terrainBroken(state.mapFile)) log('log.terrainReadOnly');
+    return;
+  }
+  setTool('source');
+  state.sourceCommand = { at: null, widthCells: lastSourceWidth, seed: newSeed() };
+  emit();
+}
+
+export function updateSourceCommand(patch: Partial<SourceCommand>): void {
+  const c = state.sourceCommand;
+  if (!c) return;
+  state.sourceCommand = { ...c, ...patch, ...(patch.widthCells !== undefined ? { widthCells: Math.max(0.5, Math.min(6, patch.widthCells)) } : {}) };
+  lastSourceWidth = state.sourceCommand.widthCells;
+  emit();
+}
+
+/** "Neu würfeln": the same river meandering otherwise. */
+export function rerollSource(): void {
+  updateSourceCommand({ seed: newSeed() });
+}
+
+/** The river proposed from where the DM clicked (a ghost); none: no click yet. */
+export function sourceGhost(): River | null {
+  const c = state.sourceCommand;
+  if (!c?.at) return null;
+  // Outside the map's area no river starts.
+  const a = mapArea(state.scene);
+  if (c.at.x < a.x || c.at.y < a.y || c.at.x > a.x + a.width || c.at.y > a.y + a.height) return null;
+  const t = ownTerrain();
+  const blocks = t ? shownTerrain(state.scene, t) : NO_BLOCKS;
+  const sc = state.scene;
+  const key = JSON.stringify([c, sc.map.grid, mapArea(sc), t?.stepFt ?? 10]);
+  if (riverMemo?.key === key && riverMemo.blocks === blocks) return riverMemo.river;
+  const river = riverFrom({ blocks, missingIsUnknown: false }, c.at, { grid: sc.map.grid, stepFt: t?.stepFt ?? 10, widthCells: c.widthCells, seed: c.seed, area: mapArea(sc) });
+  riverMemo = { key, blocks, river };
+  return river;
+}
+
+/** OK: the river proposed becomes water (and its source is noted) – one step of undo; the tool stays for the next one. */
+export function acceptSource(): boolean {
+  const c = state.sourceCommand;
+  const river = sourceGhost();
+  if (!c?.at || !river || !state.mapFile || !terrainEditable()) return false;
+  const sc = state.scene;
+  const base = ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]);
+  const stack = sc.map.storey ?? 'map';
+  checkpoint();
+  setTerrain(state.mapFile, paintWater(base, stack, riverWater(river, sc.map.grid), false));
+  const storey = sc.map.storey;
+  const sourceEntry = { id: freshId('src'), x: c.at.x, y: c.at.y, width: c.widthCells * sc.map.grid.cellWidth, seed: c.seed, ...(storey ? { storey } : {}) };
+  const { waterSources: old, ...intent } = sc.map.intent ?? {};
+  sc.map.intent = { ...intent, waterSources: [...(old ?? []), sourceEntry] };
+  state.sourceCommand = { ...c, at: null, seed: newSeed() };
+  terrainChanged(true);
+  return true;
+}
+
+/** Cancel: the ghost goes; with none, the tool ends. */
+export function cancelSource(): void {
+  const c = state.sourceCommand;
+  if (c?.at) state.sourceCommand = { ...c, at: null };
+  else {
+    state.sourceCommand = null;
+    if (state.tool === 'source') state.tool = 'select';
+  }
+  emit();
 }
 
 /** The opening of the storey shown whose gap `p` lies in (within `tol` px); none: null. */
@@ -2379,6 +2483,7 @@ export function finishWallCommand(): boolean {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   emit();
@@ -2390,6 +2495,7 @@ export function cancelWallCommand(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   if (state.tool === 'wall') state.tool = 'select';
   emit();
@@ -2509,6 +2615,7 @@ export function startAreaCommand(areaId?: string): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   dropCalibration();
   emit();
@@ -3238,6 +3345,7 @@ export function startPlacing(path: string, name: string): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1 }, at: null };
   rollNext();
@@ -3745,6 +3853,7 @@ export function startCalibration(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   if (!state.calibration) state.calibration = { cells: CALIBRATION_CELLS.default, box: null, before: { ...state.scene.map.grid } };
   state.tool = 'calibrate';
@@ -4315,6 +4424,7 @@ export function startLookCommand(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.placing = null;
   state.lookCommand = { draft: structuredClone(state.scene.map.look ?? { rotation: 0 }) };

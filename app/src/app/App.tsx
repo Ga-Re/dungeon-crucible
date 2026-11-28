@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -205,6 +205,7 @@ function Ribbon() {
       case 'terrain:room': return startTerrainCommand('room');
       case 'terrain:water': return startTerrainCommand('water');
       case 'terrain:flow': return startFlowCommand();
+      case 'terrain:source': return startSourceCommand();
       case 'wallline:draw': return startWallLineCommand();
       case 'opening:place': return startOpeningCommand();
       case 'toggle:heightLines': return setHeightLines(!flags.heightLines);

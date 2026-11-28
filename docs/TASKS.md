@@ -1506,6 +1506,17 @@ Branch: `feature/procedural-forge-phase-0`.
   Build mit Tisch-Bundle-Prüfung, Bildvergleiche (vier neue Szenen), echte App (Karte v16 gelesen, Pfeile setzen,
   drehen, entfernen; Fluss strömt). Nach dem Review: ein Wasserfall über der Naht einer geschlossenen Klippenlinie
   bleibt ganz; das Fließfeld wird erst gerechnet, wenn es gebraucht wird. 1001 Tests. Offen: Abnahme durch den DM.
+  ◐ **c)** Quellen-Werkzeug „Quelle“ im Tab WASSER (`core/build/terrain/river.ts`, Teil B §12.2): ein Klick schlägt
+  einen Fluss als Ghost vor. Er läuft den steilsten Weg bergab, mit Trägheit und Mäandern (als Abweichung vom Kurs,
+  er rollt sich auf flachem Boden nicht ein), weicht bergauf zum tiefsten Nachbarn aus, stürzt über Klippen (der
+  Wasserfall entsteht von selbst) und füllt eine Senke per Priority-Flood bis zum Überlauf als See; schon gefüllte
+  Seen zählen auf ihrem Spiegel, Senken nebeneinander füllen sich gemeinsam. Er endet am Kartenrand, an vorhandenem
+  Wasser oder nach 200 Feldern; das Befehls-Panel sagt, wo. Breite im Panel oder mit dem Mausrad (wächst entlang des
+  Flusses), „Neu würfeln“ bzw. R, OK bzw. Enter malt ihn als Wasser und vermerkt die Quelle (`waterSources`) – ein
+  Undo-Schritt, das Werkzeug bleibt für den nächsten; Escape verwirft den Ghost, dann das Werkzeug. Nicht außerhalb
+  der Karte, nicht auf nicht lesbarem Gelände. Geprüft: 1011 Tests (gerades Gefälle, Tal, Senke, zwei Senken
+  hintereinander, Klippe, Wasser, Länge), Build, echte App (Ghost, Enter malt, Wasserfall an der Klippe). Offen:
+  Abnahme durch den DM.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
+import { acceptSource, cancelSource, sourceGhost, startSourceCommand, updateSourceCommand, addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -119,5 +119,36 @@ describe('water (E-93)', () => {
     applyFogArea(rectPolygon(0, 0, 7 * grid.cellWidth, 7 * grid.cellHeight), 'reveal');
     water = produceFrame(2).map.water;
     expect(water[0]!.flow).toEqual([{ x: at.x, y: at.y, angle: 90 }]);
+  });
+
+  it('"Quelle": a click proposes a river as a ghost; OK paints it and notes its source – one step of undo; Escape drops the ghost, then the tool', async () => {
+    const grid = await basin();
+    startSourceCommand();
+    expect(state.tool).toBe('source');
+    expect(sourceGhost()).toBeNull();
+    // On the basin's rim: it runs down into the basin and fills it.
+    updateSourceCommand({ at: { x: 2 * grid.cellWidth, y: 6 * grid.cellHeight }, widthCells: 1 });
+    const river = sourceGhost()!;
+    expect(river.path.length).toBeGreaterThan(1);
+    expect(river.lakes.length).toBeGreaterThan(0);
+    expect(pointOf(terrainOf(MAP)!, 'map', 'water', 24, 24)).toBe(0);
+    expect(acceptSource()).toBe(true);
+    expect(pointOf(terrainOf(MAP)!, 'map', 'water', 24, 24)).toBe(255);
+    expect(state.scene.map.intent?.waterSources).toHaveLength(1);
+    expect(state.scene.map.intent?.waterSources?.[0]).toMatchObject({ x: 2 * grid.cellWidth, y: 6 * grid.cellHeight, width: grid.cellWidth });
+    expect(sourceGhost()).toBeNull();
+    undo();
+    expect(pointOf(terrainOf(MAP)!, 'map', 'water', 24, 24)).toBe(0);
+    expect(state.scene.map.intent?.waterSources).toBeUndefined();
+    // Outside the map's area no river starts.
+    updateSourceCommand({ at: { x: -5 * grid.cellWidth, y: 6 * grid.cellHeight } });
+    expect(sourceGhost()).toBeNull();
+    expect(acceptSource()).toBe(false);
+    updateSourceCommand({ at: { x: 2 * grid.cellWidth, y: 6 * grid.cellHeight } });
+    cancelSource();
+    expect(sourceGhost()).toBeNull();
+    expect(state.tool).toBe('source');
+    cancelSource();
+    expect(state.tool).toBe('select');
   });
 });

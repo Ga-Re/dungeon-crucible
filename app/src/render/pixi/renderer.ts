@@ -524,6 +524,8 @@ export async function createRenderer(
   // Tokens (T-107a): above the grid, below the fog.
   const tokenLayer = new Container();
   world.addChild(tokenLayer);
+  // Crowns of trees over the figures, see-through over one (E-94).
+  world.addChild(terrain.canopy);
   // Memory fog (Dungeon Crucible): above the tokens, below the fog (added last).
   const memoryLayer = new Container();
   world.addChild(memoryLayer);
@@ -1182,6 +1184,7 @@ export async function createRenderer(
     },
     setTokens(next, tokenOptions) {
       drawTokens(next, tokenOptions?.glide ?? 0);
+      terrain.setFigures(next.map((t) => ({ x: t.x + t.width / 2, y: t.y + t.height / 2, r: Math.max(t.width, t.height) / 2 })));
       requestDraw();
     },
     setGrid(next) {

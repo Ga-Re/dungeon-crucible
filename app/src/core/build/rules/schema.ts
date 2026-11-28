@@ -59,11 +59,24 @@ export const ruleSchema = z
   .refine((r) => !r.sight || Object.keys(r.when.fields).every((f) => LOCAL_FIELDS.includes(f as Field)), { message: 'a rule blocking sight may only ask for local fields', path: ['sight'] });
 export type Rule = z.infer<typeof ruleSchema>;
 
+/**
+ * How Auto ground turns into a class where the fields say so (E-94, Teil B §13.1): steep → earth,
+ * moist and shady → moss. Painted classes go first; this takes its share of the Auto that is left.
+ */
+export const autoGroundSchema = z.object({
+  class: z.enum(GROUND_CLASSES),
+  when: z.object({ fields: z.partialRecord(z.enum(FIELDS), rangeSchema).default({}) }),
+  /** The most of the Auto it takes (0 … 1). */
+  strength: z.number().min(0).max(1).default(1),
+});
+export type AutoGround = z.infer<typeof autoGroundSchema>;
+
 export const ruleSetSchema = z.object({
   version: z.literal(1),
   biome: z.enum(TERRAIN_BIOMES),
   /** The biome's own moisture (0 … 1). */
   moisture: z.number().min(0).max(1).default(0.3),
+  auto: z.array(autoGroundSchema).default([]),
   rules: z.array(ruleSchema).refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, { message: 'rule ids must be unique' }),
 });
 export type RuleSet = z.infer<typeof ruleSetSchema>;

@@ -61,6 +61,7 @@ import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOp
 import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
 import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
+import { keepOffOf, objectsOver, RuleCache, scatterSightWalls } from '../core/build/rules/derive';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -3235,6 +3236,32 @@ function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings'
   };
 }
 
+const NO_WALLS: readonly Wall[] = [];
+const scatterMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
+const scatterCaches = new Map<string, RuleCache>();
+
+/**
+ * The walls of sight round trunks and boulders the rules scatter (E-94) on the terrain `scene`
+ * shows – drawn maps only; the same list while blocks and look stay.
+ */
+function scatterWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
+  if (!terrain || !scene.map.drawn) return NO_WALLS;
+  const blocks = shownTerrain(scene, terrain);
+  const area = mapArea(scene);
+  const rock = rockOf(scene).rockGround;
+  const lines = structureShapes(structuresOf(scene, terrain)).walls;
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null]);
+  const hit = scatterMemo.get(blocks);
+  if (hit?.look === look) return hit.walls;
+  const view = JSON.stringify(terrainView(scene));
+  let cache = scatterCaches.get(view);
+  if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines) };
+  const walls = scatterSightWalls(objectsOver(input, cache, area, false));
+  scatterMemo.set(blocks, { look, walls });
+  return walls;
+}
+
 /** One-way walls per shown blocks and grid (kept with the blocks); segments per view, so storeys never push each other out. */
 const cliffMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
 const cliffCaches = new Map<string, CliffCache>();
@@ -3246,7 +3273,7 @@ const terrainWallsMemo = new WeakMap<readonly Wall[], { rock: readonly Wall[]; a
 /** The walls of the terrain `scene` shows: its cliffs' one-way walls and its rock's (E-92); the same list while they stay. */
 function terrainWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
   const cliffs = cliffWallsOf(scene, terrain);
-  const rock = joinWalls(rockWallsOf(scene, terrain), structuresOf(scene, terrain).walls);
+  const rock = joinWalls(joinWalls(rockWallsOf(scene, terrain), structuresOf(scene, terrain).walls), scatterWallsOf(scene, terrain));
   if (!rock.length) return cliffs;
   if (!cliffs.length) return rock;
   const hit = terrainWallsMemo.get(cliffs);

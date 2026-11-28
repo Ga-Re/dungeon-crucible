@@ -57,6 +57,25 @@ export interface ScatterContext {
   fieldsOf(bx: number, by: number): BlockFields;
   /** The map's seed. */
   readonly seed: number;
+  /** Where nothing stands (cells, grid space): round wall lines and towers – segments with a radius. */
+  readonly keepOff?: readonly KeepOff[];
+}
+
+/** A segment from a to b (cells) and how far round it nothing stands; a point when a = b. */
+export interface KeepOff {
+  readonly ax: number;
+  readonly ay: number;
+  readonly bx: number;
+  readonly by: number;
+  readonly r: number;
+}
+
+/** How far (cells) point (x, y) lies from the segment. */
+function segmentDistance(k: KeepOff, x: number, y: number): number {
+  const dx = k.bx - k.ax;
+  const dy = k.by - k.ay;
+  const t = Math.max(0, Math.min(1, ((x - k.ax) * dx + (y - k.ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(k.ax + dx * t - x, k.ay + dy * t - y);
 }
 
 /** A string's hash, for seeding by rule id. */
@@ -73,7 +92,7 @@ const smooth = (e0: number, e1: number, v: number) => {
 };
 
 /** How well `v` lies in `r`: 1 inside, falling to 0 over its soft edge. */
-function inRange(v: number, r: Range): number {
+export function inRange(v: number, r: Range): number {
   let w = 1;
   if (r.min !== undefined) w *= r.soft ? smooth(r.min - r.soft, r.min, v) : v >= r.min ? 1 : 0;
   if (r.max !== undefined) w *= r.soft ? 1 - smooth(r.max, r.max + r.soft, v) : v <= r.max ? 1 : 0;
@@ -156,6 +175,10 @@ interface Candidate {
 /** The candidates of `rule` whose conditions let them stand in the cells x0 … x1, y0 … y1 (before keeping clear). */
 function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y0: number, x1: number, y1: number): Candidate[] {
   const out: Candidate[] = [];
+  // Only what is near the area counts.
+  const pad = (rule.cluster?.radius ?? 0) + 4;
+  const keepOff = (ctx.keepOff ?? []).filter((k) => Math.max(k.ax, k.bx) + k.r >= x0 - pad && Math.min(k.ax, k.bx) - k.r <= x1 + pad && Math.max(k.ay, k.by) + k.r >= y0 - pad && Math.min(k.ay, k.by) - k.r <= y1 + pad);
+  const clear = (x: number, y: number) => keepOff.every((k) => segmentDistance(k, x, y) >= k.r + rule.footprint * 0.5);
   const seed = (ctx.seed ^ idHash(rule.id)) | 0;
   const sp = rule.spacing;
   const reach = rule.cluster?.radius ?? 0;
@@ -164,6 +187,7 @@ function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y
       const kx = (i + 0.2 + 0.6 * hashNoise(i, j, seed)) * sp;
       const ky = (j + 0.2 + 0.6 * hashNoise(i, j, seed + 1)) * sp;
       const stands = (x: number, y: number, salt: number) => {
+        if (!clear(x, y)) return false;
         const s = siteAt(ctx, x, y);
         if (biomeSlot(s) !== slot) return false;
         return hashNoise(i * 31 + salt, j, seed + 2) < rule.density * weight(rule, s);
@@ -183,7 +207,7 @@ function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y
         const x = kx + Math.cos(a) * r;
         const y = ky + Math.sin(a) * r;
         if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
-        if (n > 0 && weight(rule, siteAt(ctx, x, y)) <= hashNoise(i * 7 + n, j, seed + 6)) continue;
+        if (n > 0 && (!clear(x, y) || weight(rule, siteAt(ctx, x, y)) <= hashNoise(i * 7 + n, j, seed + 6))) continue;
         out.push({ rule, key: `${key}:${n}`, x, y, n });
       }
     }

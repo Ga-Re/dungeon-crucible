@@ -35,8 +35,11 @@ export function neighbourKeys(bx: number, by: number): string[] {
   return out;
 }
 
-/** The ground of block (bx, by) of `blocks` for drawing. */
-export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, RasterBlock>): BlockGround {
+/**
+ * The ground of block (bx, by) of `blocks` for drawing; `auto` (E-94): the classes Auto turns into
+ * at a support point (class number → share of the Auto), taken like painted ones.
+ */
+export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, RasterBlock>, auto?: (px: number, py: number) => ReadonlyMap<number, number>): BlockGround {
   const at = (dx: number, dy: number) => blocks.get(`${bx + dx}_${by + dy}`);
   // Points: its own and the right and lower neighbours' first.
   const pointWeights: Map<number, number>[] = [];
@@ -54,6 +57,18 @@ export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, 
           m.set(c, Math.min(255, (m.get(c) ?? 0) + w));
           present.add(c);
         }
+      }
+      if (auto) {
+        let painted = 0;
+        for (const v of m.values()) painted += v;
+        const left = 255 - Math.min(255, painted);
+        if (left > 0)
+          for (const [c, share] of auto(bx * BLOCK_POINTS + x, by * BLOCK_POINTS + y)) {
+            const w = Math.round(left * Math.min(1, share));
+            if (!w) continue;
+            m.set(c, Math.min(255, (m.get(c) ?? 0) + w));
+            present.add(c);
+          }
       }
       pointWeights.push(m);
     }

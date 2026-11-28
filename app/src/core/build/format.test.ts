@@ -36,7 +36,7 @@ const intent = {
   // Version 15 (E-87).
   cliffPerspective: 0.6,
   // Version 16 (E-92).
-  rockLook: 'hatch' as const,
+  rockLook: 'black' as const,
   rockGround: true,
 };
 const INTENT_KEYS = Object.keys(intent) as (keyof typeof intent)[];
@@ -82,10 +82,10 @@ describe('map file version 16: the look of solid rock per map (E-92)', () => {
     expect({ ...r.raw, schemaVersion: 15 }).toEqual(v15());
   });
 
-  it('the look is rock, hatching or black', () => {
+  it('the look is rock seen from above or black', () => {
     const doc = (look: string) => JSON.stringify({ ...v15(), schemaVersion: 16, rockLook: look });
-    for (const look of ['rock', 'hatch', 'black']) expect(readDocument('map', MapSidecarSchema, doc(look)).ok).toBe(true);
-    expect(readDocument('map', MapSidecarSchema, doc('lava')).ok).toBe(false);
+    for (const look of ['rock', 'black']) expect(readDocument('map', MapSidecarSchema, doc(look)).ok).toBe(true);
+    for (const look of ['hatch', 'lava']) expect(readDocument('map', MapSidecarSchema, doc(look)).ok).toBe(false);
   });
 });
 

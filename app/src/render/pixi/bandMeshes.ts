@@ -82,6 +82,7 @@ uniform float uSeed;
 uniform float uRows;
 uniform float uPad;
 uniform float uInner;
+uniform vec3 uTint;
 out vec4 finalColor;
 void main() {
   float r = fract(sin(floor(vUV.x) * 12.9898 + uSeed * 78.233) * 43758.5453);
@@ -101,6 +102,7 @@ ${
   c = mix(c, ${glsl(look.cap)} + (c - 0.55) * 0.35, cap);`
     : ''
 }
+  c *= uTint;
   float foot = mix(1.0, 0.55, vUV.y * vUV.y);
   finalColor = vec4(c * mix(0.85, 1.2, (vShade - 0.55) / 0.45) * foot * vAlpha, vAlpha);
 }`;
@@ -123,9 +125,9 @@ export function mesh(m: BandMesh, fragment: string, texture: Texture, patch?: Te
   return new Mesh({ geometry, shader, texture });
 }
 
-/** The face of `material` on `band` from its modules `atlas`; `seed` picks the modules of this line. */
-export function faceMesh(band: BandMesh, material: CliffMaterial, atlas: BandAtlas, height: Parameters<typeof moduleChances>[1], patch: Texture, seed: number, alpha?: readonly number[]): Mesh<Geometry, Shader> {
+/** The face of `material` on `band` from its modules `atlas`; `seed` picks the modules of this line; `tint` multiplies its colour (rock walls take the rock's tone). */
+export function faceMesh(band: BandMesh, material: CliffMaterial, atlas: BandAtlas, height: Parameters<typeof moduleChances>[1], patch: Texture, seed: number, alpha?: readonly number[], tint: Rgb = [1, 1, 1]): Mesh<Geometry, Shader> {
   const c = moduleChances(material, height);
   const chances = [c.a, c.a + c.b, c.a + c.b + c.c, c.a + c.b + c.c + c.crack];
-  return mesh(band, face(MATERIAL_LOOKS[material]), atlas.texture, patch, alpha, { uChances: { value: chances, type: 'vec4<f32>' }, uSeed: { value: seed, type: 'f32' }, uRows: { value: atlas.rows, type: 'f32' }, uPad: { value: atlas.pad, type: 'f32' }, uInner: { value: atlas.inner, type: 'f32' } });
+  return mesh(band, face(MATERIAL_LOOKS[material]), atlas.texture, patch, alpha, { uChances: { value: chances, type: 'vec4<f32>' }, uSeed: { value: seed, type: 'f32' }, uRows: { value: atlas.rows, type: 'f32' }, uPad: { value: atlas.pad, type: 'f32' }, uInner: { value: atlas.inner, type: 'f32' }, uTint: { value: [...tint], type: 'vec3<f32>' } });
 }

@@ -18,6 +18,7 @@
 import { fromCellSpace, toCellSpace, type GridConfig } from '../../grid';
 import type { Point } from '../../geometry';
 import type { Wall } from '../../scene';
+import { smoothed } from '../geom/band';
 import { chaikin, stitch, type Pt } from '../geom/contours';
 import { noise2 } from '../handDrawn';
 import { BLOCK_POINTS, SUBDIVISIONS, type RasterBlock } from './block';
@@ -187,7 +188,10 @@ function point(source: CliffSource, px: number, py: number): { solid: number; st
 
 /** A cave wall: smoothed off the grid and wandering by noise read where it lies; open ends stay put. */
 function cave(points: readonly Pt[], closed: boolean): Pt[] {
-  const smooth = chaikin(points, closed, 3);
+  // The quarter-cell staircase evened out over about half a cell (its ends stay), then rounded.
+  const fine = resampled(points, closed, 0.5);
+  const even = smoothed(closed ? [...fine, fine[0]!] : fine, closed, SUBDIVISIONS * 0.5);
+  const smooth = chaikin(closed ? even.slice(0, -1) : even, closed, 1);
   const amount = CAVE_NOISE_CELLS * SUBDIVISIONS;
   return smooth.map((p, i) => {
     const prev = smooth[closed ? (i - 1 + smooth.length) % smooth.length : Math.max(0, i - 1)]!;
@@ -198,7 +202,7 @@ function cave(points: readonly Pt[], closed: boolean): Pt[] {
     // Open lines end where a built wall goes on: the noise fades out over a cell towards them.
     const fromEnd = closed ? Infinity : Math.min(distanceAlong(smooth, i, 0), distanceAlong(smooth, i, smooth.length - 1));
     const fade = Math.min(1, fromEnd / SUBDIVISIONS);
-    const n = noise2(p.x / (SUBDIVISIONS * 0.6), p.y / (SUBDIVISIONS * 0.6), 23) * amount * fade;
+    const n = noise2(p.x / (SUBDIVISIONS * 1.2), p.y / (SUBDIVISIONS * 1.2), 23) * amount * fade;
     return { x: p.x + (dy / len) * n, y: p.y - (dx / len) * n };
   });
 }
@@ -241,6 +245,20 @@ function straightened(points: readonly Pt[], closed: boolean): Pt[] {
   }
   if (closed) out.pop();
   return dropStraight(out, closed);
+}
+
+/** `points` with a point at least every `spacing` (support points) along each segment. */
+function resampled(points: readonly Pt[], closed: boolean, spacing: number): Pt[] {
+  const out: Pt[] = [];
+  const n = closed ? points.length : points.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = points[i]!;
+    const b = points[(i + 1) % points.length]!;
+    const k = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / spacing));
+    for (let j = 0; j < k; j++) out.push({ x: a.x + ((b.x - a.x) * j) / k, y: a.y + ((b.y - a.y) * j) / k });
+  }
+  if (!closed) out.push(points[points.length - 1]!);
+  return out;
 }
 
 /** The length along `pts` between points i and j. */
@@ -296,59 +314,19 @@ function dropStraight(points: Pt[], closed: boolean): Pt[] {
 /** Quarter cells a rock field reads beyond its block on each side, and its side. */
 export const FIELD_BORDER = 1;
 export const FIELD_SIDE = BLOCK_POINTS + 2 * FIELD_BORDER;
-/** How far hatching reaches from a wall (quarter cells): two cells. */
-const HATCH_REACH = 2 * SUBDIVISIONS;
-
 /**
  * What the rock of block (bx, by) is drawn from: per quarter cell (with a border of one from the
- * neighbours, so blocks meet without a seam) RGBA – R 255 where rock (unknown as untouched ground), 0 elsewhere; G
- * how far the nearest room is, 0 to 255 over two cells (hatching fades out over it).
+ * neighbours, so blocks meet without a seam) 255 where rock – unknown counting as untouched
+ * ground (the TV's, under fog anyway) – and 0 elsewhere.
  */
 export function rockField(source: CliffSource, rockGround: boolean, bx: number, by: number): Uint8Array {
-  // Distances need the rooms up to two cells beyond the field.
-  const pad = FIELD_BORDER + HATCH_REACH;
-  const side = BLOCK_POINTS + 2 * pad;
-  const ox = bx * BLOCK_POINTS - pad;
-  const oy = by * BLOCK_POINTS - pad;
-  const dist = new Float32Array(side * side);
-  const rock = new Uint8Array(side * side);
-  for (let y = 0; y < side; y++)
-    for (let x = 0; x < side; x++) {
-      const k = cellKind(source, rockGround, ox + x, oy + y);
-      // Unknown (the TV's, under fog) draws as untouched ground; it never gets a wall.
-      rock[y * side + x] = k === ROCK_CELL || (k === UNKNOWN_CELL && rockGround) ? 1 : 0;
-      dist[y * side + x] = isRoom(k) ? 0 : HATCH_REACH;
-    }
-  // Chamfer distance in two passes (1 straight, √2 diagonal), capped at the reach.
-  const D = Math.SQRT2;
-  for (let y = 0; y < side; y++)
-    for (let x = 0; x < side; x++) {
-      const i = y * side + x;
-      let d = dist[i]!;
-      if (x > 0) d = Math.min(d, dist[i - 1]! + 1);
-      if (y > 0) d = Math.min(d, dist[i - side]! + 1);
-      if (x > 0 && y > 0) d = Math.min(d, dist[i - side - 1]! + D);
-      if (x < side - 1 && y > 0) d = Math.min(d, dist[i - side + 1]! + D);
-      dist[i] = d;
-    }
-  for (let y = side - 1; y >= 0; y--)
-    for (let x = side - 1; x >= 0; x--) {
-      const i = y * side + x;
-      let d = dist[i]!;
-      if (x < side - 1) d = Math.min(d, dist[i + 1]! + 1);
-      if (y < side - 1) d = Math.min(d, dist[i + side]! + 1);
-      if (x < side - 1 && y < side - 1) d = Math.min(d, dist[i + side + 1]! + D);
-      if (x > 0 && y < side - 1) d = Math.min(d, dist[i + side - 1]! + D);
-      dist[i] = d;
-    }
-  const out = new Uint8Array(FIELD_SIDE * FIELD_SIDE * 4);
+  const out = new Uint8Array(FIELD_SIDE * FIELD_SIDE);
+  const ox = bx * BLOCK_POINTS - FIELD_BORDER;
+  const oy = by * BLOCK_POINTS - FIELD_BORDER;
   for (let y = 0; y < FIELD_SIDE; y++)
     for (let x = 0; x < FIELD_SIDE; x++) {
-      const i = (y + HATCH_REACH) * side + x + HATCH_REACH;
-      const o = (y * FIELD_SIDE + x) * 4;
-      out[o] = rock[i] ? 255 : 0;
-      out[o + 1] = Math.round((Math.min(dist[i]!, HATCH_REACH) / HATCH_REACH) * 255);
-      out[o + 3] = 255;
+      const k = cellKind(source, rockGround, ox + x, oy + y);
+      out[y * FIELD_SIDE + x] = k === ROCK_CELL || (k === UNKNOWN_CELL && rockGround) ? 255 : 0;
     }
   return out;
 }

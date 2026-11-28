@@ -155,29 +155,19 @@ describe('walls where room meets rock', () => {
 
 describe('the rock field a block is drawn from', () => {
   const field = (t: TerrainState) => rockField({ blocks: shownStack(t, S, []), missingIsUnknown: false }, true, 0, 0);
-  const at = (f: Uint8Array, cx: number, cy: number) => {
-    const i = ((cy + FIELD_BORDER) * FIELD_SIDE + cx + FIELD_BORDER) * 4;
-    return { rock: f[i]!, distance: f[i + 1]! };
-  };
+  const at = (f: Uint8Array, cx: number, cy: number) => f[(cy + FIELD_BORDER) * FIELD_SIDE + cx + FIELD_BORDER];
 
-  it('per quarter cell: rock or not, and how far the nearest room is (for hatching)', () => {
+  it('per quarter cell: rock or not', () => {
     const f = field(dungeon([[2, 2, 5, 4, 'built']]));
-    expect(f.length).toBe(FIELD_SIDE * FIELD_SIDE * 4);
-    // In the room: no rock.
-    expect(at(f, 3 * SUBDIVISIONS, 3 * SUBDIVISIONS).rock).toBe(0);
-    // Right beside its wall: rock, close; two cells away: as far as it counts.
-    const near = at(f, 5 * SUBDIVISIONS, 3 * SUBDIVISIONS);
-    const far = at(f, 7 * SUBDIVISIONS + 2, 3 * SUBDIVISIONS);
-    expect(near.rock).toBe(255);
-    expect(far.rock).toBe(255);
-    expect(near.distance).toBeLessThan(far.distance);
-    expect(far.distance).toBe(255);
+    expect(f.length).toBe(FIELD_SIDE * FIELD_SIDE);
+    expect(at(f, 3 * SUBDIVISIONS, 3 * SUBDIVISIONS)).toBe(0);
+    expect(at(f, 5 * SUBDIVISIONS, 3 * SUBDIVISIONS)).toBe(255);
   });
 
   it('reads the neighbours across the block edge (a border of one quarter cell)', () => {
     const f = field(dungeon([[0, 0, 33, 3, 'cave']]));
-    expect(at(f, -1, 1).rock).toBe(255);
-    expect(at(f, BLOCK_CELLS * SUBDIVISIONS, 1).rock).toBe(0);
+    expect(at(f, -1, 1)).toBe(255);
+    expect(at(f, BLOCK_CELLS * SUBDIVISIONS, 1)).toBe(0);
   });
 
   it('on the TV unknown counts as untouched ground: rock on rock ground, open elsewhere', () => {

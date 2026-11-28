@@ -47,9 +47,10 @@ const FOOT_KINK = (50 * Math.PI) / 180;
 /**
  * `pts` evened out: each point the Gaussian mean (σ = `sigma` px of arc length) of the points around
  * it. An open line is mirrored through its ends, so they stay where they are (and a straight end
- * stays straight); a ring is read at most half way round each way.
+ * stays straight); a ring (its first point again at its end, so is the result) is read at most
+ * half way round each way.
  */
-function smoothed(pts: readonly Pt[], closed: boolean, sigma: number): Pt[] {
+export function smoothed(pts: readonly Pt[], closed: boolean, sigma: number): Pt[] {
   const n = pts.length;
   // A ring repeats its first point at its end: smoothed over the n - 1 distinct ones.
   const m = closed ? n - 1 : n;

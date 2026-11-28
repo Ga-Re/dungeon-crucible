@@ -256,7 +256,7 @@ export const mapIntentSchema = z.object({
   cliffPerspective: z.number().min(0.2).max(1).optional(),
   /** Erosion edges where the fine height is steep (S9, version 15, E-89); none: on. */
   erosionEdges: z.boolean().optional(),
-  /** How solid rock looks (Teil B §16.7, version 16, E-92): seen from above, hatched or black; none: from above. */
+  /** How solid rock looks (Teil B §16.7, version 16, E-92): seen from above or black; none: from above. */
   rockLook: z.enum(ROCK_LOOKS).optional(),
   /** Untouched ground is solid rock (dungeons, caves; version 16, E-92), also where the map grows; none: open. */
   rockGround: z.boolean().optional(),

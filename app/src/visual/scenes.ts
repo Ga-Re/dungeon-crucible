@@ -75,7 +75,6 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'slope-shade-erosion': () => small(heights()),
   // Rock (E-92) in its three looks.
   'rock-dungeon': () => ({ ...small(dungeon()), rock: { look: 'rock' } }),
-  'rock-hatch': () => ({ ...small(dungeon()), rock: { look: 'hatch' } }),
   'rock-black': () => ({ ...small(dungeon()), rock: { look: 'black' } }),
   // Close: where the built hall meets the cave passage, the crown and the cave face.
   'rock-close': () => ({ terrain: dungeon(), grid: GRID, map: SMALL, camera: { centerX: 6.5 * CELL, centerY: 3.5 * CELL, zoom: 512 / (4 * CELL), rotation: 0 }, rock: { look: 'rock' } }),

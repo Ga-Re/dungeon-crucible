@@ -1,7 +1,7 @@
 /**
  * Solid rock (E-92, Teil B §16.2, §16.7): its surface per block from the rock field
- * (`core/build/terrain/rock.ts`) in the map's look – rock seen from above, hatching fading out
- * from the walls, or black – clipped to the map's area; and its walls along the same lines as the
+ * (`core/build/terrain/rock.ts`) in the map's look – rock seen from above or black – clipped to
+ * the map's area; and its walls along the same lines as the
  * DM's walls of sight. Built walls: the crown of cut stone on the rock side, a dark face edge and
  * AO into the room. Caves: a narrow face of cave rock into the room with AO beyond it, and a rim
  * of the rock surface on the rock side that covers where the wandering face leaves the grid.
@@ -31,40 +31,18 @@ export interface RockInput {
   readonly lightAngle: number;
 }
 
-/** The look of solid rock as GLSL: its colour at world `w` (map px), `d` cells from the nearest room. */
+/** The cave face (cool grey) in the tone of the rock seen from above, a little lighter so it reads as a face (DM 2026-11-28). */
+const CAVE_TINT = [0.99, 0.88, 0.75] as const;
+
+/** The look of solid rock as GLSL: its colour at world `w` (map px). */
 const rockColour = (look: RockLook) => `uniform sampler2D uRock;
 uniform float uCell;
-float rockHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 rockColour(vec2 w, float d) {
+vec3 rockColour(vec2 w) {
 ${
   look === 'rock'
     ? `  // Large tiles: the picture's ridges must not line up into a pattern.
   return texture(uRock, w / (uCell * 6.0)).rgb * 0.7;`
-    : look === 'hatch'
-      ? `  // Classic hatching: clusters of strokes, each its own direction, in irregular patches (the
-  // nearest of jittered points), some strokes missing, ending raggedly a cell or two from the wall.
-  vec2 p = w / uCell * 1.6;
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  float best = 9.0;
-  vec2 id = i;
-  for (int y = -1; y <= 1; y++)
-    for (int x = -1; x <= 1; x++) {
-      vec2 g = vec2(float(x), float(y));
-      vec2 o = vec2(rockHash(i + g), rockHash(i + g + 3.7));
-      float dd = length(g + o - f);
-      if (dd < best) {
-        best = dd;
-        id = i + g;
-      }
-    }
-  float ang = rockHash(id) * 3.14159;
-  float s = dot(p, vec2(cos(ang), sin(ang))) * 4.0;
-  float line = abs(fract(s) - 0.5);
-  float stroke = (1.0 - smoothstep(0.12, 0.12 + fwidth(s) * 1.2, line)) * step(0.15, rockHash(vec2(floor(s), rockHash(id) * 10.0)));
-  float fade = 1.0 - smoothstep(0.5 + rockHash(id + 1.3) * 0.7, 1.8, d);
-  return mix(vec3(0.1, 0.095, 0.09), vec3(0.42, 0.4, 0.37), stroke * fade);`
-      : `  return vec3(0.0);`
+    : `  return vec3(0.0);`
 }
 }`;
 
@@ -92,10 +70,9 @@ out vec4 finalColor;
 ${rockColour(look)}
 void main() {
   if (vWorld.x < uArea.x || vWorld.y < uArea.y || vWorld.x > uArea.z || vWorld.y > uArea.w) discard;
-  vec4 f = texture(uField, (vLocal + ${FIELD_BORDER}.0) / ${FIELD_SIDE}.0);
-  float a = smoothstep(0.4, 0.6, f.r);
+  float a = smoothstep(0.4, 0.6, texture(uField, (vLocal + ${FIELD_BORDER}.0) / ${FIELD_SIDE}.0).r);
   if (a <= 0.0) discard;
-  finalColor = vec4(rockColour(vWorld, f.g * 2.0) * a, a);
+  finalColor = vec4(rockColour(vWorld) * a, a);
 }`;
 
 /** The rim of a cave wall on the rock side: the rock surface again, `aLocal.y` across it (0 at the face). */
@@ -105,8 +82,8 @@ in vec2 vLocal;
 out vec4 finalColor;
 ${rockColour(look)}
 void main() {
-  float a = 1.0 - smoothstep(0.75, 1.0, vLocal.y);
-  finalColor = vec4(rockColour(vWorld, vLocal.y * 0.3) * a, a);
+  float a = 1.0 - smoothstep(0.9, 1.0, vLocal.y);
+  finalColor = vec4(rockColour(vWorld) * a, a);
 }`;
 
 /** The crown of a built wall seen from above: one course of the cut-stone picture, darker at the face. */
@@ -187,12 +164,15 @@ export function createRockLayer(): RockLayer {
     const kept = fields.get(key);
     if (kept && kept.ground === input.rockGround && kept.refs.every((r, i) => r === refs[i])) return kept;
     kept?.texture.destroy(true);
-    const data = rockField(input.source, input.rockGround, bx, by);
+    const field = rockField(input.source, input.rockGround, bx, by);
+    // RGBA, rock in red: rows of single bytes would break WebGL's four-byte row alignment.
+    const data = new Uint8Array(field.length * 4);
     let any = false;
-    for (let i = 0; i < data.length; i += 4) if (data[i]) {
-      any = true;
-      break;
-    }
+    field.forEach((v, i) => {
+      data[i * 4] = v;
+      data[i * 4 + 3] = 255;
+      if (v) any = true;
+    });
     const texture = new Texture({ source: new BufferImageSource({ resource: data, width: FIELD_SIDE, height: FIELD_SIDE, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }) });
     const next = { refs, ground: input.rockGround, texture, any };
     fields.set(key, next);
@@ -249,12 +229,13 @@ export function createRockLayer(): RockLayer {
           continue;
         }
         const widthFactor = (p: Pt) => 1 + 0.3 * noise2(p.x / (cell * 0.9), p.y / (cell * 0.9), 19);
+        // The rim first: where it folds over in a tight bend, the face and its AO lie over it.
+        walls.addChild(worldMesh(cliffBand(reversed(line.points), line.closed, cell * 0.35, look), RIM(input.look), { uRock: textures.rock.source, rimUniforms: { uCell: { value: cell, type: 'f32' } } }));
         walls.addChild(mesh(cliffBand(line.points, line.closed, cell * 0.45, look), AO, textures.rock));
         if (cave && patches) {
           const seed = hashNoise(line.points[0]!.x, line.points[0]!.y, 93) * 100;
-          walls.addChild(faceMesh(cliffBand(line.points, line.closed, cell * 0.16, { ...look, textureLength: cell * MODULE_CELLS, widthFactor }), 'caveRock', cave, 'low', patches, seed));
+          walls.addChild(faceMesh(cliffBand(line.points, line.closed, cell * 0.16, { ...look, textureLength: cell * MODULE_CELLS, widthFactor }), 'caveRock', cave, 'low', patches, seed, undefined, CAVE_TINT));
         }
-        walls.addChild(worldMesh(cliffBand(reversed(line.points), line.closed, cell * 0.3, look), RIM(input.look), { uRock: textures.rock.source, rimUniforms: { uCell: { value: cell, type: 'f32' } } }));
       }
     },
     destroy() {

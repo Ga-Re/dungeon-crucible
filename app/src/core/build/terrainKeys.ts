@@ -11,8 +11,8 @@ export type TerrainBiome = (typeof TERRAIN_BIOMES)[number];
 /** A block's key: `<bx>_<by>` in blocks of 32 × 32 cells, signed – the area grows left and up too (A.4). One spelling per block. */
 export const BLOCK_KEY = /^(0|-?[1-9]\d{0,5})_(0|-?[1-9]\d{0,5})$/;
 
-/** How solid rock looks (E-92): its texture seen from above, classic hatching along the walls, or black. */
-export const ROCK_LOOKS = ['rock', 'hatch', 'black'] as const;
+/** How solid rock looks (E-92): its texture seen from above, or black (hatching dropped, DM 2026-11-28). */
+export const ROCK_LOOKS = ['rock', 'black'] as const;
 export type RockLook = (typeof ROCK_LOOKS)[number];
 
 /** Height of one step (E-46). */

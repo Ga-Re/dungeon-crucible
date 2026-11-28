@@ -238,6 +238,10 @@ export const undergroundSchema = z.object({
 });
 export type Underground = z.infer<typeof undergroundSchema>;
 
+/** How solid rock looks (E-92): its texture seen from above, classic hatching along the walls, or black. */
+export const ROCK_LOOKS = ['rock', 'hatch', 'black'] as const;
+export type RockLook = (typeof ROCK_LOOKS)[number];
+
 /* ---------------------------------------------------------------- the whole */
 
 /** The intent fields of a map file (version 14). */
@@ -256,6 +260,10 @@ export const mapIntentSchema = z.object({
   cliffPerspective: z.number().min(0.2).max(1).optional(),
   /** Erosion edges where the fine height is steep (S9, version 15, E-89); none: on. */
   erosionEdges: z.boolean().optional(),
+  /** How solid rock looks (Teil B §16.7, version 16, E-92): seen from above, hatched or black; none: from above. */
+  rockLook: z.enum(ROCK_LOOKS).optional(),
+  /** Untouched ground is solid rock (dungeons, caves; version 16, E-92), also where the map grows; none: open. */
+  rockGround: z.boolean().optional(),
 });
 export type MapIntent = z.infer<typeof mapIntentSchema>;
 

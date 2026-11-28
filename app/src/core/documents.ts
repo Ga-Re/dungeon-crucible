@@ -20,7 +20,7 @@ export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' |
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 1,
-  map: 15,
+  map: 16,
   scene: 13,
   creature: 1,
   asset: 3,
@@ -91,6 +91,8 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
     13: (doc) => omit(doc, RETIRED_OF_MAPS),
     // Version 15 adds the cliff band's width per map (E-87): none yet, the default applies.
     14: (doc) => doc,
+    // Version 16 adds the look of solid rock per map (E-92): none yet, rock seen from above.
+    15: (doc) => doc,
   },
   // The same for the scene's own areas and its overrides of map areas.
   scene: {

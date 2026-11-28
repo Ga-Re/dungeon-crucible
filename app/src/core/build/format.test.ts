@@ -35,6 +35,9 @@ const intent = {
   undergrounds: [{ id: 'ug-a', storey: 'storey-cave', entrances: [{ id: 'en-a', x: 35, y: 35, area: sq, secret: true }], fade: 35, confirm: true, leaveOff: false }],
   // Version 15 (E-87).
   cliffPerspective: 0.6,
+  // Version 16 (E-92).
+  rockLook: 'hatch' as const,
+  rockGround: true,
 };
 const INTENT_KEYS = Object.keys(intent) as (keyof typeof intent)[];
 const pickIntent = (m: Record<string, unknown>) => Object.fromEntries(INTENT_KEYS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]));
@@ -48,11 +51,11 @@ function intentMap() {
 describe('map file version 15: the cliff band\'s width per map (E-87)', () => {
   const v14 = () => ({ ...mapSidecarFromScene(createSampleScene(), 'builtin:crypt', 'map'), schemaVersion: 14 });
 
-  it('a version 14 map reads as version 15, nothing else changed; without a width the default applies', () => {
+  it('a version 14 map reads as the current version, nothing else changed; without a width the default applies', () => {
     const r = readDocument('map', MapSidecarSchema, JSON.stringify(v14()));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.schemaVersion).toBe(15);
+    expect(r.value.schemaVersion).toBe(MAP_VERSION);
     expect(r.value.cliffPerspective).toBeUndefined();
     expect({ ...r.raw, schemaVersion: 14 }).toEqual(v14());
   });
@@ -66,11 +69,31 @@ describe('map file version 15: the cliff band\'s width per map (E-87)', () => {
   });
 });
 
+describe('map file version 16: the look of solid rock per map (E-92)', () => {
+  const v15 = () => ({ ...mapSidecarFromScene(createSampleScene(), 'builtin:crypt', 'map'), schemaVersion: 15 });
+
+  it('a version 15 map reads as version 16, nothing else changed; without a look the rock is seen from above', () => {
+    const r = readDocument('map', MapSidecarSchema, JSON.stringify(v15()));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.schemaVersion).toBe(16);
+    expect(r.value.rockLook).toBeUndefined();
+    expect(r.value.rockGround).toBeUndefined();
+    expect({ ...r.raw, schemaVersion: 15 }).toEqual(v15());
+  });
+
+  it('the look is rock, hatching or black', () => {
+    const doc = (look: string) => JSON.stringify({ ...v15(), schemaVersion: 16, rockLook: look });
+    for (const look of ['rock', 'hatch', 'black']) expect(readDocument('map', MapSidecarSchema, doc(look)).ok).toBe(true);
+    expect(readDocument('map', MapSidecarSchema, doc('lava')).ok).toBe(false);
+  });
+});
+
 describe('map file version 14 (E-46 – E-77, DC-121)', () => {
-  it('map version 15, scene version 13, the same in the file rules', async () => {
+  it('map version 16, scene version 13, the same in the file rules', async () => {
     const { DOCUMENT_VERSIONS } = await import('../documents');
     const { SCENE_VERSION } = await import('../sidecar');
-    expect(MAP_VERSION).toBe(15);
+    expect(MAP_VERSION).toBe(16);
     expect(SCENE_VERSION).toBe(13);
     expect(DOCUMENT_VERSIONS.map).toBe(MAP_VERSION);
     expect(DOCUMENT_VERSIONS.scene).toBe(SCENE_VERSION);
@@ -90,7 +113,7 @@ describe('map file version 14 (E-46 – E-77, DC-121)', () => {
     if (!r.ok) return;
     for (const gone of ['masonry', 'masonryDoors', 'cliffs', 'waters', 'floors', 'rooms', 'autoShore', 'autoGrowth', 'generated']) expect(r.raw, gone).not.toHaveProperty(gone);
     expect(r.raw['future']).toEqual({ kept: true });
-    expect(r.value).toMatchObject({ schemaVersion: 15, lightAngle: 120, waterAnimated: false, origin: { x: -70, y: 0 } });
+    expect(r.value).toMatchObject({ schemaVersion: MAP_VERSION, lightAngle: 120, waterAnimated: false, origin: { x: -70, y: 0 } });
     expect(pickIntent(r.value)).toEqual({});
   });
 

@@ -1425,7 +1425,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Türme 35); weich und einmal gedeckt (in eine eigene grobe Textur gezeichnet); im Fels-Untergrund keine Sonne. Zaun (DM):
   kein durchgehender Schatten – jeder Pfosten wirft einen kurzen, die Latten liegen als dünne Linien versetzt am
   Boden (Lage der Pfosten und Latten im Bild `line-fence` gemessen).
-  ◐ **c)** Öffnungen (`core/build/openings.ts`): in einer Wandlinie auf der Linie am nächsten Punkt, so breit wie
+  ✓ **c)** Öffnungen (`core/build/openings.ts`): in einer Wandlinie auf der Linie am nächsten Punkt, so breit wie
   gesetzt; ohne Linie quer im Felsgang, von Fels zu Fels die kürzeste Spanne (gerade oder diagonal). Sicht nach Art
   und Zustand (O-A2): Tür zu sperrt, offen frei; Geheimtür ist Wand, bis sie gefunden ist; Fenster durchsichtig;
   Schießscharte nur aus einem Feld davor (neue Wandart `slit`); Fallgitter, Torbogen, Durchbruch frei. Öffnungen
@@ -1437,8 +1437,8 @@ Branch: `feature/procedural-forge-phase-0`.
   Öffnung (Befehls-Panel Art, Material, Geheim, Anschlag, Richtung; Vorschau an der Stelle, wo sie säße);
   Auswählen: Öffnung wählen und verschieben, Entf löscht, Eigenschaften mit Breite; im Spiel öffnet und schließt
   ein Klick Türen und Fallgitter, eine Geheimtür wird zuerst gefunden; für den DM sind Geheimtüren markiert.
-  Geprüft: 938 Tests, Build mit Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen). Offen: Abnahme durch den
-  DM, Prüfung in der echten App.
+  Geprüft: 938 Tests, Build mit Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Türen in
+  Wandlinie und Felsgang). DM 2026-11-28: passt. Offen für d: Durchbruch als „schwieriges Gelände“ markieren.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

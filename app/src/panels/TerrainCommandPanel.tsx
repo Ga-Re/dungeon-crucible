@@ -48,8 +48,8 @@ export function TerrainCommandPanel() {
       cancelTerrainCommand();
     }
   };
-  const title: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.title', ground: 'terrain.cmd.title.ground', biome: 'terrain.cmd.title.biome', fill: 'terrain.cmd.title.fill', relief: 'terrain.cmd.title.relief', slope: 'terrain.cmd.title.slope', carve: 'terrain.cmd.title.carve', rockFill: 'terrain.cmd.title.rockFill', room: 'terrain.cmd.title.room' };
-  const hint: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.hint', ground: 'terrain.cmd.groundHint', biome: 'terrain.cmd.biomeHint', fill: 'terrain.cmd.fillHint', relief: 'terrain.cmd.reliefHint', slope: 'terrain.cmd.slopeHint', carve: 'terrain.cmd.carveHint', rockFill: 'terrain.cmd.rockFillHint', room: 'terrain.cmd.roomHint' };
+  const title: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.title', ground: 'terrain.cmd.title.ground', biome: 'terrain.cmd.title.biome', fill: 'terrain.cmd.title.fill', relief: 'terrain.cmd.title.relief', slope: 'terrain.cmd.title.slope', carve: 'terrain.cmd.title.carve', rockFill: 'terrain.cmd.title.rockFill', room: 'terrain.cmd.title.room', water: 'terrain.cmd.title.water' };
+  const hint: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.hint', ground: 'terrain.cmd.groundHint', biome: 'terrain.cmd.biomeHint', fill: 'terrain.cmd.fillHint', relief: 'terrain.cmd.reliefHint', slope: 'terrain.cmd.slopeHint', carve: 'terrain.cmd.carveHint', rockFill: 'terrain.cmd.rockFillHint', room: 'terrain.cmd.roomHint', water: 'terrain.cmd.waterHint' };
   const percent = (key: 'strength' | 'softness' | 'tolerance', label: MessageKey) => (
     <label className="cmd-field">
       <span>{t(label)}</span>
@@ -88,8 +88,8 @@ export function TerrainCommandPanel() {
             <input type="number" min={0.5} max={20} step={0.5} value={c.amountFt} onChange={(e) => updateTerrainCommand({ amountFt: clamp(Number(e.target.value) || 1, 0.5, 20) })} />
           </label>
         )}
-        {(c.tool === 'ground' || c.tool === 'biome' || c.tool === 'slope' || (c.tool === 'relief' && (c.reliefMode === 'smooth' || c.reliefMode === 'flatten' || c.reliefMode === 'gradient'))) && percent('strength', 'terrain.cmd.strength')}
-        {(c.tool === 'ground' || c.tool === 'biome' || c.tool === 'relief' || c.tool === 'slope') && (
+        {(c.tool === 'ground' || c.tool === 'biome' || c.tool === 'slope' || c.tool === 'water' || (c.tool === 'relief' && (c.reliefMode === 'smooth' || c.reliefMode === 'flatten' || c.reliefMode === 'gradient'))) && percent('strength', 'terrain.cmd.strength')}
+        {(c.tool === 'ground' || c.tool === 'biome' || c.tool === 'relief' || c.tool === 'slope' || c.tool === 'water') && (
           <>
             {percent('softness', 'terrain.cmd.softness')}
             {size}

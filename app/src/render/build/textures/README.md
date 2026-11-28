@@ -28,6 +28,8 @@ generated pattern, so every slot is optional. File name = slot, `.webp` (preferr
 | `door-wood`, `door-iron`, `door-portcullis`, `door-window` | a closed door leaf (wood, iron), a portcullis in its stone grooves, a window in its stone frame – seen from above, cut out, lying along their width (E-92, `../../pixi/openingLayer.ts`) | 512 px wide |
 | `part-pillar-top`, `part-rubble` | the top of a square stone pillar (jambs, archways) and a heap of rubble (breaches), seen from above, cut out | square, 512 px |
 | `part-tower` | the open top of a round castle tower seen from above, cut out | square, 512 px, transparent background |
+| `water-ice` | the ice of a frozen body of water from above (E-93, `../waterTextures.ts`) | square, seamless, 512 px |
+| `shore-hem-<biome>` | the wet hem of a shore and the bed under shallow water, per terrain biome (E-93): `temperate`, `desert`, `swamp`, `winter`, `dungeon` | square, seamless, 512 px |
 | `terrain-<biome>-<class>` | a ground class as the biome shows it (E-88): `grass`, `tallgrass`, `earth`, `rock`, `gravel`, `moss`, `leaves`, `paving`, `snow` – only where the biome has the class (Teil B §13.1) | square, seamless, 512 px |
 
 A surface slot may bring **variants** as `<slot>.1.webp`, `<slot>.2.webp` … (DC-119a): the variant
@@ -63,3 +65,5 @@ The five line strips and the tower (E-92, DC-129b) were generated the same way o
 edited by Higgsfield onto a plain white background, cut out (white made transparent) and made seamless offline.
 The four opening pictures, the pillar and the rubble (E-92, DC-129c) were generated the same way on 2026-11-28, directly
 on a plain white background, and cut out offline.
+The ice and the five shore hems (E-93, DC-130d) were generated the same way on 2026-11-28 (model Seedream 5.5, 2k,
+scaled to 512 px WebP offline); the water's foam and the spray at waterfalls use the foam picture of DC-107f.

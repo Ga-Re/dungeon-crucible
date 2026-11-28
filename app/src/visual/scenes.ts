@@ -3,7 +3,7 @@
 // how the terrain is drawn. Developer tool: its text is English on purpose.
 import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
-import type { RockLook, TerrainBiome } from '../core/build/terrainKeys';
+import type { RockLook, TerrainBiome, WaterKind } from '../core/build/terrainKeys';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
 import type { FloorChoice } from '../core/build/floors';
 import { findRooms } from '../core/build/rooms';
@@ -11,6 +11,7 @@ import type { Opening, WallLine } from '../core/build/intent';
 import { WALL_LINE_LOOKS } from '../core/build/wallLines';
 import { brushPoints } from '../core/build/terrain/stepTool';
 import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
+import { paintWater } from '../core/build/terrain/water';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushWeights, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
@@ -34,6 +35,10 @@ export interface VisualScene {
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
   readonly openingState?: Readonly<Record<string, boolean>>;
+  /** Kinds of water bodies set by hand (E-93): map px. */
+  readonly waterSettings?: readonly { readonly x: number; readonly y: number; readonly kind?: WaterKind; readonly levelFt?: number }[];
+  /** Arrows for the flow on flat ground (E-93): map px, degrees. */
+  readonly flowHints?: readonly { readonly x: number; readonly y: number; readonly angle: number }[];
 }
 
 const CELL = 70;
@@ -62,6 +67,46 @@ function heights(): TerrainState {
   t = paintRelief(t, 'map', brushWeights([c(9, 8), c(12, 12)], 2, 0.2, GRID), 'lower', { amountFt: 6, strength: 1, startFt: 0 });
   return t;
 }
+
+/** Water (E-93): a lake in a basin of fine height, deepest in its middle; a brook down a hill. */
+function waters(): TerrainState {
+  let t = emptyTerrain(['temperate']);
+  t = paintRelief(t, 'map', brushWeights([c(4.5, 5)], 7, 0.8, GRID), 'lower', { amountFt: 8, strength: 1, startFt: 0 });
+  t = paintWater(t, 'map', brushWeights([c(4.5, 5)], 5.4, 0.15, GRID), false);
+  t = paintRelief(t, 'map', brushWeights([c(11, 4)], 7, 1, GRID), 'raise', { amountFt: 10, strength: 1, startFt: 0 });
+  t = paintWater(t, 'map', brushWeights([c(11.2, 2.6), c(11, 4.5), c(10, 6.5), c(10.5, 9), c(9.5, 12)], 0.9, 0.2, GRID), false);
+  return t;
+}
+
+/** Waterfalls (E-93): a brook off a 20 ft plateau into a pool, a wide fall off a 10 ft terrace into the flat river below. */
+function falls(): TerrainState {
+  let t = emptyTerrain(['temperate']);
+  t = applyStroke(t, 'map', poly([[0, 0], [14, 0], [14, 4], [0, 4]]), 'raise', 1);
+  t = applyStroke(t, 'map', poly([[0, 0], [7, 0], [7, 2.5], [0, 2.5]]), 'raise', 2);
+  // The pool under the high fall: a hollow of fine height.
+  t = paintRelief(t, 'map', brushWeights([c(4, 6)], 3.5, 0.8, GRID), 'lower', { amountFt: 5, strength: 1, startFt: 0 });
+  t = paintWater(t, 'map', brushWeights([c(3.5, 0), c(4, 2), c(4, 4.2)], 1, 0.2, GRID), false);
+  t = paintWater(t, 'map', brushWeights([c(4, 6)], 2.8, 0.2, GRID), false);
+  // A wide brook over the terrace's edge into the river.
+  t = paintWater(t, 'map', brushWeights([c(10.5, 0), c(10.5, 4.3)], 1.6, 0.2, GRID), false);
+  t = paintWater(t, 'map', brushWeights([c(0, 10), c(14, 10)], 1.5, 0.2, GRID), false);
+  return t;
+}
+
+/** Ponds (E-93): six hollows of fine height filled with water, each to be set to a kind. */
+function ponds(biome: TerrainBiome = 'temperate'): TerrainState {
+  let t = emptyTerrain([biome]);
+  for (const [x, y] of PONDS) {
+    t = paintRelief(t, 'map', brushWeights([c(x, y)], 4, 0.8, GRID), 'lower', { amountFt: 5, strength: 1, startFt: 0 });
+    t = paintWater(t, 'map', brushWeights([c(x, y)], 3, 0.2, GRID), false);
+  }
+  return t;
+}
+const PONDS = [[3, 3.5], [7, 3.5], [11, 3.5], [3, 10], [7, 10], [11, 10]] as const;
+const KINDS: WaterKind[] = ['clear', 'murky', 'bog', 'frozen', 'dry', 'clear'];
+
+/** The river of `falls` steered to the right on flat ground (E-93). */
+const FLOW_RIGHT = [{ x: 2 * CELL, y: 10 * CELL, angle: 0 }, { x: 12 * CELL, y: 10 * CELL, angle: 0 }];
 
 /** A dungeon in rock: a built hall, a slanted built room joined to it, a winding cave passage to a round cave. */
 function dungeon(): TerrainState {
@@ -143,6 +188,18 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   // Floors (E-92): boards in the square hall, slabs elsewhere; the same as a storey, untouched shown only behind the walls.
   'floors': () => woodHall(),
   'floors-storey': () => ({ ...woodHall(), rock: { look: 'rock', void: true } }),
+  // Water (E-93): a lake and a brook; close on the lake's shore.
+  'water': () => small(waters()),
+  'water-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 6 * CELL, centerY: 4 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
+  // Waterfalls and flow (E-93): close on the high fall and its pool; the wide fall into a river steered by arrows.
+  'waterfall': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
+  'waterfall-close': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 3 * CELL, zoom: 512 / (2.5 * CELL), rotation: 0 } }),
+  'waterfall-foot': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 2.9 * CELL, zoom: 512 / (1.2 * CELL), rotation: 0 } }),
+  'water-flow': () => ({ ...small(falls()), flowHints: FLOW_RIGHT }),
+  'water-flow-close': () => ({ ...small(falls()), flowHints: FLOW_RIGHT, camera: { centerX: 7 * CELL, centerY: 10 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
+  // Kinds of water (E-93): clear, murky, bog; frozen, dried up, clear again; in Winter the clear ones freeze by themselves.
+  'water-kinds': () => ({ ...small(ponds()), waterSettings: PONDS.map(([x, y], i) => ({ x: x * CELL, y: y * CELL, kind: KINDS[i]! })) }),
+  'water-winter': () => small(ponds('winter')),
   // Wall lines (E-92): every style, a castle wall with towers.
   'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
   'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),
@@ -151,6 +208,8 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'openings-doors': () => ({ ...VISUAL_SCENES['openings']!(), camera: { centerX: 6 * CELL, centerY: 4 * CELL, zoom: 512 / (8 * CELL), rotation: 0 } }),
   'openings-more': () => ({ ...VISUAL_SCENES['openings']!(), camera: { centerX: 7.5 * CELL, centerY: 7 * CELL, zoom: 512 / (8 * CELL), rotation: 0 } }),
   'castle-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 11 * CELL, centerY: 4.5 * CELL, zoom: 512 / (7 * CELL), rotation: 0 }, wallLines: wallLines() }),
+  // The bench map close on its lake and the brook off the plateau (E-93).
+  'bench-water': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: { centerX: 36 * TERRAIN_GRID.cellWidth, centerY: 18 * TERRAIN_GRID.cellWidth, zoom: 512 / (14 * TERRAIN_GRID.cellWidth), rotation: 0 } }),
   // The bench map far out: drawn from baked blocks.
   'bench-far': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: fitCamera(TERRAIN_MAP, VISUAL_VIEW, 0) }),
 };

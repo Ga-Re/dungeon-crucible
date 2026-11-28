@@ -43,7 +43,7 @@ import { History } from '../core/history';
 import { setTerrain, terrainBroken, terrainOf } from './terrain';
 import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, brushPoints, lassoPoints, snapLasso, stepAt, strokeStep, type BrushShape, type StepMode } from '../core/build/terrain/stepTool';
-import { biomeWeightsAt, brushCells, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, type GroundClass } from '../core/build/terrain/groundTool';
+import { biomeWeightsAt, brushCells, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, supportPointPx, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope, reliefFtAt, type ReliefMode } from '../core/build/terrain/heightTool';
 import type { TerrainBiome } from '../core/build/terrainKeys';
 import { CliffCache, cliffLines, cliffWalls, reliefLines } from '../core/build/terrain/cliffs';
@@ -53,11 +53,14 @@ import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain
 import { isInside } from '../core/poly/fog';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type FlowHint, type Opening, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
+import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
+import { waterSounds } from '../core/build/terrain/waterSound';
+import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -76,7 +79,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body';
 
 export interface LogEntry {
   at: number;
@@ -135,6 +138,10 @@ export interface AppState {
   selectedWallLine: { id: string; point: number | null } | null;
   /** "Öffnung" (E-92): the kind and look of the next opening. */
   openingCommand: OpeningCommand | null;
+  /** "Quelle" (E-93): where the river proposed starts, how wide, its meander. */
+  sourceCommand: SourceCommand | null;
+  /** A water body selected in the Map Forge (E-93): the point it was clicked at (bodies are found by point). */
+  selectedWater: Point | null;
   /** An opening selected in the Map Forge (E-92). */
   selectedOpening: string | null;
   /** A room selected in the Map Forge (E-92): the point it was clicked at (rooms are found by point). */
@@ -299,6 +306,8 @@ function initial(): AppState {
     wallLineCommand: null,
     selectedWallLine: null,
     openingCommand: null,
+    sourceCommand: null,
+    selectedWater: null,
     selectedOpening: null,
     selectedRoom: null,
     terrainCommand: null,
@@ -713,6 +722,7 @@ export function activateSession(tabId: string): boolean {
     state.wallCommand = null;
     state.wallLineCommand = null;
     state.openingCommand = null;
+    state.sourceCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
   }
@@ -1035,6 +1045,7 @@ export function setWorkspace(ws: WorkspaceId): void {
     state.wallCommand = null;
     state.wallLineCommand = null;
     state.openingCommand = null;
+    state.sourceCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
     if (!(scene && activateSession(scene.id))) {
@@ -1049,6 +1060,7 @@ export function setWorkspace(ws: WorkspaceId): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   // Placing goes on in the Map Forge and the Orchestrator only (DC-116).
@@ -1068,6 +1080,8 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'wall') state.wallCommand = null;
   if (tool !== 'wall-line') state.wallLineCommand = null;
   if (tool !== 'opening') state.openingCommand = null;
+  if (tool !== 'source') state.sourceCommand = null;
+  if (tool !== 'water-body') state.selectedWater = null;
   if (tool !== 'terrain') endTerrainCommand();
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
@@ -1433,6 +1447,7 @@ function clearWallEditing(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.selectedWallIds = [];
   state.selectedWallLine = null;
@@ -1446,7 +1461,7 @@ function clearWallEditing(): void {
 
 export type TerrainPreview = 'live' | 'outline';
 /** The terrain tools: steps, ground classes, biomes, filling ground, fine height, slopes (E-87 – E-89) and rock: carving, filling, rooms (E-92). */
-export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope' | 'carve' | 'rockFill' | 'room';
+export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope' | 'carve' | 'rockFill' | 'room' | 'water';
 
 export interface TerrainCommand {
   /** Which terrain tool (E-87, E-88): steps, ground classes, biomes, or filling ground. */
@@ -1525,6 +1540,7 @@ export function startTerrainCommand(tool: TerrainTool = 'step'): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.areaCommand = null;
   dropCalibration();
   state.tool = 'terrain';
@@ -1695,7 +1711,7 @@ function cover(c: TerrainCommand, s: NonNullable<typeof stroke>, path: readonly 
   // A lasso and a room are worked out from the path each time.
   if (((c.tool === 'step' || c.tool === 'carve' || c.tool === 'rockFill') && c.shape === 'lasso') || c.tool === 'room') return;
   const touched =
-    c.tool === 'ground' || c.tool === 'relief' || c.tool === 'slope' ? brushWeights(path, c.sizeCells, c.softness, grid)
+    c.tool === 'ground' || c.tool === 'relief' || c.tool === 'slope' || c.tool === 'water' ? brushWeights(path, c.sizeCells, c.softness, grid)
     : c.tool === 'biome' ? brushCells(path, c.sizeCells, c.softness, grid)
     : brushPoints(path, c.shape === 'square' ? 'square' : 'round', c.sizeCells, grid, state.terrainQuarter).map(([x, y]) => [x, y, 1] as [number, number, number]);
   for (const pt of touched) {
@@ -1710,6 +1726,8 @@ function painted(c: TerrainCommand, s: NonNullable<typeof stroke>, invert: boole
   const grid = state.scene.map.grid;
   const scaled = [...s.covered.values()].map(([x, y, w]) => [x, y, w * c.strength] as const);
   if (c.tool === 'ground') return paintGround(s.base, s.stack, scaled, invert ? 'auto' : c.groundClass);
+  // Water (E-93): painted up to full where the brush is; Alt takes it away.
+  if (c.tool === 'water') return paintWater(s.base, s.stack, scaled, invert);
   // Alt takes cells back to the map's first biome.
   if (c.tool === 'biome') return paintBiome(s.base, s.stack, scaled, invert ? s.base.biomePalette[0]! : c.biome);
   // Fine height (E-89): Alt lowers instead of raising and the other way round; strength is the mode's own.
@@ -1877,6 +1895,7 @@ export function startWallLineCommand(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.areaCommand = null;
   dropCalibration();
   state.wallLineCommand = { ...lastWallLineLook, points: [] };
@@ -1951,6 +1970,7 @@ export function finishWallLineCommand(): void {
   finishWallLine();
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   if (state.tool === 'wall-line') state.tool = 'select';
   emit();
 }
@@ -1959,6 +1979,7 @@ export function finishWallLineCommand(): void {
 export function cancelWallLineCommand(): void {
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   if (state.tool === 'wall-line') state.tool = 'select';
   emit();
 }
@@ -2108,6 +2129,7 @@ export function updateOpeningCommand(patch: Partial<OpeningCommand>): void {
 
 export function endOpeningCommand(): void {
   state.openingCommand = null;
+  state.sourceCommand = null;
   if (state.tool === 'opening') state.tool = 'select';
   emit();
 }
@@ -2149,6 +2171,243 @@ export function placeOpening(p: Point): void {
   const id = freshId('op');
   setOpenings([...openingsNow(), { ...draft, id }]);
   state.selectedOpening = id;
+  emit();
+}
+
+/* ---------------------------------------------------------------- water bodies by hand (E-93) */
+
+/** The kinds and levels set by hand on the storey `sc` shows (E-93). */
+function waterSettingsOf(sc: Scene): WaterBodyEntry[] {
+  return (sc.map.intent?.waterBodies ?? []).filter((e) => (e.storey ?? null) === (sc.map.storey ?? null));
+}
+
+/** The water of `sc`'s terrain as the DM works it out: its arrows, its settings, frozen where Winter is. */
+function foundWaterOf(sc: Scene, terrain: TerrainState, blocks: ReadonlyMap<string, RasterBlock>): FoundWater {
+  const grid = sc.map.grid;
+  const settings = waterSettingsOf(sc).map((e) => {
+    const [px, py] = supportPointAt(grid, e);
+    return { px, py, ...(e.kind ? { kind: e.kind } : {}), ...(e.levelFt !== undefined ? { levelFt: e.levelFt } : {}) };
+  });
+  const cold = winterAt(blocks, grid, terrain.biomePalette);
+  return findWater({ blocks, missingIsUnknown: false }, terrain.stepFt, flowHintsOf(sc).map((h) => flowArrow(grid, h)), { settings, ...(cold ? { cold } : {}) });
+}
+
+let bodyMemo: { blocks: ReadonlyMap<string, RasterBlock>; key: string; found: FoundWater } | null = null;
+
+/** The water of the storey shown in the DM window (kept while blocks and settings stay). */
+function ownWater(): FoundWater | null {
+  const t = ownTerrain();
+  if (!t) return null;
+  const blocks = shownTerrain(state.scene, t);
+  const key = JSON.stringify([t.stepFt, state.scene.map.grid, flowHintsOf(state.scene), waterSettingsOf(state.scene), t.biomePalette]);
+  if (bodyMemo?.blocks !== blocks || bodyMemo.key !== key) bodyMemo = { blocks, key, found: foundWaterOf(state.scene, t, blocks) };
+  return bodyMemo.found;
+}
+
+/** "Wasserkörper" in the Map Forge (E-93): a click on water selects its body. */
+export function startWaterBodyTool(): void {
+  if (state.layer !== 'map') return;
+  setTool('water-body');
+}
+
+/** Selects the body at `p` (none there: no selection). */
+export function selectWaterAt(p: Point | null): void {
+  const found = ownWater();
+  state.selectedWater = p && found?.at(...supportPointAt(state.scene.map.grid, p)) ? p : null;
+  emit();
+}
+
+/** The selected body as worked out now, with the entry set by hand for it (none: null). */
+export function selectedWaterNow(): { body: WaterBody; entry: WaterBodyEntry | null; points: [number, number][] } | null {
+  const p = state.selectedWater;
+  const found = ownWater();
+  if (!p || !found) return null;
+  const grid = state.scene.map.grid;
+  const body = found.at(...supportPointAt(grid, p));
+  if (!body) return null;
+  const entry = waterSettingsOf(state.scene).find((e) => found.at(...supportPointAt(grid, e)) === body) ?? null;
+  return { body, entry, points: found.points(body.index) };
+}
+
+/** Sets the selected body's kind or level (null: as found; an entry with neither goes) – one step of undo. */
+export function updateSelectedWater(patch: { kind?: WaterKind | null; levelFt?: number | null }): void {
+  const p = state.selectedWater;
+  const sel = selectedWaterNow();
+  if (!p || !sel) return;
+  const m = state.scene.map;
+  const base: WaterBodyEntry = sel.entry ?? { id: freshId('wb'), x: p.x, y: p.y, ...(m.storey ? { storey: m.storey } : {}) };
+  const next: WaterBodyEntry = { ...base };
+  if (patch.kind !== undefined) {
+    if (patch.kind) next.kind = patch.kind;
+    else delete next.kind;
+  }
+  if (patch.levelFt !== undefined) {
+    if (patch.levelFt !== null && Number.isFinite(patch.levelFt)) next.levelFt = Math.max(-1000, Math.min(1000, Math.round(patch.levelFt * 4) / 4));
+    else delete next.levelFt;
+  }
+  if (JSON.stringify(next) === JSON.stringify(sel.entry)) return;
+  checkpoint();
+  const list = (m.intent?.waterBodies ?? []).filter((e) => e.id !== base.id);
+  if (next.kind || next.levelFt !== undefined) list.push(next);
+  const { waterBodies: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { waterBodies: list } : {}) };
+  markDirty();
+  emit();
+}
+
+/* ---------------------------------------------------------------- flow hints (E-93) */
+
+/** The arrows for the flow on the storey `sc` shows (E-93). */
+function flowHintsOf(sc: Scene): FlowHint[] {
+  return (sc.map.intent?.flowHints ?? []).filter((h) => (h.storey ?? null) === (sc.map.storey ?? null));
+}
+
+/** Sets the map's arrows for the flow: unsaved. Take a step of undo before. */
+function setFlowHints(list: readonly FlowHint[]): void {
+  const m = state.scene.map;
+  const { flowHints: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { flowHints: [...list] } : {}) };
+  markDirty();
+  emit();
+}
+
+/** Starts "Fließrichtung" in the Map Forge (E-93): a drag on water puts an arrow, Alt removes one. */
+export function startFlowCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('flow');
+}
+
+/** The arrow of the storey shown nearest to `p` within `tol` px; none: null. */
+export function flowHintAt(p: Point, tol: number): string | null {
+  let best: { id: string; d: number } | null = null;
+  for (const h of flowHintsOf(state.scene)) {
+    const d = Math.hypot(h.x - p.x, h.y - p.y);
+    if (d <= tol && (!best || d < best.d)) best = { id: h.id, d };
+  }
+  return best?.id ?? null;
+}
+
+/** Puts an arrow at `at` pointing `angle` degrees (map coordinates) on the storey shown – one step of undo; none off water. */
+export function addFlowHint(at: Point, angle: number): string | null {
+  const t = ownTerrain();
+  if (!t || !waterAtPx({ blocks: shownTerrain(state.scene, t), missingIsUnknown: false }, state.scene.map.grid, at)) return null;
+  checkpoint();
+  const id = freshId('fl');
+  const storey = state.scene.map.storey;
+  setFlowHints([...(state.scene.map.intent?.flowHints ?? []), { id, x: at.x, y: at.y, angle: Math.round(angle), ...(storey ? { storey } : {}) }]);
+  return id;
+}
+
+/** Turns an arrow to `angle` degrees – one step of undo unless `undo` is false (dragging). */
+export function aimFlowHint(id: string, angle: number, undo: boolean): void {
+  const list = [...(state.scene.map.intent?.flowHints ?? [])];
+  const i = list.findIndex((h) => h.id === id);
+  if (i < 0) return;
+  if (undo) checkpoint();
+  list[i] = { ...list[i]!, angle: Math.round(angle) };
+  setFlowHints(list);
+}
+
+/** Removes an arrow – one step of undo. */
+export function removeFlowHint(id: string): void {
+  const list = state.scene.map.intent?.flowHints ?? [];
+  if (!list.some((h) => h.id === id)) return;
+  checkpoint();
+  setFlowHints(list.filter((h) => h.id !== id));
+}
+
+/** What the DM's overlay draws of the arrows on the storey shown. */
+export function flowHintMarks(): { id: string; x: number; y: number; angle: number }[] {
+  return flowHintsOf(state.scene).map((h) => ({ id: h.id, x: h.x, y: h.y, angle: h.angle }));
+}
+
+/* ---------------------------------------------------------------- the source tool (E-93) */
+
+export interface SourceCommand {
+  /** Where the river starts (map px); none: not clicked yet. */
+  at: Point | null;
+  /** Its width at the source (cells). */
+  widthCells: number;
+  /** Picks its meander ("Neu würfeln"). */
+  seed: number;
+}
+
+/** The last width chosen, for the next time the tool starts. */
+let lastSourceWidth = 1;
+let riverMemo: { key: string; blocks: ReadonlyMap<string, RasterBlock>; river: River } | null = null;
+
+const newSeed = () => Math.floor(Math.random() * 1_000_000);
+
+/** Starts "Quelle" in the Map Forge (E-93): a click proposes a river as a ghost, OK takes it. */
+export function startSourceCommand(): void {
+  if (state.layer !== 'map') return;
+  // Terrain that could not be read stays as it is (E-55): no river is put into it.
+  if (!terrainEditable()) {
+    if (state.mapFile && terrainBroken(state.mapFile)) log('log.terrainReadOnly');
+    return;
+  }
+  setTool('source');
+  state.sourceCommand = { at: null, widthCells: lastSourceWidth, seed: newSeed() };
+  emit();
+}
+
+export function updateSourceCommand(patch: Partial<SourceCommand>): void {
+  const c = state.sourceCommand;
+  if (!c) return;
+  state.sourceCommand = { ...c, ...patch, ...(patch.widthCells !== undefined ? { widthCells: Math.max(0.5, Math.min(6, patch.widthCells)) } : {}) };
+  lastSourceWidth = state.sourceCommand.widthCells;
+  emit();
+}
+
+/** "Neu würfeln": the same river meandering otherwise. */
+export function rerollSource(): void {
+  updateSourceCommand({ seed: newSeed() });
+}
+
+/** The river proposed from where the DM clicked (a ghost); none: no click yet. */
+export function sourceGhost(): River | null {
+  const c = state.sourceCommand;
+  if (!c?.at) return null;
+  // Outside the map's area no river starts.
+  const a = mapArea(state.scene);
+  if (c.at.x < a.x || c.at.y < a.y || c.at.x > a.x + a.width || c.at.y > a.y + a.height) return null;
+  const t = ownTerrain();
+  const blocks = t ? shownTerrain(state.scene, t) : NO_BLOCKS;
+  const sc = state.scene;
+  const key = JSON.stringify([c, sc.map.grid, mapArea(sc), t?.stepFt ?? 10]);
+  if (riverMemo?.key === key && riverMemo.blocks === blocks) return riverMemo.river;
+  const river = riverFrom({ blocks, missingIsUnknown: false }, c.at, { grid: sc.map.grid, stepFt: t?.stepFt ?? 10, widthCells: c.widthCells, seed: c.seed, area: mapArea(sc) });
+  riverMemo = { key, blocks, river };
+  return river;
+}
+
+/** OK: the river proposed becomes water (and its source is noted) – one step of undo; the tool stays for the next one. */
+export function acceptSource(): boolean {
+  const c = state.sourceCommand;
+  const river = sourceGhost();
+  if (!c?.at || !river || !state.mapFile || !terrainEditable()) return false;
+  const sc = state.scene;
+  const base = ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]);
+  const stack = sc.map.storey ?? 'map';
+  checkpoint();
+  setTerrain(state.mapFile, paintWater(base, stack, riverWater(river, sc.map.grid), false));
+  const storey = sc.map.storey;
+  const sourceEntry = { id: freshId('src'), x: c.at.x, y: c.at.y, width: c.widthCells * sc.map.grid.cellWidth, seed: c.seed, ...(storey ? { storey } : {}) };
+  const { waterSources: old, ...intent } = sc.map.intent ?? {};
+  sc.map.intent = { ...intent, waterSources: [...(old ?? []), sourceEntry] };
+  state.sourceCommand = { ...c, at: null, seed: newSeed() };
+  terrainChanged(true);
+  return true;
+}
+
+/** Cancel: the ghost goes; with none, the tool ends. */
+export function cancelSource(): void {
+  const c = state.sourceCommand;
+  if (c?.at) state.sourceCommand = { ...c, at: null };
+  else {
+    state.sourceCommand = null;
+    if (state.tool === 'source') state.tool = 'select';
+  }
   emit();
 }
 
@@ -2310,6 +2569,7 @@ export function finishWallCommand(): boolean {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   emit();
@@ -2321,6 +2581,7 @@ export function cancelWallCommand(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   if (state.tool === 'wall') state.tool = 'select';
   emit();
@@ -2440,6 +2701,7 @@ export function startAreaCommand(areaId?: string): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   dropCalibration();
   emit();
@@ -2957,8 +3219,19 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     ...rockOf(sc),
     ...structureShapes(structuresOf(sc, terrain)),
     ...floorShapes(sc, terrain),
+    ...flowShapes(sc),
     area: mapArea(sc),
     overPicture: !sc.map.drawn,
+  };
+}
+
+/** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings'> {
+  const hints = flowHintsOf(sc);
+  const settings = waterSettingsOf(sc);
+  return {
+    ...(hints.length ? { flowHints: hints.map((h) => ({ x: h.x, y: h.y, angle: h.angle })) } : {}),
+    ...(settings.length ? { waterSettings: settings.map((e) => ({ x: e.x, y: e.y, ...(e.kind ? { kind: e.kind } : {}), ...(e.levelFt !== undefined ? { levelFt: e.levelFt } : {}) })) } : {}),
   };
 }
 
@@ -3162,6 +3435,7 @@ export function startPlacing(path: string, name: string): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1 }, at: null };
   rollNext();
@@ -3669,6 +3943,7 @@ export function startCalibration(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   if (!state.calibration) state.calibration = { cells: CALIBRATION_CELLS.default, box: null, before: { ...state.scene.map.grid } };
   state.tool = 'calibrate';
@@ -4239,6 +4514,7 @@ export function startLookCommand(): void {
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
+  state.sourceCommand = null;
   state.terrainCommand = null;
   state.placing = null;
   state.lookCommand = { draft: structuredClone(state.scene.map.look ?? { rotation: 0 }) };
@@ -4381,6 +4657,41 @@ export function setMapSoundsMuted(muted: boolean): void {
  * prepared or the Map Forge is open, as the soundboard does (E-30); without one, the scene open
  * in the Orchestrator. Null: none.
  */
+/**
+ * The sounds of the water in `scene` (E-72, E-93): derived sources with fixed keys – waterfalls,
+ * brooks, lakes – worked out from its terrain (the TV's scene: the TV's map) and kept while its
+ * blocks and settings stay. Scenes regulate them with DC-134.
+ */
+export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  if (!terrain) return [];
+  const blocks = shownTerrain(scene, terrain);
+  if (!blocks.size) return [];
+  const key = JSON.stringify([terrain.stepFt, scene.map.grid, flowHintsOf(scene), waterSettingsOf(scene), terrain.biomePalette]);
+  const hit = waterSoundMemo.get(blocks);
+  if (hit?.key === key) return hit.sounds;
+  const found = foundWaterOf(scene, terrain, blocks);
+  let sounds: SoundSource[] = [];
+  if (found.bodies.length) {
+    const grid = scene.map.grid;
+    const holds = (p: Point) => {
+      const b = found.at(...supportPointAt(grid, p));
+      return !!b && b.kind !== 'frozen' && b.kind !== 'dry';
+    };
+    const lines = cliffLines({ blocks, missingIsUnknown: false }, materialCliffOptions(blocks, grid, terrain.biomePalette, terrain.stepFt), soundCliffCache);
+    // Only within the map's area: water running off its edge is not heard.
+    const a = mapArea(scene);
+    sounds = waterSounds(found, waterfalls(lines, { blocks, missingIsUnknown: false }, grid, 0, holds), grid, terrain.stepFt)
+      .filter((s) => s.x >= a.x && s.y >= a.y && s.x <= a.x + a.width && s.y <= a.y + a.height)
+      .map((s) => (scene.map.storey ? { ...s, storey: scene.map.storey } : s));
+  }
+  waterSoundMemo.set(blocks, { key, sounds });
+  return sounds;
+}
+
+const waterSoundMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; sounds: SoundSource[] }>();
+const soundCliffCache = new CliffCache();
+
 export function soundView(): Scene | null {
   const tv = tvView();
   if (tv) return tv.scene;
@@ -4765,7 +5076,36 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     cut: state.tvCut,
     raster,
     structures: tvStructuresOf(tv.scene),
+    water: tvWaterOf(tv.scene),
   });
+}
+
+const waterMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; out: NonNullable<ProjectionOptions['water']> }>();
+
+/**
+ * The water bodies of the TV's scene as the DM works them out (E-93): from the whole terrain, so a
+ * lake's level is right before all its shore is explored; each with the arrows lying in it.
+ */
+function tvWaterOf(sc: Scene): ProjectionOptions['water'] {
+  const terrain = tvTerrainNow();
+  if (!terrain) return null;
+  const blocks = shownTerrain(sc, terrain);
+  const hints = flowHintsOf(sc);
+  const settings = waterSettingsOf(sc);
+  const key = JSON.stringify([terrain.stepFt, sc.map.grid, hints, settings, terrain.biomePalette]);
+  const hit = waterMemo.get(blocks);
+  if (hit?.key === key) return hit.out;
+  const found = foundWaterOf(sc, terrain, blocks);
+  const arrows = hints.map((h) => flowArrow(sc.map.grid, h));
+  const out = found.bodies.map((b) => ({
+    samples: b.samples.map(([x, y]) => supportPointPx(sc.map.grid, x, y)),
+    levelFt: b.levelFt,
+    flowing: b.flowing,
+    kind: b.kind,
+    hints: hints.filter((_, i) => found.at(arrows[i]!.px, arrows[i]!.py) === b).map((h) => ({ x: h.x, y: h.y, angle: h.angle })),
+  }));
+  waterMemo.set(blocks, { key, out });
+  return out;
 }
 
 /** The wall lines and openings of the TV's scene as worked out (E-92): the projection cuts them to what the players know. */

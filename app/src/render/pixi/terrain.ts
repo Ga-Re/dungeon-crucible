@@ -32,6 +32,11 @@ import { wallLineTextures, type WallLineTextures } from '../build/wallLineTextur
 import type { TvWallLine } from '../../core/build/wallLines';
 import type { TvOpening } from '../../core/build/openings';
 import type { FloorChoice } from '../../core/build/floors';
+import { createWaterLayer, waterBodiesOf, type FlowHintAt, type WaterBodies, type WaterLevel, type WaterSettingAt } from './waterLayer';
+import { supportPointAt } from '../../core/build/terrain/groundTool';
+import { createWaterfallLayer, WET_CELLS, type FallShape } from './waterfallLayer';
+import { waterTextures, type WaterTextures } from '../build/waterTextures';
+import { waterfalls } from '../../core/build/terrain/water';
 import { createFloorLayer, floorTextures, type FloorTextures } from './floorLayer';
 import type { Point } from '../../core/geometry';
 import { rockTextures, type RockTextures } from '../build/rockTextures';
@@ -61,6 +66,12 @@ export interface TerrainShape {
   readonly openings?: readonly TvOpening[];
   /** Rooms' own floors (E-92): where a room chose one, its outline; the TV's cut to what it may know. Built rooms lay stone slabs anyway. */
   readonly floors?: readonly FloorChoice[];
+  /** The TV's water levels from the DM (E-93), each told by a point in its body; none: as found in the blocks. */
+  readonly waterLevels?: readonly WaterLevel[];
+  /** Arrows for the flow on flat ground (E-93): the DM's of the storey, the TV's those it may know. */
+  readonly flowHints?: readonly FlowHintAt[];
+  /** Kinds and levels of water bodies set by hand (E-93): the DM's; the TV has them in `waterLevels`. */
+  readonly waterSettings?: readonly WaterSettingAt[];
   /** The ground's area (map px): the map's. */
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   /** Over a picture or video map (E-60, E-90): only what is painted shows, without light and shadow (the picture has its own). */
@@ -75,6 +86,8 @@ export interface TerrainLayer {
   ready(): Promise<void>;
   /** Before a frame at `scale` (device px per map px): far out, baked blocks show (E-90). True if more baking is due. */
   prepare(scale: number): boolean;
+  /** Moves the water's waves to `seconds` (E-93); true while there is water to move. */
+  setTime(seconds: number): boolean;
   destroy(): void;
 }
 
@@ -219,6 +232,20 @@ function biomeSlots(biomes: readonly number[][], palette: readonly (TerrainBiome
   return [0, 1, 2, 3].filter((k) => totals[k]! > 0 && palette[k] && textures.has(palette[k]!)).sort((a, b) => totals[b]! - totals[a]!);
 }
 
+/** How a natural face juts out and recedes along its line. */
+function wanderOf(cell: number): (p: Pt) => number {
+  return (p) => 1 + WIDTH_WANDER * noise2(p.x / (cell * 0.9), p.y / (cell * 0.9), 17);
+}
+
+/** The band a face of `main` dropping `dropFt` shows: its width, how calm its foot is, how it wanders. */
+function faceOf(dropFt: number, main: CliffMaterial, perspective: number, cell: number): { width: number; footSmooth: number; wander: (p: Pt) => number } {
+  const width = Math.min(MAX_BAND_CELLS, (dropFt / 10) * perspective) * cell;
+  // A wide band hangs its foot from a calmer line, or the edge's small wiggles fan it out (low bands keep the accepted look).
+  const footSmooth = Math.max(0, width - cell * 0.5) * 0.5;
+  // A built wall keeps its width; natural faces jut out and recede.
+  return { width, footSmooth, wander: BUILT.has(main) ? () => 1 : wanderOf(cell) };
+}
+
 function smoothRange(e0: number, e1: number, v: number): number {
   const x = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
   return x * x * (3 - 2 * x);
@@ -228,7 +255,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -253,7 +280,15 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   const openings = createOpeningLayer();
   // Floors of rooms over the ground (E-92), under everything standing on it.
   const floors = createFloorLayer();
-  live.addChild(ground.view, floors.view, cliffs, shade.view, above, rock.view, wallLines.view, openings.view);
+  // Water over the ground and floors, under the cliffs that fall into it (E-93).
+  const water = createWaterLayer();
+  // Waterfalls over the cliffs and the ground hanging over their edge (E-93).
+  const falls = createWaterfallLayer();
+  live.addChild(ground.view, floors.view, water.view, cliffs, shade.view, above, falls.view, rock.view, wallLines.view, openings.view);
+  /** The foam's picture, for the spray at waterfalls. */
+  let waterFoam: Texture | null = null;
+  /** The cliff lines shown, as planned: where water falls over them. */
+  let shownLines: readonly PlannedLine[] = [];
   /** How often the wall lines changed: baked blocks from before are due. */
   let wallBuilds = 0;
   const bake = createTerrainBake(renderer, live);
@@ -356,27 +391,63 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     rock.set(input, rock.lines(input), textures, cave, patches);
   };
 
-  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures) => {
+  /** The waterfalls where water lies at the top of the cliffs shown (E-93); true if that changed what is drawn. */
+  const buildFalls = (s: TerrainShape, bodies: WaterBodies): boolean => {
+    const cell = s.grid.cellWidth;
+    // Ice and a dry bed do not fall.
+    const holds = (p: Pt) => {
+      const [px, py] = supportPointAt(s.grid, p);
+      const b = bodies.at(px, py);
+      return !!b && b.kind !== 'frozen' && b.kind !== 'dry';
+    };
+    const shapes: FallShape[] = s.overPicture
+      ? []
+      : waterfalls(shownLines.map((l) => l.line), s.source, s.grid, cell * WET_CELLS, holds).flatMap((f) => {
+          const planned = shownLines[f.line]!;
+          const main = planned.order[0];
+          if (!main) return [];
+          const { width, footSmooth, wander } = faceOf(planned.dropFt, main, s.perspective, cell);
+          return [{ points: f.points, width, widthFactor: wander, footSmooth, built: BUILT.has(main), dropFt: planned.dropFt, margin: f.margin }];
+        });
+    return falls.set(shapes, cell, s.lightAngle, waterFoam);
+  };
+
+  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures) => {
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
+    const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette };
+    const bodies = waterBodiesOf(waterInput);
+    if (water.set(waterInput, bodies, waterPictures)) wallBuilds++;
+    waterFoam = waterPictures.foam;
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
     if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture });
-    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle });
+    // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
+    const levelAt = (px: number, py: number) => {
+      const b = bodies.at(px, py);
+      return b && !b.flowing && b.kind !== 'dry' ? b.levelFt : null;
+    };
+    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle, water: { key: bodies.key, levelAt } });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.
     const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
     // Painting that leaves every cliff as it was – fine height away from erosion edges, ground away
     // from cliff tops – keeps them, and the baked blocks away from the brush.
     if (!cliffPlan || sameKey(cliffsFrom, cliffPlan.key) || showsSame(cliffPlan)) {
-      if (cliffPlan) cliffsFrom = cliffPlan.key;
+      if (cliffPlan) {
+        cliffsFrom = cliffPlan.key;
+        shownLines = cliffPlan.lines;
+      }
+      if (buildFalls(s, bodies)) wallBuilds++;
       toBake();
       redraw();
       return;
     }
     cliffsFrom = cliffPlan.key;
     cliffsShow = { look: cliffPlan.key.look, result: cliffPlan.result };
+    shownLines = cliffPlan.lines;
     cliffBuilds++;
     clearCliffs();
+    buildFalls(s, bodies);
     const cell = s.grid.cellWidth;
     const soilLayer = new Container();
     const aoLayer = new Container();
@@ -384,7 +455,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     const overhang = new Container();
     const rubble = new Graphics();
     const rim = new Graphics();
-    const widthFactor = (p: Pt) => 1 + WIDTH_WANDER * noise2(p.x / (cell * 0.9), p.y / (cell * 0.9), 17);
+    const widthFactor = wanderOf(cell);
     const soilWidth = (p: Pt) => 0.05 + 1.1 * Math.max(0, noise2(p.x / (cell * 1.4), p.y / (cell * 1.4), 83));
     const patches = [...textures.values()][0]!.patches;
     const atlasOf = (m: CliffMaterial, dropFt: number) => atlases.get(`${m}|${bandVariant(m, dropFt)}`)!;
@@ -395,11 +466,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       if (!order.length) continue;
       const main = order[0]!;
       const seed = hashNoise(line.points[0]!.x, line.points[0]!.y, 91) * 100;
-      const width = Math.min(MAX_BAND_CELLS, (dropFt / 10) * s.perspective) * cell;
-      // A wide band hangs its foot from a calmer line, or the edge's small wiggles fan it out (low bands keep the accepted look).
-      const footSmooth = Math.max(0, width - cell * 0.5) * 0.5;
-      // A built wall keeps its width; natural faces jut out and recede.
-      const wander = BUILT.has(main) ? () => 1 : widthFactor;
+      const { width, footSmooth, wander } = faceOf(dropFt, main, s.perspective, cell);
       const band = cliffBand(line.points, line.closed, width, { textureLength: cell * MODULE_CELLS, lightAngle: s.lightAngle, widthFactor: wander, taper, runOut: line.runOut, footSmooth });
       // Its materials, the strongest first: drawn whole, the others over it where they hold – where the ground above changes, about there the cliff does too.
       order.forEach((m, n) => {
@@ -481,6 +548,9 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         floors.set(null, null);
         ground.set(null);
         shade.set(null);
+        water.set(null);
+        falls.set([], 0, 0, null);
+        shownLines = [];
         bake.update(null);
         clearCliffs();
         redraw();
@@ -489,12 +559,13 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const [loaded, rockPictures, linePictures, openingPictures, floorPictures] = await Promise.all([
+        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures] = await Promise.all([
           Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
           Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
           wallLineTextures(),
           openingTextures(),
           floorTextures(),
+          waterTextures(),
         ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
@@ -507,13 +578,19 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         );
         if (stale()) return;
         shown = next;
-        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures);
+        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,
     prepare: (scale) => bake.prepare(scale),
+    setTime: (seconds) => {
+      const moving = water.setTime(seconds);
+      return falls.setTime(seconds) || moving;
+    },
     destroy() {
       destroyed = true;
+      water.destroy();
+      falls.destroy();
       clearCliffs();
       rock.destroy();
       wallLines.destroy();

@@ -19,12 +19,12 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
 import { OpeningFields } from './OpeningCommandPanel';
-import { ROOM_FLOORS, ROOM_NAME_MAX, type RoomFloor, type WallLine } from '../core/build/intent';
+import { ROOM_FLOORS, ROOM_NAME_MAX, WATER_KINDS, type RoomFloor, type WallLine, type WaterKind } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
 import { refreshLibraryMaps } from '../app/library';
@@ -268,6 +268,7 @@ function MapProperties() {
   const selLine = useStore((s) => s.selectedWallLine?.id ?? null);
   const selOpening = useStore((s) => s.selectedOpening);
   const selRoom = useStore((s) => s.selectedRoom);
+  const selWater = useStore((s) => s.selectedWater);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -304,7 +305,9 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {selOpening ? (
+      {selWater ? (
+        <WaterProperties />
+      ) : selOpening ? (
         <OpeningProperties id={selOpening} />
       ) : selLine ? (
         <WallLineProperties id={selLine} />
@@ -350,6 +353,31 @@ function RoomProperties() {
           <option value="">{t('room.floor.auto', { floor: t(`room.floor.${auto}` as MessageKey) })}</option>
           {ROOM_FLOORS.map((f) => <option key={f} value={f}>{t(`room.floor.${f}` as MessageKey)}</option>)}
         </select>
+      </div>
+    </>
+  );
+}
+
+/** The selected water body (Map Forge, E-93): what it is found to be; its kind and level set by hand (empty: as found). */
+function WaterProperties() {
+  const { t } = useI18n();
+  useStore((s) => [s.selectedWater, s.scene.map.intent]);
+  const sel = selectedWaterNow();
+  if (!sel) return null;
+  const { body, entry } = sel;
+  const found = body.flowing ? t('water.flowing') : t('water.standing', { ft: (body.levelFt ?? 0).toFixed(1) });
+  return (
+    <>
+      <div className="row"><label>{t('water.title')}</label><span className="hint">{found}</span></div>
+      <div className="row"><label htmlFor="water-kind">{t('water.kind')}</label>
+        <select id="water-kind" value={entry?.kind ?? ''} onChange={(e) => updateSelectedWater({ kind: (e.target.value || null) as WaterKind | null })}>
+          <option value="">{entry?.kind ? t('water.kind.auto') : t('water.kind.autoIs', { kind: t(`water.kind.${body.kind}` as MessageKey) })}</option>
+          {WATER_KINDS.map((k) => <option key={k} value={k}>{t(`water.kind.${k}` as MessageKey)}</option>)}
+        </select>
+      </div>
+      <div className="row"><label htmlFor="water-level">{t('water.level')}</label>
+        {/* Taken when the field is left: one step of undo; empty: the level found (the spill point). */}
+        <input id="water-level" type="number" step={0.25} key={`${entry?.id ?? 'none'}:${entry?.levelFt ?? ''}`} defaultValue={entry?.levelFt ?? ''} placeholder={t('water.level.auto')} onBlur={(e) => updateSelectedWater({ levelFt: e.target.value.trim() === '' ? null : Number(e.target.value) })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </div>
     </>
   );

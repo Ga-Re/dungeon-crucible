@@ -1056,12 +1056,14 @@ export async function createRenderer(
         applyCamera();
         // Far out, the terrain draws baked blocks (E-90): baked here a few at a time, in device pixels.
         const baking = terrain.prepare(Math.abs(world.scale.x) * app.renderer.resolution);
+        // Water moves (E-93): the next frame follows while there is any.
+        const flowing = terrain.setTime(now() / 1000);
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
         gate.drawn();
         showVideo();
-        if (baking || playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
+        if (baking || flowing || playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();

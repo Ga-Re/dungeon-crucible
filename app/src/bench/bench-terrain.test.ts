@@ -5,6 +5,7 @@ import { biomeWeightsAtPx } from '../core/build/terrain/groundSample';
 import { shownStack } from '../core/build/terrain/state';
 import { rockLines } from '../core/build/terrain/rock';
 import { hollowFootprint } from '../core/build/rooms';
+import { findWater } from '../core/build/terrain/water';
 import { BAKE_BELOW } from '../render/pixi/terrainBake';
 import { benchTerrain, benchUnderground, UNDERGROUND, TERRAIN_GRID, TERRAIN_MAP, TERRAIN_PALETTE, terrainCamera, TERRAIN_CYCLE_MS, terrainFog, terrainTokens } from './bench-terrain';
 
@@ -65,5 +66,11 @@ describe('the terrain benchmark scene', () => {
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(70 * 140);
     const styles = new Set(rockLines({ blocks: u, missingIsUnknown: false }, { grid: TERRAIN_GRID, area: { x: 0, y: 0, ...TERRAIN_MAP }, rockGround: true }).map((l) => l.style));
     expect(styles).toEqual(new Set(['cave', 'built']));
+  });
+
+  it('has a lake standing in its basin and a brook flowing into it (E-93)', () => {
+    const w = findWater({ blocks, missingIsUnknown: false }, t.stepFt);
+    expect(w.bodies.some((b) => !b.flowing)).toBe(true);
+    expect(w.bodies.some((b) => b.flowing)).toBe(true);
   });
 });

@@ -84,6 +84,10 @@ export interface OverlayState {
   /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
   openingGhost?: { a: Point; b: Point } | null;
   openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: readonly Point[] }[];
+  /** "Quelle" (E-93): the river proposed – its course with its widths (map px), its lakes as points, the cell. */
+  riverGhost?: { path: readonly Point[]; widths: readonly number[]; lakes: readonly Point[]; cell: number } | null;
+  /** Arrows for the flow of water (E-93), with "Fließrichtung" or "Wasser malen". */
+  flowArrows?: readonly { at: Point; angle: number }[];
   /** Rooms (E-92): the selected one's outline, the names given (at their label points), entries whose point lies in no room. */
   rooms?: { selected: readonly Polygon[] | null; names: readonly { at: Point; name: string }[]; orphans: readonly Point[] } | null;
 }
@@ -477,6 +481,8 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
     g.restore();
   }
+  if (o.riverGhost) drawRiverGhost(g, o.riverGhost, px);
+  if (o.flowArrows?.length) drawFlowArrows(g, o.flowArrows, px);
   if (o.openingGhost) {
     const { a, b } = o.openingGhost;
     g.save();
@@ -737,6 +743,76 @@ function drawStairMarks(g: CanvasRenderingContext2D, st: NonNullable<OverlayStat
     g.fillStyle = '#ffd79a';
     g.font = `600 ${12 * px}px 'JetBrains Mono', monospace`;
     uprightText(g, `${s.toName} ${({ n: '↑', e: '→', s: '↓', w: '←' } as const)[s.dir]}`, s.x + 4 * px, s.y + 14 * px);
+  }
+  g.restore();
+}
+
+/** The river proposed (E-93): a see-through blue band along its course, its lakes as blue quarter cells, a dashed centre line and its source. */
+function drawRiverGhost(g: CanvasRenderingContext2D, r: NonNullable<OverlayState['riverGhost']>, px: number): void {
+  g.save();
+  g.fillStyle = 'rgba(70,150,230,.38)';
+  const q = r.cell / 4;
+  for (const p of r.lakes) g.fillRect(p.x - q / 2, p.y - q / 2, q, q);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(70,150,230,.38)';
+  for (let i = 1; i < r.path.length; i++) {
+    g.lineWidth = r.widths[i]!;
+    g.beginPath();
+    g.moveTo(r.path[i - 1]!.x, r.path[i - 1]!.y);
+    g.lineTo(r.path[i]!.x, r.path[i]!.y);
+    g.stroke();
+  }
+  g.lineWidth = 1.5 * px;
+  g.setLineDash([6 * px, 4 * px]);
+  g.strokeStyle = 'rgba(200,230,255,.9)';
+  g.beginPath();
+  r.path.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+  g.stroke();
+  g.setLineDash([]);
+  const s = r.path[0];
+  if (s) {
+    g.fillStyle = 'rgba(200,230,255,.95)';
+    g.beginPath();
+    g.arc(s.x, s.y, 5 * px, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+}
+
+/** Arrows for the flow (E-93): white with a dark rim, the same size on screen at any zoom. */
+function drawFlowArrows(g: CanvasRenderingContext2D, list: NonNullable<OverlayState['flowArrows']>, px: number): void {
+  const len = 26 * px;
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const { at, angle } of list) {
+    const r = (angle * Math.PI) / 180;
+    const dx = Math.cos(r);
+    const dy = Math.sin(r);
+    const tail = { x: at.x - (dx * len) / 2, y: at.y - (dy * len) / 2 };
+    const tip = { x: at.x + (dx * len) / 2, y: at.y + (dy * len) / 2 };
+    const head = 8 * px;
+    const path = () => {
+      g.beginPath();
+      g.moveTo(tail.x, tail.y);
+      g.lineTo(tip.x, tip.y);
+      g.moveTo(tip.x - dx * head - dy * head * 0.7, tip.y - dy * head + dx * head * 0.7);
+      g.lineTo(tip.x, tip.y);
+      g.lineTo(tip.x - dx * head + dy * head * 0.7, tip.y - dy * head - dx * head * 0.7);
+    };
+    path();
+    g.lineWidth = 5 * px;
+    g.strokeStyle = 'rgba(10,30,40,.75)';
+    g.stroke();
+    path();
+    g.lineWidth = 2.5 * px;
+    g.strokeStyle = 'rgba(235,248,255,.95)';
+    g.stroke();
+    g.fillStyle = 'rgba(235,248,255,.95)';
+    g.beginPath();
+    g.arc(tail.x, tail.y, 2.5 * px, 0, Math.PI * 2);
+    g.fill();
   }
   g.restore();
 }

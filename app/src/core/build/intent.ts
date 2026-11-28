@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { idSchema } from '../documents';
 import { polygonSchema } from '../poly/types';
-import { BLOCK_KEY, biomePaletteSchema, OPENING_KINDS, ROCK_LOOKS, ROOM_FLOORS, stepFtSchema, WALL_LINE_STYLES, type TerrainBiome } from './terrainKeys';
+import { BLOCK_KEY, biomePaletteSchema, OPENING_KINDS, ROCK_LOOKS, ROOM_FLOORS, stepFtSchema, WALL_LINE_STYLES, WATER_KINDS, type TerrainBiome } from './terrainKeys';
 import type { FogBiome, MapType } from '../scene';
 
 const id = idSchema;
@@ -20,7 +20,7 @@ const point = z.object({ x: z.number(), y: z.number() });
 
 /* ---------------------------------------------------------------- terrain (E-46, E-49, E-55, E-58) */
 
-export { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, ROOM_FLOORS, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './terrainKeys';
+export { BLOCK_KEY, OPENING_KINDS, ROCK_LOOKS, ROOM_FLOORS, TERRAIN_BIOMES, WALL_LINE_STYLES, WATER_KINDS, type RockLook, type TerrainBiome, type WaterKind } from './terrainKeys';
 const blockKey = z.string().regex(BLOCK_KEY, 'block key must be <bx>_<by>');
 const base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'must be Base64');
 
@@ -162,6 +162,23 @@ export type Crossing = z.infer<typeof crossingSchema>;
 export const waterSourceSchema = z.object({ id, x: z.number(), y: z.number(), width: z.number().positive(), seed: z.number().int(), layer: layerRef, storey: storeyRef });
 export type WaterSource = z.infer<typeof waterSourceSchema>;
 
+/**
+ * Which way water flows where the ground is flat (version 17, E-93, Teil B §12.1): an arrow at a
+ * point, `angle` in degrees in map coordinates (0: to the right, 90: down). It steers the body it
+ * lies in; on a slope the slope wins.
+ */
+export const flowHintSchema = z.object({ id, x: z.number(), y: z.number(), angle: z.number(), layer: layerRef, storey: storeyRef });
+export type FlowHint = z.infer<typeof flowHintSchema>;
+
+/**
+ * A body of water set by hand (version 17, E-93), anchored at a point like a room: the body the
+ * point lies in takes its kind and level, also when it grows; a point in no water is orphaned
+ * (it stays in the file). None set: as found – the level at the spill point, the kind clear
+ * (frozen when standing in the biome Winter).
+ */
+export const waterBodySchema = z.object({ id, x: z.number(), y: z.number(), kind: z.enum(WATER_KINDS).optional(), levelFt: z.number().min(-1000).max(1000).optional(), storey: storeyRef });
+export type WaterBodyEntry = z.infer<typeof waterBodySchema>;
+
 /** A linked instance of a prefab file (E-65); "dissolve" bakes it in and removes it from the list. */
 export const prefabPlacementSchema = z.object({
   id,
@@ -259,6 +276,10 @@ export const mapIntentSchema = z.object({
   paths: z.array(pathSchema).optional(),
   crossings: z.array(crossingSchema).optional(),
   waterSources: z.array(waterSourceSchema).optional(),
+  /** Arrows for the flow on flat ground (version 17, E-93). */
+  flowHints: z.array(flowHintSchema).optional(),
+  /** Kinds and levels of water bodies set by hand, anchored at points (version 17, E-93). */
+  waterBodies: z.array(waterBodySchema).optional(),
   prefabs: z.array(prefabPlacementSchema).optional(),
   derived: derivedSchema.optional(),
   mood: moodSchema.optional(),
@@ -280,7 +301,7 @@ const INTENT_FIELDS = Object.keys(mapIntentSchema.shape) as (keyof MapIntent)[];
 
 /** Every id the intent uses (for new ids that are never one already in the file). */
 export function intentIds(m: MapIntent): string[] {
-  const lists = [m.wallLines, m.openings, m.rooms, m.paths, m.crossings, m.waterSources, m.prefabs, m.derived?.regions, m.undergrounds, m.undergrounds?.flatMap((u) => u.entrances)];
+  const lists = [m.wallLines, m.openings, m.rooms, m.paths, m.crossings, m.waterSources, m.flowHints, m.waterBodies, m.prefabs, m.derived?.regions, m.undergrounds, m.undergrounds?.flatMap((u) => u.entrances)];
   return lists.flatMap((xs) => (xs ?? []).map((x) => x.id));
 }
 

@@ -21,6 +21,12 @@ export interface ShadeInput {
   readonly stepFt: number;
   /** Where the light falls towards (degrees, map coordinates); the sun stands on the other side. */
   readonly lightAngle: number;
+  /**
+   * Standing water (E-93): its surface is flat at its level – the ground under it is not shaded as a
+   * slope, while shadows still fall onto it. `levelAt` gives the level at a support point (none:
+   * no standing water); `key` changes when any level does.
+   */
+  readonly water?: { readonly key: string; levelAt(px: number, py: number): number | null };
 }
 
 /** The sun's height over the horizon (Teil B §20.1: 50°) until moods come (DC-134). */
@@ -144,6 +150,16 @@ function level(refs: readonly (RasterBlock | undefined)[]): boolean {
 /** Bakes block (bx, by)'s light and shadow into a texture of BAKE_SIDE². */
 function bake(renderer: Renderer, bx: number, by: number, input: ShadeInput): RenderTexture {
   const { heights, slope, steps } = blockHeights(bx, by, input.blocks, input.stepFt);
+  // Standing water: its flat surface instead of the ground under it.
+  if (input.water) {
+    const ox = bx * BLOCK_POINTS - HEIGHT_HALO;
+    const oy = by * BLOCK_POINTS - HEIGHT_HALO;
+    for (let y = 0; y < HEIGHT_SIDE; y++)
+      for (let x = 0; x < HEIGHT_SIDE; x++) {
+        const l = input.water.levelAt(ox + x, oy + y);
+        if (l !== null) heights[y * HEIGHT_SIDE + x] = Math.max(heights[y * HEIGHT_SIDE + x]!, l);
+      }
+  }
   const texture = heightTexture(heights, slope, steps);
   const geometry = new Geometry({
     attributes: {
@@ -216,7 +232,7 @@ export function createShadeLayer(renderer: Renderer): { readonly view: Container
         lookKey = '';
         return;
       }
-      const key = JSON.stringify([input.grid, input.stepFt, input.lightAngle]);
+      const key = JSON.stringify([input.grid, input.stepFt, input.lightAngle, input.water?.key ?? '']);
       if (key !== lookKey) {
         clearAll();
         lookKey = key;
@@ -235,7 +251,7 @@ export function createShadeLayer(renderer: Renderer): { readonly view: Container
       for (const k of keys) {
         const [bx, by] = k.split('_').map(Number) as [number, number];
         const blocks = neighbourKeys(bx, by).map((r) => input.blocks.get(r));
-        const refs = blocks.flatMap((b) => (b ? [b.planes.step, b.planes.relief, b.planes.slope] : [null, null, null]));
+        const refs = blocks.flatMap((b) => (b ? [b.planes.step, b.planes.relief, b.planes.slope, b.planes.water] : [null, null, null, null]));
         const had = built.get(k);
         if (had && had.refs.every((r, i) => r === refs[i])) continue;
         if (had) drop(had);

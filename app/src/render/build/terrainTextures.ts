@@ -99,7 +99,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
  * A picture made seamless both ways: the last part of each axis is blended over the
  * first, then cut off. A missing picture gives a plain grey stand-in, so the map still draws.
  */
-async function seamless(url: string | undefined, maxWidth: number): Promise<Texture> {
+export async function seamless(url: string | undefined, maxWidth: number): Promise<Texture> {
   const img = new Image();
   try {
     if (!url) throw new Error('no picture');

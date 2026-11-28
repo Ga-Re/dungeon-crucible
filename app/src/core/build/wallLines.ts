@@ -192,3 +192,12 @@ function mergeStraight(points: readonly Point[]): Point[] {
     return Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) > 1e-6;
   });
 }
+
+/** What the DM sees of `lines` on `storey` (none: the map itself): every line whole (a closed one round) and the castle walls' towers. */
+export function shownWallLines(lines: readonly WallLine[], storey: string | undefined, grid: GridConfig): { lines: TvWallLine[]; towers: Point[] } {
+  const on = lines.filter((l) => (l.storey ?? undefined) === storey);
+  return {
+    lines: on.map((l) => ({ points: l.closed ? [...l.points, l.points[0]!] : [...l.points], style: l.style, thickness: l.thickness, fortified: !!l.fortified })),
+    towers: on.flatMap((l) => towerPoints(l, grid)),
+  };
+}

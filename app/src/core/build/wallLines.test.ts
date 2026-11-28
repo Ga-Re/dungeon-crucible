@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID, type GridConfig } from '../grid';
 import type { WallLine } from './intent';
-import { clipWallLines, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallLineWalls } from './wallLines';
+import { clipWallLines, shownWallLines, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallLineWalls } from './wallLines';
 
 /**
  * Wall lines (E-48, E-64, E-92, Teil B §16.1, §17.2): thin walls and line structures drawn as
@@ -70,6 +70,15 @@ describe('towers of a castle wall', () => {
 
   it('none without battlements', () => {
     expect(towerPoints(line([[0, 0], [14, 0]]), grid)).toEqual([]);
+  });
+});
+
+describe('what the DM sees', () => {
+  it('every line of the storey shown, a closed one round, and the towers', () => {
+    const shown = shownWallLines([line([[0, 0], [4, 0], [4, 4]], { closed: true, fortified: true }), line([[0, 9], [3, 9]], { storey: 'cellar' })], undefined, grid);
+    expect(shown.lines).toHaveLength(1);
+    expect(shown.lines[0]!.points).toHaveLength(4);
+    expect(shown.towers).toHaveLength(3);
   });
 });
 

@@ -5,6 +5,8 @@ import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
 import type { RockLook, TerrainBiome } from '../core/build/terrainKeys';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import type { WallLine } from '../core/build/intent';
+import { WALL_LINE_LOOKS } from '../core/build/wallLines';
 import { brushPoints } from '../core/build/terrain/stepTool';
 import { emptyTerrain, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
@@ -24,6 +26,8 @@ export interface VisualScene {
   readonly camera: Camera;
   /** Rock (E-92): untouched ground is rock, and how it looks; none: open ground. */
   readonly rock?: { readonly look: RockLook };
+  /** Wall lines (E-92). */
+  readonly wallLines?: readonly WallLine[];
 }
 
 const CELL = 70;
@@ -64,6 +68,17 @@ function dungeon(): TerrainState {
   return t;
 }
 
+/** One line of every style, a castle wall round a corner, and thin walls inside a carved room. */
+function wallLines(): WallLine[] {
+  const styles = ['stone', 'brick', 'wood', 'palisade', 'fence', 'drystone', 'hedge'] as const;
+  const at = (pts: [number, number][]) => pts.map(([x, y]) => c(x, y));
+  return [
+    ...styles.map((style, i): WallLine => ({ id: `wl-${style}`, points: at([[1, 1 + i * 1.2], [6, 1 + i * 1.2], [7.5, 2 + i * 1.2]]), closed: false, style, thickness: WALL_LINE_LOOKS[style].thickness, seed: i })),
+    { id: 'wl-castle', points: at([[9, 1.5], [12.5, 1.5], [12.5, 7], [9.5, 10]]), closed: false, style: 'stone', thickness: WALL_LINE_LOOKS.stone.thickness, fortified: true, seed: 9 },
+    { id: 'wl-inner', points: at([[2, 10], [2, 12.5], [6, 12.5]]), closed: false, style: 'stone', thickness: WALL_LINE_LOOKS.stone.thickness, seed: 10 },
+  ];
+}
+
 const small = (terrain: TerrainState): VisualScene => ({ terrain, grid: GRID, map: SMALL, camera: fitCamera(SMALL, VISUAL_VIEW, 0) });
 
 /** The scenes by name; each builds its terrain when asked. */
@@ -78,6 +93,10 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'rock-black': () => ({ ...small(dungeon()), rock: { look: 'black' } }),
   // Close: where the built hall meets the cave passage, the crown and the cave face.
   'rock-close': () => ({ terrain: dungeon(), grid: GRID, map: SMALL, camera: { centerX: 6.5 * CELL, centerY: 3.5 * CELL, zoom: 512 / (4 * CELL), rotation: 0 }, rock: { look: 'rock' } }),
+  // Wall lines (E-92): every style, a castle wall with towers.
+  'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
+  'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),
+  'castle-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 11 * CELL, centerY: 4.5 * CELL, zoom: 512 / (7 * CELL), rotation: 0 }, wallLines: wallLines() }),
   // The bench map far out: drawn from baked blocks.
   'bench-far': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: fitCamera(TERRAIN_MAP, VISUAL_VIEW, 0) }),
 };

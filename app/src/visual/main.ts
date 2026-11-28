@@ -4,6 +4,7 @@ import { createRenderer } from '../render/pixi/renderer';
 import { shownStack } from '../core/build/terrain/state';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { VISUAL_SCENES, VISUAL_VIEW } from './scenes';
+import { shownWallLines } from '../core/build/wallLines';
 
 async function main() {
   const name = new URLSearchParams(location.search).get('scene') ?? '';
@@ -25,6 +26,7 @@ async function main() {
     erosion: true,
     rockGround: !!scene.rock,
     rockLook: scene.rock?.look ?? 'rock',
+    ...(scene.wallLines ? { walls: shownWallLines(scene.wallLines, undefined, scene.grid) } : {}),
     lightAngle: 45,
     area: { x: 0, y: 0, ...scene.map },
     overPicture: false,

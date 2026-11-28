@@ -26,6 +26,10 @@ import { createGroundLayer } from './groundSplat';
 import { createShadeLayer } from './shading';
 import { createTerrainBake } from './terrainBake';
 import { createRockLayer, type RockInput } from './rockLayer';
+import { createWallLineLayer } from './wallLineLayer';
+import { wallLineTextures, type WallLineTextures } from '../build/wallLineTextures';
+import type { TvWallLine } from '../../core/build/wallLines';
+import type { Point } from '../../core/geometry';
 import { rockTextures, type RockTextures } from '../build/rockTextures';
 import { AO, faceMesh, LIP_CELLS, MATERIAL_LOOKS, mesh, MODULE_CELLS, PATCH_STEP, type Rgb } from './bandMeshes';
 
@@ -45,6 +49,8 @@ export interface TerrainShape {
   /** Untouched ground is rock, and how rock looks (E-92). */
   readonly rockGround: boolean;
   readonly rockLook: RockLook;
+  /** Wall lines and a castle wall's towers (E-92): the DM's all on the storey, the TV's the pieces it may know; none: no lines. */
+  readonly walls?: { readonly lines: readonly TvWallLine[]; readonly towers: readonly Point[] };
   /** The ground's area (map px): the map's. */
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   /** Over a picture or video map (E-60, E-90): only what is painted shows, without light and shadow (the picture has its own). */
@@ -212,6 +218,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook) return false;
+  if (JSON.stringify(a.walls ?? null) !== JSON.stringify(b.walls ?? null)) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -230,7 +237,11 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   live.isRenderGroup = true;
   // Solid rock over everything of the ground it covers (E-92).
   const rock = createRockLayer();
-  live.addChild(ground.view, cliffs, shade.view, above, rock.view);
+  // Wall lines over the rock they may stand in (E-92).
+  const wallLines = createWallLineLayer();
+  live.addChild(ground.view, cliffs, shade.view, above, rock.view, wallLines.view);
+  /** How often the wall lines changed: baked blocks from before are due. */
+  let wallBuilds = 0;
   const bake = createTerrainBake(renderer, live);
   view.addChild(live, bake.view);
   const erosionCache = new CliffCache();
@@ -331,12 +342,13 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     rock.set(input, rock.lines(input), textures, cave, patches);
   };
 
-  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }) => {
+  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures) => {
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
+    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, lightAngle: s.lightAngle } : null, linePictures)) wallBuilds++;
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture });
     shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.
-    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, s.rockLook]), cliffs: cliffBuilds + rockBuilds });
+    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
     // Painting that leaves every cliff as it was – fine height away from erosion edges, ground away
     // from cliff tops – keeps them, and the baked blocks away from the brush.
     if (!cliffPlan || sameKey(cliffsFrom, cliffPlan.key) || showsSame(cliffPlan)) {
@@ -448,6 +460,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         cliffsShow = null;
         rockFrom = null;
         rock.set(null, [], null, null, null);
+        wallLines.set(null, null);
         ground.set(null);
         shade.set(null);
         bake.update(null);
@@ -458,9 +471,10 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const [loaded, rockPictures] = await Promise.all([
+        const [loaded, rockPictures, linePictures] = await Promise.all([
           Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
           Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
+          wallLineTextures(),
         ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
@@ -473,7 +487,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         );
         if (stale()) return;
         shown = next;
-        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures);
+        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,
@@ -482,6 +496,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       destroyed = true;
       clearCliffs();
       rock.destroy();
+      wallLines.destroy();
       ground.destroy();
       shade.destroy();
       bake.destroy();

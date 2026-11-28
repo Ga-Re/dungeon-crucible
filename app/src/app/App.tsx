@@ -198,6 +198,9 @@ function Ribbon() {
       case 'terrain:fill': return startTerrainCommand('fill');
       case 'terrain:relief': return startTerrainCommand('relief');
       case 'terrain:slope': return startTerrainCommand('slope');
+      case 'terrain:carve': return startTerrainCommand('carve');
+      case 'terrain:rockFill': return startTerrainCommand('rockFill');
+      case 'terrain:room': return startTerrainCommand('room');
       case 'toggle:heightLines': return setHeightLines(!flags.heightLines);
       case 'toggle:quarter': return setTerrainQuarter(!flags.quarter);
       case 'leak:check': return setLeakCheck(!state.leakCheck);

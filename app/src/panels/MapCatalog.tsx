@@ -39,6 +39,8 @@ export function MapCatalogView() {
   const thumbPx = useStore((s) => s.vault.thumbPx);
   const shown = useShownMaps();
   const [menu, setMenu] = useState<{ mapFile: string; x: number; y: number } | null>(null);
+  /** "New drawn map": which ground it starts with (E-92). */
+  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     void refreshLibraryMaps();
   }, []);
@@ -47,7 +49,10 @@ export function MapCatalogView() {
       <div className="vault-bar">
         <input type="search" value={filter.query ?? ''} placeholder={t('library.search')} aria-label={t('library.search')} onChange={(e) => setMapFilter({ query: e.target.value })} />
         <span className="hint">{t('mapCatalog.count', { n: shown.length, total: maps.length })}</span>
-        <button className="btn sm" onClick={() => void createDrawnMap(t('mapCatalog.drawnName'))}><Icon name="wall" />{t('mapCatalog.newDrawn')}</button>
+        <button className="btn sm" aria-haspopup="menu" aria-expanded={!!newMenu} onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setNewMenu(newMenu ? null : { x: r.left, y: r.bottom + 4 });
+        }}><Icon name="wall" />{t('mapCatalog.newDrawn')}<Icon name="chev" /></button>
       </div>
       {maps.length === 0 ? (
         <p className="vault-empty hint">{t('library.empty')}</p>
@@ -59,6 +64,12 @@ export function MapCatalogView() {
             <MapCard key={m.mapFile} map={m} selected={m.mapFile === selected} onMenu={(x, y) => setMenu({ mapFile: m.mapFile, x, y })} />
           ))}
         </ul>
+      )}
+      {newMenu && (
+        <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
+          <button role="menuitem" onClick={() => { setNewMenu(null); void createDrawnMap(t('mapCatalog.drawnName'), true); }}><Icon name="pickaxe" /><span>{t('mapCatalog.newRock')}</span></button>
+          <button role="menuitem" onClick={() => { setNewMenu(null); void createDrawnMap(t('mapCatalog.drawnName'), false); }}><Icon name="hill" /><span>{t('mapCatalog.newOpen')}</span></button>
+        </CatalogMenu>
       )}
       {menu && (
         <CatalogMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>

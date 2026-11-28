@@ -272,9 +272,10 @@ const NEW_DRAWN_CELLS = 20;
 
 /**
  * "New drawn map" (E-33): a map file of its own without a picture – its drawing will be its
- * picture. It starts as an empty area of the default grid and opens in a tab of the Map Forge.
+ * picture. It starts as an area of the default grid and opens in a tab of the Map Forge: in solid
+ * rock to carve a dungeon or cave out of (`rockGround`, dark), or open ground outdoors (E-92).
  */
-export async function createDrawnMap(name: string): Promise<string | null> {
+export async function createDrawnMap(name: string, rockGround: boolean): Promise<string | null> {
   if (!isDesktop() || !state.root?.root) return null;
   const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
   const file = mapFileFor(name, taken);
@@ -282,8 +283,9 @@ export async function createDrawnMap(name: string): Promise<string | null> {
   const doc: MapSidecar = {
     kind: 'map', schemaVersion: MAP_VERSION, name, resource: DRAWN_RESOURCE, isVideo: false,
     widthPx: side, heightPx: side, origin: { x: 0, y: 0 },
-    tags: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID },
-    layers: [], walls: [], zones: [], pois: [], lights: [], sounds: [], variants: [], storeys: [], stairs: [], ambient: 'dark', assets: [], waterAnimated: true, lightAngle: 45,
+    tags: [], biome: '', mapType: rockGround ? 'dungeon' : 'region', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID },
+    layers: [], walls: [], zones: [], pois: [], lights: [], sounds: [], variants: [], storeys: [], stairs: [], ambient: rockGround ? 'dark' : 'lit', assets: [], waterAnimated: true, lightAngle: 45,
+    ...(rockGround ? { rockGround: true } : {}),
   };
   await writeDoc(file, MapSidecarSchema, doc);
   log('log.drawnMapCreated', { name });

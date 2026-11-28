@@ -51,6 +51,7 @@ import {
   editableHere, shownInForge, activateAsset, placeHere, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
+  roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
 } from '../app/store';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
@@ -310,6 +311,8 @@ function DmMap() {
         const drawing = polygonDraft.current.length > 0 || drag.current !== null;
         // A stroke of "Stufe" being painted goes, the ground as before it; the command stays (E-87).
         if (drag.current?.kind === 'terrain') abortTerrainStroke();
+        // A polygon room being clicked loses its last corner first (E-92).
+        else if (dropRoomCorner()) return;
         drag.current = null;
         polygonDraft.current = [];
         if (state.calibration) cancelCalibration();
@@ -322,6 +325,7 @@ function DmMap() {
       }
       if (e.key === 'Enter') {
         if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
+        else if (roomPolygonCorners()) finishRoomPolygon(e.altKey);
         else if (state.areaCommand) finishAreaCommand();
         else if (state.wallCommand) finishWallCommand();
         else if (state.calibration) finishCalibration();
@@ -421,8 +425,13 @@ function DmMap() {
     const c = state.terrainCommand;
     if (!c || state.tool !== 'terrain') return null;
     const grid = state.scene.map.grid;
-    // Ground and biome: a soft round brush; filling: a click.
-    if (c.tool !== 'step') return { cursor: c.tool === 'fill' ? null : brushOutline(mouse.current, 'round', c.sizeCells, grid, false), stroke: null, path: null };
+    // A polygon room: its corners so far and the pointer; the other rooms show as they are cut.
+    if (c.tool === 'room') {
+      const corners = roomPolygonCorners();
+      return { cursor: null, stroke: null, path: corners ? [...corners, snapLasso(mouse.current, grid, state.terrainQuarter)] : null };
+    }
+    // Ground and biome: a soft round brush; filling: a click. Carving and filling rock paint as "Stufe" does.
+    if (c.tool !== 'step' && c.tool !== 'carve' && c.tool !== 'rockFill') return { cursor: c.tool === 'fill' ? null : brushOutline(mouse.current, 'round', c.sizeCells, grid, false), stroke: null, path: null };
     const path = terrainStrokePath();
     const cursor = c.shape === 'lasso' || c.picking ? null : brushOutline(mouse.current, c.shape, c.sizeCells, grid, state.terrainQuarter);
     if (!path || state.terrainPreview === 'live') return { cursor, stroke: null, path: null };
@@ -814,7 +823,7 @@ function DmMap() {
     view.current = viewAt(w, { x: mx, y: my }, zoom, view.current.rot);
   };
 
-  const terrainHint: Record<string, MessageKey> = { step: 'hint.terrain', ground: 'hint.terrainGround', biome: 'hint.terrainBiome', fill: 'hint.terrainFill', relief: 'hint.terrainRelief', slope: 'hint.terrainSlope' };
+  const terrainHint: Record<string, MessageKey> = { step: 'hint.terrain', ground: 'hint.terrainGround', biome: 'hint.terrainBiome', fill: 'hint.terrainFill', relief: 'hint.terrainRelief', slope: 'hint.terrainSlope', carve: 'hint.rockCarve', rockFill: 'hint.rockFill', room: 'hint.rockRoom' };
   const hintKey = tool === 'select' && ws === 'forge' ? 'hint.selectForge' : tool === 'terrain' ? terrainHint[terrainTool] : HINTS[tool];
   return (
     <div ref={wrapRef} className="map-wrap">
@@ -834,6 +843,7 @@ function DmMap() {
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
           else if (state.tool === 'wall') endWallChain();
+          else if (roomPolygonCorners()) finishRoomPolygon(e.altKey);
           // Map Forge: a double-click on a wall selects its chain, on an area edits it.
           else if (state.tool === 'select' && state.layer === 'map') {
             const p = toWorld(e);

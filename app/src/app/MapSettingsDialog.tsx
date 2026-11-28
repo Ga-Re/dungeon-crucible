@@ -4,6 +4,7 @@
  * OK applies it as one undoable step.
  */
 import { MAP_TYPES } from '../core/mapCatalog';
+import { ROCK_LOOKS } from '../core/build/terrainKeys';
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { addTags, removeTag, suggestions } from '../core/catalog';
 import { FOG_BIOMES, type MapType } from '../core/scene';
@@ -163,6 +164,18 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
         <label className="cmd-check">
           <input type="checkbox" checked={draft.erosionEdges} onChange={(e) => set('erosionEdges', e.target.checked)} />
           {t('mapSettings.erosionEdges')}
+        </label>
+        <label className="cmd-check">
+          <input type="checkbox" checked={draft.rockGround} onChange={(e) => set('rockGround', e.target.checked)} />
+          {t('mapSettings.rockGround')}
+        </label>
+        <label className="start-field">
+          <span>{t('mapSettings.rockLook')}</span>
+          <select value={draft.rockLook} onChange={(e) => set('rockLook', e.target.value as typeof draft.rockLook)}>
+            {ROCK_LOOKS.map((l) => (
+              <option key={l} value={l}>{t(`mapSettings.rockLook.${l}` as MessageKey)}</option>
+            ))}
+          </select>
         </label>
         {picture && (
           <div className="start-field">

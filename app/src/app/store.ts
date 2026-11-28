@@ -53,7 +53,7 @@ import { tvRaster } from '../core/build/terrain/tvRaster';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
 import { defaultTerrainBiome, intentIds, type RockLook } from '../core/build/intent';
-import { rockLines, rockWalls } from '../core/build/terrain/rock';
+import { applyRock, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
 import { commitStart, layerOf, mapSidecarFromScene, mapSidecarPath, sceneFromDocuments, sceneOverrideFromScene, startOf, type ViewLayer } from '../core/persistence';
@@ -1221,7 +1221,8 @@ function clearWallEditing(): void {
 /* ---------- The terrain tool "Stufe" (E-87) ---------- */
 
 export type TerrainPreview = 'live' | 'outline';
-export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope';
+/** The terrain tools: steps, ground classes, biomes, filling ground, fine height, slopes (E-87 – E-89) and rock: carving, filling, rooms (E-92). */
+export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope' | 'carve' | 'rockFill' | 'room';
 
 export interface TerrainCommand {
   /** Which terrain tool (E-87, E-88): steps, ground classes, biomes, or filling ground. */
@@ -1246,6 +1247,10 @@ export interface TerrainCommand {
   amountFt: number;
   /** The step "set" sets. */
   picked: number;
+  /** The style rock is carved in (E-92): a cave or built walls. */
+  rockStyle: RockStyle;
+  /** The shape the room tool cuts. */
+  roomShape: RoomShape;
   /** The next click on the map picks `picked` from the ground there. */
   picking: boolean;
   /** The terrain when the command started: Cancel goes back to it. */
@@ -1279,8 +1284,8 @@ export function terrainEditable(): boolean {
 }
 
 type TerrainOptions = Omit<TerrainCommand, 'tool' | 'picking' | 'before'>;
-const TERRAIN_OPTION_KEYS = ['mode', 'shape', 'sizeCells', 'picked', 'groundClass', 'biome', 'strength', 'softness', 'tolerance', 'reliefMode', 'amountFt'] as const;
-let lastTerrainOptions: TerrainOptions = { mode: 'raise', shape: 'round', sizeCells: 2, picked: 1, groundClass: 'grass', biome: 'temperate', strength: 1, softness: 0.5, tolerance: 0.2, reliefMode: 'raise', amountFt: 3 };
+const TERRAIN_OPTION_KEYS = ['mode', 'shape', 'sizeCells', 'picked', 'groundClass', 'biome', 'strength', 'softness', 'tolerance', 'reliefMode', 'amountFt', 'rockStyle', 'roomShape'] as const;
+let lastTerrainOptions: TerrainOptions = { mode: 'raise', shape: 'round', sizeCells: 2, picked: 1, groundClass: 'grass', biome: 'temperate', strength: 1, softness: 0.5, tolerance: 0.2, reliefMode: 'raise', amountFt: 3, rockStyle: 'built', roomShape: 'rect' };
 
 /** Starts a terrain tool (one command at a time: another tool ends it). */
 export function startTerrainCommand(tool: TerrainTool = 'step'): void {
@@ -1289,6 +1294,7 @@ export function startTerrainCommand(tool: TerrainTool = 'step'): void {
     return;
   }
   stroke = null;
+  roomCorners = null;
   // Another terrain tool while one runs: the strokes so far stay, Cancel still goes back to before them.
   const before = state.terrainCommand ? state.terrainCommand.before : ownTerrain();
   state.terrainCommand = { ...lastTerrainOptions, tool, picking: false, before };
@@ -1385,6 +1391,7 @@ export function cancelTerrainCommand(): void {
 
 function endTerrainCommand(): void {
   stroke = null;
+  roomCorners = null;
   state.terrainCommand = null;
   state.terrainHover = null;
 }
@@ -1443,6 +1450,13 @@ export function beginTerrainStroke(p: Point): boolean {
     }
     return false;
   }
+  // A polygon room: each press a corner; a double-click or Enter cuts it.
+  if (c.tool === 'room' && c.roomShape === 'polygon') {
+    const corner = snapLasso(p, state.scene.map.grid, state.terrainQuarter);
+    roomCorners = { mapFile: state.mapFile, corners: [...(roomCorners?.mapFile === state.mapFile ? roomCorners.corners : []), corner] };
+    emit();
+    return false;
+  }
   const [sx, sy] = supportPointAt(state.scene.map.grid, p);
   stroke = { mapFile: state.mapFile, before: own, base, stack, startStep: stepAt(base, stack, state.scene.map.grid, p), startRelief: reliefFtAt(base, stack, sx, sy), path: [p], covered: new Map(), undoTaken: false };
   cover(c, stroke, [p]);
@@ -1452,7 +1466,8 @@ export function beginTerrainStroke(p: Point): boolean {
 /** Adds what the brush covers along `path` (map px) to the stroke, keeping each place's strongest touch. */
 function cover(c: TerrainCommand, s: NonNullable<typeof stroke>, path: readonly Point[]): void {
   const grid = state.scene.map.grid;
-  if (c.tool === 'step' && c.shape === 'lasso') return;
+  // A lasso and a room are worked out from the path each time.
+  if (((c.tool === 'step' || c.tool === 'carve' || c.tool === 'rockFill') && c.shape === 'lasso') || c.tool === 'room') return;
   const touched =
     c.tool === 'ground' || c.tool === 'relief' || c.tool === 'slope' ? brushWeights(path, c.sizeCells, c.softness, grid)
     : c.tool === 'biome' ? brushCells(path, c.sizeCells, c.softness, grid)
@@ -1481,6 +1496,12 @@ function painted(c: TerrainCommand, s: NonNullable<typeof stroke>, invert: boole
     return paintRelief(s.base, s.stack, [...s.covered.values()], mode, { amountFt, strength: c.strength, startFt: s.startRelief, a, b });
   }
   if (c.tool === 'slope') return paintSlope(s.base, s.stack, scaled, invert);
+  // Rock (E-92): carving and filling, Alt the other way round; a room carves its shape (Alt fills it).
+  if (c.tool === 'room') return applyRock(s.base, s.stack, roomFromPath(c.roomShape, s.path), invert ? 'fill' : 'carve', c.rockStyle);
+  if (c.tool === 'carve' || c.tool === 'rockFill') {
+    const pts = c.shape === 'lasso' ? lassoPoints(s.path.map((q) => snapLasso(q, grid, state.terrainQuarter)), grid) : [...s.covered.values()].map(([x, y]) => [x, y] as const);
+    return applyRock(s.base, s.stack, pts, (c.tool === 'carve') !== invert ? 'carve' : 'fill', c.rockStyle);
+  }
   const points = c.shape === 'lasso' ? lassoPoints(s.path.map((q) => snapLasso(q, grid, state.terrainQuarter)), grid) : [...s.covered.values()].map(([x, y]) => [x, y] as const);
   const mode = invert && c.mode !== 'set' ? (c.mode === 'raise' ? 'lower' : 'raise') : c.mode;
   return applyStroke(s.base, s.stack, points, mode, strokeStep(mode, s.startStep, c.picked));
@@ -1497,7 +1518,10 @@ export function moveTerrainStroke(p: Point, opts: { straight: boolean; invert: b
   const s = liveStroke();
   if (!c || !s) return;
   // A gradient always runs straight from A to B.
-  if ((opts.straight || (c.tool === 'relief' && c.reliefMode === 'gradient')) && !(c.tool === 'step' && c.shape === 'lasso')) {
+  // A rectangle or circle room is spanned from where the press began; a lasso or a freehand room follows the pointer even with Shift.
+  const spanned = c.tool === 'room' && (c.roomShape === 'rect' || c.roomShape === 'circle');
+  const traced = (c.shape === 'lasso' && (c.tool === 'step' || c.tool === 'carve' || c.tool === 'rockFill')) || (c.tool === 'room' && !spanned);
+  if (spanned || ((opts.straight || (c.tool === 'relief' && c.reliefMode === 'gradient')) && !traced)) {
     s.path = [s.path[0]!, p];
     s.covered = new Map();
     cover(c, s, s.path);
@@ -1527,6 +1551,48 @@ export function moveTerrainStroke(p: Point, opts: { straight: boolean; invert: b
   }
   setTerrain(s.mapFile, next === s.base ? s.before : next);
   terrainChanged(final);
+}
+
+/** The corners of a polygon room being set (map px, snapped), on the map they were set on. */
+let roomCorners: { readonly mapFile: string; readonly corners: readonly Point[] } | null = null;
+
+/** The support points a room's path cuts: a rectangle or circle spanned from its first to its last point, a freehand path closed. */
+function roomFromPath(shape: RoomShape, path: readonly Point[]): [number, number][] {
+  const grid = state.scene.map.grid;
+  const a = path[0]!;
+  const b = path[path.length - 1]!;
+  if (shape === 'rect') return roomPoints('rect', [snapLasso(a, grid, state.terrainQuarter), snapLasso(b, grid, state.terrainQuarter)], grid);
+  if (shape === 'circle') return roomPoints('circle', [snapLasso(a, grid, state.terrainQuarter), b], grid);
+  return roomPoints('freehand', path, grid);
+}
+
+/** The polygon room's corners so far (map px), for the preview; none: not setting one. */
+export function roomPolygonCorners(): readonly Point[] | null {
+  return roomCorners && state.terrainCommand?.tool === 'room' && roomCorners.mapFile === state.mapFile ? roomCorners.corners : null;
+}
+
+/** Cuts the polygon room set so far (`fill`: fills it with rock instead) – one step of undo. */
+export function finishRoomPolygon(fill: boolean): void {
+  const c = state.terrainCommand;
+  const corners = roomPolygonCorners();
+  roomCorners = null;
+  if (!c || !corners || corners.length < 3 || !state.mapFile || !terrainEditable()) return emit();
+  const own = ownTerrain();
+  const base = own ?? emptyTerrain([defaultTerrainBiome(state.scene.map.mapType, state.scene.map.biome)]);
+  const next = applyRock(base, state.scene.map.storey ?? 'map', roomPoints('polygon', corners, state.scene.map.grid), fill ? 'fill' : 'carve', c.rockStyle);
+  if (next === base) return emit();
+  checkpoint();
+  setTerrain(state.mapFile, next);
+  terrainChanged(true);
+}
+
+/** Escape while setting a polygon room: its last corner goes (true), or there was none (false). */
+export function dropRoomCorner(): boolean {
+  const corners = roomPolygonCorners();
+  if (!corners?.length) return false;
+  roomCorners = corners.length > 1 ? { mapFile: state.mapFile!, corners: corners.slice(0, -1) } : null;
+  emit();
+  return true;
 }
 
 /** Escape while painting: the stroke goes, the terrain is as before it. */
@@ -3488,6 +3554,9 @@ export interface MapSettings {
   cliffPerspective: number;
   /** Erosion edges where the fine height is steep (E-89). */
   erosionEdges: boolean;
+  /** Untouched ground is rock, and how rock looks (E-92). */
+  rockGround: boolean;
+  rockLook: RockLook;
 }
 
 export function openMapSettings(open = true): void {
@@ -3497,7 +3566,7 @@ export function openMapSettings(open = true): void {
 
 export function currentMapSettings(): MapSettings {
   const m = state.scene.map;
-  return { name: m.name, mapType: m.mapType, region: m.region, tags: [...m.tags], biome: m.biome, ambient: state.scene.ambient, ambientSound: m.ambientSound ? { ...m.ambientSound } : null, transition: { ...(m.transition ?? DEFAULT_TRANSITION) }, variants: (m.variants ?? []).map((v) => ({ ...v })), cliffPerspective: m.intent?.cliffPerspective ?? BAND_PER_10_FT, erosionEdges: m.intent?.erosionEdges ?? true };
+  return { name: m.name, mapType: m.mapType, region: m.region, tags: [...m.tags], biome: m.biome, ambient: state.scene.ambient, ambientSound: m.ambientSound ? { ...m.ambientSound } : null, transition: { ...(m.transition ?? DEFAULT_TRANSITION) }, variants: (m.variants ?? []).map((v) => ({ ...v })), cliffPerspective: m.intent?.cliffPerspective ?? BAND_PER_10_FT, erosionEdges: m.intent?.erosionEdges ?? true, rockGround: m.intent?.rockGround ?? false, rockLook: m.intent?.rockLook ?? 'rock' };
 }
 
 /** Applies the dialog as one undoable step; only in the Map Forge (the map's data). */
@@ -3521,8 +3590,8 @@ export function applyMapSettings(s: MapSettings): boolean {
   else m.transition = { ...s.transition };
   state.scene.ambient = s.ambient;
   // Like the transition: in the file only when it is not the default (E-87).
-  const { cliffPerspective: _old, erosionEdges: _was, ...intent } = m.intent ?? {};
-  m.intent = { ...intent, ...(s.cliffPerspective === BAND_PER_10_FT ? {} : { cliffPerspective: s.cliffPerspective }), ...(s.erosionEdges ? {} : { erosionEdges: false }) };
+  const { cliffPerspective: _old, erosionEdges: _was, rockGround: _ground, rockLook: _look, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(s.cliffPerspective === BAND_PER_10_FT ? {} : { cliffPerspective: s.cliffPerspective }), ...(s.erosionEdges ? {} : { erosionEdges: false }), ...(s.rockGround ? { rockGround: true } : {}), ...(s.rockLook === 'rock' ? {} : { rockLook: s.rockLook }) };
   recomputeVision();
   markDirty();
   emit();

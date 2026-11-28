@@ -23,6 +23,8 @@ async function main() {
     stepFt: scene.terrain.stepFt,
     perspective: BAND_PER_10_FT,
     erosion: true,
+    rockGround: false,
+    rockLook: 'rock',
     lightAngle: 45,
     area: { x: 0, y: 0, ...scene.map },
     overPicture: false,

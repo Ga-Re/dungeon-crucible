@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { idSchema } from '../documents';
 import { polygonSchema } from '../poly/types';
-import { BLOCK_KEY, biomePaletteSchema, stepFtSchema, type TerrainBiome } from './terrainKeys';
+import { BLOCK_KEY, biomePaletteSchema, ROCK_LOOKS, stepFtSchema, type TerrainBiome } from './terrainKeys';
 import type { FogBiome, MapType } from '../scene';
 
 const id = idSchema;
@@ -20,7 +20,7 @@ const point = z.object({ x: z.number(), y: z.number() });
 
 /* ---------------------------------------------------------------- terrain (E-46, E-49, E-55, E-58) */
 
-export { BLOCK_KEY, TERRAIN_BIOMES, type TerrainBiome } from './terrainKeys';
+export { BLOCK_KEY, ROCK_LOOKS, TERRAIN_BIOMES, type RockLook, type TerrainBiome } from './terrainKeys';
 const blockKey = z.string().regex(BLOCK_KEY, 'block key must be <bx>_<by>');
 const base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'must be Base64');
 
@@ -237,10 +237,6 @@ export const undergroundSchema = z.object({
   leaveOff: z.boolean().default(true),
 });
 export type Underground = z.infer<typeof undergroundSchema>;
-
-/** How solid rock looks (E-92): its texture seen from above, classic hatching along the walls, or black. */
-export const ROCK_LOOKS = ['rock', 'hatch', 'black'] as const;
-export type RockLook = (typeof ROCK_LOOKS)[number];
 
 /* ---------------------------------------------------------------- the whole */
 

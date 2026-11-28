@@ -12,6 +12,7 @@ import { rasterChecksum } from '../core/build/terrain/tvRaster';
 import { biomeWeightsAt, classId, groundAt, paintBiome } from '../core/build/terrain/groundTool';
 import { defaultTerrainBiome } from '../core/build/intent';
 import { emptyTerrain, encodeTerrain, EncodeCache, pointOf, setPoints } from '../core/build/terrain/state';
+import { applyRock, roomPoints } from '../core/build/terrain/rock';
 
 /** The terrain of an open map (E-84): out of the documents while open, back in every write. Files in memory. */
 let files: Map<string, string>;
@@ -46,6 +47,34 @@ async function hill(terrain?: unknown) {
   await openMapTab(MAP);
 }
 const onDisk = () => JSON.parse(files.get(MAP)!) as { terrain?: { stacks: Record<string, { base: Record<string, { data: string }> }> } };
+
+describe('rock on a drawn map (E-92)', () => {
+  /** A map with rock ground and a built room carved, cells (2, 2) to (5, 4). */
+  async function crypt(rockGround: boolean) {
+    const grid = createSampleScene().map.grid;
+    const t = applyRock(emptyTerrain(['dungeon']), 'map', roomPoints('rect', [{ x: 2 * grid.cellWidth, y: 2 * grid.cellHeight }, { x: 5 * grid.cellWidth, y: 4 * grid.cellHeight }], grid), 'carve', 'built');
+    const doc = { ...mapSidecarFromScene(createSampleScene(), DRAWN_RESOURCE, 'map'), name: 'Crypt', rockGround, terrain: await encodeTerrain(t, new EncodeCache()) };
+    files.set(MAP, JSON.stringify(doc));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+  }
+
+  it('a room carved out of rock ground is walled in: four walls that block sight both ways', async () => {
+    await crypt(true);
+    const rock = sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith('rock:'));
+    expect(rock).toHaveLength(4);
+    expect(rock.every((w) => w.kind === 'wall')).toBe(true);
+  });
+
+  it('on open ground the same carving makes no wall; the TV learns the ground and the look', async () => {
+    await crypt(false);
+    expect(sightWalls(state.scene, terrainOf(MAP)).some((w) => w.id.startsWith('rock:'))).toBe(false);
+    setWorkspace('play');
+    await newSceneOnMap(MAP);
+    setTvScene(state.scenePath);
+    expect(produceFrame(1).map.raster).toMatchObject({ rockGround: false, rockLook: 'rock' });
+  });
+});
 
 describe('terrain of an open map (E-84)', () => {
   it('is decoded and taken out of the documents', async () => {
@@ -174,7 +203,7 @@ describe('terrain on the TV (E-85)', () => {
     setWorkspace('play');
     setTvScene(state.scenePath);
     const { mapType, biome } = state.scene.map;
-    expect(produceFrame(1).map.raster).toEqual({ stepFt: 10, palette: [defaultTerrainBiome(mapType, biome)], perspective: 0.45, erosion: true, lightAngle: state.scene.map.lightAngle, blocks: {} });
+    expect(produceFrame(1).map.raster).toEqual({ stepFt: 10, palette: [defaultTerrainBiome(mapType, biome)], perspective: 0.45, erosion: true, lightAngle: state.scene.map.lightAngle, rockGround: false, rockLook: 'rock', blocks: {} });
   });
 });
 

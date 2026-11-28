@@ -139,6 +139,8 @@ async function main() {
       stepFt: terrain.stepFt,
       perspective: BAND_PER_10_FT,
       erosion: true,
+      rockGround: false,
+      rockLook: 'rock',
       lightAngle: 45,
       area: { x: 0, y: 0, ...TERRAIN_MAP },
       overPicture: false,

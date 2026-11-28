@@ -15,7 +15,7 @@ import { chaikin, type Pt } from '../../core/build/geom/contours';
 import { noise2 } from '../../core/build/handDrawn';
 import { CLIFF_NOISE_CELLS, CliffCache, cliffLines, type CliffLine, type CliffSource } from '../../core/build/terrain/cliffs';
 import { BUILT, CLIFF_MATERIALS, bandVariant, classWeightsAtPx, materialCliffOptions, materialWeights, moduleChances, type CliffMaterial } from '../../core/build/terrain/cliffMaterial';
-import type { TerrainBiome } from '../../core/build/terrainKeys';
+import type { RockLook, TerrainBiome } from '../../core/build/terrainKeys';
 import { hashNoise } from '../../core/build/variance';
 import type { GridConfig } from '../../core/grid';
 import { terrainTextures, type TerrainTextures } from '../build/terrainTextures';
@@ -38,6 +38,9 @@ export interface TerrainShape {
   readonly lightAngle: number;
   /** Erosion edges where the fine height is steep (E-89); off per map. */
   readonly erosion: boolean;
+  /** Untouched ground is rock, and how rock looks (E-92). */
+  readonly rockGround: boolean;
+  readonly rockLook: RockLook;
   /** The ground's area (map px): the map's. */
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   /** Over a picture or video map (E-60, E-90): only what is painted shows, without light and shadow (the picture has its own). */

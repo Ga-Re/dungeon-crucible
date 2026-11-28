@@ -52,7 +52,8 @@ import type { TerrainShape } from '../render/pixi/terrain';
 import { tvRaster } from '../core/build/terrain/tvRaster';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, type RockLook } from '../core/build/intent';
+import { rockLines, rockWalls } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
 import { commitStart, layerOf, mapSidecarFromScene, mapSidecarPath, sceneFromDocuments, sceneOverrideFromScene, startOf, type ViewLayer } from '../core/persistence';
@@ -2110,12 +2111,12 @@ function applyInteriorTriggers(): void {
 
 /**
  * The walls sight and light use: the scene's, cut open where placed assets bring doors, plus those
- * doors (E-29). Walls from the drawing's rasters and wall lines join with DC-129.
+ * doors (E-29), and the walls of the terrain: one way at cliffs, both ways at rock (E-92).
  */
 export function sightWalls(scene: Scene, terrain: TerrainState | null = null): readonly Wall[] {
   const placed = allPlacements(scene);
   const inner = interiorWalls(placed, state.assetInfo, scene.map.grid, scene.interiorsOn, scene.assetDoorsOpen);
-  return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), cliffWallsOf(scene, terrain));
+  return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), terrainWallsOf(scene, terrain));
 }
 
 /**
@@ -2157,6 +2158,16 @@ const NO_BLOCKS: ReadonlyMap<string, RasterBlock> = new Map();
  * What the map view draws of the terrain (E-87): on a drawn map its biome's ground, and its cliffs
  * once painted; over a picture or video only once there is terrain, and only what is painted (E-60).
  */
+/** The scene's map area (map px). */
+function mapArea(sc: Scene): { x: number; y: number; width: number; height: number } {
+  return { x: sc.map.origin?.x ?? 0, y: sc.map.origin?.y ?? 0, width: sc.map.widthPx, height: sc.map.heightPx };
+}
+
+/** Whether untouched ground is rock on the scene's map, and how rock looks there (E-92). */
+function rockOf(sc: Scene): { rockGround: boolean; rockLook: RockLook } {
+  return { rockGround: sc.map.intent?.rockGround ?? false, rockLook: sc.map.intent?.rockLook ?? 'rock' };
+}
+
 export function terrainShape(): TerrainShape | null {
   return terrainShapeOf(state.scene, ownTerrain());
 }
@@ -2172,7 +2183,8 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     perspective: sc.map.intent?.cliffPerspective ?? BAND_PER_10_FT,
     erosion: sc.map.intent?.erosionEdges ?? true,
     lightAngle: sc.map.lightAngle,
-    area: { x: sc.map.origin?.x ?? 0, y: sc.map.origin?.y ?? 0, width: sc.map.widthPx, height: sc.map.heightPx },
+    ...rockOf(sc),
+    area: mapArea(sc),
     overPicture: !sc.map.drawn,
   };
 }
@@ -2180,6 +2192,35 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
 /** One-way walls per shown blocks and grid (kept with the blocks); segments per view, so storeys never push each other out. */
 const cliffMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
 const cliffCaches = new Map<string, CliffCache>();
+
+const rockMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
+const terrainWallsMemo = new WeakMap<readonly Wall[], { rock: readonly Wall[]; all: readonly Wall[] }>();
+
+/** The walls of the terrain `scene` shows: its cliffs' one-way walls and its rock's (E-92); the same list while they stay. */
+function terrainWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
+  const cliffs = cliffWallsOf(scene, terrain);
+  const rock = rockWallsOf(scene, terrain);
+  if (!rock.length) return cliffs;
+  if (!cliffs.length) return rock;
+  const hit = terrainWallsMemo.get(cliffs);
+  if (hit?.rock === rock) return hit.all;
+  const all = [...cliffs, ...rock];
+  terrainWallsMemo.set(cliffs, { rock, all });
+  return all;
+}
+
+/** The walls of the rock `scene` shows of `terrain`: they block sight both ways (E-92). */
+function rockWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
+  if (!terrain) return [];
+  const blocks = shownTerrain(scene, terrain);
+  const opts = { grid: scene.map.grid, area: mapArea(scene), rockGround: scene.map.intent?.rockGround ?? false };
+  const look = JSON.stringify(opts);
+  const hit = rockMemo.get(blocks);
+  if (hit?.look === look) return hit.walls;
+  const walls = rockWalls(rockLines({ blocks, missingIsUnknown: false }, opts), scene.map.grid);
+  rockMemo.set(blocks, { look, walls });
+  return walls;
+}
 
 /** The one-way walls of the cliffs `scene` shows of `terrain` (E-87); the same list while they stay. */
 function cliffWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
@@ -3660,7 +3701,7 @@ export function produceFrame(now: number): PlayerFrame {
 /** The TV's terrain while it waits for the DM to take map changes over (E-30): held with `tvMap`. */
 let tvTerrain: TerrainState | null | undefined;
 
-const rasterMemo: { terrain: TerrainState | null; fog: unknown; key: string; blocks: ReadonlyMap<string, RasterBlock>; frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion'> | null } = {
+const rasterMemo: { terrain: TerrainState | null; fog: unknown; key: string; blocks: ReadonlyMap<string, RasterBlock>; frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion' | 'rockGround' | 'rockLook'> | null } = {
   terrain: null,
   fog: null,
   key: '',
@@ -3678,7 +3719,7 @@ function tvRasterOf(scene: Scene): NonNullable<ProjectionOptions['raster']> | nu
   const terrain = tvTerrainNow();
   // A drawn map has its ground even before the first step (E-87), a picture map terrain only once painted (E-60).
   if (!terrain && !scene.map.drawn) return null;
-  const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle };
+  const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle, ...rockOf(scene) };
   if (!terrain) {
     rasterMemo.blocks = new Map();
     Object.assign(rasterMemo, { terrain: null, fog: null, key: '', frame: null });

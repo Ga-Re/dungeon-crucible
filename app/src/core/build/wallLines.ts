@@ -1,0 +1,194 @@
+/**
+ * Wall lines (E-48, E-64, E-92, Teil B §16.1, §17.2): thin walls inside hollows and line structures
+ * outdoors, drawn as polylines on the quarter-cell grid – from the last point at 0, 45 or 90 degrees,
+ * any angle with Alt. Each style says how thick it is drawn and what it blocks: walls, palisades and
+ * hedges block sight; fences and dry stone walls only movement, which is recorded, not enforced
+ * (E-92). A castle wall (`fortified`) gets towers at its corners and ends and along long runs every
+ * six cells. Map px; pure.
+ */
+import { fromCellSpace, toCellSpace, type GridConfig } from '../grid';
+import type { Point } from '../geometry';
+import type { Wall } from '../scene';
+import type { Polygon } from '../poly/types';
+import { isInside } from '../poly/fog';
+import { SUBDIVISIONS } from './terrain/block';
+import type { WallLine } from './intent';
+
+type Style = WallLine['style'];
+
+export interface WallLineLook {
+  /** Width drawn, in cells. */
+  readonly thickness: number;
+  /** Blocks sight (both ways). */
+  readonly sight: boolean;
+  /** Blocks movement (recorded for export and as a hint; the app moves tokens freely, E-92). */
+  readonly move: boolean;
+}
+
+export const WALL_LINE_LOOKS: Record<Style, WallLineLook> = {
+  stone: { thickness: 0.25, sight: true, move: true },
+  brick: { thickness: 0.2, sight: true, move: true },
+  wood: { thickness: 0.15, sight: true, move: true },
+  palisade: { thickness: 0.35, sight: true, move: true },
+  fence: { thickness: 0.12, sight: false, move: true },
+  drystone: { thickness: 0.35, sight: false, move: true },
+  hedge: { thickness: 0.6, sight: true, move: true },
+};
+
+/** A castle wall's width (cells): the wall walk between its battlements. */
+export const FORTIFIED_THICKNESS = 1;
+/** At most this many cells between a castle wall's towers. */
+const TOWER_EVERY = 6;
+/** From this turn on (radians) a castle wall's bend is a corner with a tower. */
+const CORNER_TURN = Math.PI / 6;
+
+/** A point on the quarter-cell grid; from `prev` at 0, 45 or 90 degrees unless `free`. */
+export function snapWallPoint(prev: Point | null, p: Point, grid: GridConfig, free: boolean): Point {
+  const q = toCellSpace(grid, p);
+  const toGrid = (x: number, y: number) => fromCellSpace(grid, { x: Math.round(x * SUBDIVISIONS) / SUBDIVISIONS, y: Math.round(y * SUBDIVISIONS) / SUBDIVISIONS });
+  if (!prev || free) return toGrid(q.x, q.y);
+  const a = toCellSpace(grid, prev);
+  const dx = q.x - a.x;
+  const dy = q.y - a.y;
+  const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  const ux = Math.round(Math.cos(angle));
+  const uy = Math.round(Math.sin(angle));
+  // Along that direction, a whole number of quarter cells on each axis.
+  const steps = Math.round(((dx * ux + dy * uy) / (ux * ux + uy * uy)) * SUBDIVISIONS) / SUBDIVISIONS;
+  return toGrid(a.x + ux * steps, a.y + uy * steps);
+}
+
+/** The walls of sight of the lines on `storey` (none: the map itself) whose style blocks sight. */
+export function wallLineWalls(lines: readonly WallLine[], storey?: string): Wall[] {
+  const walls: Wall[] = [];
+  for (const line of lines) {
+    if ((line.storey ?? undefined) !== storey) continue;
+    if (!WALL_LINE_LOOKS[line.style].sight && !line.fortified) continue;
+    const pts = line.closed ? [...line.points, line.points[0]!] : line.points;
+    for (let i = 0; i + 1 < pts.length; i++) walls.push({ id: `${line.id}:${i}`, kind: 'wall', x1: pts[i]!.x, y1: pts[i]!.y, x2: pts[i + 1]!.x, y2: pts[i + 1]!.y });
+  }
+  return walls;
+}
+
+/** Where a castle wall's towers stand (map px): its corners, its ends, and evenly along runs longer than six cells. */
+export function towerPoints(line: WallLine, grid: GridConfig): Point[] {
+  if (!line.fortified) return [];
+  const pts = line.points;
+  const n = pts.length;
+  const corner = (i: number) => {
+    if (!line.closed && (i === 0 || i === n - 1)) return true;
+    const a = pts[(i - 1 + n) % n]!;
+    const b = pts[i]!;
+    const c = pts[(i + 1) % n]!;
+    const turn = Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
+    return turn >= CORNER_TURN;
+  };
+  const corners = Array.from({ length: n }, (_, i) => i).filter(corner);
+  const out = corners.map((i) => pts[i]!);
+  // Between two neighbouring corners, as many evenly spaced towers as keep them six cells apart at most.
+  const runs = line.closed ? corners.length : corners.length - 1;
+  for (let k = 0; k < runs; k++) {
+    const from = corners[k]!;
+    const to = corners[(k + 1) % corners.length]!;
+    const path: Point[] = [];
+    for (let i = from; ; i = (i + 1) % n) {
+      path.push(pts[i]!);
+      if (i === to && path.length > 1) break;
+    }
+    const lengths = path.slice(1).map((p, i) => Math.hypot(p.x - path[i]!.x, p.y - path[i]!.y));
+    const total = lengths.reduce((s, l) => s + l, 0);
+    const parts = Math.ceil(total / (TOWER_EVERY * grid.cellWidth) - 1e-9);
+    for (let j = 1; j < parts; j++) {
+      let d = (total * j) / parts;
+      let s = 0;
+      while (d > lengths[s]! && s < lengths.length - 1) d -= lengths[s++]!;
+      const a = path[s]!;
+      const b = path[s + 1]!;
+      const t = d / lengths[s]!;
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+
+/** A wall line as the TV gets it: a piece of one inside what the players explored, with its look only. */
+export interface TvWallLine {
+  readonly points: readonly Point[];
+  readonly style: Style;
+  readonly thickness: number;
+  readonly fortified: boolean;
+}
+
+/**
+ * The pieces of `lines` the TV may know (E-85, A.4): inside `open` (explored: revealed, remembered,
+ * in sight) and outside `locked` (undiscovered secret areas). Each segment is cut where it crosses
+ * an edge of either; a piece keeps its line's look, not its id. A closed line comes back as an open
+ * one round (its first point again at its end).
+ */
+export function clipWallLines(lines: readonly WallLine[], open: readonly Polygon[], locked: readonly Polygon[]): TvWallLine[] {
+  if (!open.length) return [];
+  const rings = [...open, ...locked].flatMap((p) => [p.outer, ...p.holes]);
+  const shown = (p: Point) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]);
+  const out: TvWallLine[] = [];
+  for (const line of lines) {
+    const look = { style: line.style, thickness: line.thickness, fortified: !!line.fortified };
+    const pts = line.closed ? [...line.points, line.points[0]!] : line.points;
+    let piece: Point[] = [];
+    const flush = () => {
+      if (piece.length >= 2) out.push({ points: piece, ...look });
+      piece = [];
+    };
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const cuts = [0, 1, ...rings.flatMap((r) => crossings(a, b, r))].sort((p, q) => p - q);
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const [t0, t1] = [cuts[k]!, cuts[k + 1]!];
+        if (t1 - t0 < 1e-9) continue;
+        const at = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        if (!shown(at((t0 + t1) / 2))) {
+          flush();
+          continue;
+        }
+        const p0 = at(t0);
+        const last = piece[piece.length - 1];
+        if (!last || Math.hypot(last.x - p0.x, last.y - p0.y) > 1e-6) {
+          flush();
+          piece.push(p0);
+        }
+        piece.push(at(t1));
+      }
+    }
+    flush();
+  }
+  return out.map((l) => ({ ...l, points: mergeStraight(l.points) }));
+}
+
+/** Where segment a–b crosses the edges of `ring` (parameters along it, strictly inside). */
+function crossings(a: Point, b: Point, ring: readonly (readonly [number, number])[]): number[] {
+  const out: number[] = [];
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (let i = 0; i < ring.length; i++) {
+    const [px, py] = ring[i]!;
+    const [qx, qy] = ring[(i + 1) % ring.length]!;
+    const ex = qx - px;
+    const ey = qy - py;
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((px - a.x) * ey - (py - a.y) * ex) / den;
+    const u = ((px - a.x) * dy - (py - a.y) * dx) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) out.push(t);
+  }
+  return out;
+}
+
+/** Without points in the middle of a straight run (cuts that turned out not to be needed). */
+function mergeStraight(points: readonly Point[]): Point[] {
+  return points.filter((p, i) => {
+    if (i === 0 || i === points.length - 1) return true;
+    const a = points[i - 1]!;
+    const b = points[i + 1]!;
+    return Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) > 1e-6;
+  });
+}

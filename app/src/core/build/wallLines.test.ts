@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GRID, type GridConfig } from '../grid';
+import type { WallLine } from './intent';
+import { clipWallLines, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallLineWalls } from './wallLines';
+
+/**
+ * Wall lines (E-48, E-64, E-92, Teil B §16.1, §17.2): thin walls and line structures drawn as
+ * polylines on the quarter-cell grid; their styles say how thick they are and whether they block
+ * sight (movement is only recorded); a castle wall has towers at corners, ends and every six cells.
+ */
+const grid: GridConfig = { ...DEFAULT_GRID, cellWidth: 100, cellHeight: 100, originX: 0, originY: 0, rotationDeg: 0 };
+const line = (points: [number, number][], extra: Partial<WallLine> = {}): WallLine => ({ id: 'wl-a', points: points.map(([x, y]) => ({ x: x * 100, y: y * 100 })), closed: false, style: 'stone', thickness: 0.25, seed: 1, ...extra });
+
+describe('the styles of wall lines', () => {
+  it('palisade, hedge and walls block sight; fence and dry stone wall only movement', () => {
+    for (const s of ['stone', 'brick', 'wood', 'palisade', 'hedge'] as const) expect(WALL_LINE_LOOKS[s].sight).toBe(true);
+    for (const s of ['fence', 'drystone'] as const) expect(WALL_LINE_LOOKS[s].sight).toBe(false);
+    for (const s of Object.values(WALL_LINE_LOOKS)) expect(s.thickness).toBeGreaterThan(0);
+  });
+});
+
+describe('drawing a wall line', () => {
+  it('snaps to the quarter-cell grid; from the last point at 0, 45 or 90 degrees', () => {
+    expect(snapWallPoint(null, { x: 112, y: 237 }, grid, false)).toEqual({ x: 100, y: 225 });
+    // Nearly level: level.
+    expect(snapWallPoint({ x: 100, y: 100 }, { x: 410, y: 130 }, grid, false)).toEqual({ x: 400, y: 100 });
+    // Nearly diagonal: on the diagonal, on the grid.
+    expect(snapWallPoint({ x: 100, y: 100 }, { x: 390, y: 420 }, grid, false)).toEqual({ x: 400, y: 400 });
+  });
+
+  it('with Alt any angle, still on the grid', () => {
+    expect(snapWallPoint({ x: 100, y: 100 }, { x: 410, y: 130 }, grid, true)).toEqual({ x: 400, y: 125 });
+  });
+});
+
+describe('what a wall line does', () => {
+  it('a blocking style is a wall of sight along its line, each segment its own', () => {
+    const walls = wallLineWalls([line([[1, 1], [5, 1], [5, 4]])]);
+    expect(walls).toHaveLength(2);
+    expect(walls[0]).toMatchObject({ id: 'wl-a:0', kind: 'wall', x1: 100, y1: 100, x2: 500, y2: 100 });
+  });
+
+  it('a fence or dry stone wall blocks no sight; a closed line has its closing segment', () => {
+    expect(wallLineWalls([line([[1, 1], [5, 1]], { style: 'fence' })])).toEqual([]);
+    expect(wallLineWalls([line([[1, 1], [5, 1], [5, 4]], { closed: true })])).toHaveLength(3);
+  });
+
+  it('only the lines of the storey shown', () => {
+    expect(wallLineWalls([line([[1, 1], [5, 1]], { storey: 'cellar' })], 'cellar')).toHaveLength(1);
+    expect(wallLineWalls([line([[1, 1], [5, 1]], { storey: 'cellar' })])).toEqual([]);
+  });
+});
+
+describe('towers of a castle wall', () => {
+  it('at its ends and corners, and along a long run every six cells', () => {
+    const towers = towerPoints(line([[0, 0], [14, 0], [14, 3]], { fortified: true }), grid);
+    const at = (x: number, y: number) => towers.some((p) => Math.hypot(p.x - x * 100, p.y - y * 100) < 1);
+    expect(at(0, 0)).toBe(true);
+    expect(at(14, 0)).toBe(true);
+    expect(at(14, 3)).toBe(true);
+    // 14 cells between the first two: two more, evenly spaced.
+    expect(at(14 / 3, 0)).toBe(true);
+    expect(at((2 * 14) / 3, 0)).toBe(true);
+    expect(towers).toHaveLength(5);
+  });
+
+  it('a closed wall has no ends, only its corners', () => {
+    expect(towerPoints(line([[0, 0], [4, 0], [4, 4], [0, 4]], { fortified: true, closed: true }), grid)).toHaveLength(4);
+  });
+
+  it('none without battlements', () => {
+    expect(towerPoints(line([[0, 0], [14, 0]]), grid)).toEqual([]);
+  });
+});
+
+describe('wall lines on the TV (E-85, A.4)', () => {
+  const sq = (x0: number, y0: number, x1: number, y1: number) => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][], holes: [] });
+
+  it('only the pieces inside what the players explored', () => {
+    const pieces = clipWallLines([line([[0, 1], [10, 1]])], [sq(200, 0, 500, 300)], []);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]!.points).toEqual([{ x: 200, y: 100 }, { x: 500, y: 100 }]);
+    expect(pieces[0]).toMatchObject({ style: 'stone', fortified: false });
+    expect(pieces[0]).not.toHaveProperty('id');
+  });
+
+  it('nothing inside an undiscovered secret area, nothing unexplored', () => {
+    const pieces = clipWallLines([line([[0, 1], [10, 1]])], [sq(0, 0, 1000, 300)], [sq(400, 0, 600, 300)]);
+    expect(pieces.map((p) => p.points.map((q) => q.x))).toEqual([[0, 400], [600, 1000]]);
+    expect(clipWallLines([line([[0, 1], [10, 1]])], [], [])).toEqual([]);
+  });
+
+  it('a line bending inside the explored area stays one piece, a closed one round', () => {
+    const [piece] = clipWallLines([line([[1, 1], [5, 1], [5, 4]])], [sq(0, 0, 1000, 1000)], []);
+    expect(piece!.points).toHaveLength(3);
+    const [ring] = clipWallLines([line([[1, 1], [5, 1], [5, 4]], { closed: true })], [sq(0, 0, 1000, 1000)], []);
+    expect(ring!.points).toHaveLength(4);
+  });
+});

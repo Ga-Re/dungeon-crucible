@@ -1475,12 +1475,12 @@ Branch: `feature/procedural-forge-phase-0`.
   Treppen-Panel). Bench am TV (`docs/benchmarks/2026-11-28-underground.md`): mit Untergrund zuerst 49 FPS; die
   Karte darunter jetzt in halber Auflösung mit ruhendem Nebel, die weiche Maske ein einmal gezeichnetes Bild – 60 FPS,
   0 % verpasst. DM 2026-11-28: passt. Offen: das Bild „Höhleneingang“ an der Klippe mit DC-131.
-- **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
+- ✓ **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
   Aufgeteilt in vier Pakete nach E-93, jedes vom DM einzeln abgenommen: a) Malen, Wasserkörper, Shader, TV, Bench;
   b) Fließfeld, Fließrichtung, Wasserfälle mit Gischt; c) Quellen-Werkzeug; d) Typ und Spiegel von Hand, Ufer-Saum,
   Eis, Klang. Branch `feature/procedural-forge-phase-3`.
-  ◐ **a)** Wasser (`core/build/terrain/water.ts`): malen in die Wasser-Ebene (weicher Pinsel, Alt nimmt weg);
+  ✓ **a)** Wasser (`core/build/terrain/water.ts`): malen in die Wasser-Ebene (weicher Pinsel, Alt nimmt weg);
   Wasserkörper je Stufe – stehend bis zum niedrigsten Rand (Überlauf), sonst fließend am Hang; je Block ein Feld mit
   Wasser, Tiefe, Abstand zum Ufer und Art. Darstellung (`render/pixi/waterLayer.ts`): Farbe nach Tiefe (am Ufer hell,
   in der Mitte dunkel), flaches Wasser lässt den Grund durch, feine Wellen mit leichtem Glanz zur Lichtrichtung,
@@ -1491,7 +1491,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Wasser in einer Halle). Bench am TV
   (`docs/benchmarks/2026-11-28-water.md`): 59,9 FPS, 0,06 % verpasst, erfüllt. DM 2026-11-28: weiter mit b; den Look
   nimmt der DM am Ende von DC-130 per Vergleichsbild ab.
-  ◐ **b)** Fließfeld (`water.ts`): fließendes Wasser läuft das geglättete Gefälle seines Körpers hinab, schneller je
+  ✓ **b)** Fließfeld (`water.ts`): fließendes Wasser läuft das geglättete Gefälle seines Körpers hinab, schneller je
   steiler; auf flachem Gelände lenken die Pfeile des DM (`flowHints`, Karte v17, ältere Karten ohne Änderung
   hochgestuft); flaches Wasser (höchstens 1 ft tief) mit Pfeil fließt, ein See behält seinen Spiegel; am Hang gewinnt
   das Gefälle. Darstellung: Flow-Map-Technik (zwei
@@ -1506,7 +1506,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Build mit Tisch-Bundle-Prüfung, Bildvergleiche (vier neue Szenen), echte App (Karte v16 gelesen, Pfeile setzen,
   drehen, entfernen; Fluss strömt). Nach dem Review: ein Wasserfall über der Naht einer geschlossenen Klippenlinie
   bleibt ganz; das Fließfeld wird erst gerechnet, wenn es gebraucht wird. 1001 Tests. Offen: Abnahme durch den DM.
-  ◐ **c)** Quellen-Werkzeug „Quelle“ im Tab WASSER (`core/build/terrain/river.ts`, Teil B §12.2): ein Klick schlägt
+  ✓ **c)** Quellen-Werkzeug „Quelle“ im Tab WASSER (`core/build/terrain/river.ts`, Teil B §12.2): ein Klick schlägt
   einen Fluss als Ghost vor. Er läuft den steilsten Weg bergab, mit Trägheit und Mäandern (als Abweichung vom Kurs,
   er rollt sich auf flachem Boden nicht ein), weicht bergauf zum tiefsten Nachbarn aus, stürzt über Klippen (der
   Wasserfall entsteht von selbst) und füllt eine Senke per Priority-Flood bis zum Überlauf als See; schon gefüllte
@@ -1517,7 +1517,7 @@ Branch: `feature/procedural-forge-phase-0`.
   der Karte, nicht auf nicht lesbarem Gelände. Geprüft: 1011 Tests (gerades Gefälle, Tal, Senke, zwei Senken
   hintereinander, Klippe, Wasser, Länge), Build, echte App (Ghost, Enter malt, Wasserfall an der Klippe). Offen:
   Abnahme durch den DM.
-  ◐ **d)** Teil 1 – Typ und Spiegel von Hand, Eis: `waterBodies` (Karte v17) setzt je Körper über einen Ankerpunkt
+  ✓ **d)** Teil 1 – Typ und Spiegel von Hand, Eis: `waterBodies` (Karte v17) setzt je Körper über einen Ankerpunkt
   Typ (klar, trüb, Moor, gefroren, ausgetrocknet) und Spiegel; ein gesetzter Spiegel lässt den Körper dort stehen,
   ein Punkt ohne Wasser bleibt verwaist in der Datei. Ungesetzt ist Wasser klar; im Biom Winter frieren stehende
   Gewässer von selbst, Bäche bleiben offen. Werkzeug „Wasserkörper“ im Tab WASSER: Klick wählt den Körper (hervorgehoben),
@@ -1541,7 +1541,8 @@ Branch: `feature/procedural-forge-phase-0`.
   Wasserfall-Übergänge (DM 2026-11-28: keine harte Kante oben und unten): der Fall beginnt 0,4 Feld über der Kante,
   das Wasser rollt weich darüber und bricht erst dann in Streifen; unten läuft er aus, die Gischt reicht 0,45 Feld
   über seinen Fuß. Bench am Ende (`docs/benchmarks/2026-11-28-water.md`, Lauf 2): 60 FPS, 0 verpasst, aber nur in
-  3440×1440. Offen: Lauf in 4K am TV; Abnahme von DC-130 durch den DM.
+  3440×1440. Der Wasserfall nimmt dann das Band der Klippenfläche selbst und zieht nur seine Oberkante hoch, so
+  reicht er bis zum Fuß. **Abgenommen vom DM (2026-11-29)**, PR #29. Offen: ein Bench-Lauf in 4K am TV.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

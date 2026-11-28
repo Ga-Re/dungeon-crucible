@@ -1386,7 +1386,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Riss und Vorsprung längs der Linie, am TV kann ein nur teils erkundeter Strang andere Module zeigen als beim DM
   (nichts Verborgenes); eine gemischte Linie wählt Bandbreiten-Wandern, Randsteine und Lückenhäufigkeit nach ihrem
   Hauptmaterial; geladene Bänder bleiben für die Sitzung im Speicher.
-- **DC-129 Fels, Dungeon, Wandlinien** (E-48, E-62, E-64): Aushöhlen, Füllen, Raum, Wandlinien mit Linienbau-Stilen
+- ✓ **DC-129 Fels, Dungeon, Wandlinien** (E-48, E-62, E-64): Aushöhlen, Füllen, Raum, Wandlinien mit Linienbau-Stilen
   und Wehrmauer, Öffnungen (O-A2), Sicht- und Bewegungs-Wände, Leck-Prüfung, Stockwerk-Grundfläche, Raumerkennung,
   Bodenplatten per WFC, Untergrund mit Eingängen (O-A3).
   Aufgeteilt in fünf Pakete nach E-92, jedes vom DM einzeln abgenommen: a) Fels-Raster: Aushöhlen, Füllen, Raum
@@ -1456,7 +1456,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Tisch-Bundle-Prüfung, Bildvergleiche (zwei neue Szenen: Holzdielen, Stockwerk), echte App (Raum benennen, Holzboden,
   Keller aus einem Raum, Durchbruch). DM 2026-11-28: passt (Plattengröße und Verlegung als Nachtrag in E-92).
   Offen: Bench am TV nach den Böden; die Holzdielen zeigen Flecken aus ihrem Bild (neues Bild bei Bedarf).
-  ◐ **e)** Untergrund (`core/storeyShape.ts`: `undergroundOf`, `storeysShown`): ein Keller −1 wird per Schalter in der
+  ✓ **e)** Untergrund (`core/storeyShape.ts`: `undergroundOf`, `storeysShown`): ein Keller −1 wird per Schalter in der
   Stockwerkliste zum Untergrund, mit Überblendung (`fade` in Sekunden, Standard 0,8 s). Durchblick am TV und im
   DM-Fenster: die Karte selbst darunter, abgedunkelt und scharf, mit ihrem eigenen Nebel; der Rand der Grundfläche
   weich (SVG-Maske). Stockwerke darunter tragen jetzt ihr Gelände (eigener Raster-Speicher je Stockwerk; der TV bekommt
@@ -1473,7 +1473,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Build mit Tisch-Bundle-Prüfung, Bildvergleiche, echte App (Untergrund-Schalter, Durchblick, Eingang zeichnen,
   Treppen-Panel). Bench am TV (`docs/benchmarks/2026-11-28-underground.md`): mit Untergrund zuerst 49 FPS; die
   Karte darunter jetzt in halber Auflösung mit ruhendem Nebel, die weiche Maske ein einmal gezeichnetes Bild – 60 FPS,
-  0 % verpasst. Offen: Abnahme durch den DM; das Bild „Höhleneingang“ an der Klippe mit DC-131.
+  0 % verpasst. DM 2026-11-28: passt. Offen: das Bild „Höhleneingang“ an der Klippe mit DC-131.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

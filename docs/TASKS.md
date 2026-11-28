@@ -1488,8 +1488,9 @@ Branch: `feature/procedural-forge-phase-0`.
   Wasser flach (Schlagschatten fallen weiter darauf). TV: der DM rechnet die Körper aus dem ganzen Gelände, das Frame
   trägt je erkundetem Körper einen Punkt mit Spiegel und Art (ohne IDs), der TV nimmt die Form aus seinen Blöcken
   (Frame `water`). Tab WASSER mit „Wasser malen“. Bench: See und Bach vom Plateau. Geprüft: 988 Tests, Build mit
-  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Wasser in einer Halle). Offen: Abnahme durch den
-  DM; Bench am TV.
+  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Wasser in einer Halle). Bench am TV
+  (`docs/benchmarks/2026-11-28-water.md`): 59,9 FPS, 0,06 % verpasst, erfüllt. DM 2026-11-28: weiter mit b; den Look
+  nimmt der DM am Ende von DC-130 per Vergleichsbild ab.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

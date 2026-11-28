@@ -1537,7 +1537,11 @@ Branch: `feature/procedural-forge-phase-0`.
   schneller), See leise in seiner Mitte (`water~lake~<x>_<y>`); Eis und trockene Betten schweigen, Wasser jenseits
   des Kartenrands auch. Gespielt wie platzierte Quellen (für die Szene am TV, Wände dämpfen). Die Regler je Szene
   (`soundLevels`) und das Vorhören mit der Testfigur kommen mit DC-134. Geprüft: 1021 Tests, Build, echte App
-  (Testkarte: Wasserfälle, Bäche, Seen mit ihren Schlüsseln). Offen: Bench am TV zum Abschluss von DC-130.
+  (Testkarte: Wasserfälle, Bäche, Seen mit ihren Schlüsseln).
+  Wasserfall-Übergänge (DM 2026-11-28: keine harte Kante oben und unten): der Fall beginnt 0,4 Feld über der Kante,
+  das Wasser rollt weich darüber und bricht erst dann in Streifen; unten läuft er aus, die Gischt reicht 0,45 Feld
+  über seinen Fuß. Bench am Ende (`docs/benchmarks/2026-11-28-water.md`, Lauf 2): 60 FPS, 0 verpasst, aber nur in
+  3440×1440. Offen: Lauf in 4K am TV; Abnahme von DC-130 durch den DM.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

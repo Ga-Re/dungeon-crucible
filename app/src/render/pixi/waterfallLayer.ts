@@ -29,11 +29,26 @@ export interface FallShape {
 export const WET_CELLS = 0.3;
 /** How far (cells) the spray churns out from the foot. */
 const SPRAY_CELLS = 0.9;
+/** How far (cells) the fall starts above the edge, the water rolling over it (DM 2026-11-28: no hard edge on top). */
+const LIP_CELLS = 0.4;
+/** How far (cells) the spray reaches up over the fall's foot, hiding where it ends (DM 2026-11-28). */
+const OVER_CELLS = 0.45;
+
+/** `points` moved `d` px to their upper side (the left, higher ground). */
+function upward(points: readonly Pt[], d: number): Pt[] {
+  return points.map((p, i) => {
+    const a = points[Math.max(0, i - 1)]!;
+    const b = points[Math.min(points.length - 1, i + 1)]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: p.x + ((b.y - a.y) / len) * d, y: p.y - ((b.x - a.x) / len) * d };
+  });
+}
 
 /**
- * The falling water: u along the run (cells), v from the top (0) to the foot (1). The water fills
- * the run between its margins, its sides frayed by noise; the margins are wet rock – darkened, no
- * water. Streaks of noise stretched downwards run down with time.
+ * The falling water: u along the run (cells), v from above the edge (0) over it (`uLip`) to the
+ * foot (1). The water fills the run between its margins, its sides frayed by noise; the margins
+ * are wet rock – darkened, no water. Above the edge the brook's water rolls over it, fading in and
+ * breaking into the streaks of noise that run down the face.
  */
 const FALL = `#version 300 es
 precision highp float;
@@ -44,6 +59,7 @@ uniform float uTime;
 uniform float uLength;
 uniform vec2 uMargin;
 uniform float uSpeed;
+uniform float uLip;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) {
   vec2 i = floor(p);
@@ -60,13 +76,18 @@ void main() {
   float fray = (n(vec2(v * 4.0 - t * 0.8, 3.1)) - 0.5) * 0.12;
   float body = smoothstep(-0.04, 0.1, edge + fray);
   // Wet rock beside it: evenly darker, fading out over the margin.
-  float wet = (1.0 - body) * (1.0 - smoothstep(0.0, ${WET_CELLS.toFixed(2)}, -edge)) * 0.32;
-  // Streaks: fine noise stretched down the face, running down.
+  // The face below the edge (0 … 1), and how far over the edge the water has rolled.
+  float face = clamp((v - uLip) / (1.0 - uLip), 0.0, 1.0);
+  float over = smoothstep(0.0, uLip, v);
+  float wet = (1.0 - body) * (1.0 - smoothstep(0.0, ${WET_CELLS.toFixed(2)}, -edge)) * 0.32 * step(uLip, v);
+  // Streaks: fine noise stretched down the face, running down; they start as the water tips over.
   float s = n(vec2(u * 14.0, v * 0.9 - t)) * 0.5 + n(vec2(u * 31.0, v * 1.8 - t * 1.3)) * 0.3 + n(vec2(u * 63.0, v * 3.0 - t * 1.7)) * 0.2;
-  float white = smoothstep(0.45, 0.8, s) * 0.7 + smoothstep(0.5, 1.0, v) * 0.6;
+  float white = (smoothstep(0.45, 0.8, s) * 0.7) * smoothstep(0.3, 1.0, over) + smoothstep(0.5, 1.0, face) * 0.6;
   vec3 c = mix(vec3(0.36, 0.55, 0.6), vec3(0.9, 0.94, 0.95), clamp(white, 0.0, 1.0));
   c *= mix(0.8, 1.1, (vShade - 0.55) / 0.45);
-  float a = body * mix(0.8, 0.97, smoothstep(0.35, 0.65, s));
+  float a = body * mix(0.8, 0.97, smoothstep(0.35, 0.65, s)) * mix(0.0, 1.0, over * over * (3.0 - 2.0 * over));
+  // At the foot it runs out into the spray lying over it, not to an edge.
+  a *= 1.0 - smoothstep(0.75, 1.0, face) * 0.55;
   // Premultiplied: the water over the dark of the wet rock.
   finalColor = vec4(c * a, a + wet * (1.0 - a));
 }`;
@@ -80,6 +101,7 @@ uniform float uTime;
 uniform float uLength;
 uniform vec2 uMargin;
 uniform float uStrength;
+uniform float uOver;
 uniform sampler2D uTexture;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) {
@@ -90,7 +112,9 @@ float n(vec2 p) {
 }
 void main() {
   float u = vUV.x;
-  float v = vUV.y;
+  // Out from the foot (0 … 1); above it (vUV.y < uOver) the spray lies over the fall's foot, rising from nothing.
+  float v = max(0.0, (vUV.y - uOver) / (1.0 - uOver));
+  float rise = smoothstep(0.0, uOver * 0.7, vUV.y);
   float t = uTime;
   float inside = min(u - uMargin.x, uLength - uMargin.y - u);
   // A little wider than the fall, round at its ends.
@@ -102,6 +126,8 @@ void main() {
   // Beside the fall it rises from the foot, not from a line along it; a fine mist round it all.
   a *= mix(smoothstep(0.0, 0.25, v), 1.0, smoothstep(-0.05, 0.1, inside));
   a = clamp(a + side * (1.0 - smoothstep(0.0, reach, v)) * smoothstep(0.0, 0.2, v + max(inside, 0.0)) * 0.22, 0.0, 1.0) * 0.9;
+  // Over the foot only where the fall is.
+  a *= mix(rise * smoothstep(-0.05, 0.15, inside), 1.0, step(uOver, vUV.y));
   // The foam's picture, churned along with the spray (white without it).
   // Its see-through parts are white spray too (the picture is premultiplied).
   vec4 ft = texture(uTexture, vec2(u * 0.5 + t * 0.05, v * 0.4 - t * 0.3));
@@ -147,18 +173,23 @@ export function createWaterfallLayer(): WaterfallLayer {
       shownKey = key;
       clear();
       for (const f of falls) {
-        // u in cells, as the shaders read it.
-        const band = cliffBand(f.points, false, f.width, { textureLength: cell, lightAngle, widthFactor: f.widthFactor, footSmooth: f.footSmooth });
+        // u in cells, as the shaders read it; it starts above the edge, the face's own width below it.
+        const lip = cell * LIP_CELLS;
+        const width = f.width + lip;
+        const band = cliffBand(upward(f.points, lip), false, width, { textureLength: cell, lightAngle, widthFactor: (p) => (f.width * f.widthFactor(p) + lip) / width, footSmooth: f.footSmooth });
+        const face = cliffBand(f.points, false, f.width, { textureLength: cell, lightAngle, widthFactor: f.widthFactor, footSmooth: f.footSmooth });
         const length = band.uvs[band.uvs.length - 2]!;
         const margin = [f.margin[0] / cell, f.margin[1] / cell];
         // Higher falls run faster and throw more spray.
         const strength = Math.min(1, f.dropFt / 40);
-        add(band, FALL, { uLength: { value: length, type: 'f32' }, uMargin: { value: margin, type: 'vec2<f32>' }, uSpeed: { value: 1.2 + strength * 1.6, type: 'f32' } });
-        const spray = cliffBand(bandFoot(band, false), false, cell * SPRAY_CELLS, { textureLength: cell, lightAngle });
+        add(band, FALL, { uLength: { value: length, type: 'f32' }, uMargin: { value: margin, type: 'vec2<f32>' }, uSpeed: { value: 1.2 + strength * 1.6, type: 'f32' }, uLip: { value: lip / width, type: 'f32' } });
+        // The spray from a little up the face (over the fall's foot) out onto the lower ground.
+        const over = Math.min(cell * OVER_CELLS, f.width * 0.8);
+        const spray = cliffBand(upward(bandFoot(face, false), over), false, cell * SPRAY_CELLS + over, { textureLength: cell, lightAngle });
         // The foot is longer or shorter than the top where the line bends: its margins by the same share.
         const footLength = spray.uvs[spray.uvs.length - 2]!;
         const k = length > 0 ? footLength / length : 1;
-        add(spray, SPRAY, { uLength: { value: footLength, type: 'f32' }, uMargin: { value: [margin[0]! * k, margin[1]! * k], type: 'vec2<f32>' }, uStrength: { value: strength, type: 'f32' } }, foam ?? Texture.WHITE);
+        add(spray, SPRAY, { uLength: { value: footLength, type: 'f32' }, uMargin: { value: [margin[0]! * k, margin[1]! * k], type: 'vec2<f32>' }, uStrength: { value: strength, type: 'f32' }, uOver: { value: over / (cell * SPRAY_CELLS + over), type: 'f32' } }, foam ?? Texture.WHITE);
       }
       return true;
     },

@@ -194,6 +194,7 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   // Waterfalls and flow (E-93): close on the high fall and its pool; the wide fall into a river steered by arrows.
   'waterfall': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
   'waterfall-close': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 3 * CELL, zoom: 512 / (2.5 * CELL), rotation: 0 } }),
+  'waterfall-foot': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 2.9 * CELL, zoom: 512 / (1.2 * CELL), rotation: 0 } }),
   'water-flow': () => ({ ...small(falls()), flowHints: FLOW_RIGHT }),
   'water-flow-close': () => ({ ...small(falls()), flowHints: FLOW_RIGHT, camera: { centerX: 7 * CELL, centerY: 10 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
   // Kinds of water (E-93): clear, murky, bog; frozen, dried up, clear again; in Winter the clear ones freeze by themselves.

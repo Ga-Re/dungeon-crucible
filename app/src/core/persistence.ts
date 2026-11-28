@@ -252,8 +252,8 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
   const placements = new Set([...map.assets.map((a) => a.id), ...own.map((a) => a.id)]);
   const ofPlacement = (key: string) => placements.has(key.replace(/:(door|in\d+)$/, ''));
   const assetDoors = Object.fromEntries(Object.entries(scene.assetDoorsOpen).filter(([k]) => ofPlacement(k)));
-  // Openings (E-92) that are gone are left out too.
-  const openingIds = new Set((scene.map.intent?.openings ?? []).map((o) => o.id));
+  // Openings (E-92) and entrances to an underground (A.8) that are gone are left out too.
+  const openingIds = new Set([...(scene.map.intent?.openings ?? []).map((o) => o.id), ...(scene.map.intent?.undergrounds ?? []).flatMap((u) => u.entrances.map((e) => e.id))]);
   const openings = Object.fromEntries(Object.entries(scene.openingsOpen).filter(([k]) => openingIds.has(k.replace(/:found$/, ''))));
   const interiors = Object.fromEntries(Object.entries(scene.interiorsOn).filter(([k]) => placements.has(k)));
   return {
@@ -364,8 +364,9 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
   const assetLightsOn = Object.fromEntries(Object.entries(lightsOn).filter(([id]) => id.endsWith(':light')));
   // Likewise doors of assets with the map doors, by `<placement>:door` and `<placement>:in<n>` (E-29).
   const assetDoorsOpen = Object.fromEntries(Object.entries(doors).filter(([id]) => /:(door|in\d+)$/.test(id)));
-  // And openings of the intent (E-92): open by id, a secret door found by `<id>:found`.
-  const openingIds = new Set((map.openings ?? []).map((o) => o.id));
+  // And openings of the intent (E-92): open by id, a secret door found by `<id>:found`; a secret
+  // entrance to an underground found likewise (A.8).
+  const openingIds = new Set([...(map.openings ?? []).map((o) => o.id), ...(map.undergrounds ?? []).flatMap((u) => u.entrances.map((e) => e.id))]);
   const openingsOpen = Object.fromEntries(Object.entries(doors).filter(([id]) => openingIds.has(id.replace(/:found$/, ''))));
   // The scene's own drawing (E-59): none in the Map Forge.
   const drawing = onMap || !state ? null : copySceneDrawing(state.drawing);

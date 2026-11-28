@@ -46,6 +46,8 @@ export interface OverlayState {
   /** Where the placing mode would put a sound source (E-37). */
   soundGhost?: Point | null;
   /** Stairs on the storey shown (E-44): their place, way up and the storey they lead to; the selected one. */
+  /** Entrances to an underground (A.8) on the storey shown: DM only. */
+  entrances?: readonly { id: string; area: Polygon; secret: boolean; found: boolean; selected: boolean; down: boolean }[];
   stairs?: { list: readonly { id: string; x: number; y: number; w: number; h: number; dir: 'n' | 'e' | 's' | 'w'; toName: string }[]; selected: string | null };
   /** The leak check (DC-025): what its test figure sees, the figure, and the leaks found. */
   leakCheck?: { figure: Point | null; sight: readonly Polygon[]; leaks: readonly Leak[] } | null;
@@ -252,6 +254,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     drawSpeaker(g, s.x, s.y, Math.max(8 * px, cell * 0.18), sel, px);
   }
   if (o.stairs && o.editMode) drawStairMarks(g, o.stairs, px);
+  if (o.entrances?.length) drawEntranceMarks(g, o.entrances, px);
   if (o.leakCheck) drawLeakCheck(g, o.leakCheck, Math.max(8 * px, cell * 0.3), px);
   if (o.soundGhost) {
     g.save();
@@ -734,6 +737,25 @@ function drawStairMarks(g: CanvasRenderingContext2D, st: NonNullable<OverlayStat
     g.fillStyle = '#ffd79a';
     g.font = `600 ${12 * px}px 'JetBrains Mono', monospace`;
     uprightText(g, `${s.toName} ${({ n: '↑', e: '→', s: '↓', w: '←' } as const)[s.dir]}`, s.x + 4 * px, s.y + 14 * px);
+  }
+  g.restore();
+}
+
+/** Entrances to an underground (A.8): a dashed frame with the way it leads; a secret one not found in violet. */
+function drawEntranceMarks(g: CanvasRenderingContext2D, list: NonNullable<OverlayState['entrances']>, px: number): void {
+  g.save();
+  for (const e of list) {
+    const hidden = e.secret && !e.found;
+    const colour = e.selected ? '#3f9de2' : hidden ? 'rgba(167, 123, 243, 0.95)' : 'rgba(120, 214, 190, 0.95)';
+    g.strokeStyle = colour;
+    g.lineWidth = (e.selected ? 3 : 2) * px;
+    g.setLineDash(e.selected ? [] : [6 * px, 4 * px]);
+    g.stroke(areaPath([e.area]));
+    const xs = e.area.outer.map(([x]) => x);
+    const ys = e.area.outer.map(([, y]) => y);
+    g.fillStyle = colour;
+    g.font = `600 ${12 * px}px 'JetBrains Mono', monospace`;
+    uprightText(g, e.down ? '⤓' : '⤒', Math.min(...xs) + 4 * px, Math.min(...ys) + 14 * px);
   }
   g.restore();
 }

@@ -50,6 +50,7 @@ import { CliffCache, cliffLines, cliffWalls, reliefLines } from '../core/build/t
 import { materialCliffOptions } from '../core/build/terrain/cliffMaterial';
 import type { TerrainShape } from '../render/pixi/terrain';
 import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
+import { isInside } from '../core/poly/fog';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
 import { defaultTerrainBiome, intentIds, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
@@ -75,7 +76,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance';
 
 export interface LogEntry {
   at: number;
@@ -228,6 +229,8 @@ export interface AppState {
   stairAsks: { tokenId: string; name: string; to: string; toName: string }[];
   /** The stair selected in the Map Forge (E-44). */
   selectedStairId: string | null;
+  /** The entrance to an underground selected (E-62, A.8). */
+  selectedEntrance: string | null;
   /** Open documents as tabs (E-30, DC-034), in order; the active one is what `scene` shows. */
   tabs: DocTab[];
   /** The scene or map behind the tabs: a scene's path, or `map:<resource>` for a map open on its own. */
@@ -347,6 +350,7 @@ function initial(): AppState {
     interiorAsks: [],
     stairAsks: [],
     selectedStairId: null,
+    selectedEntrance: null,
     placing: null,
     leakCheck: null,
     lookCommand: null,
@@ -554,6 +558,7 @@ export function replaceScene(scene: Scene, opts: { resource: string; fileName: s
   state.interiorAsks = [];
   state.stairAsks = [];
   state.selectedStairId = null;
+  state.selectedEntrance = null;
   state.effectRuns = {};
   // A scene of its own: its own undo history; the one before keeps its history in its tab.
   history = new History<Snapshot>(100);
@@ -971,6 +976,7 @@ export function refreshView(): void {
   state.selectedLightId = null;
   state.selectedSoundId = null;
   state.selectedStairId = null;
+  state.selectedEntrance = null;
   // Another storey or view: open questions about stairs are moot (E-44).
   state.stairAsks = [];
   clearWallEditing();
@@ -999,6 +1005,7 @@ export function showLayer(layer: ViewLayer): void {
   state.interiorAsks = [];
   state.stairAsks = [];
   state.selectedStairId = null;
+  state.selectedEntrance = null;
   clearHistory();
 }
 
@@ -1142,11 +1149,9 @@ export function moveToken(id: string, p: Point, final: boolean): void {
 /** A figure set down on stairs asks the DM (E-44); off them again, the question goes. */
 function askStairs(t: Token): void {
   if (state.layer === 'map') return;
-  const here = state.scene.map.storey ?? '';
-  const stair = stairAt(state.scene.map.stairs ?? [], here, t);
+  const to = passageTo(t);
   state.stairAsks = state.stairAsks.filter((a) => a.tokenId !== t.id);
-  if (!stair) return;
-  const to = otherEnd(stair, here);
+  if (to === null) return;
   const toName = to ? (state.scene.map.storeys?.find((s) => s.id === to)?.name ?? to) : '';
   state.stairAsks = [...state.stairAsks, { tokenId: t.id, name: t.name, to, toName }];
 }
@@ -1188,9 +1193,146 @@ function stairAskStands(a: { tokenId: string; to: string }): boolean {
   const t = state.scene.tokens.find((x) => x.id === a.tokenId);
   if (!t) return false;
   if (a.to && !state.scene.map.storeys?.some((s) => s.id === a.to)) return false;
+  return passageTo(t) === a.to;
+}
+
+/**
+ * Where a figure at `p` on the storey shown may go (E-44, A.8): along the stairs it stands on, or
+ * through the entrance of an underground – down from the map itself, up from the underground – a
+ * secret one only once found. Null: nowhere.
+ */
+function passageTo(p: Point): string | null {
   const here = state.scene.map.storey ?? '';
-  const stair = stairAt(state.scene.map.stairs ?? [], here, t);
-  return !!stair && otherEnd(stair, here) === a.to;
+  const stair = stairAt(state.scene.map.stairs ?? [], here, p);
+  if (stair) return otherEnd(stair, here);
+  const hit = entrancesHere().find(({ e }) => isInside([e.area], [p.x, p.y]) && (!e.secret || entranceFound(e.id)));
+  return hit ? (here ? '' : hit.ug.storey) : null;
+}
+
+/* ---------- Entrances to an underground (E-62, A.8, DC-129e) ---------- */
+
+/** The entrances on the storey shown, each with its underground: all on the map itself, its own on an underground. */
+function entrancesHere(): { ug: Underground; e: Underground['entrances'][number] }[] {
+  const m = state.scene.map;
+  const here = m.storey ?? '';
+  return (m.intent?.undergrounds ?? [])
+    .filter((ug) => undergroundNow(ug.storey) && (here === '' || ug.storey === here))
+    .flatMap((ug) => ug.entrances.map((e) => ({ ug, e })));
+}
+
+/** Whether the secret entrance `id` has been found in this scene (its state, like a secret door's). */
+function entranceFound(id: string): boolean {
+  return !!state.scene.openingsOpen[`${id}:found`];
+}
+
+/** The entrance under `p` on the storey shown, if any. */
+export function entranceUnder(p: Point): string | null {
+  return entrancesHere().find(({ e }) => isInside([e.area], [p.x, p.y]))?.e.id ?? null;
+}
+
+/** What the DM's overlay marks of the entrances on the storey shown: where, whether secret and found, selected, and where they lead. */
+export function entranceMarks(): { id: string; area: Polygon; secret: boolean; found: boolean; selected: boolean; down: boolean }[] {
+  const down = !state.scene.map.storey;
+  return entrancesHere().map(({ e }) => ({ id: e.id, area: e.area, secret: e.secret, found: entranceFound(e.id), selected: e.id === state.selectedEntrance, down }));
+}
+
+/**
+ * A new entrance over whole cells `rect` (Map Forge): to the underground worked on, or – on the map
+ * itself – to the one whose carved rooms lie under it (else the first). One undoable step.
+ */
+export function addEntrance(rect: { x: number; y: number; w: number; h: number }): string | null {
+  const m = state.scene.map;
+  const here = m.storey ?? '';
+  if (state.layer !== 'map' || (here && !undergroundNow(here))) return null;
+  const all = (m.intent?.undergrounds ?? []).filter((u) => undergroundNow(u.storey));
+  if (!all.length) {
+    log('log.entranceNeedsUnderground');
+    emit();
+    return null;
+  }
+  const mid = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  const t = ownTerrain();
+  const under = (u: Underground) => {
+    const sc = { ...state.scene, map: { ...m, storey: u.storey } };
+    return !!t && isInside([...storeyHollows(sc, shownTerrain(sc, t), false)], [mid.x, mid.y]);
+  };
+  const ug = here ? all.find((u) => u.storey === here)! : (all.find(under) ?? all[0]!);
+  checkpoint();
+  const id = freshId('en');
+  const area = rectPolygon(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+  m.intent = { ...m.intent, undergrounds: (m.intent?.undergrounds ?? []).map((u) => (u.id === ug.id ? { ...u, entrances: [...u.entrances, { id, x: mid.x, y: mid.y, area, secret: false }] } : u)) };
+  state.selectedEntrance = id;
+  markDirty();
+  emit();
+  return id;
+}
+
+export function selectEntrance(id: string | null): void {
+  state.selectedEntrance = id;
+  if (id) {
+    state.selectedStairId = null;
+    state.selectedLightId = null;
+    state.selectedTokenId = null;
+    state.selectedWallIds = [];
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
+    state.selectedZoneId = null;
+    state.selectedAssetId = null;
+    state.selectedSoundId = null;
+  }
+  emit();
+}
+
+/** The entrance `id` with its underground. */
+export function entranceOf(id: string): { ug: Underground; e: Underground['entrances'][number]; found: boolean } | null {
+  for (const ug of state.scene.map.intent?.undergrounds ?? []) {
+    const e = ug.entrances.find((x) => x.id === id);
+    if (e) return { ug, e, found: entranceFound(id) };
+  }
+  return null;
+}
+
+/** Makes the entrance `id` secret or not, or leads it to another underground (Map Forge). One undoable step. */
+export function updateEntrance(id: string, patch: { secret?: boolean; underground?: string }): void {
+  const m = state.scene.map;
+  const hit = entranceOf(id);
+  if (state.layer !== 'map' || !hit) return;
+  const target = patch.underground ?? hit.ug.id;
+  if (!(m.intent?.undergrounds ?? []).some((u) => u.id === target)) return;
+  checkpoint();
+  const e = { ...hit.e, ...(patch.secret !== undefined ? { secret: patch.secret } : {}) };
+  m.intent = {
+    ...m.intent,
+    undergrounds: (m.intent?.undergrounds ?? []).map((u) => {
+      const rest = u.entrances.filter((x) => x.id !== id);
+      return { ...u, entrances: u.id === target ? [...rest, e] : rest };
+    }),
+  };
+  markDirty();
+  emit();
+}
+
+export function removeEntrance(id: string): void {
+  const m = state.scene.map;
+  if (state.layer !== 'map' || !entranceOf(id)) return;
+  checkpoint();
+  m.intent = { ...m.intent, undergrounds: (m.intent?.undergrounds ?? []).map((u) => ({ ...u, entrances: u.entrances.filter((x) => x.id !== id) })) };
+  if (state.selectedEntrance === id) state.selectedEntrance = null;
+  markDirty();
+  emit();
+}
+
+/** A secret entrance found in play, or hidden again (scene state, like a secret door's). One undoable step. */
+export function setEntranceFound(id: string, found: boolean): void {
+  const hit = entranceOf(id);
+  if (state.layer === 'map' || !hit?.e.secret || hit.found === found) return;
+  checkpoint();
+  const { [`${id}:found`]: _was, ...rest } = state.scene.openingsOpen;
+  state.scene.openingsOpen = found ? { ...rest, [`${id}:found`]: true } : rest;
+  if (found) log('log.entranceFound');
+  markDirty();
+  emit();
 }
 
 export function toggleDoor(id: string): void {
@@ -2141,7 +2283,10 @@ export function selectWall(id: string | null, toggle = false): void {
   const sel = state.selectedWallIds;
   if (id !== null) state.selectedAssetId = null;
   if (id !== null) state.selectedSoundId = null;
-  if (id !== null) state.selectedStairId = null;
+  if (id !== null) {
+    state.selectedStairId = null;
+    state.selectedEntrance = null;
+  }
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
@@ -3011,6 +3156,7 @@ export function selectPlacedAsset(id: string | null): void {
   if (id) {
     state.selectedSoundId = null;
     state.selectedStairId = null;
+    state.selectedEntrance = null;
     state.selectedWallIds = [];
     state.selectedWallLine = null;
     state.selectedOpening = null;
@@ -3604,7 +3750,10 @@ export function toggleCondition(id: string, c: Condition): void {
 export function selectToken(id: string | null): void {
   state.selectedTokenId = id;
   if (id) state.selectedSoundId = null;
-  if (id) state.selectedStairId = null;
+  if (id) {
+    state.selectedStairId = null;
+    state.selectedEntrance = null;
+  }
   emit();
 }
 
@@ -3655,7 +3804,10 @@ export function removeLight(id: string): void {
 export function selectLight(id: string | null): void {
   state.selectedLightId = id;
   if (id) state.selectedSoundId = null;
-  if (id) state.selectedStairId = null;
+  if (id) {
+    state.selectedStairId = null;
+    state.selectedEntrance = null;
+  }
   emit();
 }
 
@@ -4179,6 +4331,7 @@ export function selectSound(id: string | null): void {
   state.selectedSoundId = id;
   if (id) {
     state.selectedStairId = null;
+    state.selectedEntrance = null;
     state.selectedTokenId = null;
     state.selectedLightId = null;
     state.selectedAssetId = null;
@@ -4374,6 +4527,7 @@ export function selectZone(id: string | null): void {
   if (id) {
     state.selectedSoundId = null;
     state.selectedStairId = null;
+    state.selectedEntrance = null;
     state.selectedWallIds = [];
     state.selectedWallLine = null;
     state.selectedOpening = null;

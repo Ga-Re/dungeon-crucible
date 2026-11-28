@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { dmFramesBelow, fogAll, produceFrame, setTvScene, setTvStorey, setUnderground, setUndergroundFade, setWorkingStorey, setWorkspace, state, tvRasterBlocks, undergroundNow, undo } from './store';
+import { addEntrance, answerStairAsk, dmFramesBelow, entranceOf, fogAll, moveToken, produceFrame, removeEntrance, setEntranceFound, setTvScene, setTvStorey, setUnderground, setUndergroundFade, setWorkingStorey, setWorkspace, state, tvRasterBlocks, undergroundNow, undo, updateEntrance } from './store';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
@@ -101,5 +101,72 @@ describe('a cellar as an underground (E-62, A.8)', () => {
     const frame = dmFramesBelow({ centerX: 0, centerY: 0, zoom: 1, rotation: 0, width: 800, height: 600 })!;
     expect(frame.through).toBe(true);
     expect(frame.below![0]!.map.raster).not.toBeNull();
+  });
+});
+
+describe('entrances to an underground (A.8)', () => {
+  /** The hills with the cave an underground and an entrance at cells (8, 8)–(9, 9), saved; a scene on the TV. */
+  async function withEntrance(secret = false) {
+    await hills();
+    const cell = state.scene.map.grid.cellWidth;
+    expect(addEntrance({ x: 8 * cell, y: 8 * cell, w: cell, h: cell })).toBeNull();
+    expect(state.log[0]?.key).toBe('log.entranceNeedsUnderground');
+    setUnderground('cave', true);
+    const id = addEntrance({ x: 8 * cell, y: 8 * cell, w: cell, h: cell })!;
+    expect(entranceOf(id)?.ug.storey).toBe('cave');
+    if (secret) updateEntrance(id, { secret: true });
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    // The sample's two player characters, on the map itself.
+    state.scene.tokens.push(...createSampleScene().tokens.filter((t) => t.kind === 'pc'));
+    return { id, at: { x: 8.5 * cell, y: 8.5 * cell } };
+  }
+  const pcs = () => state.scene.tokens.filter((t) => t.kind === 'pc');
+
+  it('one step of undo to draw and to remove', async () => {
+    await hills();
+    setUnderground('cave', true);
+    const cell = state.scene.map.grid.cellWidth;
+    const id = addEntrance({ x: 0, y: 0, w: cell, h: cell })!;
+    removeEntrance(id);
+    expect(entranceOf(id)).toBeNull();
+    undo();
+    expect(entranceOf(id)).not.toBeNull();
+    undo();
+    expect(entranceOf(id)).toBeNull();
+  });
+
+  it('a figure set down in it is asked down, like on stairs; with all player characters below the TV follows with its fade', async () => {
+    const { at } = await withEntrance();
+    const frame = produceFrame(1);
+    expect(frame.below ?? []).toEqual([]);
+    for (const t of pcs()) {
+      moveToken(t.id, at, true);
+      expect(state.stairAsks.find((a) => a.tokenId === t.id)?.to).toBe('cave');
+      answerStairAsk(t.id, true);
+    }
+    expect(state.scene.tvStorey).toBe('cave');
+    expect(state.tvCut).toMatchObject({ play: 'fade', ms: 800 });
+    // From below, the same entrance leads up.
+    setWorkingStorey('cave');
+    const t = pcs()[0]!;
+    moveToken(t.id, { x: at.x + 1, y: at.y }, true);
+    expect(state.stairAsks.find((a) => a.tokenId === t.id)?.to).toBe('');
+  });
+
+  it('a secret one leads nowhere and tells the TV nothing until found; found is the scene\'s and saved', async () => {
+    const { id, at } = await withEntrance(true);
+    const t = pcs()[0]!;
+    moveToken(t.id, at, true);
+    expect(state.stairAsks).toEqual([]);
+    expect(JSON.stringify(produceFrame(1))).not.toContain(id);
+    setEntranceFound(id, true);
+    moveToken(t.id, { x: at.x + 1, y: at.y }, true);
+    expect(state.stairAsks.find((a) => a.tokenId === t.id)?.to).toBe('cave');
+    await saveCampaign();
+    const scene = [...files.entries()].find(([k]) => k.endsWith('.scene.json'));
+    expect(JSON.parse(scene![1]).doors[`${id}:found`]).toBe(true);
   });
 });

@@ -48,7 +48,7 @@ import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { softMask, SOFT_EDGE_CELLS, TableView, type FrameSource } from '../table/TableView';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
-  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dmFramesBelow, dmBelowRaster, undergroundNow, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   editableHere, shownInForge, activateAsset, placeHere, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -71,7 +71,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening',
 };
 
 type Drag =
@@ -94,8 +94,8 @@ type Drag =
   | { kind: 'leak-figure'; ox: number; oy: number }
   /** "Adjust picture": a cut dragged on the map (DC-022). */
   | { kind: 'crop'; a: Point; b: Point }
-  /** New stairs dragged over cells (E-44). */
-  | { kind: 'stair-rect'; a: Point; b: Point }
+  /** New stairs dragged over cells (E-44), or an entrance to an underground (A.8). */
+  | { kind: 'stair-rect' | 'entrance-rect'; a: Point; b: Point }
   | { kind: 'calib-box'; a: Point }
   | { kind: 'calib-move'; last: Point }
   | { kind: 'template'; shape: TemplateShape; a: Point; b: Point }
@@ -375,6 +375,7 @@ function DmMap() {
         else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
         else if (state.selectedStairId) removeStair(state.selectedStairId);
+        else if (state.selectedEntrance) removeEntrance(state.selectedEntrance);
       }
       // A selected placed asset (Map Forge): R / Shift+R turn by 15°, + / − scale, V next variant.
       const sel = state.selectedAssetId;
@@ -413,6 +414,7 @@ function DmMap() {
       selectedLightId: state.selectedLightId,
       selectedSoundId: state.selectedSoundId,
       soundGhost: state.placing?.at && isSoundRef(state.placing.next.path) ? state.placing.at : null,
+      entrances: state.ws === 'play' || state.layer === 'map' ? entranceMarks() : [],
       stairs: { list: stairsOn(state.scene.map.stairs ?? [], state.scene.map.storey ?? '').map((s) => ({ ...s, toName: storeyName(otherEnd(s, state.scene.map.storey ?? '')) || t('storey.ground') })), selected: state.selectedStairId },
       leakCheck: state.ws === 'forge' && state.leakCheck ? { figure: state.leakCheck.figure, sight: testFigureSight(), leaks: currentLeaks() } : null,
       measure: d?.kind === 'measure' ? { a: d.a, b: d.b, ft: gridDistanceFeet(state.scene.map.grid, d.a, d.b) } : null,
@@ -430,7 +432,7 @@ function DmMap() {
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
       // Stairs or a cut being dragged (DC-022): a dashed frame.
-      frameRect: d?.kind === 'stair-rect' ? cellRect(d.a, d.b) : d?.kind === 'crop'
+      frameRect: d?.kind === 'stair-rect' || d?.kind === 'entrance-rect' ? cellRect(d.a, d.b) : d?.kind === 'crop'
         ? { x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }
         : null,
       fogDraft,
@@ -631,6 +633,13 @@ function DmMap() {
             toggleDoor(door.id);
             return;
           }
+          // An entrance to an underground (A.8): selected, a secret one to be marked found.
+          const entrance = entranceUnder(p);
+          if (entrance) {
+            selectEntrance(entrance);
+            return;
+          }
+          if (state.selectedEntrance) selectEntrance(null);
         }
         selectToken(null);
         selectLight(null);
@@ -704,6 +713,13 @@ function DmMap() {
             return;
           }
           if (state.selectedStairId) selectStair(null);
+          // An entrance to an underground (A.8), like stairs.
+          const entrance = entranceUnder(p);
+          if (entrance) {
+            selectEntrance(entrance);
+            return;
+          }
+          if (state.selectedEntrance) selectEntrance(null);
         }
         const zone = zoneAt(p);
         selectZone(zone);
@@ -766,6 +782,9 @@ function DmMap() {
       case 'stair':
         drag.current = { kind: 'stair-rect', a: p, b: p };
         return;
+      case 'entrance':
+        drag.current = { kind: 'entrance-rect', a: p, b: p };
+        return;
       case 'calibrate': {
         // Inside the box: move it with the grid; elsewhere: drag a new box.
         const b = state.calibration?.box;
@@ -810,7 +829,7 @@ function DmMap() {
       if (!d.moved) checkpoint();
       d.moved = true;
       moveAssetTo(d.id, { x: p.x + d.ox, y: p.y + d.oy }, false);
-    } else if (d.kind === 'crop' || d.kind === 'stair-rect') {
+    } else if (d.kind === 'crop' || d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
       d.b = p;
     } else if (d.kind === 'leak-figure') {
       updateLeakCheck({ figure: { x: p.x + d.ox, y: p.y + d.oy } });
@@ -882,10 +901,11 @@ function DmMap() {
     } else if (d.kind === 'asset-turn') {
       const q = toWorld(e);
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
-    } else if (d.kind === 'stair-rect') {
+    } else if (d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
       // Whole cells: from the cell pressed to the cell let go (a click: one cell).
       const r = cellRect(d.a, d.b);
-      addStair(r);
+      if (d.kind === 'stair-rect') addStair(r);
+      else addEntrance(r);
     } else if (d.kind === 'crop') {
       // The cut lies inside the picture (its area starts at the map's origin).
       const m = state.scene.map;

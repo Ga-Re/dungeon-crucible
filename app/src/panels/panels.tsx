@@ -19,7 +19,7 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
@@ -263,6 +263,7 @@ function MapProperties() {
   const light = useStore((s) => s.scene.lights.find((l) => l.id === selLight));
   const selSound = useStore((s) => s.selectedSoundId);
   const selStair = useStore((s) => s.selectedStairId);
+  const selEntrance = useStore((s) => s.selectedEntrance);
   const selLine = useStore((s) => s.selectedWallLine?.id ?? null);
   const selOpening = useStore((s) => s.selectedOpening);
   const selRoom = useStore((s) => s.selectedRoom);
@@ -308,6 +309,8 @@ function MapProperties() {
         <WallLineProperties id={selLine} />
       ) : selStair ? (
         <StairProperties id={selStair} />
+      ) : selEntrance ? (
+        <EntranceProperties id={selEntrance} />
       ) : placedAsset ? (
         <PlacedAssetProperties id={placedAsset} />
       ) : walls.length > 0 ? (
@@ -416,6 +419,38 @@ function StairProperties({ id }: { id: string }) {
         <div className="seg">{(['n', 'e', 's', 'w'] as const).map((d) => <button key={d} className={stair.dir === d ? 'on' : ''} aria-pressed={stair.dir === d} onClick={() => updateStair(id, { dir: d })}>{({ n: '↑', e: '→', s: '↓', w: '←' } as const)[d]}</button>)}</div>
       </div>
       <button className="btn sm danger" onClick={() => removeStair(id)}><Icon name="trash" />{t('stair.remove')}</button>
+    </>
+  );
+}
+
+/**
+ * An entrance to an underground (A.8): where it leads, secret or not, and – in play – whether a
+ * secret one has been found (it leads nowhere and the TV learns nothing till then).
+ */
+function EntranceProperties({ id }: { id: string }) {
+  const { t } = useI18n();
+  const hit = useStore(() => entranceOf(id));
+  const forge = useStore((s) => s.layer === 'map');
+  const storeys = useStore((s) => s.scene.map.storeys ?? []);
+  const undergrounds = useStore((s) => s.scene.map.intent?.undergrounds ?? []);
+  if (!hit) return null;
+  const name = (storey: string) => storeys.find((s) => s.id === storey)?.name ?? storey;
+  return (
+    <>
+      <div className="row"><label>{t('entrance.title')}</label><span>{name(hit.ug.storey)}</span></div>
+      {forge && undergrounds.length > 1 && (
+        <div className="row"><label htmlFor="en-to">{t('entrance.to')}</label>
+          <select id="en-to" value={hit.ug.id} onChange={(e) => updateEntrance(id, { underground: e.target.value })}>
+            {undergrounds.map((u) => <option key={u.id} value={u.id}>{name(u.storey)}</option>)}
+          </select>
+        </div>
+      )}
+      {forge ? (
+        <div className="row"><label htmlFor="en-secret">{t('entrance.secret')}</label><input id="en-secret" type="checkbox" checked={hit.e.secret} onChange={(e) => updateEntrance(id, { secret: e.target.checked })} /></div>
+      ) : hit.e.secret && (
+        <div className="row"><label htmlFor="en-found">{t('entrance.found')}</label><input id="en-found" type="checkbox" checked={hit.found} onChange={(e) => setEntranceFound(id, e.target.checked)} /></div>
+      )}
+      {forge && <button className="btn sm danger" onClick={() => removeEntrance(id)}><Icon name="trash" />{t('entrance.remove')}</button>}
     </>
   );
 }

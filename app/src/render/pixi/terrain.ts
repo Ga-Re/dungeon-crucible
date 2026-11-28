@@ -238,7 +238,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   // Solid rock over everything of the ground it covers (E-92).
   const rock = createRockLayer();
   // Wall lines over the rock they may stand in (E-92).
-  const wallLines = createWallLineLayer();
+  const wallLines = createWallLineLayer(renderer);
   live.addChild(ground.view, cliffs, shade.view, above, rock.view, wallLines.view);
   /** How often the wall lines changed: baked blocks from before are due. */
   let wallBuilds = 0;
@@ -344,7 +344,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures) => {
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
-    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, lightAngle: s.lightAngle } : null, linePictures)) wallBuilds++;
+    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture });
     shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.

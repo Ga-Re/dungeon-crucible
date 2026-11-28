@@ -19,6 +19,8 @@ type Style = WallLine['style'];
 export interface WallLineLook {
   /** Width drawn, in cells. */
   readonly thickness: number;
+  /** How high it stands (ft): its cast shadow. */
+  readonly heightFt: number;
   /** Blocks sight (both ways). */
   readonly sight: boolean;
   /** Blocks movement (recorded for export and as a hint; the app moves tokens freely, E-92). */
@@ -26,14 +28,18 @@ export interface WallLineLook {
 }
 
 export const WALL_LINE_LOOKS: Record<Style, WallLineLook> = {
-  stone: { thickness: 0.25, sight: true, move: true },
-  brick: { thickness: 0.2, sight: true, move: true },
-  wood: { thickness: 0.15, sight: true, move: true },
-  palisade: { thickness: 0.35, sight: true, move: true },
-  fence: { thickness: 0.12, sight: false, move: true },
-  drystone: { thickness: 0.35, sight: false, move: true },
-  hedge: { thickness: 0.6, sight: true, move: true },
+  stone: { thickness: 0.25, heightFt: 10, sight: true, move: true },
+  brick: { thickness: 0.2, heightFt: 10, sight: true, move: true },
+  wood: { thickness: 0.15, heightFt: 8, sight: true, move: true },
+  palisade: { thickness: 0.35, heightFt: 10, sight: true, move: true },
+  fence: { thickness: 0.12, heightFt: 4, sight: false, move: true },
+  drystone: { thickness: 0.35, heightFt: 3, sight: false, move: true },
+  hedge: { thickness: 0.6, heightFt: 6, sight: true, move: true },
 };
+
+/** How high a castle wall and its towers stand (ft). */
+export const FORTIFIED_HEIGHT_FT = 25;
+export const TOWER_HEIGHT_FT = 35;
 
 /** A castle wall's width (cells): the wall walk between its battlements. */
 export const FORTIFIED_THICKNESS = 1;
@@ -208,4 +214,54 @@ export function tvWallLines(lines: readonly WallLine[], storey: string | undefin
   const pieces = clipWallLines(on, open, locked);
   const towers = on.flatMap((l) => towerPoints(l, grid)).filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]));
   return pieces.length || towers.length ? { lines: pieces, towers } : null;
+}
+
+/** A convex hull (Andrew's monotone chain), counter-clockwise in map coordinates. */
+function hull(points: readonly Point[]): Point[] {
+  const pts = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (pts.length < 3) return pts;
+  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: Point[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Point[] = [];
+  for (const p of [...pts].reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+/**
+ * The cast shadows of wall lines and towers (map px polygons): each segment's footprint (as wide as
+ * the line is thick) swept away from the sun by its height / tan(sun elevation) – the sun the
+ * terrain's shading uses – each tower's circle the same. `lightAngle`: where the light falls
+ * towards (degrees); `pxPerFt`: map px per ft.
+ */
+export function wallLineShadows(input: { lines: readonly TvWallLine[]; towers: readonly Point[] }, cell: number, pxPerFt: number, lightAngle: number, sunElevation: number, towerRadius: number): Point[][] {
+  const a = (lightAngle * Math.PI) / 180;
+  const dir = { x: Math.cos(a), y: Math.sin(a) };
+  const reach = (ft: number) => (ft * pxPerFt) / Math.tan(sunElevation);
+  const out: Point[][] = [];
+  for (const line of input.lines) {
+    const half = ((line.fortified ? FORTIFIED_THICKNESS : line.thickness) * cell) / 2;
+    const len = reach(line.fortified ? FORTIFIED_HEIGHT_FT : WALL_LINE_LOOKS[line.style].heightFt);
+    for (let i = 0; i + 1 < line.points.length; i++) {
+      const p = line.points[i]!;
+      const q = line.points[i + 1]!;
+      const l = Math.hypot(q.x - p.x, q.y - p.y);
+      if (l < 1e-6) continue;
+      const n = { x: (-(q.y - p.y) / l) * half, y: ((q.x - p.x) / l) * half };
+      const foot = [p, q].flatMap((c) => [{ x: c.x + n.x, y: c.y + n.y }, { x: c.x - n.x, y: c.y - n.y }]);
+      out.push(hull([...foot, ...foot.map((c) => ({ x: c.x + dir.x * len, y: c.y + dir.y * len }))]));
+    }
+  }
+  const towerLen = reach(TOWER_HEIGHT_FT);
+  for (const t of input.towers) {
+    const ring = Array.from({ length: 16 }, (_, k) => ({ x: t.x + Math.cos((k / 16) * Math.PI * 2) * towerRadius, y: t.y + Math.sin((k / 16) * Math.PI * 2) * towerRadius }));
+    out.push(hull([...ring, ...ring.map((c) => ({ x: c.x + dir.x * towerLen, y: c.y + dir.y * towerLen }))]));
+  }
+  return out;
 }

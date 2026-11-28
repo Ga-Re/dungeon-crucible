@@ -1409,7 +1409,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Raum, Höhlengang per Maus); 96 × 96 Felder: alle Wände 40 ms, beim Malen nur die geänderten Blöcke. Bench-Szene
   mit Felsriegel und Dungeon (gemauerte Säle und Gang, Höhlengang, runde Höhle): in 4K offscreen kostet der Fels
   nichts Messbares (2,5 ms je Bild mit und ohne). DM 2026-11-28: weiter.
-  ◐ **b)** Wandlinien (`core/build/wallLines.ts`): sieben Stile mit Dicke und Sicht (Stein, Ziegel, Holz, Palisade,
+  ✓ **b)** Wandlinien (`core/build/wallLines.ts`): sieben Stile mit Dicke und Sicht (Stein, Ziegel, Holz, Palisade,
   Hecke sperren; Zaun, Trockenmauer nicht; Bewegung nur gespeichert), Burgmauer mit Türmen an Ecken, Enden und alle
   höchstens 6 Felder; Zeichnen auf dem Viertelfeld-Raster mit 0/45/90° vom letzten Punkt (Alt beliebig), Klick auf den
   ersten Punkt schließt; Sichtwände je Segment. TV (E-85): nur die Stücke im Erkundeten, außerhalb unentdeckter
@@ -1419,8 +1419,10 @@ Branch: `feature/procedural-forge-phase-0`.
   Higgsfield (auf Weiß nachbearbeitet, freigestellt, nahtlos). Tab BAUEN: Wandlinie (Befehls-Panel Stil, Burgmauer;
   Doppelklick/Enter zeichnet, Esc nimmt den letzten Punkt); Auswählen: Punkt ziehen, Doppelklick setzt einen Punkt,
   Entf löscht Punkt oder Linie; Eigenschaften: Stil, Dicke, Burgmauer, Löschen. Geprüft: 921 Tests, Build mit
-  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Linien per Maus). Offen: Abnahme der Bilder und
-  der Bedienung durch den DM.
+  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Linien per Maus). DM 2026-11-28: passt, aber
+  der Schattenwurf fehlte – jetzt wirft jede Linie ihren Schatten von der Sonne des Geländes (50°, Lichtrichtung der
+  Karte) weg, so lang wie ihr Stil hoch ist (Mauern 10 ft, Holz 8, Hecke 6, Zaun 4, Trockenmauer 3, Burgmauer 25,
+  Türme 35); weich und einmal gedeckt (in eine eigene grobe Textur gezeichnet); im Fels-Untergrund keine Sonne.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

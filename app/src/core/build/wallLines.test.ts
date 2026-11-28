@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID, type GridConfig } from '../grid';
 import type { WallLine } from './intent';
-import { clipWallLines, shownWallLines, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallLineWalls } from './wallLines';
+import { clipWallLines, shownWallLines, wallLineShadows, snapWallPoint, towerPoints, WALL_LINE_LOOKS, wallLineWalls } from './wallLines';
 
 /**
  * Wall lines (E-48, E-64, E-92, Teil B §16.1, §17.2): thin walls and line structures drawn as
@@ -104,5 +104,25 @@ describe('wall lines on the TV (E-85, A.4)', () => {
     expect(piece!.points).toHaveLength(3);
     const [ring] = clipWallLines([line([[1, 1], [5, 1], [5, 4]], { closed: true })], [sq(0, 0, 1000, 1000)], []);
     expect(ring!.points).toHaveLength(4);
+  });
+});
+
+describe('cast shadows of wall lines', () => {
+  const shadowOf = (l: WallLine) => wallLineShadows({ lines: [{ points: l.points, style: l.style, thickness: l.thickness, fortified: !!l.fortified }], towers: [] }, 100, 20, 0, Math.PI / 4, 110);
+
+  it('a wall swept away from the sun by its height: light falling east, a 10 ft wall casts 10 ft east', () => {
+    const [poly] = shadowOf(line([[1, 1], [1, 5]]));
+    const xs = poly!.map((p) => p.x);
+    // 0.25 cells thick (12.5 px each side), 10 ft at 20 px per ft and 45° sun: 200 px.
+    expect(Math.min(...xs)).toBeCloseTo(87.5);
+    expect(Math.max(...xs)).toBeCloseTo(312.5);
+  });
+
+  it('lower styles cast shorter shadows; a castle wall and its towers longer ones', () => {
+    const width = (l: WallLine) => { const xs = shadowOf(l)[0]!.map((p) => p.x); return Math.max(...xs) - Math.min(...xs); };
+    expect(width(line([[1, 1], [1, 5]], { style: 'fence', thickness: 0.12 }))).toBeLessThan(width(line([[1, 1], [1, 5]])));
+    expect(width(line([[1, 1], [1, 5]], { fortified: true }))).toBeGreaterThan(width(line([[1, 1], [1, 5]])));
+    const tower = wallLineShadows({ lines: [], towers: [{ x: 0, y: 0 }] }, 100, 20, 0, Math.PI / 4, 110);
+    expect(Math.max(...tower[0]!.map((p) => p.x))).toBeCloseTo(110 + 700);
   });
 });

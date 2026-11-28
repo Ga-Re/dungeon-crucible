@@ -39,6 +39,8 @@ import { waterTextures, type WaterTextures } from '../build/waterTextures';
 import { scatterTextures, type ScatterTextures } from '../build/scatterTextures';
 import { createScatterLayer } from './scatterLayer';
 import { autoGetter, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
+import { SUBDIVISIONS } from '../../core/build/terrain/block';
+import { fromCellSpace } from '../../core/grid';
 import { waterfalls } from '../../core/build/terrain/water';
 import { createFloorLayer, floorTextures, type FloorTextures } from './floorLayer';
 import type { Point } from '../../core/geometry';
@@ -429,6 +431,16 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     return settled;
   };
 
+  /** `at` within the map's area only: the blocks reach beyond it, and nothing grows there. */
+  const insideArea = (s: TerrainShape, at: (px: number, py: number) => ReadonlyMap<number, number>) => {
+    const NONE: ReadonlyMap<number, number> = new Map();
+    const a = s.area;
+    return (px: number, py: number) => {
+      const p = fromCellSpace(s.grid, { x: px / SUBDIVISIONS, y: py / SUBDIVISIONS });
+      return p.x < a.x || p.y < a.y || p.x > a.x + a.width || p.y > a.y + a.height ? NONE : at(px, py);
+    };
+  };
+
   /** What the rules read of `s` (none over a picture: only what is painted shows there). */
   const ruleInput = (s: TerrainShape): RuleInput | null =>
     s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls) };
@@ -466,7 +478,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     // The details by the rules follow a moment after the last change (Teil B §4.9): painting stays fluid.
     const rules = settle(s);
     rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
-    ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: autoGetter(rules, ruleCache), blocks: rules.blocks } } : {}) });
+    ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
     if (scatter.set(rules ? objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown) : null, scatterPictures, s.grid.cellWidth)) wallBuilds++;
     // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
     const levelAt = (px: number, py: number) => {

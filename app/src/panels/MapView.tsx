@@ -62,7 +62,7 @@ import {
   selectRoom, roomsOf, ownTerrainShown, revealRoomAt, selectedRoomNow, roomEntryOf, orphanedRoomEntries,
   placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
   addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
-  acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand,
+  acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand, selectWaterAt, selectedWaterNow,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
@@ -78,7 +78,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody',
 };
 
 type Drag =
@@ -161,6 +161,7 @@ function DmMap() {
   const altHeld = useRef(false);
   /** "Quelle": the wheel's motion not yet a notch of width; the ghost as drawn, per river. */
   const wheelWidth = useRef(0);
+  const waterShown = useRef<{ body: unknown; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
   const riverShown = useRef<{ river: River; grid: GridConfig; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
 
   useEffect(() => {
@@ -449,7 +450,7 @@ function DmMap() {
       wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
       wallLineSelection: wallLineSelectionOf(),
       openingGhost: state.tool === 'opening' ? openingGhost(mouse.current) : null,
-      riverGhost: state.tool === 'source' ? riverGhostOf() : null,
+      riverGhost: state.tool === 'source' ? riverGhostOf() : state.tool === 'water-body' ? waterSelectionOf() : null,
       flowArrows: state.ws === 'forge' && (state.tool === 'flow' || (state.tool === 'terrain' && state.terrainCommand?.tool === 'water')) ? flowHintMarks().map((h) => ({ at: h, angle: h.angle })) : [],
       rooms: roomOverlayOf(),
       openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
@@ -483,6 +484,15 @@ function DmMap() {
       riverShown.current = { river: r, grid, ghost: { path: r.path, widths: r.widths.map((w) => w * grid.cellWidth), lakes: r.lakes.map(([x, y]) => supportPointPx(grid, x, y)), cell: grid.cellWidth } };
     }
     return riverShown.current.ghost;
+  };
+
+  /** "Wasserkörper" (E-93): the selected body's points, drawn as the river's lakes are. */
+  const waterSelectionOf = (): OverlayState['riverGhost'] => {
+    const sel = selectedWaterNow();
+    if (!sel) return null;
+    const grid = state.scene.map.grid;
+    if (waterShown.current?.body !== sel.body) waterShown.current = { body: sel.body, ghost: { path: [], widths: [], lakes: sel.points.map(([x, y]) => supportPointPx(grid, x, y)), cell: grid.cellWidth } };
+    return waterShown.current.ghost;
   };
 
   /** "Draw walls": the pieces so far and the one following the pointer (snapped as it will be). */
@@ -616,6 +626,10 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'water-body':
+        // "Wasserkörper" (E-93): the body clicked is selected.
+        selectWaterAt(p);
+        return;
       case 'source':
         // "Quelle" (E-93): a river proposed from here.
         updateSourceCommand({ at: p });

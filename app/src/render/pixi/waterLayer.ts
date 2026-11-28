@@ -13,7 +13,8 @@ import { BufferImageSource, Container, Geometry, Mesh, Shader, Texture } from 'p
 import { BLOCK_CELLS, BLOCK_POINTS, type RasterBlock } from '../../core/build/terrain/block';
 import type { CliffSource } from '../../core/build/terrain/cliffs';
 import { FIELD_BORDER, FIELD_SIDE } from '../../core/build/terrain/rock';
-import { findWater, flowArrow, flowField, waterField, type FoundWater, type WaterAt } from '../../core/build/terrain/water';
+import { findWater, flowArrow, flowField, waterField, winterAt, type FoundWater, type WaterAt } from '../../core/build/terrain/water';
+import type { WaterKind } from '../../core/build/terrainKeys';
 import { fromCellSpace, type GridConfig } from '../../core/grid';
 import { supportPointAt } from '../../core/build/terrain/groundTool';
 
@@ -23,6 +24,15 @@ export interface WaterLevel {
   readonly y: number;
   readonly levelFt: number | null;
   readonly flowing: boolean;
+  readonly kind: WaterKind;
+}
+
+/** A body's kind or level set by hand, told by a point in it (map px; the DM's, E-93). */
+export interface WaterSettingAt {
+  readonly x: number;
+  readonly y: number;
+  readonly kind?: WaterKind;
+  readonly levelFt?: number;
 }
 
 export interface WaterInput {
@@ -36,6 +46,10 @@ export interface WaterInput {
   readonly levels?: readonly WaterLevel[];
   /** Arrows for the flow on flat ground (map px, degrees in map coordinates; E-93). */
   readonly flowHints?: readonly FlowHintAt[];
+  /** Kinds and levels set by hand (the DM's; the TV takes `levels`). */
+  readonly settings?: readonly WaterSettingAt[];
+  /** The map's biomes by palette place: standing water freezes in Winter. */
+  readonly palette?: readonly (string | null)[];
 }
 
 /** An arrow for the flow: where (map px) and which way (degrees in map coordinates). */
@@ -53,14 +67,19 @@ export interface WaterBodies {
 }
 
 /** The bodies of `input`'s blocks with the DM's levels where given (`levels`): what both the water and the shading go by. */
-export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'levels' | 'grid' | 'flowHints'>): WaterBodies {
+export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'levels' | 'grid' | 'flowHints' | 'settings' | 'palette'>): WaterBodies {
   const arrows = (input.flowHints ?? []).map((h) => flowArrow(input.grid, h));
-  const found = findWater(input.source, input.stepFt, arrows);
-  const levels = new Map<number, { levelFt: number | null; flowing: boolean }>();
+  const settings = (input.settings ?? []).map((st) => {
+    const [px, py] = supportPointAt(input.grid, st);
+    return { px, py, ...(st.kind ? { kind: st.kind } : {}), ...(st.levelFt !== undefined ? { levelFt: st.levelFt } : {}) };
+  });
+  const cold = input.palette ? winterAt(input.source.blocks, input.grid, input.palette) : undefined;
+  const found = findWater(input.source, input.stepFt, arrows, { settings, ...(cold ? { cold } : {}) });
+  const levels = new Map<number, { levelFt: number | null; flowing: boolean; kind: WaterKind }>();
   for (const l of input.levels ?? []) {
     const [px, py] = supportPointAt(input.grid, l);
     const body = found.at(px, py);
-    if (body) levels.set(body.index, { levelFt: l.levelFt, flowing: l.flowing });
+    if (body) levels.set(body.index, { levelFt: l.levelFt, flowing: l.flowing, kind: l.kind });
   }
   const at: WaterAt = (px, py) => {
     const b = found.at(px, py);
@@ -69,7 +88,7 @@ export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'lev
   // Only the levels and the arrows: water painted on keeps the rest, block by block.
   const kinds = found.bodies.map((b) => {
     const l = levels.get(b.index) ?? b;
-    return l.flowing ? null : Math.round((l.levelFt ?? 0) * 16);
+    return [l.kind, l.flowing ? null : Math.round((l.levelFt ?? 0) * 16)];
   });
   // An arrow steers the whole body it lies in.
   const steering = arrows.map((a, i) => [found.at(a.px, a.py)?.index ?? -1, input.flowHints![i]!.angle]);
@@ -119,6 +138,11 @@ vec4 blend(sampler2D t, vec2 l) {
   vec4 d = texelFetch(t, i + ivec2(1, 1), 0);
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+// A of the four support points around: not blended – it is a kind and a flag; the highest (a dry point has 0).
+float kindBits(vec2 l) {
+  ivec2 i = min(ivec2(floor(l)) + ivec2(${FIELD_BORDER}), ivec2(${FIELD_SIDE - 2}));
+  return max(max(texelFetch(uField, i, 0).a, texelFetch(uField, i + ivec2(1, 0), 0).a), max(texelFetch(uField, i + ivec2(0, 1), 0).a, texelFetch(uField, i + ivec2(1, 1), 0).a));
+}
 // Two layers of fine noise at p: their height and slope.
 float waves(vec2 p, out vec2 grad) {
   float e = 0.05;
@@ -144,7 +168,29 @@ void main() {
   if (water <= 0.0) discard;
   float depth = f.g * 255.0 / 16.0;
   float shore = f.b * 255.0 / 31.0 / 4.0;
-  float flowing = step(0.5, f.a * 255.0);
+  // A: 1 where it flows plus 2 · the kind (clear, murky, bog, frozen, dry).
+  float a255 = floor(kindBits(vLocal) * 255.0 + 0.5);
+  float kind = floor(a255 / 2.0);
+  float flowing = mod(a255, 2.0);
+  if (kind > 3.5) {
+    // Dried up: a damp, darker bed, darkest where it was deepest; no waves.
+    float bed = water * mix(0.18, 0.4, smoothstep(0.0, 4.0, depth)) * (0.85 + 0.3 * n(vWorld / uCell * 3.0)) * smoothstep(0.0, 0.6, shore);
+    finalColor = vec4(vec3(0.16, 0.13, 0.1) * bed, bed);
+    return;
+  }
+  if (kind > 2.5) {
+    // Ice: pale and still, cracks of noise, snow drifted at the shore, frosty white at the very edge.
+    vec2 w = vWorld / uCell;
+    float crack = smoothstep(0.035, 0.0, abs(n(w * 1.7) - 0.5)) * 0.6 + smoothstep(0.03, 0.0, abs(n(w * 4.3 + 7.1) - 0.5)) * 0.35;
+    float drift = (1.0 - smoothstep(0.0, 0.9, shore)) * smoothstep(0.35, 0.7, n(w * 2.2) * 0.7 + n(w * 6.0) * 0.3 + (1.0 - smoothstep(0.0, 0.9, shore)) * 0.3);
+    vec3 ice = mix(vec3(0.72, 0.84, 0.9), vec3(0.5, 0.66, 0.76), smoothstep(0.0, 8.0, depth)) * (0.94 + 0.12 * n(w * 9.0));
+    ice = mix(ice, vec3(0.92, 0.96, 0.99), clamp(crack, 0.0, 1.0) * 0.8);
+    ice = mix(ice, vec3(0.95, 0.97, 0.99), drift);
+    // Thin and grey-clear at the shore, so its edge runs out instead of showing the mask.
+    float ia = water * mix(0.35, 0.94, smoothstep(0.0, 0.45, shore));
+    finalColor = vec4(ice * ia, ia);
+    return;
+  }
   vec2 w = vWorld / uCell;
   float wave;
   vec2 grad;
@@ -183,8 +229,11 @@ void main() {
     flowSpeed = speed;
   }
   float deep = smoothstep(0.0, 9.0, depth);
-  vec3 shallowC = vec3(0.33, 0.58, 0.55);
-  vec3 deepC = vec3(0.06, 0.18, 0.24);
+  // Clear: turquoise to deep blue-green; murky: dull green-brown; bog: dark peaty brown.
+  vec3 shallowC = kind < 0.5 ? vec3(0.33, 0.58, 0.55) : kind < 1.5 ? vec3(0.4, 0.46, 0.33) : vec3(0.27, 0.22, 0.13);
+  vec3 deepC = kind < 0.5 ? vec3(0.06, 0.18, 0.24) : kind < 1.5 ? vec3(0.16, 0.2, 0.13) : vec3(0.09, 0.07, 0.04);
+  // Murky and bog water hide the ground sooner.
+  float seeThrough = kind < 0.5 ? 0.0 : kind < 1.5 ? 0.25 : 0.4;
   vec3 c = mix(shallowC, deepC, deep);
   c *= mix(0.95, 0.92, flowing) + mix(0.1, 0.16, flowing) * wave;
   float glint = smoothstep(0.55, 0.95, dot(normalize(grad + 1e-4), -uLight)) * smoothstep(0.02, 0.12, length(grad));
@@ -194,7 +243,9 @@ void main() {
   float foam = edge * smoothstep(0.62 - edge * 0.45, 0.72 - edge * 0.45, froth) + flowing * smoothstep(0.6, 0.72, froth) * (0.25 + 0.45 * flowSpeed);
   c = mix(c, vec3(0.86, 0.9, 0.88), clamp(foam, 0.0, 1.0) * 0.7);
   // Shallow water lets the ground show through; running water is stirred up and shows less of it.
-  float alpha = water * mix(mix(0.4, 0.74, flowing), 0.93, smoothstep(0.0, 3.0, depth));
+  float alpha = water * mix(max(mix(0.4, 0.74, flowing), 0.4 + seeThrough * 1.2), 0.93, smoothstep(0.0, 3.0, depth));
+  // Murky and bog water run out softly at the shore (clear water is see-through there anyway).
+  alpha *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.4, shore)), step(0.5, kind));
   alpha = max(alpha, clamp(foam, 0.0, 1.0) * 0.8 * water);
   finalColor = vec4(c * alpha, alpha);
 }`;
@@ -252,7 +303,7 @@ export function createWaterLayer(): WaterLayer {
   return {
     view,
     set(input, given) {
-      const key = input ? JSON.stringify([input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.source.missingIsUnknown]) : '';
+      const key = input ? JSON.stringify([input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.source.missingIsUnknown]) : '';
       if (key === shownKey && input?.source.blocks === shownBlocks) return false;
       shownKey = key;
       shownBlocks = input?.source.blocks ?? null;

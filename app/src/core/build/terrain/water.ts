@@ -10,11 +10,17 @@
  * The flow (package b): downhill along the body's smoothed slope, faster the steeper; where the
  * ground is flat, the DM's arrows (`flowHints`) steer it, and water on flat ground (no deeper than
  * `STAND_TOLERANCE_FT`) with an arrow in it flows – a lake keeps its level.
+ *
+ * Set by hand (package d): a body's kind and level, told by a point in it. A level set makes it
+ * stand there. Unset, a body is clear – frozen when it stands where it is cold (the biome Winter);
+ * brooks stay open.
  * Where water lies at a cliff's top it falls: a waterfall along that run of the cliff line. Pure.
  */
-import { toCellSpace, type GridConfig } from '../../grid';
+import { fromCellSpace, toCellSpace, type GridConfig } from '../../grid';
+import { biomeWeightsAtPx } from './groundSample';
 import type { Pt } from '../geom/contours';
 import { BLOCK_POINTS, SUBDIVISIONS, type RasterBlock } from './block';
+import { WATER_KINDS, type WaterKind } from '../terrainKeys';
 import type { CliffLine, CliffSource } from './cliffs';
 import { RELIEF_PER_FT } from './heightTool';
 import { FIELD_BORDER, FIELD_SIDE } from './rock';
@@ -58,6 +64,7 @@ export interface WaterBody {
   /** Standing: the level (ft); flowing: none. */
   readonly levelFt: number | null;
   readonly flowing: boolean;
+  readonly kind: WaterKind;
   /** Support points spread over it, to tell it by (at most `SAMPLES`). */
   readonly samples: readonly (readonly [number, number])[];
 }
@@ -66,6 +73,8 @@ export interface FoundWater {
   readonly bodies: readonly WaterBody[];
   /** The body at support point (px, py); none: no water there. */
   at(px: number, py: number): WaterBody | null;
+  /** The support points of body `index`. */
+  points(index: number): [number, number][];
   /** Which way and how fast the water at support point (px, py) runs: a unit direction (support point space) and 0–1; none: no water there. */
   flow(px: number, py: number): readonly [number, number, number] | null;
 }
@@ -98,10 +107,27 @@ export function reader(source: CliffSource, stepFt: number) {
   return point;
 }
 
-/** The water bodies of `source`: per step, standing at their spill point or flowing; `arrows` steer the flow on flat ground. */
-export function findWater(source: CliffSource, stepFt: number, arrows: readonly FlowArrow[] = []): FoundWater {
+/** A body's kind or level set by hand (E-93), told by a support point in it. */
+export interface WaterSetting {
+  readonly px: number;
+  readonly py: number;
+  readonly kind?: WaterKind;
+  readonly levelFt?: number;
+}
+
+/** What else decides the bodies: the settings by hand, and where it is cold enough for standing water to freeze. */
+export interface WaterRules {
+  readonly settings?: readonly WaterSetting[];
+  readonly cold?: (px: number, py: number) => boolean;
+}
+
+/**
+ * The water bodies of `source`: per step, standing at their spill point or flowing; `arrows` steer
+ * the flow on flat ground; `rules` the kinds and levels.
+ */
+export function findWater(source: CliffSource, stepFt: number, arrows: readonly FlowArrow[] = [], rules: WaterRules = {}): FoundWater {
   const keys = [...source.blocks.keys()].map((k) => k.split('_').map(Number) as [number, number]);
-  if (!keys.length) return { bodies: [], at: () => null, flow: () => null };
+  if (!keys.length) return { bodies: [], at: () => null, points: () => [], flow: () => null };
   const bx0 = Math.min(...keys.map(([x]) => x));
   const by0 = Math.min(...keys.map(([, y]) => y));
   const x0 = bx0 * BLOCK_POINTS;
@@ -158,7 +184,7 @@ export function findWater(source: CliffSource, stepFt: number, arrows: readonly 
     const flowing = below * 2 < members.length;
     const every = Math.max(1, Math.ceil(members.length / SAMPLES));
     const samples = members.filter((_, n) => n % every === 0).map((i) => [x0 + (i % w), y0 + Math.floor(i / w)] as const);
-    bodies.push({ index: id, levelFt: flowing ? null : level, flowing, samples });
+    bodies.push({ index: id, levelFt: flowing ? null : level, flowing, kind: 'clear', samples });
     shallow.push(level - Math.min(...members.map((i) => height[i]!)) <= STAND_TOLERANCE_FT);
   }
   // The arrows by the body they lie in; water on flat ground with one flows, a lake keeps its level.
@@ -173,6 +199,22 @@ export function findWater(source: CliffSource, stepFt: number, arrows: readonly 
     const b = bodies[id]!;
     if (!b.flowing && shallow[id]) bodies[id] = { ...b, levelFt: null, flowing: true };
   }
+  // Set by hand: a level makes a body stand there; then the kinds – unset, standing water freezes where it is cold.
+  const set = new Map<number, WaterSetting>();
+  for (const st of rules.settings ?? []) {
+    const x = st.px - x0;
+    const y = st.py - y0;
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    const id = part[y * w + x]!;
+    if (id >= 0 && !set.has(id)) set.set(id, st);
+  }
+  bodies.forEach((b, id) => {
+    const st = set.get(id);
+    const standing = st?.levelFt !== undefined ? { levelFt: st.levelFt, flowing: false } : { levelFt: b.levelFt, flowing: b.flowing };
+    const [sx, sy] = b.samples[0]!;
+    const kind = st?.kind ?? (!standing.flowing && rules.cold?.(sx, sy) ? 'frozen' : 'clear');
+    bodies[id] = { ...b, ...standing, kind };
+  });
   // Worked out only when asked for: finding the bodies alone needs no flow.
   let flow: Float32Array | null = null;
   return {
@@ -183,6 +225,11 @@ export function findWater(source: CliffSource, stepFt: number, arrows: readonly 
       if (x < 0 || y < 0 || x >= w || y >= h) return null;
       const id = part[y * w + x]!;
       return id >= 0 ? bodies[id]! : null;
+    },
+    points(index) {
+      const out: [number, number][] = [];
+      for (let i = 0; i < part.length; i++) if (part[i] === index) out.push([x0 + (i % w), y0 + Math.floor(i / w)]);
+      return out;
     },
     flow(px, py) {
       const x = px - x0;
@@ -295,13 +342,14 @@ function smooth(e0: number, e1: number, v: number): number {
   return x * x * (3 - 2 * x);
 }
 
-/** What the field needs to know of the body at a point: its level (none: flowing). */
-export type WaterAt = (px: number, py: number) => Pick<WaterBody, 'levelFt' | 'flowing'> | null;
+/** What the field needs to know of the body at a point: its level (none: flowing) and kind. */
+export type WaterAt = (px: number, py: number) => Pick<WaterBody, 'levelFt' | 'flowing' | 'kind'> | null;
 
 /**
  * What the water of block (bx, by) is drawn from: RGBA per support point (with a border of one from
  * the neighbours) – R the water (0–255), G the depth (1/16 ft, at most 255), B the distance to the
- * shore (quarter cells · 31, at most `SHORE_REACH` · 31), A 1 where it flows. `bodyAt` gives the
+ * shore (quarter cells · 31, at most `SHORE_REACH` · 31), A 1 where it flows plus 2 · its kind's
+ * place in `WATER_KINDS`. `bodyAt` gives the
  * body at a point (its level).
  */
 export function waterField(source: CliffSource, stepFt: number, bx: number, by: number, bodyAt: WaterAt): Uint8Array {
@@ -358,7 +406,7 @@ export function waterField(source: CliffSource, stepFt: number, bx: number, by: 
       const depth = !body ? 0 : body.flowing || body.levelFt === null ? FLOW_DEPTH_FT : Math.max(0, body.levelFt - heights[i]!);
       out[o + 1] = Math.min(255, Math.round(depth * 16));
       out[o + 2] = Math.min(r * 31, Math.round(dist[i]! * 31));
-      out[o + 3] = body?.flowing ? 1 : 0;
+      out[o + 3] = (body?.flowing ? 1 : 0) + 2 * WATER_KINDS.indexOf(body?.kind ?? 'clear');
     }
   return out;
 }
@@ -377,6 +425,16 @@ export function flowField(found: Pick<FoundWater, 'flow'>, bx: number, by: numbe
       out[o + 2] = Math.round((f?.[2] ?? 0) * 255);
     }
   return out;
+}
+
+/** Where standing water freezes on its own (E-93): where the biome Winter holds at least half. */
+export function winterAt(blocks: ReadonlyMap<string, RasterBlock>, grid: GridConfig, palette: readonly (string | null)[]): ((px: number, py: number) => boolean) | undefined {
+  const slots = palette.flatMap((b, k) => (b === 'winter' ? [k] : []));
+  if (!slots.length) return undefined;
+  return (px, py) => {
+    const w = biomeWeightsAtPx(blocks, grid, fromCellSpace(grid, { x: px / SUBDIVISIONS, y: py / SUBDIVISIONS }));
+    return slots.reduce((sum, k) => sum + (w[k] ?? 0), 0) >= 0.5;
+  };
 }
 
 /** Whether water lies at the support point nearest to `p` (map px). */
@@ -407,10 +465,10 @@ const FALL_REACH = 0.35;
 
 /**
  * Where water lies at a cliff's top it falls (Teil B §12.3): the runs of the lines with water a
- * little into their upper side, a point longer at either end so the fall covers the water's width,
- * and `margin` (map px) further for the wet rock beside it.
+ * little into their upper side (`holds`: water that can fall – not ice), a point longer at either
+ * end so the fall covers the water's width, and `margin` (map px) further for the wet rock beside it.
  */
-export function waterfalls(lines: readonly CliffLine[], source: CliffSource, grid: GridConfig, margin = 0): Waterfall[] {
+export function waterfalls(lines: readonly CliffLine[], source: CliffSource, grid: GridConfig, margin = 0, holds: (p: Pt) => boolean = (p) => waterAtPx(source, grid, p)): Waterfall[] {
   const reach = grid.cellWidth * FALL_REACH;
   const out: Waterfall[] = [];
   const wetAt = (pts: readonly Pt[], i: number, closed: boolean) => {
@@ -418,7 +476,7 @@ export function waterfalls(lines: readonly CliffLine[], source: CliffSource, gri
     const a = pts[closed ? (i - 1 + k) % k : Math.max(0, i - 1)]!;
     const b = pts[closed ? (i + 1) % k : Math.min(k - 1, i + 1)]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return waterAtPx(source, grid, { x: pts[i]!.x + ((b.y - a.y) / len) * reach, y: pts[i]!.y - ((b.x - a.x) / len) * reach });
+    return holds({ x: pts[i]!.x + ((b.y - a.y) / len) * reach, y: pts[i]!.y - ((b.x - a.x) / len) * reach });
   };
   lines.forEach((line, n) => {
     let pts = line.points;

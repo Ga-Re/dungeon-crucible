@@ -3,7 +3,7 @@
 // how the terrain is drawn. Developer tool: its text is English on purpose.
 import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
-import type { RockLook, TerrainBiome } from '../core/build/terrainKeys';
+import type { RockLook, TerrainBiome, WaterKind } from '../core/build/terrainKeys';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
 import type { FloorChoice } from '../core/build/floors';
 import { findRooms } from '../core/build/rooms';
@@ -35,6 +35,8 @@ export interface VisualScene {
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
   readonly openingState?: Readonly<Record<string, boolean>>;
+  /** Kinds of water bodies set by hand (E-93): map px. */
+  readonly waterSettings?: readonly { readonly x: number; readonly y: number; readonly kind?: WaterKind; readonly levelFt?: number }[];
   /** Arrows for the flow on flat ground (E-93): map px, degrees. */
   readonly flowHints?: readonly { readonly x: number; readonly y: number; readonly angle: number }[];
 }
@@ -90,6 +92,18 @@ function falls(): TerrainState {
   t = paintWater(t, 'map', brushWeights([c(0, 10), c(14, 10)], 1.5, 0.2, GRID), false);
   return t;
 }
+
+/** Ponds (E-93): six hollows of fine height filled with water, each to be set to a kind. */
+function ponds(biome: TerrainBiome = 'temperate'): TerrainState {
+  let t = emptyTerrain([biome]);
+  for (const [x, y] of PONDS) {
+    t = paintRelief(t, 'map', brushWeights([c(x, y)], 4, 0.8, GRID), 'lower', { amountFt: 5, strength: 1, startFt: 0 });
+    t = paintWater(t, 'map', brushWeights([c(x, y)], 3, 0.2, GRID), false);
+  }
+  return t;
+}
+const PONDS = [[3, 3.5], [7, 3.5], [11, 3.5], [3, 10], [7, 10], [11, 10]] as const;
+const KINDS: WaterKind[] = ['clear', 'murky', 'bog', 'frozen', 'dry', 'clear'];
 
 /** The river of `falls` steered to the right on flat ground (E-93). */
 const FLOW_RIGHT = [{ x: 2 * CELL, y: 10 * CELL, angle: 0 }, { x: 12 * CELL, y: 10 * CELL, angle: 0 }];
@@ -182,6 +196,9 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'waterfall-close': () => ({ terrain: falls(), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 3 * CELL, zoom: 512 / (2.5 * CELL), rotation: 0 } }),
   'water-flow': () => ({ ...small(falls()), flowHints: FLOW_RIGHT }),
   'water-flow-close': () => ({ ...small(falls()), flowHints: FLOW_RIGHT, camera: { centerX: 7 * CELL, centerY: 10 * CELL, zoom: 512 / (4 * CELL), rotation: 0 } }),
+  // Kinds of water (E-93): clear, murky, bog; frozen, dried up, clear again; in Winter the clear ones freeze by themselves.
+  'water-kinds': () => ({ ...small(ponds()), waterSettings: PONDS.map(([x, y], i) => ({ x: x * CELL, y: y * CELL, kind: KINDS[i]! })) }),
+  'water-winter': () => small(ponds('winter')),
   // Wall lines (E-92): every style, a castle wall with towers.
   'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
   'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),

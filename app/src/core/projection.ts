@@ -21,7 +21,7 @@ import type { Point } from './geometry';
 import { clipWallLines, tvWallLines, type TvWallLine } from './build/wallLines';
 import { tvOpenings, type PlacedOpening } from './build/openings';
 import type { FloorChoice } from './build/floors';
-import { ROOM_FLOORS } from './build/terrainKeys';
+import { ROOM_FLOORS, WATER_KINDS, type WaterKind } from './build/terrainKeys';
 
 export const FRAME_VERSION = 11;
 
@@ -119,11 +119,11 @@ export const StoreyFrameSchema = z.object({
     /** Rooms' own floors (E-92): their outlines cut to what the players explored, outside undiscovered secret areas. */
     floors: z.array(z.object({ kind: z.enum(ROOM_FLOORS), polygons: z.array(polygonSchema).max(500), along: z.enum(['x', 'y']) })).max(2000),
     /**
-     * Water (E-93): per body explored, a point in it with its level (none: flowing) and the arrows
+     * Water (E-93): per body explored, a point in it with its level (none: flowing), its kind and the arrows
      * for its flow that lie in what was explored – its shape the TV takes from its blocks; no ids.
      */
     water: z
-      .array(z.object({ x: z.number(), y: z.number(), levelFt: z.number().nullable(), flowing: z.boolean(), flow: z.array(z.object({ x: z.number(), y: z.number(), angle: z.number() })).max(200) }))
+      .array(z.object({ x: z.number(), y: z.number(), levelFt: z.number().nullable(), flowing: z.boolean(), kind: z.enum(WATER_KINDS), flow: z.array(z.object({ x: z.number(), y: z.number(), angle: z.number() })).max(200) }))
       .max(2000),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
     openings: z
@@ -221,7 +221,7 @@ export interface ProjectionOptions {
   /** Wall lines (cut at their openings, a secret door not found left whole) and openings as the DM's side worked them out (E-92); the TV gets what it may know of them. */
   structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[]; floors: readonly FloorChoice[] } | null;
   /** The water bodies as the DM worked them out (E-93): points spread over each (map px), its level (none: flowing), the arrows for the flow in it. */
-  water?: readonly { samples: readonly Point[]; levelFt: number | null; flowing: boolean; hints: readonly { x: number; y: number; angle: number }[] }[] | null;
+  water?: readonly { samples: readonly Point[]; levelFt: number | null; flowing: boolean; kind: WaterKind; hints: readonly { x: number; y: number; angle: number }[] }[] | null;
   raster?: { stepFt: 5 | 10 | 15 | 20; palette: readonly (TerrainBiome | null)[]; perspective: number; erosion: boolean; lightAngle: number; rockGround: boolean; rockVoid: boolean; rockLook: RockLook; blocks: Readonly<Record<string, string>> } | null;
 }
 
@@ -267,7 +267,7 @@ function tvWater(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['water'
   const known = (q: Point) => isInside(open, [q.x, q.y]) && !isInside(locked, [q.x, q.y]);
   return o.water.flatMap((b) => {
     const p = b.samples.find(known);
-    return p ? [{ x: p.x, y: p.y, levelFt: b.levelFt, flowing: b.flowing, flow: b.hints.filter(known).slice(0, 200).map((h) => ({ x: h.x, y: h.y, angle: h.angle })) }] : [];
+    return p ? [{ x: p.x, y: p.y, levelFt: b.levelFt, flowing: b.flowing, kind: b.kind, flow: b.hints.filter(known).slice(0, 200).map((h) => ({ x: h.x, y: h.y, angle: h.angle })) }] : [];
   });
 }
 

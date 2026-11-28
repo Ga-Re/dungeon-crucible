@@ -1517,6 +1517,14 @@ Branch: `feature/procedural-forge-phase-0`.
   der Karte, nicht auf nicht lesbarem Gelände. Geprüft: 1011 Tests (gerades Gefälle, Tal, Senke, zwei Senken
   hintereinander, Klippe, Wasser, Länge), Build, echte App (Ghost, Enter malt, Wasserfall an der Klippe). Offen:
   Abnahme durch den DM.
+  ◐ **d)** Teil 1 – Typ und Spiegel von Hand, Eis: `waterBodies` (Karte v17) setzt je Körper über einen Ankerpunkt
+  Typ (klar, trüb, Moor, gefroren, ausgetrocknet) und Spiegel; ein gesetzter Spiegel lässt den Körper dort stehen,
+  ein Punkt ohne Wasser bleibt verwaist in der Datei. Ungesetzt ist Wasser klar; im Biom Winter frieren stehende
+  Gewässer von selbst, Bäche bleiben offen. Werkzeug „Wasserkörper“ im Tab WASSER: Klick wählt den Körper (hervorgehoben),
+  Typ und Spiegel in den Eigenschaften, je ein Undo-Schritt. Darstellung im Shader: trüb grünbraun, Moor dunkelbraun
+  (beide decken mehr), Eis hell mit Rissen und Schneeverwehungen am Ufer, ausgetrocknet ein feuchtes dunkles Bett; Eis
+  und trockene Betten stürzen nicht als Wasserfall. TV: je erkundetem Körper auch der Typ. Geprüft: 1017 Tests, Build,
+  Bildvergleiche (zwei neue Szenen: Arten, Winter), echte App. Offen in d: Ufer-Saum, Klang, Texturen mit Higgsfield.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

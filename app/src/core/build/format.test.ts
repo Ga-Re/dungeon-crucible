@@ -42,6 +42,7 @@ const intent = {
   rooms: [{ id: 'rm-a', x: 140, y: 140, name: 'Crypt', floor: 'wood' as const }],
   // Version 17 (E-93).
   flowHints: [{ id: 'fl-a', x: 300, y: 200, angle: 45 }],
+  waterBodies: [{ id: 'wb-a', x: 320, y: 220, kind: 'murky' as const, levelFt: 4 }],
 };
 const INTENT_KEYS = Object.keys(intent) as (keyof typeof intent)[];
 const pickIntent = (m: Record<string, unknown>) => Object.fromEntries(INTENT_KEYS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]));
@@ -111,6 +112,15 @@ describe('map file version 17: flow hints (E-93)', () => {
     expect(r.ok && r.value.flowHints).toEqual([hint]);
     expect(intentIds({ flowHints: [hint] })).toEqual(['fl-a']);
     expect(readDocument('map', MapSidecarSchema, JSON.stringify({ ...v16(), schemaVersion: 17, flowHints: [{ ...hint, angle: 'north' }] })).ok).toBe(false);
+  });
+
+  it('a water body set by hand: a point, its kind and level, each optional; only the kinds there are', () => {
+    const body = { id: 'wb-a', x: 10, y: 20, kind: 'frozen', levelFt: -2 };
+    const doc = (b: object) => JSON.stringify({ ...v16(), schemaVersion: 17, waterBodies: [b] });
+    expect(readDocument('map', MapSidecarSchema, doc(body)).ok).toBe(true);
+    expect(readDocument('map', MapSidecarSchema, doc({ id: 'wb-b', x: 0, y: 0 })).ok).toBe(true);
+    expect(readDocument('map', MapSidecarSchema, doc({ ...body, kind: 'lava' })).ok).toBe(false);
+    expect(intentIds({ waterBodies: [{ id: 'wb-a', x: 0, y: 0 }] })).toEqual(['wb-a']);
   });
 });
 

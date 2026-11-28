@@ -161,6 +161,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'terrain:water', icon: 'water', label: 'tool.water' },
               { id: 'terrain:source', icon: 'source', label: 'tool.source' },
               { id: 'terrain:flow', icon: 'flow', label: 'tool.flow' },
+              { id: 'terrain:waterBody', icon: 'select', label: 'tool.waterBody' },
             ],
           },
         ],

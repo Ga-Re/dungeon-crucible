@@ -43,6 +43,7 @@ async function main() {
     rockLook: scene.rock?.look ?? 'rock',
     ...(scene.floors ? { floors: scene.floors } : {}),
     ...(scene.flowHints ? { flowHints: scene.flowHints } : {}),
+    ...(scene.waterSettings ? { waterSettings: scene.waterSettings } : {}),
     ...structures(scene),
     lightAngle: 45,
     area: { x: 0, y: 0, ...scene.map },

@@ -22,6 +22,10 @@ export const WALL_LINE_STYLES = ['stone', 'brick', 'wood', 'palisade', 'fence', 
 export const OPENING_KINDS = ['door', 'double-door', 'portcullis', 'window', 'arrow-slit', 'archway', 'breach'] as const;
 
 /** A room's floor (E-92): stone slabs, floorboards, or the natural ground of a cave. */
+/** What a body of water is (E-93): clear, murky, bog water, frozen, dried up. */
+export const WATER_KINDS = ['clear', 'murky', 'bog', 'frozen', 'dry'] as const;
+export type WaterKind = (typeof WATER_KINDS)[number];
+
 export const ROOM_FLOORS = ['flagstone', 'wood', 'cave'] as const;
 
 /** Height of one step (E-46). */

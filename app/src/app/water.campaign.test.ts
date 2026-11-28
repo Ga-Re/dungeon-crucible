@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { acceptSource, cancelSource, sourceGhost, startSourceCommand, updateSourceCommand, addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
+import { selectWaterAt, selectedWaterNow, startWaterBodyTool, updateSelectedWater, acceptSource, cancelSource, sourceGhost, startSourceCommand, updateSourceCommand, addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -127,7 +127,7 @@ describe('water (E-93)', () => {
     expect(state.tool).toBe('source');
     expect(sourceGhost()).toBeNull();
     // On the basin's rim: it runs down into the basin and fills it.
-    updateSourceCommand({ at: { x: 2 * grid.cellWidth, y: 6 * grid.cellHeight }, widthCells: 1 });
+    updateSourceCommand({ at: { x: 2 * grid.cellWidth, y: 6 * grid.cellHeight }, widthCells: 1, seed: 1 });
     const river = sourceGhost()!;
     expect(river.path.length).toBeGreaterThan(1);
     expect(river.lakes.length).toBeGreaterThan(0);
@@ -150,5 +150,35 @@ describe('water (E-93)', () => {
     expect(state.tool).toBe('source');
     cancelSource();
     expect(state.tool).toBe('select');
+  });
+
+  it('"Wasserkörper": a click selects a body; its kind and level set by hand – each one step of undo; as found again, the entry goes; the TV gets the kind', async () => {
+    const grid = await basin();
+    paint(grid);
+    startWaterBodyTool();
+    expect(state.tool).toBe('water-body');
+    selectWaterAt({ x: 1 * grid.cellWidth, y: 1 * grid.cellHeight });
+    expect(selectedWaterNow()).toBeNull();
+    const at = { x: 6 * grid.cellWidth, y: 6 * grid.cellHeight };
+    selectWaterAt(at);
+    const found = selectedWaterNow()!;
+    expect(found.body.kind).toBe('clear');
+    expect(found.entry).toBeNull();
+    expect(found.points.length).toBeGreaterThan(50);
+    updateSelectedWater({ kind: 'bog' });
+    updateSelectedWater({ levelFt: -1.1 });
+    expect(state.scene.map.intent?.waterBodies).toEqual([expect.objectContaining({ x: at.x, y: at.y, kind: 'bog', levelFt: -1 })]);
+    expect(selectedWaterNow()!.body).toMatchObject({ kind: 'bog', levelFt: -1 });
+    undo();
+    expect(state.scene.map.intent?.waterBodies?.[0]?.levelFt).toBeUndefined();
+    updateSelectedWater({ kind: null });
+    expect(state.scene.map.intent?.waterBodies).toBeUndefined();
+    updateSelectedWater({ kind: 'murky' });
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    applyFogArea(rectPolygon(0, 0, 12 * grid.cellWidth, 12 * grid.cellHeight), 'reveal');
+    expect(produceFrame(1).map.water[0]).toMatchObject({ kind: 'murky' });
   });
 });

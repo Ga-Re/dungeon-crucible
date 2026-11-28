@@ -4,7 +4,7 @@ import { FIELD_BORDER, FIELD_SIDE } from './rock';
 import { emptyTerrain, pointOf, setPoints, shownStack, type TerrainState } from './state';
 import { brushWeights } from './groundTool';
 import { lassoPoints } from './stepTool';
-import { findWater, flowField, paintWater, waterfalls, waterField, WATER_ON, FLOW_DEPTH_FT, SHORE_REACH } from './water';
+import { findWater, winterAt, flowField, paintWater, waterfalls, waterField, WATER_ON, FLOW_DEPTH_FT, SHORE_REACH } from './water';
 import { cliffLines } from './cliffs';
 
 /**
@@ -252,5 +252,40 @@ describe('waterfalls (E-93, Teil B §12.3)', () => {
   it('no water at the top, no waterfall', () => {
     const t = edge(false);
     expect(waterfalls(lines(t), source(t), grid)).toEqual([]);
+  });
+});
+
+describe('kinds and levels set by hand (E-93, package d)', () => {
+  it('a level set makes a body stand there; a kind set is its kind; unset: clear', () => {
+    const t = fill(basin(), [5, 5], [11, 9]);
+    expect(findWater(source(t), 10).bodies[0]).toMatchObject({ kind: 'clear', levelFt: 0 });
+    const w = findWater(source(t), 10, [], { settings: [{ px: 28, py: 28, kind: 'murky', levelFt: 3 }] });
+    expect(w.bodies[0]).toMatchObject({ kind: 'murky', levelFt: 3, flowing: false });
+    // A point in no water sets nothing.
+    expect(findWater(source(t), 10, [], { settings: [{ px: 2, py: 2, kind: 'bog' }] }).bodies[0]!.kind).toBe('clear');
+    expect(w.points(0).length).toBeGreaterThan(100);
+  });
+
+  it('where it is cold standing water freezes, flowing water stays open', () => {
+    const lake = fill(basin(), [5, 5], [11, 9]);
+    expect(findWater(source(lake), 10, [], { cold: () => true }).bodies[0]!.kind).toBe('frozen');
+    let t = emptyTerrain(['temperate']);
+    const ramp: [number, number, number][] = [];
+    for (let y = 0; y <= 20; y++) for (let x = 0; x <= 80; x++) ramp.push([x, y, Math.round((20 - x / 4) * 16)]);
+    t = fill(setPoints(t, S, 'relief', ramp), [1, 2], [18, 3]);
+    expect(findWater(source(t), 10, [], { cold: () => true }).bodies[0]!.kind).toBe('clear');
+  });
+
+  it('cold is where the biome Winter holds', () => {
+    const t = emptyTerrain(['winter']);
+    expect(winterAt(shownStack(t, S, []), grid, ['winter'])!(4, 4)).toBe(true);
+    expect(winterAt(shownStack(t, S, []), grid, ['temperate'])).toBeUndefined();
+  });
+
+  it('the field carries the kind', () => {
+    const t = fill(basin(), [4, 4], [12, 10]);
+    const w = findWater(source(t), 10, [], { settings: [{ px: 28, py: 28, kind: 'frozen' }] });
+    const f = waterField(source(t), 10, 0, 0, (px, py) => w.at(px, py));
+    expect(f[((28 + FIELD_BORDER) * FIELD_SIDE + 32 + FIELD_BORDER) * 4 + 3]).toBe(2 * 3);
   });
 });

@@ -75,12 +75,20 @@ describe('drawn maps (E-33)', () => {
 
 describe('a new drawn map (E-33)', () => {
   it('is a map file of its own without a picture, listed (opened in a tab with a campaign open)', async () => {
-    const file = await createDrawnMap('Keller');
+    const file = await createDrawnMap('Keller', true);
     expect(file).toBe('library/keller.map.json');
     const doc = JSON.parse(files.get(file!)!);
     expect(doc).toMatchObject({ kind: 'map', name: 'Keller', resource: 'drawn:', widthPx: 1400, heightPx: 1400, origin: { x: 0, y: 0 } });
     expect(state.libraryMaps.find((m) => m.mapFile === file)).toMatchObject({ drawn: true });
     // A second one gets a free name.
-    expect(await createDrawnMap('Keller')).toBe('library/keller-2.map.json');
+    expect(await createDrawnMap('Keller', true)).toBe('library/keller-2.map.json');
+  });
+
+  it('starts in solid rock (a dark dungeon) or on open ground outdoors (E-92)', async () => {
+    const rock = JSON.parse(files.get((await createDrawnMap('Krypta', true))!)!);
+    expect(rock).toMatchObject({ rockGround: true, mapType: 'dungeon', ambient: 'dark' });
+    const open = JSON.parse(files.get((await createDrawnMap('Wiese', false))!)!);
+    expect(open).toMatchObject({ mapType: 'region', ambient: 'lit' });
+    expect(open).not.toHaveProperty('rockGround');
   });
 });

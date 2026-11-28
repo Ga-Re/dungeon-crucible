@@ -46,6 +46,8 @@ export interface OverlayState {
   /** Where the placing mode would put a sound source (E-37). */
   soundGhost?: Point | null;
   /** Stairs on the storey shown (E-44): their place, way up and the storey they lead to; the selected one. */
+  /** Entrances to an underground (A.8) on the storey shown: DM only. */
+  entrances?: readonly { id: string; area: Polygon; secret: boolean; found: boolean; selected: boolean; down: boolean }[];
   stairs?: { list: readonly { id: string; x: number; y: number; w: number; h: number; dir: 'n' | 'e' | 's' | 'w'; toName: string }[]; selected: string | null };
   /** The leak check (DC-025): what its test figure sees, the figure, and the leaks found. */
   leakCheck?: { figure: Point | null; sight: readonly Polygon[]; leaks: readonly Leak[] } | null;
@@ -76,6 +78,14 @@ export interface OverlayState {
   heightLines?: readonly (readonly Point[])[];
   /** "Stufe" (E-87): the brush under the pointer; with the outline preview the stroke or the lasso so far. */
   terrainDraft?: { cursor: readonly Point[] | null; stroke: readonly Polygon[] | null; path: readonly Point[] | null } | null;
+  /** "Wandlinie" (E-92): the line so far and where its next point would go; the selected line with its points. */
+  wallLineDraft?: { points: readonly Point[]; next: Point | null } | null;
+  wallLineSelection?: { points: readonly Point[]; closed: boolean; point: number | null } | null;
+  /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
+  openingGhost?: { a: Point; b: Point } | null;
+  openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: readonly Point[] }[];
+  /** Rooms (E-92): the selected one's outline, the names given (at their label points), entries whose point lies in no room. */
+  rooms?: { selected: readonly Polygon[] | null; names: readonly { at: Point; name: string }[]; orphans: readonly Point[] } | null;
 }
 
 const labels = new WeakMap<readonly Polygon[], Point>();
@@ -244,6 +254,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     drawSpeaker(g, s.x, s.y, Math.max(8 * px, cell * 0.18), sel, px);
   }
   if (o.stairs && o.editMode) drawStairMarks(g, o.stairs, px);
+  if (o.entrances?.length) drawEntranceMarks(g, o.entrances, px);
   if (o.leakCheck) drawLeakCheck(g, o.leakCheck, Math.max(8 * px, cell * 0.3), px);
   if (o.soundGhost) {
     g.save();
@@ -371,6 +382,134 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.beginPath();
     for (const line of o.heightLines) line.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
     g.stroke();
+    g.restore();
+  }
+  if (o.wallLineDraft) {
+    const d = o.wallLineDraft;
+    const pts = d.next ? [...d.points, d.next] : d.points;
+    g.save();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = 'rgba(226,160,60,.95)';
+    g.setLineDash([8 * px, 5 * px]);
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(226,160,60,.95)';
+    for (const p of pts) {
+      g.beginPath();
+      g.arc(p.x, p.y, 4 * px, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+  if (o.rooms) {
+    const r = o.rooms;
+    g.save();
+    if (r.selected) {
+      g.lineWidth = 2 * px;
+      g.setLineDash([8 * px, 5 * px]);
+      g.strokeStyle = 'rgba(90,160,255,.95)';
+      g.fillStyle = 'rgba(90,160,255,.1)';
+      g.beginPath();
+      for (const poly of r.selected)
+        for (const ring of [poly.outer, ...poly.holes]) {
+          ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+          g.closePath();
+        }
+      g.fill('evenodd');
+      g.stroke();
+      g.setLineDash([]);
+    }
+    for (const n of r.names) label(g, n.name, n.at.x, n.at.y, px);
+    g.strokeStyle = 'rgba(230,90,80,.95)';
+    g.lineWidth = 2 * px;
+    for (const p of r.orphans) {
+      g.beginPath();
+      g.moveTo(p.x - 6 * px, p.y - 6 * px);
+      g.lineTo(p.x + 6 * px, p.y + 6 * px);
+      g.moveTo(p.x + 6 * px, p.y - 6 * px);
+      g.lineTo(p.x - 6 * px, p.y + 6 * px);
+      g.stroke();
+    }
+    g.restore();
+  }
+  if (o.openingMarks?.length) {
+    g.save();
+    g.lineWidth = 3 * px;
+    for (const m of o.openingMarks) {
+      // Difficult terrain round a breach: hatched (DM only).
+      if (m.rough?.length) {
+        g.save();
+        g.beginPath();
+        m.rough.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+        g.closePath();
+        g.fillStyle = 'rgba(226,160,60,.12)';
+        g.fill();
+        g.setLineDash([5 * px, 4 * px]);
+        g.lineWidth = 1.5 * px;
+        g.strokeStyle = 'rgba(226,160,60,.85)';
+        g.stroke();
+        g.clip();
+        const xs = m.rough.map((p) => p.x);
+        const ys = m.rough.map((p) => p.y);
+        const x0 = Math.min(...xs);
+        const y0 = Math.min(...ys);
+        const span = Math.max(...xs) - x0 + Math.max(...ys) - y0;
+        g.setLineDash([]);
+        g.lineWidth = 1 * px;
+        g.strokeStyle = 'rgba(226,160,60,.6)';
+        g.beginPath();
+        for (let d = 0; d <= span; d += 9 * px) {
+          g.moveTo(x0 + d, y0);
+          g.lineTo(x0 + d - span, y0 + span);
+        }
+        g.stroke();
+        g.restore();
+      }
+      if (!m.secret && !m.selected) continue;
+      g.setLineDash(m.secret && !m.found ? [6 * px, 4 * px] : []);
+      g.strokeStyle = m.selected ? 'rgba(90,160,255,.95)' : 'rgba(167,123,243,.95)';
+      g.beginPath();
+      g.moveTo(m.a.x, m.a.y);
+      g.lineTo(m.b.x, m.b.y);
+      g.stroke();
+    }
+    g.restore();
+  }
+  if (o.openingGhost) {
+    const { a, b } = o.openingGhost;
+    g.save();
+    g.lineWidth = 4 * px;
+    g.strokeStyle = 'rgba(226,160,60,.95)';
+    g.beginPath();
+    g.moveTo(a.x, a.y);
+    g.lineTo(b.x, b.y);
+    g.stroke();
+    g.fillStyle = 'rgba(226,160,60,.95)';
+    for (const p of [a, b]) {
+      g.beginPath();
+      g.arc(p.x, p.y, 4 * px, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+  if (o.wallLineSelection) {
+    const s = o.wallLineSelection;
+    g.save();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = 'rgba(90,160,255,.95)';
+    g.beginPath();
+    s.points.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    if (s.closed) g.closePath();
+    g.stroke();
+    s.points.forEach((p, i) => {
+      g.beginPath();
+      g.rect(p.x - 5 * px, p.y - 5 * px, 10 * px, 10 * px);
+      g.fillStyle = i === s.point ? 'rgba(90,160,255,1)' : 'rgba(20,24,30,.9)';
+      g.fill();
+      g.stroke();
+    });
     g.restore();
   }
   if (o.terrainDraft) {
@@ -598,6 +737,25 @@ function drawStairMarks(g: CanvasRenderingContext2D, st: NonNullable<OverlayStat
     g.fillStyle = '#ffd79a';
     g.font = `600 ${12 * px}px 'JetBrains Mono', monospace`;
     uprightText(g, `${s.toName} ${({ n: '↑', e: '→', s: '↓', w: '←' } as const)[s.dir]}`, s.x + 4 * px, s.y + 14 * px);
+  }
+  g.restore();
+}
+
+/** Entrances to an underground (A.8): a dashed frame with the way it leads; a secret one not found in violet. */
+function drawEntranceMarks(g: CanvasRenderingContext2D, list: NonNullable<OverlayState['entrances']>, px: number): void {
+  g.save();
+  for (const e of list) {
+    const hidden = e.secret && !e.found;
+    const colour = e.selected ? '#3f9de2' : hidden ? 'rgba(167, 123, 243, 0.95)' : 'rgba(120, 214, 190, 0.95)';
+    g.strokeStyle = colour;
+    g.lineWidth = (e.selected ? 3 : 2) * px;
+    g.setLineDash(e.selected ? [] : [6 * px, 4 * px]);
+    g.stroke(areaPath([e.area]));
+    const xs = e.area.outer.map(([x]) => x);
+    const ys = e.area.outer.map(([, y]) => y);
+    g.fillStyle = colour;
+    g.font = `600 ${12 * px}px 'JetBrains Mono', monospace`;
+    uprightText(g, e.down ? '⤓' : '⤒', Math.min(...xs) + 4 * px, Math.min(...ys) + 14 * px);
   }
   g.restore();
 }

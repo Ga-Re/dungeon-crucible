@@ -152,6 +152,25 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         ],
       },
       {
+        // Rock, dungeons and wall lines (E-48, E-92).
+        label: 'tab.build',
+        groups: [
+          {
+            label: 'group.rock',
+            buttons: [
+              { id: 'tool:select', icon: 'select', label: 'tool.select', tool: 'select' },
+              { id: 'terrain:carve', icon: 'pickaxe', label: 'tool.rockCarve' },
+              { id: 'terrain:rockFill', icon: 'boulder', label: 'tool.rockFill' },
+              { id: 'terrain:room', icon: 'room', label: 'tool.rockRoom' },
+            ],
+          },
+          { label: 'group.wallLines', buttons: [{ id: 'wallline:draw', icon: 'wallline', label: 'tool.wallLine' }] },
+          { label: 'group.openings', buttons: [{ id: 'opening:place', icon: 'door', label: 'tool.opening' }] },
+          { label: 'group.underground', buttons: [{ id: 'tool:entrance', icon: 'down', label: 'tool.entrance', tool: 'entrance' }] },
+          { label: 'group.snapping', buttons: [{ id: 'toggle:quarter', icon: 'quarter', label: 'tool.quarterSnap' }] },
+        ],
+      },
+      {
         label: 'tab.zones',
         groups: [{ label: 'group.zones', buttons: [{ id: 'tool:select', icon: 'select', label: 'tool.select', tool: 'select' }, { id: 'area:create', icon: 'zone', label: 'tool.createArea' }] }],
       },

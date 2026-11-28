@@ -129,6 +129,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-89 | Gelände-Paket d (DC-128d) | **Schummerung + Schattenwurf + AO**: Hänge hell und dunkel nach dem Licht, Klippen und Hügel werfen weiche Schatten auf tieferes Gelände (Raymarching über die Höhe), Mulden und Klippenfuß dunkler; Objekte werfen Schatten, wenn es sie gibt. Sonnenhöhe fest 50°, Stärke fest und per Vergleichsbild abgenommen (Regler mit DC-134). **Böschung**: ab halber Stärke wird die Klippe zum Hang – Klippe und Einweg-Sicht entfallen dort, die Enden laufen spitz aus, die Schummerung zeigt den Hang. **Feinhöhe** mit allen fünf Modi: Heben/Senken (Alt), Glätten, Ebnen (auf die Höhe am Startpunkt), Aufrauen, Gefälle (A nach B). **Erosionskanten** (S9) schon in d: an steiler Feinhöhe kleine Abbruchbänder ohne Wand, ab Werk an, je Karte abschaltbar (optionales Feld der noch nicht ausgelieferten Karte v15). **Höhenlinien** (alle 2 ft) als Schalter im Tab GELÄNDE, nur in der DM-Ansicht. Nachtrag (DM 2026-11-28): **Gefälle auf ebenem Boden** (A und B gleich hoch) steigt um die eingestellte Höhe, mit Alt fällt es. | konkretisiert DC-128, E-46, E-52 |
 | E-90 | Gelände-Paket e (DC-128e) | **Aufgeteilt in e1 (Technik) und e2 (Material)**, je einzeln abgenommen. **e1:** Raster über Bild- und Videokarten (E-60) mit **allem außer Schummerung und Schattenwurf** (das Bild hat eigene Schatten): alle Werkzeuge frei, Stufen zeichnen Klippen und sperren die Sicht einseitig, Gemaltes liegt über dem Bild, Auto-Boden durchsichtig. **Katalog-Vorschau** gezeichneter Karten als echtes Bild aus dem Renderer (256 px), abgelegt wie die Bild-Vorschauen im Geräte-Cache. Chunk-Bake und Detailstufen (Teil B §22.3). Module aus der Geometrie: **Ecken außen/innen** und **Auslauf** an Böschungen (Band verjüngt sich spitz), noch mit den heutigen Bändern. **e2:** die **volle Materialliste v1** (Teil B §11.4: Erde, Granit, Kalkstein, Sandstein, Lehm, Torf/Schlamm, Höhlenfels, Eis, Mauerwerk Quader/Bruchstein/Ziegel, Holz-Stützwand), **jedes mit einer Regel** nach Biom, Bodenklasse oben und Höhe (Vorschlag: Eis bei Winter mit Schnee oben ab 20 ft, Lehm bei Wüste mit Erde oben, Mauerwerk bei Pflaster oben mit Stil je Biom, Holz bei Sumpf mit Pflaster oder niedriger Stufe mit Laub; Feinschliff bei e2). **Drei Bandhöhen** wie Teil B §24.3 (niedrig ≤ 10 ft, hoch 20–30 ft, sehr hoch ≥ 40 ft). **Module gemischt:** Glatt A/B/C, Riss und Vorsprung (ab 20 ft) als Higgsfield-Stücke je Material und Höhe mit festen Strata-Höhen. Etwa 170 Bilder, Abnahme je Materialgruppe per Vergleichsbild. **Kein Material-Override** in e: der kommt mit DC-133. Nachtrag (DM 2026-11-28): Regeln (erste passende gilt) – **Pflaster oben**: Gemäßigt und Dungeon Quader, Wüste Ziegel, Winter Bruchstein, Sumpf Holz (Holz nur dort); **Gemäßigt**: Fels oben Kalkstein, Erde/Laub oben Erde, sonst Sandstein; **Dungeon**: Erde oben Erde, sonst Höhlenfels; **Sumpf**: bis 10 ft Torf/Schlamm, Fels oben Granit, sonst Erde; **Wüste**: Erde oben Lehm, Fels oben Granit, sonst Wüstensandstein; **Winter**: Schnee oben ab 20 ft Eis, Erde oben Erde, sonst Granit. **Wüstensandstein ist ein eigenes Material** (13 statt 12). Torf nur niedrig, Eis nur hoch/sehr hoch, Holz nicht sehr hoch. Nach dem Piloten (DM 2026-11-28): Sandstein abgenommen; **gebaute Wände laufen gerade** (Rauschen je Material nach Teil B §11.1, auch für die Sichtwand) und **hohe Klippen bekommen einen ruhigeren Fuß** – beides in e2. | konkretisiert DC-128, E-60, E-70 |
 | E-91 | Prüfwerkzeuge (DC-126) | **Bildvergleiche selbst geschrieben** statt Playwright (DM 2026-11-28): Electron zeichnet feste Szenen unsichtbar, ein eigener Pixelvergleich prüft sie gegen Referenzbilder im Repo; lokal (`npm run visual`), nicht in CI (andere GPUs zeichnen anders). **Bench-Szene groß**: gezeichnete Karte 96 × 96 Felder mit vier Biomen (mehr erlaubt die Palette nicht, E-88), Klippen 10–40 ft in vielen Materialien, Bodenklassen, Feinhöhe, Erosion, Schatten, Nebel und Tokens; die Kamera fährt und zoomt bis in die gebackene Fernsicht; die Video-Szene bleibt daneben. Wasser und Streuung kommen mit DC-130/131, ein Stockwerk mit Raster mit DC-133. **Gemessen wird vom DM** am TV (`npm run bench` öffnet das TV-Fenster im Vollbild); Claude wertet aus und legt den Bericht in `docs/benchmarks` ab. | konkretisiert E-73, ändert die Werkzeugwahl |
+| E-92 | Fels, Dungeon, Wandlinien (DC-129) | DM 2026-11-28: **Fünf Pakete**, je einzeln abgenommen: a) Fels-Raster (Aushöhlen, Füllen, Raum mit Rechteck, Polygon, Kreis, Freihand; Wände daraus), b) Wandlinien mit Stilen und Wehrmauer, c) Öffnungen, d) Räume, Leck-Prüfung, Bodenplatten per WFC, Stockwerk-Grundfläche, e) Untergrund mit Eingängen. **Sichtwände** entstehen aus Fels, Wandlinien und Öffnungen selbst (wie bei Klippen); die Hand-Wände in HINDERNISSE bleiben für Sonderfälle und Bildkarten. **Bewegung** wird nicht blockiert: die Sperre wird nur gespeichert (Export, Hinweis). **Fels-Look pro Karte**: Fels-Draufsicht (Standard), Schraffur oder Schwarz – Karte v16 mit optionalem Feld, ältere Karten werden beim Lesen ohne Änderung hochgestuft. **Texturen** mit Higgsfield, Abnahme per Vergleichsbild. **Start**: neue gezeichnete Dungeon- und Höhlenkarten sind voller Fels, Außenkarten ohne; Fels gibt es auf allen gezeichneten Karten. **O-A2**: Schießscharte – Durchsicht nur aus dem Feld direkt davor in einem schmalen Kegel, von weiter weg wie Wand (neue Wandart, Projektionstests); Fallgitter – Sicht immer frei, offen/zu ändern Bild und Markierung. **O-A3**: Untergrund mit eigenem Nebel (wie jedes Stockwerk); Überblendung je Untergrund (`fade`), Standard 0,8 s, weicher Rand; eine Treppe nach unten bietet den Szenenwechsel im Orchestrator an, der DM bestätigt. Nachtrag (DM 2026-11-28): **Untergrund wählen beim Anlegen** einer gezeichneten Karte – Fels (Dungeon, Höhle) oder offen (Außen); bei Fels gilt alles nicht Ausgehöhlte als Fels, auch wo die Karte wächst; umschaltbar in den Karteneinstellungen (`rockGround`, Karte v16). Bestehende Karten bleiben offen. Nachtrag (DM 2026-11-28, erster Look): **keine Schraffur** – der Fels zeigt Fels-Draufsicht oder Schwarz; Höhlenwände im Ton der Fels-Draufsicht. Nachtrag zu Paket b (DM 2026-11-28): Wandlinien nach dem Zeichnen mit Auswählen bearbeitbar – Stützpunkte ziehen, einfügen, löschen; Stil, Dicke, Wehrmauer im Eigenschaften-Panel; Linie löschen. **Kantenfang an Klippen und Treppenabsätze der Burgmauer erst mit DC-132.** Bilder: Stein, Ziegel, Holz aus den vorhandenen Draufsichten (DC-107), Palisade, Zaun, Trockenmauer, Hecke und Wehrmauer neu mit Higgsfield, Abnahme per Vergleichsbild. Nachtrag zu Paket c (DM 2026-11-28): **Türen im Fels** sitzen quer im Gang – ein Klick in einen Gang oder Durchgang, die Tür spannt sich von Felswand zu Felswand (Breite und Richtung aus der kürzesten Spanne); in Wandlinien sitzt sie in der Linie. **Offene Tür** aufgeschwenkt um 90° am Anschlag, zur gewählten Seite. Bilder der Öffnungen mit Higgsfield, Abnahme per Vergleichsbild. Nachtrag zu Paket d (DM 2026-11-28): **Räume** – Hohlräume, begrenzt durch Fels, Wandlinien und geschlossene Türen – mit **Name und Boden** pro Raum, gespeichert über einen **Ankerpunkt** (`rooms`: Punkt, Name, Boden; Karte v16): der Raum, in dem der Punkt liegt, trägt sie, auch wenn er wächst; wird er geteilt, behält der Teil mit dem Punkt sie; liegt der Punkt im Fels, verwaist der Eintrag (Hinweis). „Raum aufdecken“ deckt erkannte Räume auf; die Auswahl zeigt den Umriss. **Böden**: gemauert Steinplatten (Module 1×1 bis 2×2 Viertelfelder), Höhle natürlich, pro Raum wählbar (Steinplatten, Holzdielen, Höhle); gemalte Bodenklassen gehen vor. **Stockwerk-Grundfläche**: auf einem Stockwerk ist Unberührtes nichts, ausgehöhlte Räume zählen zur Grundfläche (zur gezeichneten dazu). **Durchbruch** als schwieriges Gelände nur als DM-Markierung. Nachtrag zu Paket d (DM 2026-11-28, nach dem Vergleichsbild): **Steinplatten in halben Feldern** (½ × ½ bis 1 × 1 Feld) statt Viertelfeldern; **Verlegung nach einem Zufallswert je Feld** statt WFC (DM und TV legen dasselbe; am Raum ausrichten später, falls nötig). Nachtrag zu Paket e (DM 2026-11-28): **Untergrund** = ein Keller (Stockwerk −1) mit dem Schalter „Untergrund (Durchblick)“ in den Stockwerk-Eigenschaften, dort auch die Überblendung (`fade` in Sekunden, Standard 0,8 s; weicher Rand fester Breite). **Eingang** von Hand (Werkzeug „Eingang“ in BAUEN: Bereich aufziehen, geheim ja/nein); das Klippen-Modul „Höhleneingang“ setzt erst DC-131. **Auslösen wie eine Treppe** (E-44): Rückfrage je Figur („hinab?“ oben, „hinauf?“ unten), die Figur wechselt das Stockwerk; sind alle Spielerfiguren unten, folgt der TV mit Überblendung; `confirm` und `leaveOff` bleiben ohne Wirkung. **Geheimer Eingang wie eine Geheimtür**: wirkt erst, wenn der DM ihn als gefunden markiert; bis dahin erfährt der TV nichts vom Untergrund dort. **Durchblick** am TV und im DM-Fenster: der Untergrund in seiner Grundfläche, außerhalb die Oberfläche **abgedunkelt und scharf** mit ihrem eigenen Nebel. **Tiefere Geschosse**: eine Treppe verweist in der Karte optional auf eine Karte (Karte v16), in der Szene optional je Treppe auf eine Zielszene (neues Feld der Szenendatei mit Migration; geht vor); tritt eine Spielerfigur darauf, bietet der Orchestrator „Weiter zu …“ an, der DM bestätigt, die Szene wechselt mit Überblendung (E-38); ohne Zielszene listet das Angebot die Szenen der verwiesenen Karte und „Neue Szene“. Nachtrag (DM 2026-11-28, nach dem Benchmark): ein Stockwerk, das unter einem anderen gezeigt wird – die abgedunkelte Karte um einen Untergrund wie die weichgezeichneten Stockwerke darunter (E-40) –, wird in **halber Auflösung** und mit **ruhendem Nebel** (weicher Rand, ohne lebenden Nebel und Treiben) gezeichnet; sonst hält der TV die 60 FPS in 4K nicht (`docs/benchmarks/2026-11-28-underground.md`). | entscheidet O-A2, O-A3; konkretisiert E-48, E-62, E-64 |
 
 ---
 
@@ -1385,9 +1386,94 @@ Branch: `feature/procedural-forge-phase-0`.
   Riss und Vorsprung längs der Linie, am TV kann ein nur teils erkundeter Strang andere Module zeigen als beim DM
   (nichts Verborgenes); eine gemischte Linie wählt Bandbreiten-Wandern, Randsteine und Lückenhäufigkeit nach ihrem
   Hauptmaterial; geladene Bänder bleiben für die Sitzung im Speicher.
-- **DC-129 Fels, Dungeon, Wandlinien** (E-48, E-62, E-64): Aushöhlen, Füllen, Raum, Wandlinien mit Linienbau-Stilen
+- ✓ **DC-129 Fels, Dungeon, Wandlinien** (E-48, E-62, E-64): Aushöhlen, Füllen, Raum, Wandlinien mit Linienbau-Stilen
   und Wehrmauer, Öffnungen (O-A2), Sicht- und Bewegungs-Wände, Leck-Prüfung, Stockwerk-Grundfläche, Raumerkennung,
   Bodenplatten per WFC, Untergrund mit Eingängen (O-A3).
+  Aufgeteilt in fünf Pakete nach E-92, jedes vom DM einzeln abgenommen: a) Fels-Raster: Aushöhlen, Füllen, Raum
+  (Rechteck, Polygon, Kreis, Freihand), Stil Höhle/gemauert, Wände und Sichtwände daraus, Fels-Look pro Karte (v16: Fels oder Schwarz),
+  neue Dungeon- und Höhlenkarten voller Fels; b) Wandlinien mit Stilen und Wehrmauer, ihre Sichtwände; c) Öffnungen
+  mit Zuständen, Geheimtür, Schießscharte (neue Wandart) und Fallgitter nach E-92; d) Räume, Leck-Prüfung, Bodenplatten
+  per WFC, Stockwerk-Grundfläche; e) Untergrund mit Eingängen, Durchblick und eigenem Nebel (A.8).
+  ✓ **a)** Kern (`core/build/terrain/rock.ts`): Stützpunkt ausgehöhlt (1), gefüllt (255) oder unberührt (0 = Untergrund
+  der Karte, `rockGround`); Raumformen Rechteck, Kreis, Polygon, Freihand; Wände dort, wo Raum-Viertelfelder auf Fels
+  treffen, exakt auf den Viertelfeld-Linien (Fels links); gemauert gerade, Treppen schräger und runder Kanten begradigt
+  (eine Kerbe bleibt); Höhle über eine halbe Zelle geglättet und wandernd, an den Enden fest, so dass sie an Mauern
+  anschließt; keine Wand jenseits der Kartenfläche oder an Unbekanntem (TV). Sichtwände in beide Richtungen
+  (`sightWalls`), je Block zwischengespeichert. Karte v16: `rockLook` (Fels, Schwarz), `rockGround`; TV-Frame 10
+  trägt beides. Darstellung (`render/pixi/rockLayer.ts`): Felsfläche je Block aus dem Fels-Feld (Draufsicht
+  `terrain-dungeon-rock` oder schwarz, auf die Kartenfläche begrenzt); gemauert: Krone aus `wall-dungeon-stone`,
+  dunkle Kante, AO; Höhle: schmales Höhlenfels-Band im Ton der Draufsicht (DM), AO, Rand auf der Felsseite. Tab
+  BAUEN: Auswählen, Aushöhlen, Füllen, Raum (Befehls-Panel: Stil, Pinsel/Form, Größe; Alt umgekehrt; Polygon per
+  Klick, Doppelklick/Enter, Esc); „Neue gezeichnete Karte“ fragt nach dem Untergrund; Karteneinstellungen: Untergrund
+  und Fels-Look. Geprüft: 902 Tests, Bildvergleiche (drei Fels-Szenen), echte App mit eigenem Profil (neue Fels-Karte,
+  Raum, Höhlengang per Maus); 96 × 96 Felder: alle Wände 40 ms, beim Malen nur die geänderten Blöcke. Bench-Szene
+  mit Felsriegel und Dungeon (gemauerte Säle und Gang, Höhlengang, runde Höhle): in 4K offscreen kostet der Fels
+  nichts Messbares (2,5 ms je Bild mit und ohne). DM 2026-11-28: weiter.
+  ✓ **b)** Wandlinien (`core/build/wallLines.ts`): sieben Stile mit Dicke und Sicht (Stein, Ziegel, Holz, Palisade,
+  Hecke sperren; Zaun, Trockenmauer nicht; Bewegung nur gespeichert), Burgmauer mit Türmen an Ecken, Enden und alle
+  höchstens 6 Felder; Zeichnen auf dem Viertelfeld-Raster mit 0/45/90° vom letzten Punkt (Alt beliebig), Klick auf den
+  ersten Punkt schließt; Sichtwände je Segment. TV (E-85): nur die Stücke im Erkundeten, außerhalb unentdeckter
+  Geheimbereiche, ohne IDs, Türme nur dort (`tvWallLines`, Frame 10). Darstellung (`render/pixi/wallLineLayer.ts`):
+  das Bild des Stils mittig entlang der Linie, zwei Hälften ohne Naht, weicher Schatten, Türme obenauf; Bilder: Stein,
+  Ziegel, Holz eine Lage der DC-107-Draufsichten; Palisade, Zaun, Trockenmauer, Hecke, Burgmauer und Turm neu mit
+  Higgsfield (auf Weiß nachbearbeitet, freigestellt, nahtlos). Tab BAUEN: Wandlinie (Befehls-Panel Stil, Burgmauer;
+  Doppelklick/Enter zeichnet, Esc nimmt den letzten Punkt); Auswählen: Punkt ziehen, Doppelklick setzt einen Punkt,
+  Entf löscht Punkt oder Linie; Eigenschaften: Stil, Dicke, Burgmauer, Löschen. Geprüft: 921 Tests, Build mit
+  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Linien per Maus). DM 2026-11-28: passt, aber
+  der Schattenwurf fehlte – jetzt wirft jede Linie ihren Schatten von der Sonne des Geländes (50°, Lichtrichtung der
+  Karte) weg, so lang wie ihr Stil hoch ist (Mauern 10 ft, Holz 8, Hecke 6, Zaun 4, Trockenmauer 3, Burgmauer 25,
+  Türme 35); weich und einmal gedeckt (in eine eigene grobe Textur gezeichnet); im Fels-Untergrund keine Sonne. Zaun (DM):
+  kein durchgehender Schatten – jeder Pfosten wirft einen kurzen, die Latten liegen als dünne Linien versetzt am
+  Boden (Lage der Pfosten und Latten im Bild `line-fence` gemessen).
+  ✓ **c)** Öffnungen (`core/build/openings.ts`): in einer Wandlinie auf der Linie am nächsten Punkt, so breit wie
+  gesetzt; ohne Linie quer im Felsgang, von Fels zu Fels die kürzeste Spanne (gerade oder diagonal). Sicht nach Art
+  und Zustand (O-A2): Tür zu sperrt, offen frei; Geheimtür ist Wand, bis sie gefunden ist; Fenster durchsichtig;
+  Schießscharte nur aus einem Feld davor (neue Wandart `slit`); Fallgitter, Torbogen, Durchbruch frei. Öffnungen
+  schneiden ihre Lücke in die Linie (eine ungefundene Geheimtür nur für die Sicht). Zustand ist Szenenzustand
+  (`doors`: `<id>` offen, `<id>:found`). TV (E-85): nur im Erkundeten, nie eine ungefundene Geheimtür, ohne IDs.
+  Darstellung (`render/pixi/openingLayer.ts`): Türblatt (offen um 90° am Anschlag zur gewählten Seite), Doppeltür
+  zwei Blätter, Fallgitter (hochgezogen blass), Fenster, Schießscharte, Pfeiler an Zargen und Torbögen, Geröll im
+  Durchbruch; neue Bilder mit Higgsfield (Holz-, Eisentür, Fallgitter, Fenster, Pfeiler, Geröll). Tab BAUEN:
+  Öffnung (Befehls-Panel Art, Material, Geheim, Anschlag, Richtung; Vorschau an der Stelle, wo sie säße);
+  Auswählen: Öffnung wählen und verschieben, Entf löscht, Eigenschaften mit Breite; im Spiel öffnet und schließt
+  ein Klick Türen und Fallgitter, eine Geheimtür wird zuerst gefunden; für den DM sind Geheimtüren markiert.
+  Geprüft: 938 Tests, Build mit Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Türen in
+  Wandlinie und Felsgang). DM 2026-11-28: passt. Offen für d: Durchbruch als „schwieriges Gelände“ markieren.
+  ✓ **d)** Räume (`core/build/rooms.ts`): Hohlräume des Felses in der Kartenfläche, je Viertelfeld; Wandlinien,
+  geschlossene Türen, ungefundene Geheimtüren, Fenster, Schießscharten und herabgelassene Fallgitter trennen; je Raum
+  Umriss (mit Löchern), Fläche, Stil, Beschriftungspunkt. Raumeinträge (`rooms`, Karte v16) über den Ankerpunkt:
+  Name und Boden im Eigenschaften-Panel (Auswählen klickt einen Raum an, die Auswahl zeigt den Umriss, der Name
+  steht im Raum), verwaiste Einträge mit Hinweis; „Raum aufdecken“ deckt einen erkannten Raum auf, wo kein Bereich
+  ist. Leck-Prüfung: die bestehende Sichtprüfung sieht die neuen Wände schon. Böden (`core/build/floors.ts`,
+  `render/pixi/floorLayer.ts`): gemauert Steinplatten, Höhle natürlicher Boden, Wahl pro Raum (Steinplatten,
+  Holzdielen längs der längeren Seite, Höhle); gemalte Bodenklassen gehen vor. Platten nach einem Hash der Lage statt
+  WFC (DM und TV legen dasselbe), in **halben Feldern** (½ × ½ bis 1 × 1 Feld) statt Viertelfeldern – zur Abnahme.
+  TV: Böden nur im Erkundeten, außerhalb unentdeckter geheimer Bereiche. Stockwerk-Grundfläche: auf einem Stockwerk
+  schließt Unberührtes Räume wie Fels, zeigt sich aber nur als schmaler Fels hinter ihren Wänden (`VOID_RIM`); die
+  ausgehöhlten Räume samt diesem Rand zählen zur gezeichneten Grundfläche dazu – am TV nur die, die er kennen darf
+  (Frame v10: `rockVoid`, `floors`). Eine leere Grundfläche schneidet nicht mehr mit einem alten Ausschnitt.
+  Durchbruch: schraffierter Bereich (ein Feld zu jeder Seite) nur im DM-Overlay. Geprüft: 954 Tests, Build mit
+  Tisch-Bundle-Prüfung, Bildvergleiche (zwei neue Szenen: Holzdielen, Stockwerk), echte App (Raum benennen, Holzboden,
+  Keller aus einem Raum, Durchbruch). DM 2026-11-28: passt (Plattengröße und Verlegung als Nachtrag in E-92).
+  Offen: Bench am TV nach den Böden; die Holzdielen zeigen Flecken aus ihrem Bild (neues Bild bei Bedarf).
+  ✓ **e)** Untergrund (`core/storeyShape.ts`: `undergroundOf`, `storeysShown`): ein Keller −1 wird per Schalter in der
+  Stockwerkliste zum Untergrund, mit Überblendung (`fade` in Sekunden, Standard 0,8 s). Durchblick am TV und im
+  DM-Fenster: die Karte selbst darunter, abgedunkelt und scharf, mit ihrem eigenen Nebel; der Rand der Grundfläche
+  weich (SVG-Maske). Stockwerke darunter tragen jetzt ihr Gelände (eigener Raster-Speicher je Stockwerk; der TV bekommt
+  ihre Blöcke mit, das DM-Fenster löst sie aus einem eigenen Cache) – vorher blieb eine gezeichnete Karte unter einem
+  Stockwerk schwarz. Eingänge: Werkzeug „Eingang“ (BAUEN, Felder aufziehen), auf der Karte zum Untergrund, unter dem
+  ausgehöhlte Räume liegen; eine Figur darin wird wie auf einer Treppe gefragt (hinab, von unten hinauf), sind alle
+  Spielerfiguren unten, folgt der TV mit der Überblendung; geheim bis im Spiel „gefunden“ (Szenenzustand in `doors`),
+  der TV bekommt Eingänge nie. Tiefere Geschosse: Treppe in der Karte mit `toMap` (Karte v16), in der Szene je Treppe
+  eine Zielszene (`stairScenes`, Szene v14, Migration von v13); eine Spielerfigur darauf bietet „Weiter zu …“ an
+  (Szene, Szenen der Karte oder neue Szene), der DM bestätigt, die Gruppe zieht mit, der TV folgt; lässt sich das Ziel
+  nicht öffnen, bleibt das Angebot und der DM bekommt einen Hinweis. Nach dem Review: der TV-Umriss eines Stockwerks
+  zeigt ausgehöhlte Räume nur so weit, wie sie erkundet sind (sein Raster reicht 2 Felder weiter); Stockwerke darunter
+  bekommen ihre Räume ebenso; Raumnamen höchstens 200 Zeichen, ein Undo-Schritt je Namen. Geprüft: 972 Tests,
+  Build mit Tisch-Bundle-Prüfung, Bildvergleiche, echte App (Untergrund-Schalter, Durchblick, Eingang zeichnen,
+  Treppen-Panel). Bench am TV (`docs/benchmarks/2026-11-28-underground.md`): mit Untergrund zuerst 49 FPS; die
+  Karte darunter jetzt in halber Auflösung mit ruhendem Nebel, die weiche Maske ein einmal gezeichnetes Bild – 60 FPS,
+  0 % verpasst. DM 2026-11-28: passt. Offen: das Bild „Höhleneingang“ an der Klippe mit DC-131.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
@@ -1411,8 +1497,8 @@ Aus dem Plan der prozeduralen Kartenschmiede (`docs/KARTENSCHMIEDE-PROZEDURAL.md
 Task:
 
 - ✓ **O-A1** Grenzwert für die Rastergröße in der `.map.json`; ab wann eine Binärdatei (E-55) – entschieden: E-83
-- **O-A2** Sichtmodell für Fallgitter (offen/zu) und Schießscharte („eingeschränkt“) – DC-129
-- **O-A3** Untergrund: eigener Nebel oder Kartennebel, Überblendung, Verweis auf tiefere Karten – DC-129
+- **O-A2** Sichtmodell für Fallgitter (offen/zu) und Schießscharte („eingeschränkt“) – entschieden: E-92
+- **O-A3** Untergrund: eigener Nebel oder Kartennebel, Überblendung, Verweis auf tiefere Karten – entschieden: E-92
 - **O-A4** Druckauflösung: 256 dpi (Master) oder Hochskalieren auf 300 dpi – DC-135
 - **O-A5** Foundry-Zielversion (v12 oder v13) – DC-135
 - **O-A6** Bildverarbeitung der Entwickler-Pipeline: über Chromium (Playwright) oder mit `sharp` – vor der

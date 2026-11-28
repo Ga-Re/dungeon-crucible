@@ -110,6 +110,8 @@ export const stairSchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
   dir: z.enum(['n', 'e', 's', 'w']).default('n'),
+  /** A map further down (E-92, A.8: deeper levels are maps of their own), by its file in the library; a scene may name its own scene there. */
+  toMap: z.string().min(1).optional(),
 });
 export type Stair = z.infer<typeof stairSchema>;
 
@@ -139,10 +141,10 @@ export const mapLayerSchema = z.object({
 });
 export type MapLayer = z.infer<typeof mapLayerSchema>;
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87). */
-export const MAP_VERSION = 15;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92). */
+export const MAP_VERSION = 16;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013). */
-export const SCENE_VERSION = 13;
+export const SCENE_VERSION = 14;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -432,6 +434,8 @@ export const SceneOverrideSchema = z.object({
   tvStorey: z.string().optional(),
   /** Sound source id → its volume in this scene (DC-104c); not listed: the map's. */
   soundLevels: z.record(z.string(), z.number().min(0).max(1)).default({}),
+  /** Stair id → the scene of this campaign it leads on to (E-92, A.8, version 14); before the stair's map. */
+  stairScenes: z.record(z.string(), z.string().min(1)).default({}),
   /** Changes of the map for this scene only, by element id: the fields that differ (E-2). Hiding is state: `hidden`. */
   overrides: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   /**

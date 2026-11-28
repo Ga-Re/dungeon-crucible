@@ -24,7 +24,7 @@ export interface ShadeInput {
 }
 
 /** The sun's height over the horizon (Teil B §20.1: 50°) until moods come (DC-134). */
-const SUN_ELEVATION = (50 * Math.PI) / 180;
+export const SUN_ELEVATION = (50 * Math.PI) / 180;
 /** Side of a block's baked light and shadow (px): two per support point – they are soft. */
 const BAKE_SIDE = 2 * BLOCK_POINTS;
 

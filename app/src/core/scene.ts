@@ -7,14 +7,16 @@ import type { InteriorTrigger, MapLayer, MapLook, MapStorey, MapVariant, Stair }
 import type { Transition } from './transition';
 import type { MapIntent, MapPath } from './build/intent';
 
-/** A cliff or gallery is one way: one sees down from its upper side, not up from below (DC-014). */
-export type WallKind = 'wall' | 'door' | 'secret-door' | 'window' | 'cliff';
+/** A cliff or gallery is one way: one sees down from its upper side, not up from below (DC-014). An arrow slit lets sight through only from right in front (E-92). */
+export type WallKind = 'wall' | 'door' | 'secret-door' | 'window' | 'cliff' | 'slit';
 
 export interface Wall extends Segment {
   id: string;
   kind: WallKind;
   /** Doors only. */
   open?: boolean;
+  /** Arrow slits only: from how near (map px) one sees through. */
+  reach?: number;
   /** Its layer (E-28); none: the base layer. */
   layer?: string;
   /** The storey it is on (E-40); none: the map itself. */
@@ -256,6 +258,10 @@ export interface Scene {
   effectsOn: Record<string, boolean>;
   /** Doors of placed assets by door id (`<placement>:door`, inside `<placement>:in<n>`; E-29) → open. Not listed: closed. */
   assetDoorsOpen: Record<string, boolean>;
+  /** Openings of the map's intent (E-92): `<id>` → open, `<id>:found` → a secret door found. Not listed: closed, not found. */
+  openingsOpen: Record<string, boolean>;
+  /** Stair id → the scene of the campaign it leads on to (E-92, A.8). Not listed: the stair's map, if it names one. */
+  stairScenes: Record<string, string>;
   /** Houses showing their interior (E-29), by placement id. Not listed: outside. */
   interiorsOn: Record<string, boolean>;
   /** What this scene hides of the map's drawing (E-59): elements by id, derived objects by key; none in the Map Forge. */
@@ -294,11 +300,20 @@ export function feetToPx(scene: Pick<Scene, 'map'>, feet: number): number {
 }
 
 /**
- * Segments that block sight (and light) from `from`: walls, closed doors (incl. secret), and
- * cliffs seen from below. Windows let sight through.
+ * Segments that block sight (and light) from `from`: walls, closed doors (incl. secret), cliffs
+ * seen from below, and arrow slits unless `from` is right in front of one (O-A2, E-92). Windows let
+ * sight through.
  */
 export function sightBlockers(walls: readonly Wall[], from: Point): Segment[] {
-  return walls.filter((w) => w.kind === 'wall' || ((w.kind === 'door' || w.kind === 'secret-door') && !w.open) || (w.kind === 'cliff' && belowCliff(w, from)));
+  return walls.filter((w) => w.kind === 'wall' || ((w.kind === 'door' || w.kind === 'secret-door') && !w.open) || (w.kind === 'cliff' && belowCliff(w, from)) || (w.kind === 'slit' && !nearSegment(w, from, w.reach ?? 0)));
+}
+
+/** Whether `p` is within `reach` of segment `w`. */
+function nearSegment(w: Segment, p: Point, reach: number): boolean {
+  const dx = w.x2 - w.x1;
+  const dy = w.y2 - w.y1;
+  const t = Math.max(0, Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(w.x1 + dx * t - p.x, w.y1 + dy * t - p.y) <= reach;
 }
 
 /**

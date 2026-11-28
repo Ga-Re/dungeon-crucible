@@ -149,7 +149,8 @@ export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights'
   // An element's layer (E-28) and storey (E-40), when it has them.
   const onLayer = (el: { layer?: string; storey?: string }) => ({ ...(el.layer ? { layer: el.layer } : {}), ...(el.storey ? { storey: el.storey } : {}) });
   return {
-    walls: walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, ...onLayer(w) })),
+    // Drawn walls only: arrow slits come from openings (E-92), never from the file's walls.
+    walls: walls.flatMap((w) => (w.kind === 'slit' ? [] : [{ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, ...onLayer(w) }])),
     zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}), ...onLayer(z) })),
     lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, ...onLayer(l) })),
     sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade, ...onLayer(x) })),
@@ -251,6 +252,9 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
   const placements = new Set([...map.assets.map((a) => a.id), ...own.map((a) => a.id)]);
   const ofPlacement = (key: string) => placements.has(key.replace(/:(door|in\d+)$/, ''));
   const assetDoors = Object.fromEntries(Object.entries(scene.assetDoorsOpen).filter(([k]) => ofPlacement(k)));
+  // Openings (E-92) and entrances to an underground (A.8) that are gone are left out too.
+  const openingIds = new Set([...(scene.map.intent?.openings ?? []).map((o) => o.id), ...(scene.map.intent?.undergrounds ?? []).flatMap((u) => u.entrances.map((e) => e.id))]);
+  const openings = Object.fromEntries(Object.entries(scene.openingsOpen).filter(([k]) => openingIds.has(k.replace(/:found$/, ''))));
   const interiors = Object.fromEntries(Object.entries(scene.interiorsOn).filter(([k]) => placements.has(k)));
   return {
     kind: 'scene',
@@ -262,7 +266,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     storeyFog: Object.fromEntries([...Object.entries(scene.storeyFogs ?? {}).filter(([k]) => k !== ''), ...(scene.map.storey ? [[scene.map.storey, scene.fog] as const] : [])].map(([k, v]) => [k, copyFog(v)])),
     ...(scene.tvStorey ? { tvStorey: scene.tvStorey } : {}),
     ...(scene.fogEffect ? { fogEffect: { ...scene.fogEffect } } : {}),
-    doors: { ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors },
+    doors: { ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors, ...openings },
     lights: { ...Object.fromEntries(all('lights').map((l) => [l.id, l.on])), ...scene.assetLightsOn },
     discoveredZones: all('zones').filter((z) => z.secret && z.discovered).map((z) => z.id),
     hidden: [...hiddenIds(scene.hidden), ...(scene.offStoreyHidden ?? []), ...orphanedHidden],
@@ -278,6 +282,8 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     ...copyAmbientSound(scene.ambientOverride),
     ...(scene.variant ? { variant: scene.variant } : {}),
     soundLevels: Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])),
+    // Links of stairs that are gone are left out.
+    stairScenes: Object.fromEntries(Object.entries(scene.stairScenes).filter(([id]) => (scene.map.stairs ?? []).some((s) => s.id === id))),
     overrides: layer.overrides,
     added: layer.added,
   };
@@ -360,6 +366,10 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
   const assetLightsOn = Object.fromEntries(Object.entries(lightsOn).filter(([id]) => id.endsWith(':light')));
   // Likewise doors of assets with the map doors, by `<placement>:door` and `<placement>:in<n>` (E-29).
   const assetDoorsOpen = Object.fromEntries(Object.entries(doors).filter(([id]) => /:(door|in\d+)$/.test(id)));
+  // And openings of the intent (E-92): open by id, a secret door found by `<id>:found`; a secret
+  // entrance to an underground found likewise (A.8).
+  const openingIds = new Set([...(map.openings ?? []).map((o) => o.id), ...(map.undergrounds ?? []).flatMap((u) => u.entrances.map((e) => e.id))]);
+  const openingsOpen = Object.fromEntries(Object.entries(doors).filter(([id]) => openingIds.has(id.replace(/:found$/, ''))));
   // The scene's own drawing (E-59): none in the Map Forge.
   const drawing = onMap || !state ? null : copySceneDrawing(state.drawing);
   const intent = intentOf(map);
@@ -407,6 +417,8 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     ownAssets: shownOn(ownAssets),
     assetLightsOn,
     assetDoorsOpen,
+    openingsOpen,
+    stairScenes: onMap ? {} : Object.fromEntries(Object.entries(state?.stairScenes ?? {}).filter(([id]) => map.stairs.some((s) => s.id === id))),
     drawnHidden: drawing ? drawing.hidden : [],
     ownPaths: drawing ? drawing.paths : [],
     effectsOn: onMap ? {} : { ...(state?.effects ?? {}) },

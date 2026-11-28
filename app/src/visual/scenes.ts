@@ -3,8 +3,14 @@
 // how the terrain is drawn. Developer tool: its text is English on purpose.
 import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
-import type { TerrainBiome } from '../core/build/terrainKeys';
-import { emptyTerrain, type TerrainState } from '../core/build/terrain/state';
+import type { RockLook, TerrainBiome } from '../core/build/terrainKeys';
+import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import type { FloorChoice } from '../core/build/floors';
+import { findRooms } from '../core/build/rooms';
+import type { Opening, WallLine } from '../core/build/intent';
+import { WALL_LINE_LOOKS } from '../core/build/wallLines';
+import { brushPoints } from '../core/build/terrain/stepTool';
+import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushWeights, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
@@ -20,6 +26,14 @@ export interface VisualScene {
   readonly grid: GridConfig;
   readonly map: Size;
   readonly camera: Camera;
+  /** Rock (E-92): untouched ground is rock, and how it looks; `void`: a storey's (shown only behind walls); none: open ground. */
+  readonly rock?: { readonly look: RockLook; readonly void?: boolean };
+  /** Rooms' own floors (E-92). */
+  readonly floors?: readonly FloorChoice[];
+  /** Wall lines and openings (E-92), with the openings' state (`<id>` open, `<id>:found`). */
+  readonly wallLines?: readonly WallLine[];
+  readonly openings?: readonly Opening[];
+  readonly openingState?: Readonly<Record<string, boolean>>;
 }
 
 const CELL = 70;
@@ -49,6 +63,69 @@ function heights(): TerrainState {
   return t;
 }
 
+/** A dungeon in rock: a built hall, a slanted built room joined to it, a winding cave passage to a round cave. */
+function dungeon(): TerrainState {
+  let t = emptyTerrain(['dungeon']);
+  t = applyRock(t, 'map', roomPoints('rect', [c(1, 1), c(6, 5)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', roomPoints('polygon', [c(1, 7), c(7, 7), c(1, 12.5)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', roomPoints('rect', [c(2, 5), c(3, 7)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', brushPoints([c(6.5, 3), c(8.5, 2.5), c(10, 3.8), c(10.5, 6)], 'round', 1.4, GRID, false), 'carve', 'cave');
+  t = applyRock(t, 'map', roomPoints('circle', [c(10.5, 9), c(13, 9)], GRID), 'carve', 'cave');
+  return t;
+}
+
+/** One line of every style, a castle wall round a corner, and thin walls inside a carved room. */
+function wallLines(): WallLine[] {
+  const styles = ['stone', 'brick', 'wood', 'palisade', 'fence', 'drystone', 'hedge'] as const;
+  const at = (pts: [number, number][]) => pts.map(([x, y]) => c(x, y));
+  return [
+    ...styles.map((style, i): WallLine => ({ id: `wl-${style}`, points: at([[1, 1 + i * 1.2], [6, 1 + i * 1.2], [7.5, 2 + i * 1.2]]), closed: false, style, thickness: WALL_LINE_LOOKS[style].thickness, seed: i })),
+    { id: 'wl-castle', points: at([[9, 1.5], [12.5, 1.5], [12.5, 7], [9.5, 10]]), closed: false, style: 'stone', thickness: WALL_LINE_LOOKS.stone.thickness, fortified: true, seed: 9 },
+    { id: 'wl-inner', points: at([[2, 10], [2, 12.5], [6, 12.5]]), closed: false, style: 'stone', thickness: WALL_LINE_LOOKS.stone.thickness, seed: 10 },
+  ];
+}
+
+/** A hall carved out of the rock with a corridor; the openings' walls run inside it. */
+function openingsRock(): TerrainState {
+  let t = emptyTerrain(['dungeon']);
+  t = applyRock(t, 'map', roomPoints('rect', [c(1, 1), c(13, 10)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', roomPoints('rect', [c(5, 10), c(7, 13)], GRID), 'carve', 'built');
+  return t;
+}
+
+function openingWalls(): WallLine[] {
+  const at = (pts: [number, number][]) => pts.map(([x, y]) => c(x, y));
+  return [
+    { id: 'wl-a', points: at([[1, 4], [13, 4]]), closed: false, style: 'stone', thickness: WALL_LINE_LOOKS.stone.thickness, seed: 1 },
+    { id: 'wl-b', points: at([[1, 7], [13, 7]]), closed: false, style: 'stone', thickness: WALL_LINE_LOOKS.stone.thickness, seed: 2 },
+  ];
+}
+
+function openingsAll(): Opening[] {
+  const o = (id: string, wall: string | undefined, x: number, y: number, kind: Opening['kind'], width: number, extra: Partial<Opening> = {}): Opening => ({ id, ...(wall ? { wall } : {}), x: x * CELL, y: y * CELL, width: width * CELL, kind, secret: false, ...extra });
+  return [
+    o('op-door', 'wl-a', 2.5, 4, 'door', 1),
+    o('op-door-open', 'wl-a', 4.5, 4, 'door', 1, { opensTo: 'right' }),
+    o('op-iron', 'wl-a', 6.5, 4, 'door', 1, { material: 'iron' }),
+    o('op-double', 'wl-a', 9.5, 4, 'double-door', 2),
+    o('op-portcullis', 'wl-b', 3, 7, 'portcullis', 2),
+    o('op-window', 'wl-b', 6, 7, 'window', 1),
+    o('op-slit', 'wl-b', 7.75, 7, 'arrow-slit', 0.25),
+    o('op-arch', 'wl-b', 9.5, 7, 'archway', 1.5),
+    o('op-breach', 'wl-b', 11.75, 7, 'breach', 1.5),
+    o('op-passage', undefined, 6, 11.5, 'door', 1),
+  ];
+}
+
+/** The dungeon with floorboards in its square hall (closed at the corridor and the cave passage), the room at (3, 3). */
+function woodHall(): VisualScene {
+  const terrain = dungeon();
+  const barriers = [{ x1: 2 * CELL, y1: 5 * CELL, x2: 3 * CELL, y2: 5 * CELL }, { x1: 6 * CELL, y1: 1.5 * CELL, x2: 6 * CELL, y2: 4.5 * CELL }];
+  const rooms = findRooms({ source: { blocks: shownStack(terrain, 'map', []), missingIsUnknown: false }, rockGround: true, grid: GRID, area: { x: 0, y: 0, ...SMALL }, barriers });
+  const hall = rooms.at(c(3, 3))!;
+  return { ...small(terrain), rock: { look: 'rock' }, floors: [{ kind: 'wood', polygons: hall.outline, along: 'x' }] };
+}
+
 const small = (terrain: TerrainState): VisualScene => ({ terrain, grid: GRID, map: SMALL, camera: fitCamera(SMALL, VISUAL_VIEW, 0) });
 
 /** The scenes by name; each builds its terrain when asked. */
@@ -58,6 +135,22 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'clay': () => small(plateaus('desert', 'earth')),
   'built-walls': () => small(plateaus('swamp', 'paving')),
   'slope-shade-erosion': () => small(heights()),
+  // Rock (E-92) in its three looks.
+  'rock-dungeon': () => ({ ...small(dungeon()), rock: { look: 'rock' } }),
+  'rock-black': () => ({ ...small(dungeon()), rock: { look: 'black' } }),
+  // Close: where the built hall meets the cave passage, the crown and the cave face.
+  'rock-close': () => ({ terrain: dungeon(), grid: GRID, map: SMALL, camera: { centerX: 6.5 * CELL, centerY: 3.5 * CELL, zoom: 512 / (4 * CELL), rotation: 0 }, rock: { look: 'rock' } }),
+  // Floors (E-92): boards in the square hall, slabs elsewhere; the same as a storey, untouched shown only behind the walls.
+  'floors': () => woodHall(),
+  'floors-storey': () => ({ ...woodHall(), rock: { look: 'rock', void: true } }),
+  // Wall lines (E-92): every style, a castle wall with towers.
+  'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
+  'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),
+  // Openings (E-92): every kind in a wall, doors open and shut, a door across a passage in the rock.
+  'openings': () => ({ terrain: openingsRock(), grid: GRID, map: SMALL, camera: fitCamera(SMALL, VISUAL_VIEW, 0), rock: { look: 'rock' }, wallLines: openingWalls(), openings: openingsAll(), openingState: { 'op-door-open': true, 'op-double': true } }),
+  'openings-doors': () => ({ ...VISUAL_SCENES['openings']!(), camera: { centerX: 6 * CELL, centerY: 4 * CELL, zoom: 512 / (8 * CELL), rotation: 0 } }),
+  'openings-more': () => ({ ...VISUAL_SCENES['openings']!(), camera: { centerX: 7.5 * CELL, centerY: 7 * CELL, zoom: 512 / (8 * CELL), rotation: 0 } }),
+  'castle-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 11 * CELL, centerY: 4.5 * CELL, zoom: 512 / (7 * CELL), rotation: 0 }, wallLines: wallLines() }),
   // The bench map far out: drawn from baked blocks.
   'bench-far': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: fitCamera(TERRAIN_MAP, VISUAL_VIEW, 0) }),
 };

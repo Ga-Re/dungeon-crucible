@@ -3,13 +3,15 @@
  * "Stufe": effect (raise, lower, set to a step – with a pipette), brush (round, square on the grid,
  * lasso) and size. "Bodenklasse": the class (pictured as the biome under the pointer shows it),
  * strength, soft edge and size. "Biom": the biome, strength, soft edge and size. "Füllen": the class
- * and the tolerance. Every stroke or fill is one step of undo; OK keeps them, Cancel or Escape takes
+ * and the tolerance. Rock (E-92): carving and filling with the style (cave, built walls), brush and
+ * size; a room's style and shape. Every stroke or fill is one step of undo; OK keeps them, Cancel or Escape takes
  * back all since the tools opened. How painting steps is previewed is a setting of this device.
  */
 import type { KeyboardEvent } from 'react';
 import { BIOME_CLASSES, GROUND_CLASSES, type GroundClass } from '../core/build/terrain/groundTool';
 import type { BrushShape, StepMode } from '../core/build/terrain/stepTool';
 import type { ReliefMode } from '../core/build/terrain/heightTool';
+import type { RockStyle, RoomShape } from '../core/build/terrain/rock';
 import { STEP_MAX, STEP_MIN } from '../core/build/terrain/stepTool';
 import { TERRAIN_BIOMES, type TerrainBiome } from '../core/build/terrainKeys';
 import type { MessageKey } from '../i18n/en';
@@ -46,8 +48,8 @@ export function TerrainCommandPanel() {
       cancelTerrainCommand();
     }
   };
-  const title: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.title', ground: 'terrain.cmd.title.ground', biome: 'terrain.cmd.title.biome', fill: 'terrain.cmd.title.fill', relief: 'terrain.cmd.title.relief', slope: 'terrain.cmd.title.slope' };
-  const hint: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.hint', ground: 'terrain.cmd.groundHint', biome: 'terrain.cmd.biomeHint', fill: 'terrain.cmd.fillHint', relief: 'terrain.cmd.reliefHint', slope: 'terrain.cmd.slopeHint' };
+  const title: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.title', ground: 'terrain.cmd.title.ground', biome: 'terrain.cmd.title.biome', fill: 'terrain.cmd.title.fill', relief: 'terrain.cmd.title.relief', slope: 'terrain.cmd.title.slope', carve: 'terrain.cmd.title.carve', rockFill: 'terrain.cmd.title.rockFill', room: 'terrain.cmd.title.room' };
+  const hint: Record<TerrainCommand['tool'], MessageKey> = { step: 'terrain.cmd.hint', ground: 'terrain.cmd.groundHint', biome: 'terrain.cmd.biomeHint', fill: 'terrain.cmd.fillHint', relief: 'terrain.cmd.reliefHint', slope: 'terrain.cmd.slopeHint', carve: 'terrain.cmd.carveHint', rockFill: 'terrain.cmd.rockFillHint', room: 'terrain.cmd.roomHint' };
   const percent = (key: 'strength' | 'softness' | 'tolerance', label: MessageKey) => (
     <label className="cmd-field">
       <span>{t(label)}</span>
@@ -76,6 +78,7 @@ export function TerrainCommandPanel() {
       </div>
       <div className="cmd-body">
         {c.tool === 'step' && <StepOptions c={c} />}
+        {(c.tool === 'carve' || c.tool === 'rockFill' || c.tool === 'room') && <RockOptions c={c} />}
         {(c.tool === 'ground' || c.tool === 'fill') && <ClassPalette selected={c.groundClass} biome={hover ?? terrainPalette()[0]!} />}
         {c.tool === 'biome' && <BiomePalette selected={c.biome} />}
         {c.tool === 'relief' && <ReliefModes c={c} />}
@@ -110,6 +113,58 @@ export function TerrainCommandPanel() {
         <button type="submit" className="btn pri">{t('area.cmd.ok')}</button>
       </div>
     </form>
+  );
+}
+
+const ROCK_STYLES: { id: RockStyle; icon: IconName }[] = [
+  { id: 'cave', icon: 'boulder' },
+  { id: 'built', icon: 'wall' },
+];
+
+const ROOM_SHAPES: { id: RoomShape; icon: IconName }[] = [
+  { id: 'rect', icon: 'rect' },
+  { id: 'circle', icon: 'circle' },
+  { id: 'polygon', icon: 'polygon' },
+  { id: 'freehand', icon: 'lasso' },
+];
+
+/** A row of icon radio buttons. */
+function Choice<T extends string>({ label, options, value, name, onPick }: { label: MessageKey; options: readonly { id: T; icon: IconName }[]; value: T; name: (id: T) => MessageKey; onPick: (id: T) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="cmd-row" role="radiogroup" aria-label={t(label)}>
+      {options.map((o) => {
+        const text = t(name(o.id));
+        return (
+          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={`cmd-icon ${value === o.id ? 'on' : ''}`} title={text} aria-label={text} onClick={() => onPick(o.id)}>
+            <Icon name={o.icon} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Rock (E-92): the style carved in (filling shows it too: carving into it later takes it), the brush or the room's shape. */
+function RockOptions({ c }: { c: TerrainCommand }) {
+  const { t } = useI18n();
+  return (
+    <>
+      {c.tool !== 'rockFill' && <Choice label="terrain.cmd.style" options={ROCK_STYLES} value={c.rockStyle} name={(id) => `terrain.rockStyle.${id}` as MessageKey} onPick={(rockStyle) => updateTerrainCommand({ rockStyle })} />}
+      {c.tool === 'room' ? (
+        <Choice label="terrain.cmd.roomShape" options={ROOM_SHAPES} value={c.roomShape} name={(id) => `terrain.roomShape.${id}` as MessageKey} onPick={(roomShape) => updateTerrainCommand({ roomShape })} />
+      ) : (
+        <>
+          <Choice label="terrain.cmd.shape" options={SHAPES} value={c.shape} name={(id) => `terrain.shape.${id}` as MessageKey} onPick={(shape) => updateTerrainCommand({ shape })} />
+          {c.shape !== 'lasso' && (
+            <label className="cmd-field">
+              <span>{t('terrain.cmd.size')}</span>
+              <input type="number" min={0.5} max={20} step={0.5} value={c.sizeCells} onChange={(e) => updateTerrainCommand({ sizeCells: clamp(Number(e.target.value) || 1, 0.5, 20) })} />
+            </label>
+          )}
+        </>
+      )}
+    </>
   );
 }
 

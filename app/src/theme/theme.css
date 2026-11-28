@@ -244,6 +244,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .browser-variant { padding: 2px 6px 6px 22px; }
 /* The storeys below the one worked on (E-40): blurred and darker under the map. */
 .storey-underlay { position: absolute; inset: 0; filter: blur(3px) brightness(0.6); pointer-events: none; }
+/* The map around an underground (A.8): darkened but sharp, as on the TV (THROUGH_FILTER). */
+.storey-underlay.through { filter: brightness(0.45) saturate(0.8); }
 .ms-variant { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; margin-bottom: 4px; }
 /* The leak check's findings (DC-025): one button each, a click shows it on the map. */
 .leak-list { list-style: none; margin: 0 0 6px; padding: 0; max-height: 220px; overflow: auto; }
@@ -349,6 +351,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .library-confirm p { margin: 0 0 6px; }
 .library-confirm ul { margin: 0 0 6px; padding-left: 16px; }
 .library-buttons { display: flex; gap: 6px; }
+/* A cellar as an underground (E-62, A.8): its switch and fade in the storey list. */
+.storey-underground { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 /* "Edit start state" is on: the map shows the start, not the play state */
 .map-badge.start-state { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 

@@ -7,15 +7,16 @@
  * edge (not in caves, not over built walls) with small bare stone caps here and there; scree in a
  * few heaps at the foot and rare stones on the rim. The same
  * lines as the DM's one-way walls (`core/build/terrain/cliffs.ts`); built anew only when the
- * blocks shown or the look change. Above the map, under the grid. Shared by the DM window and the TV.
+ * blocks shown or the look change; solid rock over all of it (`rockLayer.ts`, E-92). Above the map,
+ * under the grid. Shared by the DM window and the TV.
  */
-import { Container, Geometry, Graphics, Mesh, Shader, type Renderer, type Texture } from 'pixi.js';
-import { bandFoot, cliffBand, type BandMesh } from '../../core/build/geom/band';
+import { Container, Graphics, Mesh, type Renderer, type Texture } from 'pixi.js';
+import { bandFoot, cliffBand } from '../../core/build/geom/band';
 import { chaikin, type Pt } from '../../core/build/geom/contours';
 import { noise2 } from '../../core/build/handDrawn';
 import { CLIFF_NOISE_CELLS, CliffCache, cliffLines, type CliffLine, type CliffSource } from '../../core/build/terrain/cliffs';
-import { BUILT, CLIFF_MATERIALS, bandVariant, classWeightsAtPx, materialCliffOptions, materialWeights, moduleChances, type CliffMaterial } from '../../core/build/terrain/cliffMaterial';
-import type { TerrainBiome } from '../../core/build/terrainKeys';
+import { BUILT, CLIFF_MATERIALS, bandVariant, classWeightsAtPx, materialCliffOptions, materialWeights, type CliffMaterial } from '../../core/build/terrain/cliffMaterial';
+import type { RockLook, TerrainBiome } from '../../core/build/terrainKeys';
 import { hashNoise } from '../../core/build/variance';
 import type { GridConfig } from '../../core/grid';
 import { terrainTextures, type TerrainTextures } from '../build/terrainTextures';
@@ -24,6 +25,17 @@ import { biomeWeightsAtPx } from '../../core/build/terrain/groundSample';
 import { createGroundLayer } from './groundSplat';
 import { createShadeLayer } from './shading';
 import { createTerrainBake } from './terrainBake';
+import { createRockLayer, type RockInput } from './rockLayer';
+import { createWallLineLayer } from './wallLineLayer';
+import { createOpeningLayer, openingTextures, type OpeningTextures } from './openingLayer';
+import { wallLineTextures, type WallLineTextures } from '../build/wallLineTextures';
+import type { TvWallLine } from '../../core/build/wallLines';
+import type { TvOpening } from '../../core/build/openings';
+import type { FloorChoice } from '../../core/build/floors';
+import { createFloorLayer, floorTextures, type FloorTextures } from './floorLayer';
+import type { Point } from '../../core/geometry';
+import { rockTextures, type RockTextures } from '../build/rockTextures';
+import { AO, faceMesh, LIP_CELLS, MATERIAL_LOOKS, mesh, MODULE_CELLS, PATCH_STEP, type Rgb } from './bandMeshes';
 
 export interface TerrainShape {
   /** The blocks of the stack shown (base and active layers' patches). */
@@ -38,6 +50,17 @@ export interface TerrainShape {
   readonly lightAngle: number;
   /** Erosion edges where the fine height is steep (E-89); off per map. */
   readonly erosion: boolean;
+  /** Untouched ground is rock, and how rock looks (E-92). */
+  readonly rockGround: boolean;
+  readonly rockLook: RockLook;
+  /** On a storey (E-92): untouched closes rooms like rock but shows only behind their walls. */
+  readonly rockVoid?: boolean;
+  /** Wall lines and a castle wall's towers (E-92): the DM's all on the storey, the TV's the pieces it may know; none: no lines. */
+  readonly walls?: { readonly lines: readonly TvWallLine[]; readonly towers: readonly Point[] };
+  /** Openings (E-92) where they sit, with their state: the DM's of the storey (a secret door not found left out), the TV's those it may know. */
+  readonly openings?: readonly TvOpening[];
+  /** Rooms' own floors (E-92): where a room chose one, its outline; the TV's cut to what it may know. Built rooms lay stone slabs anyway. */
+  readonly floors?: readonly FloorChoice[];
   /** The ground's area (map px): the map's. */
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   /** Over a picture or video map (E-60, E-90): only what is painted shows, without light and shadow (the picture has its own). */
@@ -55,117 +78,13 @@ export interface TerrainLayer {
   destroy(): void;
 }
 
-type Rgb = readonly [number, number, number];
 
 /** Whether a biome's ground hangs over its cliffs' edge (E-87): not in caves. */
 const LIPS: Record<TerrainBiome, boolean> = { temperate: true, dungeon: false, swamp: true, desert: true, winter: true };
 
-/**
- * How a material's cliffs look besides its picture (E-90): bare stone caps on top (natural stone
- * only), from which patch value the overhang leaves the edge bare (higher: rarer; sandstone as
- * accepted in DC-127, others rarer – DM 2026-11-28: bare spots on clay and granite stood out), the
- * colour of its scree.
- */
-interface MaterialLook {
-  readonly cap: Rgb | null;
-  readonly bare: number;
-  readonly stone: Rgb;
-}
-
-const MATERIAL_LOOKS: Record<CliffMaterial, MaterialLook> = {
-  earth: { cap: null, bare: 0.9, stone: [0.45, 0.36, 0.27] },
-  granite: { cap: [0.62, 0.63, 0.64], bare: 0.9, stone: [0.45, 0.47, 0.5] },
-  limestone: { cap: [0.9, 0.88, 0.82], bare: 0.8, stone: [0.7, 0.68, 0.62] },
-  sandstone: { cap: [0.86, 0.8, 0.66], bare: 0.62, stone: [0.59, 0.47, 0.35] },
-  desertSandstone: { cap: [0.95, 0.89, 0.76], bare: 0.72, stone: [0.8, 0.68, 0.5] },
-  clay: { cap: null, bare: 0.9, stone: [0.62, 0.45, 0.32] },
-  peat: { cap: null, bare: 0.92, stone: [0.33, 0.27, 0.2] },
-  caveRock: { cap: [0.58, 0.6, 0.63], bare: 0.66, stone: [0.4, 0.41, 0.44] },
-  ice: { cap: null, bare: 0.9, stone: [0.72, 0.8, 0.86] },
-  ashlar: { cap: null, bare: 1, stone: [0.55, 0.53, 0.5] },
-  rubble: { cap: null, bare: 1, stone: [0.5, 0.49, 0.47] },
-  brick: { cap: null, bare: 1, stone: [0.62, 0.42, 0.3] },
-  wood: { cap: null, bare: 1, stone: [0.4, 0.3, 0.2] },
-};
-
-/** Map px along a band per module picture (all 1024 px wide): 2.5 cells, the scale of the accepted look. */
-const MODULE_CELLS = 2.5;
-/** The overhang's texture length in cells; its caps and the face's are read at the same place. */
-const LIP_CELLS = 4;
-/** A tenth of a cell in the patches (read at 0.35 per overhang texture length): their samples for evening out. */
-const PATCH_STEP = ((0.35 / LIP_CELLS) * 0.1).toFixed(5);
-
 /** How much a band's width wanders: protrusions and niches (DC-127). */
 const WIDTH_WANDER = 0.35;
 const MAX_BAND_CELLS = 2.5;
-
-const glsl = (c: Rgb) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
-
-const VERTEX = `in vec2 aPosition;
-in vec2 aUV;
-in float aShade;
-in float aAlpha;
-out vec2 vUV;
-out float vShade;
-out float vAlpha;
-uniform mat3 uProjectionMatrix;
-uniform mat3 uWorldTransformMatrix;
-uniform mat3 uTransformMatrix;
-void main() {
-  mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
-  gl_Position = vec4((mvp * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
-  vUV = aUV;
-  vShade = aShade;
-  vAlpha = aAlpha;
-}`;
-
-/**
- * The face (E-90): per module length one module of the material's picture – picked by a hash of
- * its place along the line, by the module chances (A, B, C, crack; ledge the rest); all share
- * their side edges, so any order fits – gently lit, darker to the foot; bare stone caps at the
- * top where the patches say so. GLSL 3 for the gradients (Pixi compiles GLSL 1 otherwise).
- */
-const face = (look: MaterialLook) => `#version 300 es
-in vec2 vUV;
-in float vShade;
-in float vAlpha;
-uniform sampler2D uTexture;
-uniform sampler2D uPatch;
-uniform vec4 uChances;
-uniform float uSeed;
-uniform float uRows;
-uniform float uPad;
-uniform float uInner;
-out vec4 finalColor;
-void main() {
-  float r = fract(sin(floor(vUV.x) * 12.9898 + uSeed * 78.233) * 43758.5453);
-  float row = r < uChances.x ? 0.0 : r < uChances.y ? 1.0 : r < uChances.z ? 2.0 : r < uChances.w ? 3.0 : 4.0;
-  // Mipmapped by the band's own gradient: the jump of fract() at a module's end picks no blurrier level.
-  // A level finer than exact keeps joints and layers crisp (the pictures are calm enough not to shimmer).
-  vec2 scale = vec2(0.6, 0.6 * uInner / uRows);
-  vec3 c = textureGrad(uTexture, vec2(fract(vUV.x), (row + uPad + vUV.y * uInner) / uRows), dFdx(vUV) * scale, dFdy(vUV) * scale).rgb;
-${
-  look.cap
-    ? `  // The patches evened out over ±0.3 cell, as the overhang reads them: caps fade in and out at their sides.
-  float pu = vUV.x * ${((0.35 * MODULE_CELLS) / LIP_CELLS).toFixed(4)};
-  float p = 0.0;
-  for (int i = -3; i <= 3; i++) p += texture(uPatch, vec2(pu + float(i) * ${PATCH_STEP}, 0.5)).r;
-  p /= 7.0;
-  float cap = smoothstep(${(look.bare + 0.02).toFixed(3)}, ${(look.bare + 0.08).toFixed(3)}, p) * (1.0 - smoothstep(0.12, 0.24, vUV.y));
-  c = mix(c, ${glsl(look.cap)} + (c - 0.55) * 0.35, cap);`
-    : ''
-}
-  float foot = mix(1.0, 0.55, vUV.y * vUV.y);
-  finalColor = vec4(c * mix(0.85, 1.2, (vShade - 0.55) / 0.45) * foot * vAlpha, vAlpha);
-}`;
-
-/** Foot AO: a soft dark hem on the lower ground. */
-const AO = `in vec2 vUV;
-out vec4 finalColor;
-void main() {
-  float a = 0.45 * pow(1.0 - vUV.y, 1.8);
-  finalColor = vec4(0.0, 0.0, 0.0, a);
-}`;
 
 /**
  * The ground hanging over the edge, opaque, only its ragged lower rim fading into the face; towards
@@ -208,23 +127,6 @@ void main() {
   float a = (1.0 - smoothstep(0.35 + 0.4 * edge, 1.0, vUV.y)) * 0.9 * vAlpha;
   finalColor = vec4(c * a, a);
 }`;
-
-/** A band's mesh; `alpha` per point of its line (both its vertices), none: opaque. */
-function mesh(m: BandMesh, fragment: string, texture: Texture, patch?: Texture, alpha?: readonly number[], uniforms?: Record<string, { value: number | number[]; type: string }>): Mesh<Geometry, Shader> {
-  const a = new Float32Array(m.shade.length);
-  // Alpha per point of the line: a corner's vertices take their point's.
-  for (let i = 0; i < a.length; i++) a[i] = alpha ? alpha[Math.min(alpha.length - 1, m.at[i >> 1]!)]! : 1;
-  const geometry = new Geometry({ attributes: { aPosition: m.positions, aUV: m.uvs, aShade: { buffer: m.shade, format: 'float32' }, aAlpha: { buffer: a, format: 'float32' } }, indexBuffer: m.indices });
-  const shader = Shader.from({ gl: { vertex: VERTEX, fragment }, resources: { uTexture: texture.source, ...(patch ? { uPatch: patch.source } : {}), ...(uniforms ? { meshUniforms: uniforms } : {}) } });
-  return new Mesh({ geometry, shader, texture });
-}
-
-/** The face of `material` on `band` from its modules `atlas`; `seed` picks the modules of this line. */
-function faceMesh(band: BandMesh, material: CliffMaterial, atlas: BandAtlas, height: Parameters<typeof moduleChances>[1], patch: Texture, seed: number, alpha?: readonly number[]): Mesh<Geometry, Shader> {
-  const c = moduleChances(material, height);
-  const chances = [c.a, c.a + c.b, c.a + c.b + c.c, c.a + c.b + c.c + c.crack];
-  return mesh(band, face(MATERIAL_LOOKS[material]), atlas.texture, patch, alpha, { uChances: { value: chances, type: 'vec4<f32>' }, uSeed: { value: seed, type: 'f32' }, uRows: { value: atlas.rows, type: 'f32' }, uPad: { value: atlas.pad, type: 'f32' }, uInner: { value: atlas.inner, type: 'f32' } });
-}
 
 /** An irregular stone at `p`, `size` px: a soft contact shadow, a body in the biome's stone, a lit top. */
 function stone(g: Graphics, p: Pt, size: number, seed: number, base: Rgb): void {
@@ -325,7 +227,8 @@ function smoothRange(e0: number, e1: number, v: number): number {
 /** True if `a` and `b` show the same: the same blocks (by identity) and the same look. */
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
-  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle) return false;
+  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -342,7 +245,17 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   // Live: every mesh drawn each frame; far out its blocks are baked into textures instead (E-90).
   const live = new Container();
   live.isRenderGroup = true;
-  live.addChild(ground.view, cliffs, shade.view, above);
+  // Solid rock over everything of the ground it covers (E-92).
+  const rock = createRockLayer();
+  // Wall lines over the rock they may stand in (E-92).
+  const wallLines = createWallLineLayer(renderer);
+  // Openings in the lines and passages (E-92).
+  const openings = createOpeningLayer();
+  // Floors of rooms over the ground (E-92), under everything standing on it.
+  const floors = createFloorLayer();
+  live.addChild(ground.view, floors.view, cliffs, shade.view, above, rock.view, wallLines.view, openings.view);
+  /** How often the wall lines changed: baked blocks from before are due. */
+  let wallBuilds = 0;
   const bake = createTerrainBake(renderer, live);
   view.addChild(live, bake.view);
   const erosionCache = new CliffCache();
@@ -423,11 +336,35 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     return { key, result, lines, erosion, atlases: [...atlases] };
   };
 
-  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>) => {
+  /** What the rock was built from: the blocks' rock planes (never changed, only replaced) and the look. */
+  let rockFrom: { planes: unknown[]; look: string } | null = null;
+  /** How often the rock was built: baked blocks from before are due. */
+  let rockBuilds = 0;
+  const rockInput = (s: TerrainShape): RockInput => ({ source: s.source, grid: s.grid, area: s.area, rockGround: s.rockGround, rockVoid: !!s.rockVoid, look: s.rockLook, lightAngle: s.lightAngle });
+  const rockKey = (s: TerrainShape) => ({
+    // The step plane marks what the TV does not know.
+    planes: [...s.source.blocks].flatMap(([k, b]) => [k, b.planes.solid, b.planes.solidStyle, s.source.missingIsUnknown ? b.planes.step : null]),
+    look: JSON.stringify([s.grid, s.area, s.rockGround, !!s.rockVoid, s.rockLook, s.lightAngle, s.source.missingIsUnknown]),
+  });
+  /** The rock of `s`, built again only if its planes or look changed. */
+  const buildRock = (s: TerrainShape, textures: RockTextures, cave: BandAtlas, patches: Texture) => {
+    const key = rockKey(s);
+    if (sameKey(rockFrom, key)) return;
+    rockFrom = key;
+    rockBuilds++;
+    const input = rockInput(s);
+    rock.set(input, rock.lines(input), textures, cave, patches);
+  };
+
+  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures) => {
+    if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
+    if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
+    buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
+    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture });
     shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.
-    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown]), cliffs: cliffBuilds });
+    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
     // Painting that leaves every cliff as it was – fine height away from erosion edges, ground away
     // from cliff tops – keeps them, and the baked blocks away from the brush.
     if (!cliffPlan || sameKey(cliffsFrom, cliffPlan.key) || showsSame(cliffPlan)) {
@@ -537,6 +474,11 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         shown = null;
         cliffsFrom = null;
         cliffsShow = null;
+        rockFrom = null;
+        rock.set(null, [], null, null, null);
+        wallLines.set(null, null);
+        openings.set(null, 0, null);
+        floors.set(null, null);
         ground.set(null);
         shade.set(null);
         bake.update(null);
@@ -547,7 +489,13 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const loaded = await Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : [])));
+        const [loaded, rockPictures, linePictures, openingPictures, floorPictures] = await Promise.all([
+          Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
+          Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
+          wallLineTextures(),
+          openingTextures(),
+          floorTextures(),
+        ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
         const cliffPlan = plan(next);
@@ -559,7 +507,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         );
         if (stale()) return;
         shown = next;
-        build(next, new Map(loaded), cliffPlan, new Map(atlases));
+        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,
@@ -567,6 +515,10 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     destroy() {
       destroyed = true;
       clearCliffs();
+      rock.destroy();
+      wallLines.destroy();
+      openings.destroy();
+      floors.destroy();
       ground.destroy();
       shade.destroy();
       bake.destroy();

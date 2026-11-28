@@ -19,10 +19,15 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
+import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
+import { OPENING_LOOKS } from '../core/build/openings';
+import { OpeningFields } from './OpeningCommandPanel';
+import { ROOM_FLOORS, ROOM_NAME_MAX, type RoomFloor, type WallLine } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
+import { refreshLibraryMaps } from '../app/library';
 import { CREATURE_DRAG } from './MapView';
 import { VaultBrowser } from './VaultPanels';
 import { LayerList } from './LayerList';
@@ -259,6 +264,10 @@ function MapProperties() {
   const light = useStore((s) => s.scene.lights.find((l) => l.id === selLight));
   const selSound = useStore((s) => s.selectedSoundId);
   const selStair = useStore((s) => s.selectedStairId);
+  const selEntrance = useStore((s) => s.selectedEntrance);
+  const selLine = useStore((s) => s.selectedWallLine?.id ?? null);
+  const selOpening = useStore((s) => s.selectedOpening);
+  const selRoom = useStore((s) => s.selectedRoom);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -295,12 +304,20 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {selStair ? (
+      {selOpening ? (
+        <OpeningProperties id={selOpening} />
+      ) : selLine ? (
+        <WallLineProperties id={selLine} />
+      ) : selStair ? (
         <StairProperties id={selStair} />
+      ) : selEntrance ? (
+        <EntranceProperties id={selEntrance} />
       ) : placedAsset ? (
         <PlacedAssetProperties id={placedAsset} />
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />
+      ) : selRoom && !zone ? (
+        <RoomProperties />
       ) : zone ? (
         <>
           <div className="row"><label>{t('props.name')}</label><span><span className="swatch" style={{ background: zone.color }} /> {zone.name}</span></div>
@@ -313,13 +330,106 @@ function MapProperties() {
   );
 }
 
+/** The selected room (Map Forge, E-92): its area and style, a name and a floor of its own. */
+function RoomProperties() {
+  const { t } = useI18n();
+  useStore((s) => [s.selectedRoom, s.scene.map.intent]);
+  const room = selectedRoomNow();
+  if (!room) return null;
+  const entry = roomEntryOf(state.scene, roomsOf(state.scene, ownTerrainShown()), room);
+  const auto = room.style === 'built' ? 'flagstone' : 'cave';
+  return (
+    <>
+      <div className="row"><label>{t('room.title')}</label><span className="mono hint">{t('room.area', { n: room.areaCells.toFixed(1) })}</span></div>
+      <div className="row"><label htmlFor="room-name">{t('props.name')}</label>
+        {/* Taken when the field is left: one step of undo for the whole name. */}
+        <input id="room-name" key={`${entry?.id ?? 'none'}:${entry?.name ?? ''}`} defaultValue={entry?.name ?? ''} maxLength={ROOM_NAME_MAX} placeholder={t('room.unnamed')} onBlur={(e) => updateSelectedRoom({ name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      </div>
+      <div className="row"><label htmlFor="room-floor">{t('room.floor')}</label>
+        <select id="room-floor" value={entry?.floor ?? ''} onChange={(e) => updateSelectedRoom({ floor: (e.target.value || null) as RoomFloor | null })}>
+          <option value="">{t('room.floor.auto', { floor: t(`room.floor.${auto}` as MessageKey) })}</option>
+          {ROOM_FLOORS.map((f) => <option key={f} value={f}>{t(`room.floor.${f}` as MessageKey)}</option>)}
+        </select>
+      </div>
+    </>
+  );
+}
+
+/** The selected opening (Map Forge, E-92): kind and look, width in a wall line, delete. */
+function OpeningProperties({ id }: { id: string }) {
+  const { t } = useI18n();
+  const o = useStore((s) => s.scene.map.intent?.openings?.find((x) => x.id === id));
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!o) return null;
+  const value = { kind: o.kind, material: o.material ?? OPENING_LOOKS[o.kind].material, secret: o.secret, hinge: o.hinge ?? 'start', opensTo: o.opensTo ?? 'left' } as const;
+  return (
+    <>
+      <div className="row"><label>{t('opening.title')}</label><span>{t(`opening.kind.${o.kind}` as MessageKey)}</span></div>
+      <OpeningFields value={value} onChange={(patch) => updateOpening(id, patch)} />
+      {o.wall && (
+        <div className="row"><label htmlFor="op-width">{t('opening.width')}</label>
+          <input id="op-width" type="number" min={0.25} max={6} step={0.25} value={Number((o.width / cell).toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v >= 0.25 && v <= 6) updateOpening(id, { width: v * cell }); }} />
+        </div>
+      )}
+      <button className="btn sm danger" onClick={() => deleteSelectedOpening()}><Icon name="trash" />{t('opening.delete')}</button>
+    </>
+  );
+}
+
+/** The selected wall line (Map Forge, E-92): its style, thickness, castle wall; delete its point or itself. */
+function WallLineProperties({ id }: { id: string }) {
+  const { t } = useI18n();
+  const line = useStore((s) => s.scene.map.intent?.wallLines?.find((l) => l.id === id));
+  const point = useStore((s) => s.selectedWallLine?.point ?? null);
+  if (!line) return null;
+  return (
+    <>
+      <div className="row"><label htmlFor="wl-style">{t('wallLine.style')}</label>
+        <select id="wl-style" value={line.style} onChange={(e) => updateWallLine(id, { style: e.target.value as WallLine['style'] })}>
+          {WALL_LINE_STYLES.map((s) => <option key={s} value={s}>{t(`wallLine.style.${s}` as MessageKey)}</option>)}
+        </select>
+      </div>
+      <div className="row"><label htmlFor="wl-thick">{t('wallLine.thickness')}</label>
+        <input id="wl-thick" type="number" min={0.05} max={3} step={0.05} value={line.thickness} onChange={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 3) updateWallLine(id, { thickness: v }); }} />
+      </div>
+      <div className="row"><label htmlFor="wl-fort">{t('wallLine.fortified')}</label><input id="wl-fort" type="checkbox" checked={!!line.fortified} onChange={(e) => updateWallLine(id, { fortified: e.target.checked })} /></div>
+      <p className="hint">{t('wallLine.editHint')}</p>
+      <button className="btn sm danger" onClick={() => deleteSelectedWallLine()}><Icon name="trash" />{t(point !== null ? 'wallLine.deletePoint' : 'wallLine.delete')}</button>
+    </>
+  );
+}
+
 /** The selected stairs (Map Forge, E-44): the storey at their other end, the way up, remove. */
 function StairProperties({ id }: { id: string }) {
   const { t } = useI18n();
   const stair = useStore((s) => s.scene.map.stairs?.find((x) => x.id === id));
   const here = useStore((s) => s.scene.map.storey ?? '');
   const storeys = useStore((s) => s.scene.map.storeys ?? []);
+  const forge = useStore((s) => s.layer === 'map');
+  const maps = useStore((s) => s.libraryMaps);
+  const thisMap = useStore((s) => s.mapFile);
+  const scenes = useStore((s) => s.scenes);
+  const thisScene = useStore((s) => s.scenePath);
+  const sceneLink = useStore((s) => s.scene.stairScenes[id] ?? '');
+  // The library's maps to lead on to: known once the catalog was shown, else read now.
+  useEffect(() => {
+    if (forge && !state.libraryMaps.length) void refreshLibraryMaps();
+  }, [forge]);
   if (!stair) return null;
+  // In a scene: only where the stairs lead on to (A.8); their storeys are the map's.
+  if (!forge) {
+    return (
+      <>
+        <div className="row"><label>{t('stair.title')}</label><span className="mono hint">{Math.round(stair.w)}×{Math.round(stair.h)} px</span></div>
+        <div className="row"><label htmlFor="stair-scene">{t('stair.toScene')}</label>
+          <select id="stair-scene" value={sceneLink} onChange={(e) => setStairScene(id, e.target.value || null)}>
+            <option value="">{stair.toMap ? `${t('stair.toMap')}: ${maps.find((m) => m.mapFile === stair.toMap)?.name ?? stair.toMap}` : t('stair.nowhere')}</option>
+            {scenes.filter((p) => p !== thisScene).map((p) => <option key={p} value={p}>{(p.split('/').pop() ?? p).replace(/\..*$/, '')}</option>)}
+          </select>
+        </div>
+      </>
+    );
+  }
   const other = otherEnd(stair, here);
   const targets = [{ id: '', name: t('storey.ground') }, ...storeys.map((s) => ({ id: s.id, name: s.name }))].filter((s) => s.id !== here);
   const setTarget = (to: string) => updateStair(id, (stair.from ?? '') === here ? { to } : { from: to });
@@ -334,7 +444,45 @@ function StairProperties({ id }: { id: string }) {
       <div className="row"><label>{t('stair.dir')}</label>
         <div className="seg">{(['n', 'e', 's', 'w'] as const).map((d) => <button key={d} className={stair.dir === d ? 'on' : ''} aria-pressed={stair.dir === d} onClick={() => updateStair(id, { dir: d })}>{({ n: '↑', e: '→', s: '↓', w: '←' } as const)[d]}</button>)}</div>
       </div>
+      <div className="row"><label htmlFor="stair-map">{t('stair.toMap')}</label>
+        <select id="stair-map" value={stair.toMap ?? ''} onChange={(e) => updateStair(id, { toMap: e.target.value || null })}>
+          <option value="">{t('stair.nowhere')}</option>
+          {maps.filter((m) => m.mapFile !== thisMap).map((m) => <option key={m.mapFile} value={m.mapFile}>{m.name}</option>)}
+        </select>
+      </div>
       <button className="btn sm danger" onClick={() => removeStair(id)}><Icon name="trash" />{t('stair.remove')}</button>
+    </>
+  );
+}
+
+/**
+ * An entrance to an underground (A.8): where it leads, secret or not, and – in play – whether a
+ * secret one has been found (it leads nowhere and the TV learns nothing till then).
+ */
+function EntranceProperties({ id }: { id: string }) {
+  const { t } = useI18n();
+  const hit = useStore(() => entranceOf(id));
+  const forge = useStore((s) => s.layer === 'map');
+  const storeys = useStore((s) => s.scene.map.storeys ?? []);
+  const undergrounds = useStore((s) => s.scene.map.intent?.undergrounds ?? []);
+  if (!hit) return null;
+  const name = (storey: string) => storeys.find((s) => s.id === storey)?.name ?? storey;
+  return (
+    <>
+      <div className="row"><label>{t('entrance.title')}</label><span>{name(hit.ug.storey)}</span></div>
+      {forge && undergrounds.length > 1 && (
+        <div className="row"><label htmlFor="en-to">{t('entrance.to')}</label>
+          <select id="en-to" value={hit.ug.id} onChange={(e) => updateEntrance(id, { underground: e.target.value })}>
+            {undergrounds.map((u) => <option key={u.id} value={u.id}>{name(u.storey)}</option>)}
+          </select>
+        </div>
+      )}
+      {forge ? (
+        <div className="row"><label htmlFor="en-secret">{t('entrance.secret')}</label><input id="en-secret" type="checkbox" checked={hit.e.secret} onChange={(e) => updateEntrance(id, { secret: e.target.checked })} /></div>
+      ) : hit.e.secret && (
+        <div className="row"><label htmlFor="en-found">{t('entrance.found')}</label><input id="en-found" type="checkbox" checked={hit.found} onChange={(e) => setEntranceFound(id, e.target.checked)} /></div>
+      )}
+      {forge && <button className="btn sm danger" onClick={() => removeEntrance(id)}><Icon name="trash" />{t('entrance.remove')}</button>}
     </>
   );
 }

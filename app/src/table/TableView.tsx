@@ -12,9 +12,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame, type StoreyFrame } from '../core/projection';
 import type { RasterCache } from '../core/build/terrain/tvRaster';
+import { applyMask, createSoftMask } from './softMask';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
-import { fogOptions, lookFromWire } from '../render/fogOptions';
+import { fogOptions, lookFromWire, stillFog } from '../render/fogOptions';
 import { bindMap } from '../render/mapBinding';
 import { stairShapes } from '../render/stairPicture';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
@@ -34,8 +35,8 @@ export interface FrameSource {
  * to its storey's footprint, so outside it only the storey below (with its own fog) shows.
  */
 export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: number }) {
-  const [below, setBelow] = useState(false);
-  const belowRef = useRef(false);
+  const [below, setBelow] = useState<'' | 'below' | 'through'>('');
+  const belowRef = useRef<'' | 'below' | 'through'>('');
   const hostRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`): this view sets up again when its source changes. */
   const glRef = useRef<HTMLDivElement>(null);
@@ -56,10 +57,12 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
     let raf = 0;
     let lastSeq = -1;
     let map: ReturnType<typeof bindMap> | null = null;
+    const mask = createSoftMask(host.ownerDocument);
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
 
-    void createRenderer({ canvas, size: size(), resolution: window.devicePixelRatio || 1, background: '#000000' }).then((r) => {
+    // A storey beneath another is darkened or blurred: drawn at half the resolution (E-40, A.8).
+    void createRenderer({ canvas, size: size(), resolution: (window.devicePixelRatio || 1) * (depth > 0 ? BENEATH_RESOLUTION : 1), background: '#000000' }).then((r) => {
       if (disposed) {
         r.destroy();
         return;
@@ -121,7 +124,9 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       const now = Date.now();
       // The storey this view draws; a storey below shows under it only while the frame has one.
       const frame = top ? frameAt(top.frame, depth) : null;
-      const hasBelow = !!top && (top.frame.below?.length ?? 0) > depth;
+      // Beneath an underground the map itself, seen through (A.8): darkened, not blurred.
+      const through = depth === 0 && !!top?.frame.through;
+      const hasBelow = !top || (top.frame.below?.length ?? 0) <= depth ? '' : through ? 'through' : 'below';
       if (hasBelow !== belowRef.current) {
         belowRef.current = hasBelow;
         setBelow(hasBelow);
@@ -170,7 +175,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const origin = f.map.drawnOrigin ?? { x: 0, y: 0 };
         r.setTerrain(
           ras
-            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
+            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
             : null,
         );
         // Stairs (E-44) as pictures drawn here from their place – under the fog like the assets.
@@ -180,14 +185,20 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const look = lookFromWire(f.fog.look);
         r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
         // Another scene's fog comes at once, never grown out of the fog before (DC-105).
-        r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
+        const fogLook = fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut });
+        // Beneath another storey the fog rests (E-40, A.8).
+        r.setFog(f.fog.open, depth > 0 ? stillFog(fogLook) : fogLook);
       }
       r.setCamera(camera);
-      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn.
-      const key = f.storeyClip ? JSON.stringify([camera, s, f.storeyClip]) : '';
+      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn; an
+      // underground fades out at its edge (A.8) – cut hard until its mask's picture is made. None
+      // yet: not cut (an empty path is no valid clip and would leave the last one standing).
+      const soft = through && f.storeyClip?.length ? mask.style(f.storeyClip, f.map.grid.cellWidth * SOFT_EDGE_CELLS, camera, s) : null;
+      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip, soft]) : '';
       if (key !== clipKey) {
         clipKey = key;
-        host.style.clipPath = f.storeyClip ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
+        host.style.clipPath = f.storeyClip?.length && !soft ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
+        applyMask(host, soft);
       }
       drawOverlay(overlay, f, camera, s, now - latest.receivedAt);
       host.style.visibility = 'visible';
@@ -197,6 +208,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 
     return () => {
       disposed = true;
+      mask.dispose();
       cancelAnimationFrame(raf);
       map?.dispose();
       renderer?.destroy();
@@ -206,9 +218,9 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#000', overflow: 'hidden' }}>
-      {/* The storey below (E-40): blurred and darker, under this one – deeper ones more so. */}
+      {/* The storey below (E-40): blurred and darker, under this one – deeper ones more so; the map around an underground darker but sharp (A.8). */}
       {below && (
-        <div style={{ position: 'absolute', inset: 0, filter: 'blur(3px) brightness(0.6)' }}>
+        <div style={{ position: 'absolute', inset: 0, filter: below === 'through' ? THROUGH_FILTER : 'blur(3px) brightness(0.6)' }}>
           <TableView source={source} depth={depth + 1} />
         </div>
       )}
@@ -221,13 +233,21 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
   );
 }
 
+/** The share of the screen's resolution a storey beneath another is drawn at (E-40, A.8; DM 2026-11-28, for the 4K budget). */
+export const BENEATH_RESOLUTION = 0.5;
+
+/** How the map around an underground looks (A.8): darkened, sharp. */
+export const THROUGH_FILTER = 'brightness(0.45) saturate(0.8)';
+/** How wide an underground's edge fades out (cells). */
+export const SOFT_EDGE_CELLS = 0.4;
+
 /** The storey of the frame a view of `depth` draws: the frame itself, or one of those below it. */
 function frameAt(frame: PlayerFrame, depth: number): StoreyFrame | null {
   return depth === 0 ? frame : (frame.below?.[depth - 1] ?? null);
 }
 
 /** An SVG path of `polys` on screen, placed as the camera places the map (CSS px). */
-function clipPath(polys: readonly Polygon[], cam: { centerX: number; centerY: number; zoom: number; rotation: number }, s: { width: number; height: number }): string {
+export function clipPath(polys: readonly Polygon[], cam: { centerX: number; centerY: number; zoom: number; rotation: number }, s: { width: number; height: number }): string {
   const a = (cam.rotation * Math.PI) / 180;
   const cos = Math.cos(a) * cam.zoom;
   const sin = Math.sin(a) * cam.zoom;

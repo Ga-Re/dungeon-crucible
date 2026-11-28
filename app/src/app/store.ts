@@ -10,7 +10,7 @@ import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions, type Storey
 import type { AreaTemplate, FogBiome, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind } from '../core/scene';
 import { isSoundRef } from '../core/sound';
 import { findLeaks, type Leak } from '../core/leaks';
-import { storeyFootprint, storeysBelow } from '../core/storeyShape';
+import { storeyFootprint, storeysShown, undergroundOf, UNDERGROUND_FADE_S } from '../core/storeyShape';
 import { otherEnd, stairAt } from '../core/stairs';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
@@ -49,10 +49,16 @@ import type { TerrainBiome } from '../core/build/terrainKeys';
 import { CliffCache, cliffLines, cliffWalls, reliefLines } from '../core/build/terrain/cliffs';
 import { materialCliffOptions } from '../core/build/terrain/cliffMaterial';
 import type { TerrainShape } from '../render/pixi/terrain';
-import { tvRaster } from '../core/build/terrain/tvRaster';
+import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
+import { isInside } from '../core/poly/fog';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
+import type { FloorChoice } from '../core/build/floors';
+import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
+import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
+import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
 import { commitStart, layerOf, mapSidecarFromScene, mapSidecarPath, sceneFromDocuments, sceneOverrideFromScene, startOf, type ViewLayer } from '../core/persistence';
@@ -70,7 +76,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance';
 
 export interface LogEntry {
   at: number;
@@ -123,6 +129,16 @@ export interface AppState {
   calibration: CalibrationCommand | null;
   /** "Draw walls" while it runs (Map Forge, DC-014). */
   wallCommand: WallCommand | null;
+  /** "Wandlinie" (E-92): the line being drawn and its look. */
+  wallLineCommand: WallLineCommand | null;
+  /** A wall line selected in the Map Forge, and one of its points (E-92). */
+  selectedWallLine: { id: string; point: number | null } | null;
+  /** "Öffnung" (E-92): the kind and look of the next opening. */
+  openingCommand: OpeningCommand | null;
+  /** An opening selected in the Map Forge (E-92). */
+  selectedOpening: string | null;
+  /** A room selected in the Map Forge (E-92): the point it was clicked at (rooms are found by point). */
+  selectedRoom: Point | null;
   /** The terrain tool "Stufe" while it runs (Map Forge, E-87). */
   terrainCommand: TerrainCommand | null;
   /** Lasso and square brush snap to quarter cells instead of cells (E-87). */
@@ -211,8 +227,12 @@ export interface AppState {
   interiorAsks: { id: string; name: string }[];
   /** Figures set down on stairs, waiting for the DM's yes to change storey (E-44; not saved). */
   stairAsks: { tokenId: string; name: string; to: string; toName: string }[];
+  /** Player characters on stairs leading on to another scene or map, waiting for the DM (E-92, A.8; not saved). */
+  sceneAsks: { tokenId: string; name: string; stair: string; scene?: string; map?: string }[];
   /** The stair selected in the Map Forge (E-44). */
   selectedStairId: string | null;
+  /** The entrance to an underground selected (E-62, A.8). */
+  selectedEntrance: string | null;
   /** Open documents as tabs (E-30, DC-034), in order; the active one is what `scene` shows. */
   tabs: DocTab[];
   /** The scene or map behind the tabs: a scene's path, or `map:<resource>` for a map open on its own. */
@@ -276,6 +296,11 @@ function initial(): AppState {
     vision: [],
     calibration: null,
     wallCommand: null,
+    wallLineCommand: null,
+    selectedWallLine: null,
+    openingCommand: null,
+    selectedOpening: null,
+    selectedRoom: null,
     terrainCommand: null,
     terrainQuarter: false,
     terrainPreview: readTerrainPreview(),
@@ -326,7 +351,9 @@ function initial(): AppState {
     effectRuns: {},
     interiorAsks: [],
     stairAsks: [],
+    sceneAsks: [],
     selectedStairId: null,
+    selectedEntrance: null,
     placing: null,
     leakCheck: null,
     lookCommand: null,
@@ -533,7 +560,9 @@ export function replaceScene(scene: Scene, opts: { resource: string; fileName: s
   interiorInside = charactersInHouses();
   state.interiorAsks = [];
   state.stairAsks = [];
+  state.sceneAsks = [];
   state.selectedStairId = null;
+  state.selectedEntrance = null;
   state.effectRuns = {};
   // A scene of its own: its own undo history; the one before keeps its history in its tab.
   history = new History<Snapshot>(100);
@@ -682,6 +711,8 @@ export function activateSession(tabId: string): boolean {
     state.ws = 'forge';
     state.areaCommand = null;
     state.wallCommand = null;
+    state.wallLineCommand = null;
+    state.openingCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
   }
@@ -949,8 +980,10 @@ export function refreshView(): void {
   state.selectedLightId = null;
   state.selectedSoundId = null;
   state.selectedStairId = null;
+  state.selectedEntrance = null;
   // Another storey or view: open questions about stairs are moot (E-44).
   state.stairAsks = [];
+  state.sceneAsks = [];
   clearWallEditing();
   recomputeVision();
 }
@@ -976,7 +1009,9 @@ export function showLayer(layer: ViewLayer): void {
   interiorInside = charactersInHouses();
   state.interiorAsks = [];
   state.stairAsks = [];
+  state.sceneAsks = [];
   state.selectedStairId = null;
+  state.selectedEntrance = null;
   clearHistory();
 }
 
@@ -998,6 +1033,8 @@ export function setWorkspace(ws: WorkspaceId): void {
     state.ws = ws;
     state.areaCommand = null;
     state.wallCommand = null;
+    state.wallLineCommand = null;
+    state.openingCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
     if (!(scene && activateSession(scene.id))) {
@@ -1010,6 +1047,8 @@ export function setWorkspace(ws: WorkspaceId): void {
   state.ws = ws;
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   // Placing goes on in the Map Forge and the Orchestrator only (DC-116).
@@ -1027,6 +1066,8 @@ export function setTool(tool: ToolId): void {
   // One command at a time: another tool ends "create area" and "draw walls".
   if (tool !== 'area') state.areaCommand = null;
   if (tool !== 'wall') state.wallCommand = null;
+  if (tool !== 'wall-line') state.wallLineCommand = null;
+  if (tool !== 'opening') state.openingCommand = null;
   if (tool !== 'terrain') endTerrainCommand();
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
@@ -1114,11 +1155,16 @@ export function moveToken(id: string, p: Point, final: boolean): void {
 /** A figure set down on stairs asks the DM (E-44); off them again, the question goes. */
 function askStairs(t: Token): void {
   if (state.layer === 'map') return;
-  const here = state.scene.map.storey ?? '';
-  const stair = stairAt(state.scene.map.stairs ?? [], here, t);
   state.stairAsks = state.stairAsks.filter((a) => a.tokenId !== t.id);
-  if (!stair) return;
-  const to = otherEnd(stair, here);
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== t.id);
+  // Stairs leading on to another scene or map (A.8): a player character there offers the change.
+  const link = t.kind === 'pc' ? stairLink(t) : null;
+  if (link) {
+    state.sceneAsks = [...state.sceneAsks, { tokenId: t.id, name: t.name, ...link }];
+    return;
+  }
+  const to = passageTo(t);
+  if (to === null) return;
   const toName = to ? (state.scene.map.storeys?.find((s) => s.id === to)?.name ?? to) : '';
   state.stairAsks = [...state.stairAsks, { tokenId: t.id, name: t.name, to, toName }];
 }
@@ -1144,10 +1190,11 @@ export function answerStairAsk(tokenId: string, yes: boolean): void {
   const pcs = [...state.scene.tokens, ...(state.scene.offStoreyTokens ?? [])].filter((x) => x.kind === 'pc');
   const allThere = t.kind === 'pc' && pcs.length > 0 && pcs.every((x) => (x.storey ?? '') === ask.to);
   if (allThere && state.scenePath && state.scenePath === state.tvScenePath && (state.scene.tvStorey ?? '') !== ask.to) {
+    const from = state.scene.tvStorey ?? '';
     if (ask.to) state.scene.tvStorey = ask.to;
     else delete state.scene.tvStorey;
-    if (state.layer === 'scene') cutTv(state.nextTransition ?? tvTransition().kind);
-    state.nextTransition = null;
+    if (state.layer === 'scene') cutTvStorey(from, ask.to);
+    else state.nextTransition = null;
   }
   markDirty();
   recomputeVision();
@@ -1159,9 +1206,182 @@ function stairAskStands(a: { tokenId: string; to: string }): boolean {
   const t = state.scene.tokens.find((x) => x.id === a.tokenId);
   if (!t) return false;
   if (a.to && !state.scene.map.storeys?.some((s) => s.id === a.to)) return false;
+  return passageTo(t) === a.to;
+}
+
+/** Where the stairs at `p` lead on to (A.8): the scene this scene names for them, else their map; none: nowhere beyond this map. */
+function stairLink(p: Point): { stair: string; scene?: string; map?: string } | null {
+  const stair = stairAt(state.scene.map.stairs ?? [], state.scene.map.storey ?? '', p);
+  if (!stair) return null;
+  const scene = state.scene.stairScenes[stair.id];
+  if (scene) return { stair: stair.id, scene };
+  return stair.toMap ? { stair: stair.id, map: stair.toMap } : null;
+}
+
+/** Drops the offer for figure `tokenId` (it stays here). */
+export function dismissSceneAsk(tokenId: string): void {
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== tokenId);
+  emit();
+}
+
+/** Takes the offer for figure `tokenId` off the list and returns it, if it still stands (the figure on those stairs). */
+export function takeSceneAsk(tokenId: string): AppState['sceneAsks'][number] | null {
+  const ask = state.sceneAsks.find((a) => a.tokenId === tokenId) ?? null;
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== tokenId);
+  const t = state.scene.tokens.find((x) => x.id === tokenId);
+  const now = t ? stairLink(t) : null;
+  emit();
+  return ask && now && now.stair === ask.stair && now.scene === ask.scene && now.map === ask.map ? ask : null;
+}
+
+/** The scene stair `id` leads on to in this scene (A.8; null: none, the stair's map counts). One undoable step. */
+export function setStairScene(id: string, scenePath: string | null): void {
+  // A link is the scene's, not its start state's: set in play only.
+  if (state.layer !== 'scene' || !state.scene.map.stairs?.some((s) => s.id === id) || (state.scene.stairScenes[id] ?? null) === scenePath) return;
+  checkpoint();
+  const { [id]: _was, ...rest } = state.scene.stairScenes;
+  state.scene.stairScenes = scenePath ? { ...rest, [id]: scenePath } : rest;
+  markDirty();
+  emit();
+}
+
+/**
+ * Where a figure at `p` on the storey shown may go (E-44, A.8): along the stairs it stands on, or
+ * through the entrance of an underground – down from the map itself, up from the underground – a
+ * secret one only once found. Null: nowhere.
+ */
+function passageTo(p: Point): string | null {
   const here = state.scene.map.storey ?? '';
-  const stair = stairAt(state.scene.map.stairs ?? [], here, t);
-  return !!stair && otherEnd(stair, here) === a.to;
+  const stair = stairAt(state.scene.map.stairs ?? [], here, p);
+  if (stair) return otherEnd(stair, here);
+  const hit = entrancesHere().find(({ e }) => isInside([e.area], [p.x, p.y]) && (!e.secret || entranceFound(e.id)));
+  return hit ? (here ? '' : hit.ug.storey) : null;
+}
+
+/* ---------- Entrances to an underground (E-62, A.8, DC-129e) ---------- */
+
+/** The entrances on the storey shown, each with its underground: all on the map itself, its own on an underground. */
+function entrancesHere(): { ug: Underground; e: Underground['entrances'][number] }[] {
+  const m = state.scene.map;
+  const here = m.storey ?? '';
+  return (m.intent?.undergrounds ?? [])
+    .filter((ug) => undergroundNow(ug.storey) && (here === '' || ug.storey === here))
+    .flatMap((ug) => ug.entrances.map((e) => ({ ug, e })));
+}
+
+/** Whether the secret entrance `id` has been found in this scene (its state, like a secret door's). */
+function entranceFound(id: string): boolean {
+  return !!state.scene.openingsOpen[`${id}:found`];
+}
+
+/** The entrance under `p` on the storey shown, if any. */
+export function entranceUnder(p: Point): string | null {
+  return entrancesHere().find(({ e }) => isInside([e.area], [p.x, p.y]))?.e.id ?? null;
+}
+
+/** What the DM's overlay marks of the entrances on the storey shown: where, whether secret and found, selected, and where they lead. */
+export function entranceMarks(): { id: string; area: Polygon; secret: boolean; found: boolean; selected: boolean; down: boolean }[] {
+  const down = !state.scene.map.storey;
+  return entrancesHere().map(({ e }) => ({ id: e.id, area: e.area, secret: e.secret, found: entranceFound(e.id), selected: e.id === state.selectedEntrance, down }));
+}
+
+/**
+ * A new entrance over whole cells `rect` (Map Forge): to the underground worked on, or – on the map
+ * itself – to the one whose carved rooms lie under it (else the first). One undoable step.
+ */
+export function addEntrance(rect: { x: number; y: number; w: number; h: number }): string | null {
+  const m = state.scene.map;
+  const here = m.storey ?? '';
+  if (state.layer !== 'map' || (here && !undergroundNow(here))) return null;
+  const all = (m.intent?.undergrounds ?? []).filter((u) => undergroundNow(u.storey));
+  if (!all.length) {
+    log('log.entranceNeedsUnderground');
+    emit();
+    return null;
+  }
+  const mid = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  const t = ownTerrain();
+  const under = (u: Underground) => {
+    const sc = { ...state.scene, map: { ...m, storey: u.storey } };
+    return !!t && isInside([...storeyHollows(sc, shownTerrain(sc, t), false)], [mid.x, mid.y]);
+  };
+  const ug = here ? all.find((u) => u.storey === here)! : (all.find(under) ?? all[0]!);
+  checkpoint();
+  const id = freshId('en');
+  const area = rectPolygon(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+  m.intent = { ...m.intent, undergrounds: (m.intent?.undergrounds ?? []).map((u) => (u.id === ug.id ? { ...u, entrances: [...u.entrances, { id, x: mid.x, y: mid.y, area, secret: false }] } : u)) };
+  state.selectedEntrance = id;
+  markDirty();
+  emit();
+  return id;
+}
+
+export function selectEntrance(id: string | null): void {
+  state.selectedEntrance = id;
+  if (id) {
+    state.selectedStairId = null;
+    state.selectedLightId = null;
+    state.selectedTokenId = null;
+    state.selectedWallIds = [];
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
+    state.selectedZoneId = null;
+    state.selectedAssetId = null;
+    state.selectedSoundId = null;
+  }
+  emit();
+}
+
+/** The entrance `id` with its underground. */
+export function entranceOf(id: string): { ug: Underground; e: Underground['entrances'][number]; found: boolean } | null {
+  for (const ug of state.scene.map.intent?.undergrounds ?? []) {
+    const e = ug.entrances.find((x) => x.id === id);
+    if (e) return { ug, e, found: entranceFound(id) };
+  }
+  return null;
+}
+
+/** Makes the entrance `id` secret or not, or leads it to another underground (Map Forge). One undoable step. */
+export function updateEntrance(id: string, patch: { secret?: boolean; underground?: string }): void {
+  const m = state.scene.map;
+  const hit = entranceOf(id);
+  if (state.layer !== 'map' || !hit) return;
+  const target = patch.underground ?? hit.ug.id;
+  if (!(m.intent?.undergrounds ?? []).some((u) => u.id === target)) return;
+  checkpoint();
+  const e = { ...hit.e, ...(patch.secret !== undefined ? { secret: patch.secret } : {}) };
+  m.intent = {
+    ...m.intent,
+    undergrounds: (m.intent?.undergrounds ?? []).map((u) => {
+      const rest = u.entrances.filter((x) => x.id !== id);
+      return { ...u, entrances: u.id === target ? [...rest, e] : rest };
+    }),
+  };
+  markDirty();
+  emit();
+}
+
+export function removeEntrance(id: string): void {
+  const m = state.scene.map;
+  if (state.layer !== 'map' || !entranceOf(id)) return;
+  checkpoint();
+  m.intent = { ...m.intent, undergrounds: (m.intent?.undergrounds ?? []).map((u) => ({ ...u, entrances: u.entrances.filter((x) => x.id !== id) })) };
+  if (state.selectedEntrance === id) state.selectedEntrance = null;
+  markDirty();
+  emit();
+}
+
+/** A secret entrance found in play, or hidden again (scene state, like a secret door's). One undoable step. */
+export function setEntranceFound(id: string, found: boolean): void {
+  const hit = entranceOf(id);
+  if (state.layer === 'map' || !hit?.e.secret || hit.found === found) return;
+  checkpoint();
+  const { [`${id}:found`]: _was, ...rest } = state.scene.openingsOpen;
+  state.scene.openingsOpen = found ? { ...rest, [`${id}:found`]: true } : rest;
+  if (found) log('log.entranceFound');
+  markDirty();
+  emit();
 }
 
 export function toggleDoor(id: string): void {
@@ -1211,8 +1431,13 @@ function reversed<T extends Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>>(w: T): T {
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
 function clearWallEditing(): void {
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   state.selectedWallIds = [];
+  state.selectedWallLine = null;
+  state.selectedOpening = null;
+  state.selectedRoom = null;
   state.selectedAssetId = null;
   state.calibration = null;
 }
@@ -1220,7 +1445,8 @@ function clearWallEditing(): void {
 /* ---------- The terrain tool "Stufe" (E-87) ---------- */
 
 export type TerrainPreview = 'live' | 'outline';
-export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope';
+/** The terrain tools: steps, ground classes, biomes, filling ground, fine height, slopes (E-87 – E-89) and rock: carving, filling, rooms (E-92). */
+export type TerrainTool = 'step' | 'ground' | 'biome' | 'fill' | 'relief' | 'slope' | 'carve' | 'rockFill' | 'room';
 
 export interface TerrainCommand {
   /** Which terrain tool (E-87, E-88): steps, ground classes, biomes, or filling ground. */
@@ -1245,6 +1471,10 @@ export interface TerrainCommand {
   amountFt: number;
   /** The step "set" sets. */
   picked: number;
+  /** The style rock is carved in (E-92): a cave or built walls. */
+  rockStyle: RockStyle;
+  /** The shape the room tool cuts. */
+  roomShape: RoomShape;
   /** The next click on the map picks `picked` from the ground there. */
   picking: boolean;
   /** The terrain when the command started: Cancel goes back to it. */
@@ -1278,8 +1508,8 @@ export function terrainEditable(): boolean {
 }
 
 type TerrainOptions = Omit<TerrainCommand, 'tool' | 'picking' | 'before'>;
-const TERRAIN_OPTION_KEYS = ['mode', 'shape', 'sizeCells', 'picked', 'groundClass', 'biome', 'strength', 'softness', 'tolerance', 'reliefMode', 'amountFt'] as const;
-let lastTerrainOptions: TerrainOptions = { mode: 'raise', shape: 'round', sizeCells: 2, picked: 1, groundClass: 'grass', biome: 'temperate', strength: 1, softness: 0.5, tolerance: 0.2, reliefMode: 'raise', amountFt: 3 };
+const TERRAIN_OPTION_KEYS = ['mode', 'shape', 'sizeCells', 'picked', 'groundClass', 'biome', 'strength', 'softness', 'tolerance', 'reliefMode', 'amountFt', 'rockStyle', 'roomShape'] as const;
+let lastTerrainOptions: TerrainOptions = { mode: 'raise', shape: 'round', sizeCells: 2, picked: 1, groundClass: 'grass', biome: 'temperate', strength: 1, softness: 0.5, tolerance: 0.2, reliefMode: 'raise', amountFt: 3, rockStyle: 'built', roomShape: 'rect' };
 
 /** Starts a terrain tool (one command at a time: another tool ends it). */
 export function startTerrainCommand(tool: TerrainTool = 'step'): void {
@@ -1288,10 +1518,13 @@ export function startTerrainCommand(tool: TerrainTool = 'step'): void {
     return;
   }
   stroke = null;
+  roomCorners = null;
   // Another terrain tool while one runs: the strokes so far stay, Cancel still goes back to before them.
   const before = state.terrainCommand ? state.terrainCommand.before : ownTerrain();
   state.terrainCommand = { ...lastTerrainOptions, tool, picking: false, before };
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.areaCommand = null;
   dropCalibration();
   state.tool = 'terrain';
@@ -1384,6 +1617,7 @@ export function cancelTerrainCommand(): void {
 
 function endTerrainCommand(): void {
   stroke = null;
+  roomCorners = null;
   state.terrainCommand = null;
   state.terrainHover = null;
 }
@@ -1442,6 +1676,13 @@ export function beginTerrainStroke(p: Point): boolean {
     }
     return false;
   }
+  // A polygon room: each press a corner; a double-click or Enter cuts it.
+  if (c.tool === 'room' && c.roomShape === 'polygon') {
+    const corner = snapLasso(p, state.scene.map.grid, state.terrainQuarter);
+    roomCorners = { mapFile: state.mapFile, corners: [...(roomCorners?.mapFile === state.mapFile ? roomCorners.corners : []), corner] };
+    emit();
+    return false;
+  }
   const [sx, sy] = supportPointAt(state.scene.map.grid, p);
   stroke = { mapFile: state.mapFile, before: own, base, stack, startStep: stepAt(base, stack, state.scene.map.grid, p), startRelief: reliefFtAt(base, stack, sx, sy), path: [p], covered: new Map(), undoTaken: false };
   cover(c, stroke, [p]);
@@ -1451,7 +1692,8 @@ export function beginTerrainStroke(p: Point): boolean {
 /** Adds what the brush covers along `path` (map px) to the stroke, keeping each place's strongest touch. */
 function cover(c: TerrainCommand, s: NonNullable<typeof stroke>, path: readonly Point[]): void {
   const grid = state.scene.map.grid;
-  if (c.tool === 'step' && c.shape === 'lasso') return;
+  // A lasso and a room are worked out from the path each time.
+  if (((c.tool === 'step' || c.tool === 'carve' || c.tool === 'rockFill') && c.shape === 'lasso') || c.tool === 'room') return;
   const touched =
     c.tool === 'ground' || c.tool === 'relief' || c.tool === 'slope' ? brushWeights(path, c.sizeCells, c.softness, grid)
     : c.tool === 'biome' ? brushCells(path, c.sizeCells, c.softness, grid)
@@ -1480,6 +1722,12 @@ function painted(c: TerrainCommand, s: NonNullable<typeof stroke>, invert: boole
     return paintRelief(s.base, s.stack, [...s.covered.values()], mode, { amountFt, strength: c.strength, startFt: s.startRelief, a, b });
   }
   if (c.tool === 'slope') return paintSlope(s.base, s.stack, scaled, invert);
+  // Rock (E-92): carving and filling, Alt the other way round; a room carves its shape (Alt fills it).
+  if (c.tool === 'room') return applyRock(s.base, s.stack, roomFromPath(c.roomShape, s.path), invert ? 'fill' : 'carve', c.rockStyle);
+  if (c.tool === 'carve' || c.tool === 'rockFill') {
+    const pts = c.shape === 'lasso' ? lassoPoints(s.path.map((q) => snapLasso(q, grid, state.terrainQuarter)), grid) : [...s.covered.values()].map(([x, y]) => [x, y] as const);
+    return applyRock(s.base, s.stack, pts, (c.tool === 'carve') !== invert ? 'carve' : 'fill', c.rockStyle);
+  }
   const points = c.shape === 'lasso' ? lassoPoints(s.path.map((q) => snapLasso(q, grid, state.terrainQuarter)), grid) : [...s.covered.values()].map(([x, y]) => [x, y] as const);
   const mode = invert && c.mode !== 'set' ? (c.mode === 'raise' ? 'lower' : 'raise') : c.mode;
   return applyStroke(s.base, s.stack, points, mode, strokeStep(mode, s.startStep, c.picked));
@@ -1496,7 +1744,10 @@ export function moveTerrainStroke(p: Point, opts: { straight: boolean; invert: b
   const s = liveStroke();
   if (!c || !s) return;
   // A gradient always runs straight from A to B.
-  if ((opts.straight || (c.tool === 'relief' && c.reliefMode === 'gradient')) && !(c.tool === 'step' && c.shape === 'lasso')) {
+  // A rectangle or circle room is spanned from where the press began; a lasso or a freehand room follows the pointer even with Shift.
+  const spanned = c.tool === 'room' && (c.roomShape === 'rect' || c.roomShape === 'circle');
+  const traced = (c.shape === 'lasso' && (c.tool === 'step' || c.tool === 'carve' || c.tool === 'rockFill')) || (c.tool === 'room' && !spanned);
+  if (spanned || ((opts.straight || (c.tool === 'relief' && c.reliefMode === 'gradient')) && !traced)) {
     s.path = [s.path[0]!, p];
     s.covered = new Map();
     cover(c, s, s.path);
@@ -1528,6 +1779,48 @@ export function moveTerrainStroke(p: Point, opts: { straight: boolean; invert: b
   terrainChanged(final);
 }
 
+/** The corners of a polygon room being set (map px, snapped), on the map they were set on. */
+let roomCorners: { readonly mapFile: string; readonly corners: readonly Point[] } | null = null;
+
+/** The support points a room's path cuts: a rectangle or circle spanned from its first to its last point, a freehand path closed. */
+function roomFromPath(shape: RoomShape, path: readonly Point[]): [number, number][] {
+  const grid = state.scene.map.grid;
+  const a = path[0]!;
+  const b = path[path.length - 1]!;
+  if (shape === 'rect') return roomPoints('rect', [snapLasso(a, grid, state.terrainQuarter), snapLasso(b, grid, state.terrainQuarter)], grid);
+  if (shape === 'circle') return roomPoints('circle', [snapLasso(a, grid, state.terrainQuarter), b], grid);
+  return roomPoints('freehand', path, grid);
+}
+
+/** The polygon room's corners so far (map px), for the preview; none: not setting one. */
+export function roomPolygonCorners(): readonly Point[] | null {
+  return roomCorners && state.terrainCommand?.tool === 'room' && roomCorners.mapFile === state.mapFile ? roomCorners.corners : null;
+}
+
+/** Cuts the polygon room set so far (`fill`: fills it with rock instead) – one step of undo. */
+export function finishRoomPolygon(fill: boolean): void {
+  const c = state.terrainCommand;
+  const corners = roomPolygonCorners();
+  roomCorners = null;
+  if (!c || !corners || corners.length < 3 || !state.mapFile || !terrainEditable()) return emit();
+  const own = ownTerrain();
+  const base = own ?? emptyTerrain([defaultTerrainBiome(state.scene.map.mapType, state.scene.map.biome)]);
+  const next = applyRock(base, state.scene.map.storey ?? 'map', roomPoints('polygon', corners, state.scene.map.grid), fill ? 'fill' : 'carve', c.rockStyle);
+  if (next === base) return emit();
+  checkpoint();
+  setTerrain(state.mapFile, next);
+  terrainChanged(true);
+}
+
+/** Escape while setting a polygon room: its last corner goes (true), or there was none (false). */
+export function dropRoomCorner(): boolean {
+  const corners = roomPolygonCorners();
+  if (!corners?.length) return false;
+  roomCorners = corners.length > 1 ? { mapFile: state.mapFile!, corners: corners.slice(0, -1) } : null;
+  emit();
+  return true;
+}
+
 /** Escape while painting: the stroke goes, the terrain is as before it. */
 export function abortTerrainStroke(): void {
   const s = liveStroke();
@@ -1548,6 +1841,399 @@ function terrainChanged(final: boolean): void {
   markDirty();
   recomputeVision(final);
   emit();
+}
+
+/* ---------- Wall lines (E-92, DC-129b) ---------- */
+
+export interface WallLineCommand {
+  style: WallLine['style'];
+  /** A castle wall: battlements and towers. */
+  fortified: boolean;
+  /** The line being drawn (map px, snapped). */
+  points: Point[];
+}
+
+let lastWallLineLook: Pick<WallLineCommand, 'style' | 'fortified'> = { style: 'stone', fortified: false };
+
+/** The map's wall lines (all storeys). */
+function wallLinesNow(): WallLine[] {
+  return [...(state.scene.map.intent?.wallLines ?? [])];
+}
+
+/** Sets the map's wall lines: unsaved, sight sees them. Take a step of undo before, where it is one. */
+function setWallLines(lines: readonly WallLine[]): void {
+  const m = state.scene.map;
+  const { wallLines: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(lines.length ? { wallLines: [...lines] } : {}) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** Starts "Wandlinie" in the Map Forge (one command at a time: another tool ends it). */
+export function startWallLineCommand(): void {
+  if (state.layer !== 'map') return;
+  endTerrainCommand();
+  state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
+  state.areaCommand = null;
+  dropCalibration();
+  state.wallLineCommand = { ...lastWallLineLook, points: [] };
+  state.tool = 'wall-line';
+  emit();
+}
+
+export function updateWallLineCommand(patch: Partial<Pick<WallLineCommand, 'style' | 'fortified'>>): void {
+  const c = state.wallLineCommand;
+  if (!c) return;
+  state.wallLineCommand = { ...c, ...patch };
+  lastWallLineLook = { style: state.wallLineCommand.style, fortified: state.wallLineCommand.fortified };
+  emit();
+}
+
+/** Where the next point would go for the pointer at `p` (`free`: any angle, Alt). */
+export function nextWallLinePoint(p: Point, free: boolean): Point {
+  const pts = state.wallLineCommand?.points ?? [];
+  return snapWallPoint(pts[pts.length - 1] ?? null, p, state.scene.map.grid, free);
+}
+
+/** A click with "Wandlinie": the next point; on the first point again the line closes and is drawn. */
+export function addWallLinePoint(p: Point, free: boolean): void {
+  const c = state.wallLineCommand;
+  if (!c) return;
+  const first = c.points[0];
+  // On the first point (on the grid, whatever the angle) the line closes.
+  const onGrid = snapWallPoint(null, p, state.scene.map.grid, true);
+  if (first && c.points.length >= 3 && Math.hypot(first.x - onGrid.x, first.y - onGrid.y) < 1e-6) return finishWallLine(true);
+  const q = nextWallLinePoint(p, free);
+  const last = c.points[c.points.length - 1];
+  if (last && Math.hypot(last.x - q.x, last.y - q.y) < 1e-6) return;
+  state.wallLineCommand = { ...c, points: [...c.points, q] };
+  emit();
+}
+
+/** Draws the line so far (two points at least) – one step of undo – and starts the next. */
+export function finishWallLine(closed = false): void {
+  const c = state.wallLineCommand;
+  if (!c) return;
+  if (c.points.length >= 2) {
+    checkpoint();
+    const line: WallLine = {
+      id: freshId('wl'),
+      points: c.points,
+      closed,
+      style: c.style,
+      thickness: WALL_LINE_LOOKS[c.style].thickness,
+      ...(c.fortified ? { fortified: true } : {}),
+      seed: Math.floor(Math.random() * 1e9),
+      ...(state.scene.map.storey ? { storey: state.scene.map.storey } : {}),
+    };
+    state.wallLineCommand = { ...c, points: [] };
+    setWallLines([...wallLinesNow(), line]);
+    return;
+  }
+  state.wallLineCommand = { ...c, points: [] };
+  emit();
+}
+
+/** Escape while drawing a wall line: its last point goes (true), or there was none (false). */
+export function dropWallLinePoint(): boolean {
+  const c = state.wallLineCommand;
+  if (!c?.points.length) return false;
+  state.wallLineCommand = { ...c, points: c.points.slice(0, -1) };
+  emit();
+  return true;
+}
+
+/** OK: the line being drawn is drawn, the command ends. */
+export function finishWallLineCommand(): void {
+  finishWallLine();
+  state.wallLineCommand = null;
+  state.openingCommand = null;
+  if (state.tool === 'wall-line') state.tool = 'select';
+  emit();
+}
+
+/** Cancel: the line being drawn goes; lines drawn before stay (each its own step of undo). */
+export function cancelWallLineCommand(): void {
+  state.wallLineCommand = null;
+  state.openingCommand = null;
+  if (state.tool === 'wall-line') state.tool = 'select';
+  emit();
+}
+
+/** The wall line on the storey shown nearest to `p` within `tol` px, with the point or segment hit; none: null. */
+export function wallLineAt(p: Point, tol: number): { id: string; point: number | null; segment: number | null } | null {
+  let best: { id: string; point: number | null; segment: number | null; d: number } | null = null;
+  const storey = state.scene.map.storey;
+  for (const line of wallLinesNow()) {
+    if ((line.storey ?? undefined) !== storey) continue;
+    const reach = tol + ((line.fortified ? 1 : line.thickness) * state.scene.map.grid.cellWidth) / 2;
+    line.points.forEach((q, i) => {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d <= tol && (!best || d < best.d)) best = { id: line.id, point: i, segment: null, d };
+    });
+    const n = line.closed ? line.points.length : line.points.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = line.points[i]!;
+      const b = line.points[(i + 1) % line.points.length]!;
+      const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2));
+      const d = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.y + (b.y - a.y) * t - p.y);
+      // Points win over the segment they end.
+      if (d <= reach && (!best || (best.point === null && d < best.d))) best = { id: line.id, point: null, segment: i, d };
+    }
+  }
+  return best ? { id: best.id, point: best.point, segment: best.segment } : null;
+}
+
+export function selectWallLine(id: string | null, point: number | null = null): void {
+  state.selectedWallLine = id ? { id, point } : null;
+  emit();
+}
+
+/** The selected wall line (none: null). */
+export function selectedWallLineNow(): WallLine | null {
+  const sel = state.selectedWallLine;
+  return sel ? (wallLinesNow().find((l) => l.id === sel.id) ?? null) : null;
+}
+
+/** Changes a wall line's look (style, thickness, castle wall) – one step of undo. */
+export function updateWallLine(id: string, patch: Partial<Pick<WallLine, 'style' | 'thickness' | 'fortified'>>): void {
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === id);
+  if (i < 0) return;
+  checkpoint();
+  const next = { ...lines[i]!, ...patch };
+  // A new style brings its own thickness unless one was given.
+  if (patch.style && patch.thickness === undefined) next.thickness = WALL_LINE_LOOKS[patch.style].thickness;
+  if (!next.fortified) delete next.fortified;
+  lines[i] = next;
+  setWallLines(lines);
+}
+
+/** Moves point `index` of a wall line to `p` (snapped: to the grid, from its neighbour at 0/45/90° unless `free`). `undo`: take a step of undo first. */
+export function moveWallLinePoint(id: string, index: number, p: Point, free: boolean, undo: boolean): void {
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === id);
+  const line = lines[i];
+  if (!line || !line.points[index]) return;
+  if (undo) checkpoint();
+  const q = snapWallPoint(null, p, state.scene.map.grid, free);
+  lines[i] = { ...line, points: line.points.map((x, k) => (k === index ? q : x)) };
+  setWallLines(lines);
+}
+
+/** A point into segment `segment` of a wall line at `p` (snapped) – one step of undo; it is selected. */
+export function insertWallLinePoint(id: string, segment: number, p: Point): void {
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === id);
+  const line = lines[i];
+  if (!line) return;
+  checkpoint();
+  const q = snapWallPoint(null, p, state.scene.map.grid, false);
+  const points = [...line.points.slice(0, segment + 1), q, ...line.points.slice(segment + 1)];
+  lines[i] = { ...line, points };
+  state.selectedWallLine = { id, point: segment + 1 };
+  setWallLines(lines);
+}
+
+/** Delete: the selected point of a wall line (a line keeps two at least, else it goes), or the whole line – one step of undo. */
+export function deleteSelectedWallLine(): boolean {
+  const sel = state.selectedWallLine;
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === sel?.id);
+  const line = lines[i];
+  if (!sel || !line) return false;
+  checkpoint();
+  if (sel.point !== null && line.points.length > (line.closed ? 3 : 2)) {
+    lines[i] = { ...line, points: line.points.filter((_, k) => k !== sel.point) };
+    state.selectedWallLine = { id: line.id, point: null };
+  } else {
+    lines.splice(i, 1);
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
+  }
+  setWallLines(lines);
+  return true;
+}
+
+/* ---------- Openings (E-92, DC-129c) ---------- */
+
+export interface OpeningCommand {
+  kind: Opening['kind'];
+  material: NonNullable<Opening['material']>;
+  secret: boolean;
+  hinge: NonNullable<Opening['hinge']>;
+  opensTo: NonNullable<Opening['opensTo']>;
+}
+
+let lastOpeningLook: OpeningCommand = { kind: 'door', material: 'wood', secret: false, hinge: 'start', opensTo: 'left' };
+
+function openingsNow(): Opening[] {
+  return [...(state.scene.map.intent?.openings ?? [])];
+}
+
+/** Sets the map's openings: unsaved, sight sees them. Take a step of undo before. */
+function setOpenings(list: readonly Opening[]): void {
+  const m = state.scene.map;
+  const { openings: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { openings: [...list] } : {}) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** Starts "Öffnung" in the Map Forge (one command at a time: another tool ends it). */
+export function startOpeningCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('opening');
+  state.openingCommand = { ...lastOpeningLook };
+  emit();
+}
+
+export function updateOpeningCommand(patch: Partial<OpeningCommand>): void {
+  const c = state.openingCommand;
+  if (!c) return;
+  const next = { ...c, ...patch };
+  // Only doors can be secret; a new kind brings its usual material.
+  if (patch.kind) next.material = patch.material ?? OPENING_LOOKS[patch.kind].material;
+  if (next.kind !== 'door' && next.kind !== 'double-door') next.secret = false;
+  state.openingCommand = next;
+  lastOpeningLook = next;
+  emit();
+}
+
+export function endOpeningCommand(): void {
+  state.openingCommand = null;
+  if (state.tool === 'opening') state.tool = 'select';
+  emit();
+}
+
+/** Where an opening put at `p` would sit: in the wall line near it, else across the passage there; none: nowhere. */
+export function openingGhost(p: Point): { a: Point; b: Point; wall?: string } | null {
+  const c = state.openingCommand;
+  if (!c) return null;
+  const o = draftOpening(c, p);
+  if (!o) return null;
+  const [placed] = placeOpenings([o], state.scene.map.intent?.wallLines ?? [], openingRock(), state.scene.map.grid, state.scene.map.storey, {});
+  return placed ? { a: placed.a, b: placed.b, ...(placed.wall ? { wall: placed.wall } : {}) } : null;
+}
+
+/** The rock the openings of the shown storey sit in. */
+function openingRock(): { source: { blocks: ReadonlyMap<string, RasterBlock>; missingIsUnknown: boolean }; rockGround: boolean } {
+  const t = ownTerrain();
+  return { source: { blocks: t ? shownTerrain(state.scene, t) : NO_BLOCKS, missingIsUnknown: false }, rockGround: rockOf(state.scene).rockGround };
+}
+
+/** The opening a click at `p` would put: in a wall line within reach, else in the rock. */
+function draftOpening(c: OpeningCommand, p: Point): Opening | null {
+  const grid = state.scene.map.grid;
+  const line = wallLineAt(p, grid.cellWidth * 0.35);
+  const width = OPENING_LOOKS[c.kind].width * grid.cellWidth;
+  return {
+    id: 'draft', x: p.x, y: p.y, width, kind: c.kind, secret: c.secret, material: c.material, hinge: c.hinge, opensTo: c.opensTo,
+    ...(line ? { wall: line.id } : {}),
+    ...(state.scene.map.storey ? { storey: state.scene.map.storey } : {}),
+  };
+}
+
+/** A click with "Öffnung": the opening goes where its ghost shows – one step of undo. */
+export function placeOpening(p: Point): void {
+  const c = state.openingCommand;
+  const draft = c ? draftOpening(c, p) : null;
+  if (!draft || !openingGhost(p)) return;
+  checkpoint();
+  const id = freshId('op');
+  setOpenings([...openingsNow(), { ...draft, id }]);
+  state.selectedOpening = id;
+  emit();
+}
+
+/** The opening of the storey shown whose gap `p` lies in (within `tol` px); none: null. */
+export function openingAt(p: Point, tol: number): string | null {
+  let best: { id: string; d: number } | null = null;
+  for (const o of structuresOf(state.scene, ownTerrain()).placed) {
+    const dx = o.b.x - o.a.x;
+    const dy = o.b.y - o.a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(o.a.x + dx * t - p.x, o.a.y + dy * t - p.y);
+    if (d <= tol && (!best || d < best.d)) best = { id: o.id, d };
+  }
+  return best?.id ?? null;
+}
+
+/**
+ * What the DM's overlay marks of the openings shown (E-92): secret doors, the selected one, and
+ * round a breach its rubble as difficult terrain – a cell to either side (DM only; the app does not
+ * charge movement, E-34).
+ */
+export function openingMarks(): { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: Point[] }[] {
+  const cell = state.scene.map.grid.cellWidth;
+  return structuresOf(state.scene, ownTerrain()).placed.map((o) => ({ a: o.a, b: o.b, secret: o.secret, found: o.found, selected: o.id === state.selectedOpening, ...(o.kind === 'breach' ? { rough: roughAround(o.a, o.b, cell) } : {}) }));
+}
+
+/** The difficult ground round a breach from `a` to `b`: a cell to either side, a quarter beyond its ends. */
+function roughAround(a: Point, b: Point, cell: number): Point[] {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const n = { x: -u.y * cell, y: u.x * cell };
+  const s = { x: a.x - u.x * cell * 0.25, y: a.y - u.y * cell * 0.25 };
+  const e = { x: b.x + u.x * cell * 0.25, y: b.y + u.y * cell * 0.25 };
+  return [{ x: s.x + n.x, y: s.y + n.y }, { x: e.x + n.x, y: e.y + n.y }, { x: e.x - n.x, y: e.y - n.y }, { x: s.x - n.x, y: s.y - n.y }];
+}
+
+export function selectOpening(id: string | null): void {
+  state.selectedOpening = id;
+  emit();
+}
+
+/** Changes an opening (kind, look, width, place) – one step of undo unless `undo` is false (dragging). */
+export function updateOpening(id: string, patch: Partial<Omit<Opening, 'id'>>, undo = true): void {
+  const list = openingsNow();
+  const i = list.findIndex((o) => o.id === id);
+  if (i < 0) return;
+  if (undo) checkpoint();
+  const next = { ...list[i]!, ...patch };
+  if (patch.kind && !patch.width) next.width = OPENING_LOOKS[patch.kind].width * state.scene.map.grid.cellWidth;
+  if (next.kind !== 'door' && next.kind !== 'double-door') next.secret = false;
+  list[i] = next;
+  setOpenings(list);
+}
+
+/** Deletes the selected opening – one step of undo. */
+export function deleteSelectedOpening(): boolean {
+  const id = state.selectedOpening;
+  const list = openingsNow();
+  if (!id || !list.some((o) => o.id === id)) return false;
+  checkpoint();
+  state.selectedOpening = null;
+  state.selectedRoom = null;
+  setOpenings(list.filter((o) => o.id !== id));
+  return true;
+}
+
+/**
+ * In play, a click on an opening (E-92): a secret door not found is found (it stays shut); else
+ * it opens or shuts – a door, a double door, a found secret door, a portcullis. One step of undo.
+ */
+export function toggleOpening(id: string): boolean {
+  const placed = structuresOf(state.scene, ownTerrain()).placed.find((o) => o.id === id);
+  if (!placed || !['door', 'double-door', 'portcullis'].includes(placed.kind)) return false;
+  checkpoint();
+  if (placed.secret && !placed.found) {
+    state.scene.openingsOpen = { ...state.scene.openingsOpen, [`${id}:found`]: true };
+    log('log.secretDoorFound');
+  } else {
+    state.scene.openingsOpen = { ...state.scene.openingsOpen, [id]: !placed.open };
+    log(placed.open ? 'log.doorClosed' : 'log.doorOpened');
+  }
+  markDirty();
+  recomputeVision();
+  emit();
+  return true;
 }
 
 /** Starts "draw walls" in the Map Forge (one command at a time: another tool ends it). */
@@ -1622,6 +2308,8 @@ export function finishWallCommand(): boolean {
     recomputeVision();
   }
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   emit();
@@ -1631,6 +2319,8 @@ export function finishWallCommand(): boolean {
 export function cancelWallCommand(): void {
   if (!state.wallCommand) return;
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   if (state.tool === 'wall') state.tool = 'select';
   emit();
@@ -1642,7 +2332,10 @@ export function selectWall(id: string | null, toggle = false): void {
   const sel = state.selectedWallIds;
   if (id !== null) state.selectedAssetId = null;
   if (id !== null) state.selectedSoundId = null;
-  if (id !== null) state.selectedStairId = null;
+  if (id !== null) {
+    state.selectedStairId = null;
+    state.selectedEntrance = null;
+  }
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
@@ -1704,6 +2397,9 @@ export function deleteSelectedWalls(): void {
   checkpoint();
   state.scene.walls = removeWalls(state.scene.walls, sel);
   state.selectedWallIds = [];
+  state.selectedWallLine = null;
+  state.selectedOpening = null;
+  state.selectedRoom = null;
   log('log.wallsDeleted', { n: sel.size });
   recomputeVision();
   emit();
@@ -1742,6 +2438,8 @@ export function startAreaCommand(areaId?: string): void {
   if (z) state.selectedZoneId = z.id;
   state.tool = 'area';
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   dropCalibration();
   emit();
@@ -2110,12 +2808,12 @@ function applyInteriorTriggers(): void {
 
 /**
  * The walls sight and light use: the scene's, cut open where placed assets bring doors, plus those
- * doors (E-29). Walls from the drawing's rasters and wall lines join with DC-129.
+ * doors (E-29), and the walls of the terrain: one way at cliffs, both ways at rock (E-92).
  */
 export function sightWalls(scene: Scene, terrain: TerrainState | null = null): readonly Wall[] {
   const placed = allPlacements(scene);
   const inner = interiorWalls(placed, state.assetInfo, scene.map.grid, scene.interiorsOn, scene.assetDoorsOpen);
-  return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), cliffWallsOf(scene, terrain));
+  return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), terrainWallsOf(scene, terrain));
 }
 
 /**
@@ -2157,6 +2855,90 @@ const NO_BLOCKS: ReadonlyMap<string, RasterBlock> = new Map();
  * What the map view draws of the terrain (E-87): on a drawn map its biome's ground, and its cliffs
  * once painted; over a picture or video only once there is terrain, and only what is painted (E-60).
  */
+/** Wall lines and openings of a scene as worked out: drawn, for sight, placed (E-92). */
+interface Structures {
+  /** What is drawn: the storey's lines with the openings cut out (a secret door not found stays wall), the towers. */
+  readonly shown: { lines: TvWallLine[]; towers: Point[] };
+  /** The openings placed with their state. */
+  readonly placed: readonly PlacedOpening[];
+  /** Walls of sight: the lines with every opening cut out, and the openings' own. */
+  readonly walls: readonly Wall[];
+}
+
+const structuresMemo = new WeakMap<object, { refs: readonly unknown[]; out: Structures }>();
+const NO_STRUCTURES: Structures = { shown: { lines: [], towers: [] }, placed: [], walls: [] };
+
+/** The wall lines and openings `sc` shows (its storey's), kept while the lines, openings, their state and the rock stay (E-92). */
+function structuresOf(sc: Scene, terrain: TerrainState | null): Structures {
+  const intent = sc.map.intent;
+  const lines = intent?.wallLines ?? [];
+  const openings = intent?.openings ?? [];
+  if (!lines.length && !openings.length) return NO_STRUCTURES;
+  const blocks = terrain ? shownTerrain(sc, terrain) : NO_BLOCKS;
+  const refs = [lines, openings, sc.openingsOpen, blocks, JSON.stringify([sc.map.storey ?? null, sc.map.grid, rockOf(sc).rockGround])];
+  const owner = intent ?? NO_STRUCTURES;
+  const hit = structuresMemo.get(owner);
+  if (hit && hit.refs.every((r, i) => r === refs[i])) return hit.out;
+  const storey = sc.map.storey;
+  const placed = placeOpenings(openings, lines, { source: { blocks, missingIsUnknown: false }, rockGround: rockOf(sc).rockGround }, sc.map.grid, storey, sc.openingsOpen);
+  const here = lines.filter((l) => (l.storey ?? undefined) === storey);
+  const out: Structures = {
+    shown: { lines: cutWallLines(here, placed), towers: shownWallLines(here, storey, sc.map.grid).towers },
+    placed,
+    walls: [...wallPieceWalls(cutWallLines(here, placed, true)), ...openingWalls(placed, sc.map.grid)],
+  };
+  structuresMemo.set(owner, { refs, out });
+  return out;
+}
+
+/** The openings the DM sees drawn: all placed, a secret door not found drawn as the wall it looks like. */
+const shownOpenings = (s: Structures): TvOpening[] => s.placed.filter((o) => !(o.secret && !o.found)).map((o) => ({ kind: o.kind, a: o.a, b: o.b, open: o.open, hinge: o.hinge, opensTo: o.opensTo, material: o.material }));
+
+/** The rooms' own floors of a scene (E-92): per room with a floor chosen, its outline and the way boards run (its longer side). */
+const floorsMemo = new WeakMap<FoundRooms, { entries: unknown; storey: string | undefined; out: FloorChoice[] }>();
+const NO_FLOORS: FloorChoice[] = [];
+
+function floorChoicesOf(sc: Scene, terrain: TerrainState | null): FloorChoice[] {
+  if (!sc.map.intent?.rooms?.some((e) => e.floor)) return NO_FLOORS;
+  const rooms = roomsOf(sc, terrain);
+  // The same while the rooms and their entries stay: the TV cuts them only when they change.
+  const hit = floorsMemo.get(rooms);
+  if (hit && hit.entries === sc.map.intent.rooms && hit.storey === sc.map.storey) return hit.out;
+  const out = rooms.rooms.flatMap((r) => {
+    const floor = roomEntryOf(sc, rooms, r)?.floor;
+    if (!floor) return [];
+    const xs = r.outline.flatMap((p) => p.outer.map(([x]) => x));
+    const ys = r.outline.flatMap((p) => p.outer.map(([, y]) => y));
+    return [{ kind: floor, polygons: r.outline, along: Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs) ? ('y' as const) : ('x' as const) }];
+  });
+  floorsMemo.set(rooms, { entries: sc.map.intent.rooms, storey: sc.map.storey, out });
+  return out;
+}
+
+function floorShapes(sc: Scene, terrain: TerrainState | null): Pick<TerrainShape, 'floors'> {
+  const floors = floorChoicesOf(sc, terrain);
+  return floors.length ? { floors } : {};
+}
+
+/** The wall lines and openings of a terrain view (none: the fields are left out). */
+function structureShapes(s: Structures): Pick<TerrainShape, 'walls' | 'openings'> {
+  return s === NO_STRUCTURES ? {} : { walls: s.shown, openings: shownOpenings(s) };
+}
+
+/** The scene's map area (map px). */
+function mapArea(sc: Scene): { x: number; y: number; width: number; height: number } {
+  return { x: sc.map.origin?.x ?? 0, y: sc.map.origin?.y ?? 0, width: sc.map.widthPx, height: sc.map.heightPx };
+}
+
+/**
+ * Whether untouched ground is rock on the scene's map, and how rock looks there (E-92). On a storey
+ * untouched is nothing: it closes the rooms carved into it like rock, shows only behind their walls.
+ */
+function rockOf(sc: Scene): { rockGround: boolean; rockVoid: boolean; rockLook: RockLook } {
+  const storey = !!sc.map.storey;
+  return { rockGround: storey || (sc.map.intent?.rockGround ?? false), rockVoid: storey, rockLook: sc.map.intent?.rockLook ?? 'rock' };
+}
+
 export function terrainShape(): TerrainShape | null {
   return terrainShapeOf(state.scene, ownTerrain());
 }
@@ -2172,7 +2954,10 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     perspective: sc.map.intent?.cliffPerspective ?? BAND_PER_10_FT,
     erosion: sc.map.intent?.erosionEdges ?? true,
     lightAngle: sc.map.lightAngle,
-    area: { x: sc.map.origin?.x ?? 0, y: sc.map.origin?.y ?? 0, width: sc.map.widthPx, height: sc.map.heightPx },
+    ...rockOf(sc),
+    ...structureShapes(structuresOf(sc, terrain)),
+    ...floorShapes(sc, terrain),
+    area: mapArea(sc),
     overPicture: !sc.map.drawn,
   };
 }
@@ -2180,6 +2965,52 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
 /** One-way walls per shown blocks and grid (kept with the blocks); segments per view, so storeys never push each other out. */
 const cliffMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
 const cliffCaches = new Map<string, CliffCache>();
+
+const rockMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
+const rockCaches = new Map<string, RockCache>();
+const terrainWallsMemo = new WeakMap<readonly Wall[], { rock: readonly Wall[]; all: readonly Wall[] }>();
+
+/** The walls of the terrain `scene` shows: its cliffs' one-way walls and its rock's (E-92); the same list while they stay. */
+function terrainWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
+  const cliffs = cliffWallsOf(scene, terrain);
+  const rock = joinWalls(rockWallsOf(scene, terrain), structuresOf(scene, terrain).walls);
+  if (!rock.length) return cliffs;
+  if (!cliffs.length) return rock;
+  const hit = terrainWallsMemo.get(cliffs);
+  if (hit?.rock === rock) return hit.all;
+  const all = [...cliffs, ...rock];
+  terrainWallsMemo.set(cliffs, { rock, all });
+  return all;
+}
+
+const joinedMemo = new WeakMap<readonly Wall[], { b: readonly Wall[]; all: readonly Wall[] }>();
+
+/** `a` and `b` as one list – the same list again for the same two. */
+function joinWalls(a: readonly Wall[], b: readonly Wall[]): readonly Wall[] {
+  if (!b.length) return a;
+  if (!a.length) return b;
+  const hit = joinedMemo.get(a);
+  if (hit?.b === b) return hit.all;
+  const all = [...a, ...b];
+  joinedMemo.set(a, { b, all });
+  return all;
+}
+
+/** The walls of the rock `scene` shows of `terrain`: they block sight both ways (E-92). */
+function rockWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
+  if (!terrain) return [];
+  const blocks = shownTerrain(scene, terrain);
+  const opts = { grid: scene.map.grid, area: mapArea(scene), rockGround: rockOf(scene).rockGround };
+  const look = JSON.stringify(opts);
+  const hit = rockMemo.get(blocks);
+  if (hit?.look === look) return hit.walls;
+  const view = JSON.stringify(terrainView(scene));
+  let cache = rockCaches.get(view);
+  if (!cache) rockCaches.set(view, (cache = new RockCache()));
+  const walls = rockWalls(rockLines({ blocks, missingIsUnknown: false }, opts, cache), scene.map.grid);
+  rockMemo.set(blocks, { look, walls });
+  return walls;
+}
 
 /** The one-way walls of the cliffs `scene` shows of `terrain` (E-87); the same list while they stay. */
 function cliffWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
@@ -2213,6 +3044,9 @@ function withCliffs(walls: readonly Wall[], cliffs: readonly Wall[]): readonly W
 function ownTerrain(): TerrainState | null {
   return state.mapFile ? terrainOf(state.mapFile) : null;
 }
+
+/** The terrain of the map shown in the DM window, for the map view's own use. */
+export const ownTerrainShown = ownTerrain;
 
 /** The terrain the TV shows: held with its map while the map's changes wait (E-30), else its map's. */
 function tvTerrainNow(): TerrainState | null {
@@ -2280,6 +3114,9 @@ export function placeAsset(assetPath: string, p: Point, how: { rotation?: number
   editableAssets().push({ id, assetPath, x: at.x, y: at.y, rotation: at.rotation, scale, ...onCurrentLayer() });
   state.selectedAssetId = id;
   state.selectedWallIds = [];
+  state.selectedWallLine = null;
+  state.selectedOpening = null;
+  state.selectedRoom = null;
   state.selectedZoneId = null;
   rememberRecentAsset(assetPath);
   log(state.layer === 'map' ? 'log.assetPlaced' : 'log.assetPlacedScene', { name: state.assetInfo[assetPath]?.name ?? assetPath });
@@ -2323,6 +3160,8 @@ export function startPlacing(path: string, name: string): void {
   const variants = o ? o.doc.variants.map((v) => `library/${v.file}`).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1 }, at: null };
   rollNext();
@@ -2374,7 +3213,11 @@ export function selectPlacedAsset(id: string | null): void {
   if (id) {
     state.selectedSoundId = null;
     state.selectedStairId = null;
+    state.selectedEntrance = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
     state.selectedZoneId = null;
   }
   emit();
@@ -2656,6 +3499,97 @@ export function applyFogArea(area: Polygon | null, mode: 'reveal' | 'hide'): voi
   emit();
 }
 
+/* ---------- Rooms (E-92, DC-129d) ---------- */
+
+const roomsMemo = new WeakMap<object, { refs: readonly unknown[]; out: FoundRooms }>();
+
+/**
+ * The rooms of the storey `sc` shows: the hollows of its rock, parted by its wall lines and by
+ * openings that close (doors shut, secret doors not found, windows, arrow slits, portcullises down).
+ */
+export function roomsOf(sc: Scene, terrain: TerrainState | null): FoundRooms {
+  const s = structuresOf(sc, terrain);
+  const blocks = terrain ? shownTerrain(sc, terrain) : NO_BLOCKS;
+  const refs = [s, blocks, JSON.stringify([sc.map.grid, mapArea(sc), rockOf(sc).rockGround])];
+  const owner = sc.map.intent ?? NO_STRUCTURES;
+  const hit = roomsMemo.get(owner);
+  if (hit && hit.refs.every((r, i) => r === refs[i])) return hit.out;
+  const lines = cutWallLines((sc.map.intent?.wallLines ?? []).filter((l) => (l.storey ?? undefined) === sc.map.storey), s.placed, true);
+  const barriers = [
+    ...lines.flatMap((l) => l.points.slice(1).map((q, i) => ({ x1: l.points[i]!.x, y1: l.points[i]!.y, x2: q.x, y2: q.y }))),
+    ...s.placed.filter((o) => !(o.kind === 'archway' || o.kind === 'breach' || (o.open && (o.kind === 'door' || o.kind === 'double-door' || o.kind === 'portcullis')) || (o.secret && o.found && o.open))).map((o) => ({ x1: o.a.x, y1: o.a.y, x2: o.b.x, y2: o.b.y })),
+  ];
+  const out = findRooms({ source: { blocks, missingIsUnknown: false }, rockGround: rockOf(sc).rockGround, grid: sc.map.grid, area: mapArea(sc), barriers });
+  roomsMemo.set(owner, { refs, out });
+  return out;
+}
+
+/** A room's name and floor: of the first entry anchored in it (none: no entry). */
+export function roomEntryOf(sc: Scene, rooms: FoundRooms, room: Room): RoomEntry | null {
+  return (sc.map.intent?.rooms ?? []).find((e) => (e.storey ?? undefined) === sc.map.storey && rooms.at(e) === room) ?? null;
+}
+
+/** The room selected in the Map Forge (none: null). */
+export function selectedRoomNow(): Room | null {
+  const p = state.selectedRoom;
+  return p ? roomsOf(state.scene, ownTerrain()).at(p) : null;
+}
+
+export function selectRoom(p: Point | null): void {
+  state.selectedRoom = p;
+  emit();
+}
+
+/** Names the selected room or sets its floor (empty name, no floor: the entry goes) – one step of undo. */
+export function updateSelectedRoom(patch: { name?: string; floor?: RoomFloor | null }): void {
+  const p = state.selectedRoom;
+  const rooms = roomsOf(state.scene, ownTerrain());
+  const room = p ? rooms.at(p) : null;
+  if (!p || !room) return;
+  const old = roomEntryOf(state.scene, rooms, room);
+  // Unchanged: no step of undo (a field left as it was).
+  if (patch.name !== undefined && patch.floor === undefined && (old?.name ?? '') === patch.name.trim().slice(0, ROOM_NAME_MAX)) return;
+  checkpoint();
+  const m = state.scene.map;
+  const list = [...(m.intent?.rooms ?? [])];
+  const base: RoomEntry = old ?? { id: freshId('rm'), x: p.x, y: p.y, ...(m.storey ? { storey: m.storey } : {}) };
+  const next: RoomEntry = { ...base };
+  if (patch.name !== undefined) {
+    // Never longer than a map file takes: the map stays readable.
+    const name = patch.name.trim().slice(0, ROOM_NAME_MAX);
+    if (name) next.name = name;
+    else delete next.name;
+  }
+  if (patch.floor !== undefined) {
+    if (patch.floor) next.floor = patch.floor;
+    else delete next.floor;
+  }
+  const keep = next.name !== undefined || next.floor !== undefined;
+  const others = list.filter((e) => e.id !== base.id);
+  const { rooms: _old, ...intent } = m.intent ?? {};
+  const all = keep ? [...others, next] : others;
+  m.intent = { ...intent, ...(all.length ? { rooms: all } : {}) };
+  markDirty();
+  emit();
+}
+
+/** Entries of the storey shown whose point lies in no room (rock, a wall): orphaned (E-92). */
+export function orphanedRoomEntries(): RoomEntry[] {
+  const rooms = roomsOf(state.scene, ownTerrain());
+  return (state.scene.map.intent?.rooms ?? []).filter((e) => (e.storey ?? undefined) === state.scene.map.storey && !rooms.at(e));
+}
+
+/** "Raum aufdecken" on a room found where no area is (E-92): its outline revealed, as an area's would be. */
+export function revealRoomAt(p: Point): boolean {
+  const room = roomsOf(state.scene, ownTerrain()).at(p);
+  if (!room) return false;
+  checkpoint();
+  for (const part of room.outline) state.scene.fog = revealIn(state.scene.fog, part, locked(), true);
+  state.fogQuick = false;
+  emit();
+  return true;
+}
+
 export function revealZone(id: string): void {
   const z = state.scene.zones.find((q) => q.id === id);
   if (!z || (z.secret && !z.discovered)) return;
@@ -2733,6 +3667,8 @@ export function startCalibration(): void {
   if (state.layer !== 'map') return;
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   if (!state.calibration) state.calibration = { cells: CALIBRATION_CELLS.default, box: null, before: { ...state.scene.map.grid } };
   state.tool = 'calibrate';
@@ -2875,7 +3811,10 @@ export function toggleCondition(id: string, c: Condition): void {
 export function selectToken(id: string | null): void {
   state.selectedTokenId = id;
   if (id) state.selectedSoundId = null;
-  if (id) state.selectedStairId = null;
+  if (id) {
+    state.selectedStairId = null;
+    state.selectedEntrance = null;
+  }
   emit();
 }
 
@@ -2926,7 +3865,10 @@ export function removeLight(id: string): void {
 export function selectLight(id: string | null): void {
   state.selectedLightId = id;
   if (id) state.selectedSoundId = null;
-  if (id) state.selectedStairId = null;
+  if (id) {
+    state.selectedStairId = null;
+    state.selectedEntrance = null;
+  }
   emit();
 }
 
@@ -2979,6 +3921,11 @@ export function deleteStorey(id: string): void {
     walls: keep(doc.walls), zones: keep(doc.zones), lights: keep(doc.lights), sounds: keep(doc.sounds), assets: keep(doc.assets),
     // Stairs to or from it lead nowhere now (E-44).
     stairs: doc.stairs.filter((x) => x.from !== id && x.to !== id),
+    // Its wall lines, openings and rooms, and the underground it was with its entrances (E-92).
+    ...(doc.wallLines ? { wallLines: keep(doc.wallLines) } : {}),
+    ...(doc.openings ? { openings: keep(doc.openings) } : {}),
+    ...(doc.rooms ? { rooms: keep(doc.rooms) } : {}),
+    ...(doc.undergrounds ? { undergrounds: doc.undergrounds.filter((u) => u.storey !== id) } : {}),
   };
   state.storey = '';
   refreshView();
@@ -2994,13 +3941,59 @@ export function setTvStorey(id: string): void {
   if (state.layer === 'map' || !state.mapDoc || (state.scene.tvStorey ?? '') === id) return;
   if (id && !state.scene.map.storeys?.some((x) => x.id === id)) return;
   checkpoint();
+  const from = state.scene.tvStorey ?? '';
   if (id) state.scene.tvStorey = id;
   else delete state.scene.tvStorey;
   markDirty();
-  if (state.layer === 'scene' && state.scenePath && state.scenePath === state.tvScenePath) {
-    cutTv(state.nextTransition ?? tvTransition().kind);
-    state.nextTransition = null;
-  }
+  if (state.layer === 'scene' && state.scenePath && state.scenePath === state.tvScenePath) cutTvStorey(from, id);
+  emit();
+}
+
+/**
+ * The TV changes from storey `from` to `to` (E-40): with the transition chosen for this change,
+ * else into or out of an underground with its own fade (O-A3), else with the map's.
+ */
+function cutTvStorey(from: string, to: string): void {
+  const m = state.scene.map;
+  const ug = undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], to) ?? undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], from);
+  if (state.nextTransition || !ug) cutTv(state.nextTransition ?? tvTransition().kind);
+  else cutTv('fade', { kind: 'fade', seconds: Math.min(10, ug.fade ?? UNDERGROUND_FADE_S) });
+  state.nextTransition = null;
+}
+
+/** The underground the cellar `id` is (E-62, A.8); none: not one. */
+export function undergroundNow(id: string): Underground | null {
+  const m = state.scene.map;
+  return undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], id);
+}
+
+/**
+ * Makes the cellar `id` (level −1) an underground seen through the surface, or an ordinary cellar
+ * again – its entrances go with it (E-62, A.8). One undoable step.
+ */
+export function setUnderground(id: string, on: boolean): void {
+  const m = state.scene.map;
+  if (state.layer !== 'map' || m.storeys?.find((s) => s.id === id)?.level !== -1 || !!undergroundNow(id) === on) return;
+  checkpoint();
+  const list = m.intent?.undergrounds ?? [];
+  const next = on ? [...list, { id: freshId('ug'), storey: id, entrances: [], confirm: false, leaveOff: true }] : list.filter((u) => u.storey !== id);
+  const { undergrounds: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(next.length ? { undergrounds: next } : {}) };
+  markDirty();
+  emit();
+}
+
+/** How long the TV fades into and out of the underground `id` (seconds, O-A3). One undoable step. */
+export function setUndergroundFade(id: string, seconds: number): void {
+  const m = state.scene.map;
+  const ug = undergroundNow(id);
+  if (state.layer !== 'map' || !ug || !Number.isFinite(seconds)) return;
+  const fade = Math.min(10, Math.max(0, Math.round(seconds * 10) / 10));
+  if ((ug.fade ?? UNDERGROUND_FADE_S) === fade) return;
+  checkpoint();
+  const { fade: _f, ...rest } = ug;
+  m.intent = { ...m.intent, undergrounds: (m.intent?.undergrounds ?? []).map((u) => (u.id === ug.id ? { ...rest, ...(fade === UNDERGROUND_FADE_S ? {} : { fade }) } : u)) };
+  markDirty();
   emit();
 }
 
@@ -3026,6 +4019,7 @@ function putOnStorey(tokenId: string, id: string): void {
   state.scene.offStoreyTokens = [...(state.scene.offStoreyTokens ?? []), moved];
   if (state.selectedTokenId === tokenId) state.selectedTokenId = null;
   state.stairAsks = state.stairAsks.filter((a) => a.tokenId !== tokenId);
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== tokenId);
 }
 
 /**
@@ -3110,6 +4104,9 @@ export function selectStair(id: string | null): void {
     state.selectedLightId = null;
     state.selectedTokenId = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
     state.selectedZoneId = null;
     state.selectedAssetId = null;
     state.selectedSoundId = null;
@@ -3118,11 +4115,17 @@ export function selectStair(id: string | null): void {
 }
 
 /** Changes a stair (Map Forge, one undoable step): its way up, or the storey at its other end. */
-export function updateStair(id: string, patch: Partial<Pick<Stair, 'dir' | 'from' | 'to'>>): void {
+export function updateStair(id: string, patch: Partial<Pick<Stair, 'dir' | 'from' | 'to'>> & { toMap?: string | null }): void {
   const s = state.scene.map.stairs?.find((x) => x.id === id);
   if (state.layer !== 'map' || !s) return;
   checkpoint();
-  Object.assign(s, patch);
+  const { toMap, ...rest } = patch;
+  Object.assign(s, rest);
+  // The map further down (A.8): none removes it.
+  if (toMap !== undefined) {
+    if (toMap) s.toMap = toMap;
+    else delete s.toMap;
+  }
   // "from" stays the lower end; turned round, the way up turns with it.
   const level = (id2: string | undefined) => (id2 ? (state.scene.map.storeys?.find((x) => x.id === id2)?.level ?? 0) : 0);
   if (patch.dir === undefined && level(s.from) > level(s.to)) {
@@ -3234,6 +4237,8 @@ export function startLookCommand(): void {
   if (state.layer !== 'map') return;
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.openingCommand = null;
   state.terrainCommand = null;
   state.placing = null;
   state.lookCommand = { draft: structuredClone(state.scene.map.look ?? { rotation: 0 }) };
@@ -3399,10 +4404,14 @@ export function selectSound(id: string | null): void {
   state.selectedSoundId = id;
   if (id) {
     state.selectedStairId = null;
+    state.selectedEntrance = null;
     state.selectedTokenId = null;
     state.selectedLightId = null;
     state.selectedAssetId = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
     state.selectedZoneId = null;
   }
   emit();
@@ -3447,6 +4456,9 @@ export interface MapSettings {
   cliffPerspective: number;
   /** Erosion edges where the fine height is steep (E-89). */
   erosionEdges: boolean;
+  /** Untouched ground is rock, and how rock looks (E-92). */
+  rockGround: boolean;
+  rockLook: RockLook;
 }
 
 export function openMapSettings(open = true): void {
@@ -3456,7 +4468,7 @@ export function openMapSettings(open = true): void {
 
 export function currentMapSettings(): MapSettings {
   const m = state.scene.map;
-  return { name: m.name, mapType: m.mapType, region: m.region, tags: [...m.tags], biome: m.biome, ambient: state.scene.ambient, ambientSound: m.ambientSound ? { ...m.ambientSound } : null, transition: { ...(m.transition ?? DEFAULT_TRANSITION) }, variants: (m.variants ?? []).map((v) => ({ ...v })), cliffPerspective: m.intent?.cliffPerspective ?? BAND_PER_10_FT, erosionEdges: m.intent?.erosionEdges ?? true };
+  return { name: m.name, mapType: m.mapType, region: m.region, tags: [...m.tags], biome: m.biome, ambient: state.scene.ambient, ambientSound: m.ambientSound ? { ...m.ambientSound } : null, transition: { ...(m.transition ?? DEFAULT_TRANSITION) }, variants: (m.variants ?? []).map((v) => ({ ...v })), cliffPerspective: m.intent?.cliffPerspective ?? BAND_PER_10_FT, erosionEdges: m.intent?.erosionEdges ?? true, rockGround: m.intent?.rockGround ?? false, rockLook: m.intent?.rockLook ?? 'rock' };
 }
 
 /** Applies the dialog as one undoable step; only in the Map Forge (the map's data). */
@@ -3480,8 +4492,8 @@ export function applyMapSettings(s: MapSettings): boolean {
   else m.transition = { ...s.transition };
   state.scene.ambient = s.ambient;
   // Like the transition: in the file only when it is not the default (E-87).
-  const { cliffPerspective: _old, erosionEdges: _was, ...intent } = m.intent ?? {};
-  m.intent = { ...intent, ...(s.cliffPerspective === BAND_PER_10_FT ? {} : { cliffPerspective: s.cliffPerspective }), ...(s.erosionEdges ? {} : { erosionEdges: false }) };
+  const { cliffPerspective: _old, erosionEdges: _was, rockGround: _ground, rockLook: _look, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(s.cliffPerspective === BAND_PER_10_FT ? {} : { cliffPerspective: s.cliffPerspective }), ...(s.erosionEdges ? {} : { erosionEdges: false }), ...(s.rockGround ? { rockGround: true } : {}), ...(s.rockLook === 'rock' ? {} : { rockLook: s.rockLook }) };
   recomputeVision();
   markDirty();
   emit();
@@ -3588,7 +4600,11 @@ export function selectZone(id: string | null): void {
   if (id) {
     state.selectedSoundId = null;
     state.selectedStairId = null;
+    state.selectedEntrance = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
+    state.selectedOpening = null;
+    state.selectedRoom = null;
     state.selectedAssetId = null;
   }
   emit();
@@ -3653,20 +4669,27 @@ export function produceFrame(now: number): PlayerFrame {
   // with its own fog only.
   const st = tv.scene.map.storey;
   const def = st ? tv.scene.map.storeys?.find((x) => x.id === st) : undefined;
-  state.frame = def ? { ...top, storeyClip: tvFootprint(def), below: framesBelow(tv, now) } : top;
+  const shown = storeysShown(tv.scene.map.storeys ?? [], tv.scene.map.intent?.undergrounds ?? [], st ?? '');
+  // None beneath: the terrain of storeys shown before goes, never sent again.
+  if (!def || !shown.ids.length) belowRasters.clear();
+  state.frame = def ? { ...top, storeyClip: tvFootprint(def, tv.scene), below: framesBelow(tv, now, shown.ids), ...(shown.through ? { through: true } : {}) } : top;
   return state.frame;
 }
 
 /** The TV's terrain while it waits for the DM to take map changes over (E-30): held with `tvMap`. */
 let tvTerrain: TerrainState | null | undefined;
 
-const rasterMemo: { terrain: TerrainState | null; fog: unknown; key: string; blocks: ReadonlyMap<string, RasterBlock>; frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion'> | null } = {
-  terrain: null,
-  fog: null,
-  key: '',
-  blocks: new Map(),
-  frame: null,
-};
+interface RasterMemo {
+  terrain: TerrainState | null;
+  fog: unknown;
+  key: string;
+  blocks: ReadonlyMap<string, RasterBlock>;
+  frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion' | 'rockGround' | 'rockVoid' | 'rockLook'> | null;
+}
+const newRasterMemo = (): RasterMemo => ({ terrain: null, fog: null, key: '', blocks: new Map(), frame: null });
+/** The TV's own storey's terrain, and that of each storey shown beneath it (E-40, A.8), by storey. */
+const rasterMemo = newRasterMemo();
+const belowRasters = new Map<string, RasterMemo>();
 
 /**
  * What of its terrain the TV may know (E-85): worked out again only when the terrain, the fog, the
@@ -3674,14 +4697,17 @@ const rasterMemo: { terrain: TerrainState | null; fog: unknown; key: string; blo
  * change, so they compare by identity; areas are changed in place, so the rest compares by content.
  * Undiscovered secret areas count also when hidden in the scene or on an inactive layer.
  */
-function tvRasterOf(scene: Scene): NonNullable<ProjectionOptions['raster']> | null {
-  const terrain = tvTerrainNow();
+function tvRasterOf(scene: Scene, terrain: TerrainState | null = tvTerrainNow(), memo: RasterMemo = rasterMemo): NonNullable<ProjectionOptions['raster']> | null {
   // A drawn map has its ground even before the first step (E-87), a picture map terrain only once painted (E-60).
-  if (!terrain && !scene.map.drawn) return null;
-  const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle };
+  if (!terrain && !scene.map.drawn) {
+    // Nothing of a map shown before stays known.
+    Object.assign(memo, newRasterMemo());
+    return null;
+  }
+  const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle, ...rockOf(scene) };
   if (!terrain) {
-    rasterMemo.blocks = new Map();
-    Object.assign(rasterMemo, { terrain: null, fog: null, key: '', frame: null });
+    memo.blocks = new Map();
+    Object.assign(memo, { terrain: null, fog: null, key: '', frame: null });
     return { stepFt: 10, palette: [defaultTerrainBiome(scene.map.mapType, scene.map.biome)], ...look, blocks: {} };
   }
   const active = activeLayers(scene.map.layers, scene.layersOn);
@@ -3693,22 +4719,27 @@ function tvRasterOf(scene: Scene): NonNullable<ProjectionOptions['raster']> | nu
     grid: scene.map.grid,
   };
   const key = JSON.stringify([view.stack, view.activeLayers, view.hidden, view.grid]);
-  if (terrain !== rasterMemo.terrain || scene.fog !== rasterMemo.fog || key !== rasterMemo.key || !rasterMemo.frame) {
-    Object.assign(rasterMemo, { terrain, fog: scene.fog, key });
+  if (terrain !== memo.terrain || scene.fog !== memo.fog || key !== memo.key || !memo.frame) {
+    Object.assign(memo, { terrain, fog: scene.fog, key });
     const r = tvRaster(terrain, view);
-    rasterMemo.blocks = new Map([...r.values()].map((v) => [v.checksum, v.block]));
+    memo.blocks = new Map([...r.values()].map((v) => [v.checksum, v.block]));
     // The TV learns a biome's name only if its blocks use it (E-88): one painted only where it may
     // not look stays unnamed.
     const used = new Set([0]);
     for (const { block } of r.values()) (['biome2', 'biome3', 'biome4'] as const).forEach((ch, k) => block.planes[ch].some((v) => v > 0) && used.add(k + 1));
-    rasterMemo.frame = { stepFt: terrain.stepFt, palette: terrain.biomePalette.map((b, i) => (used.has(i) ? b : null)), blocks: Object.fromEntries([...r].map(([k, v]) => [k, v.checksum])) };
+    memo.frame = { stepFt: terrain.stepFt, palette: terrain.biomePalette.map((b, i) => (used.has(i) ? b : null)), blocks: Object.fromEntries([...r].map(([k, v]) => [k, v.checksum])) };
   }
-  return { ...rasterMemo.frame, ...look };
+  return { ...memo.frame, ...look };
 }
 
-/** The terrain blocks the TV's last frame names, by checksum: `pushRaster` sends those it lacks. */
+let allBlocks: { parts: readonly ReadonlyMap<string, RasterBlock>[]; out: ReadonlyMap<string, RasterBlock> } | null = null;
+
+/** The terrain blocks the TV's last frame names – its own storey's and those beneath – by checksum: `pushRaster` sends those it lacks. */
 export function tvRasterBlocks(): ReadonlyMap<string, RasterBlock> {
-  return rasterMemo.blocks;
+  const parts = [rasterMemo.blocks, ...[...belowRasters.values()].map((m) => m.blocks)];
+  if (parts.length === 1) return rasterMemo.blocks;
+  if (!allBlocks || allBlocks.parts.length !== parts.length || allBlocks.parts.some((p, i) => p !== parts[i])) allBlocks = { parts, out: new Map(parts.flatMap((p) => [...p])) };
+  return allBlocks.out;
 }
 
 /** The TV's frame of one view: its storey with its own fog, light and figures; the TV's own carries its terrain. */
@@ -3733,18 +4764,27 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     raster,
+    structures: tvStructuresOf(tv.scene),
   });
+}
+
+/** The wall lines and openings of the TV's scene as worked out (E-92): the projection cuts them to what the players know. */
+function tvStructuresOf(sc: Scene): ProjectionOptions['structures'] {
+  const s = structuresOf(sc, tvTerrainNow());
+  const floors = floorChoicesOf(sc, tvTerrainNow());
+  return s === NO_STRUCTURES && !floors.length ? null : { lines: s.shown.lines, towers: s.shown.towers, openings: s.placed, floors };
 }
 
 let belowCache: { key: string; views: TvView[] } | null = null;
 
 /**
- * The frames of the storeys below the TV's (E-40), nearest first: each built from the scene file
- * like the TV's own, with its own fog – only what players found there. Rebuilt when anything changed.
+ * The frames of the storeys `ids` shown beneath the TV's (E-40; for an underground the map itself,
+ * A.8), nearest first: each built from the scene file like the TV's own, with its own fog – only
+ * what players found there – and its terrain as far as they may know it. Rebuilt when anything changed.
  */
-function framesBelow(tv: TvView, now: number): StoreyFrame[] {
+function framesBelow(tv: TvView, now: number, ids: readonly string[]): StoreyFrame[] {
   const storeys = tv.scene.map.storeys ?? [];
-  const ids = storeysBelow(storeys, tv.scene.map.storey ?? '');
+  for (const k of [...belowRasters.keys()]) if (!ids.includes(k)) belowRasters.delete(k);
   if (!ids.length) return [];
   // Storeys below change with the documents only, never with a pointer move.
   // The DM working in the TV's scene on a storey below it (fog, figures): every change goes to the
@@ -3767,68 +4807,134 @@ function framesBelow(tv: TvView, now: number): StoreyFrame[] {
     };
   }
   return belowCache.views.map((v) => {
-    const def = storeys.find((x) => x.id === v.scene.map.storey);
-    const f = frameOf(v, now, null);
-    return def ? { ...f, storeyClip: tvFootprint(def) } : f;
+    const id = v.scene.map.storey ?? '';
+    const def = storeys.find((x) => x.id === id);
+    let memo = belowRasters.get(id);
+    if (!memo) belowRasters.set(id, (memo = newRasterMemo()));
+    const f = frameOf(v, now, null, tvRasterOf(v.scene, tvTerrainNow(), memo));
+    return def ? { ...f, storeyClip: tvFootprint(def, v.scene, memo) } : f;
   });
 }
 
-const footprints = new WeakMap<object, Polygon[]>();
+/** Footprints by the drawn one and the hollows joined to it: the DM's and the TV's of one storey are kept side by side. */
+const footprints = new WeakMap<object, WeakMap<object, Polygon[]>>();
 
 /**
- * The footprint of a storey as the TV may show it (E-40): the area drawn by hand (from what players
- * may know of the drawing again with DC-129). Kept while the storey stays the same.
+ * The footprint of a storey (E-40): the area drawn by hand and `hollows`, its carved rooms (E-92).
+ * Kept while the storey and its hollows stay the same.
  */
-function tvFootprint(def: MapStorey): Polygon[] {
-  const hit = footprints.get(def.footprint);
-  if (hit) return hit;
-  const fp = storeyFootprint(def);
-  footprints.set(def.footprint, fp);
+function footprintOfStorey(def: MapStorey, hollows: readonly Polygon[] = NO_POLYGONS): Polygon[] {
+  let byHollows = footprints.get(def.footprint);
+  if (!byHollows) footprints.set(def.footprint, (byHollows = new WeakMap()));
+  let fp = byHollows.get(hollows);
+  if (!fp) byHollows.set(hollows, (fp = storeyFootprint(def, hollows)));
   return fp;
 }
 
-let dmBelow: { key: string; frames: StoreyFrame[] } | null = null;
-let dmSeq = 0;
+const NO_POLYGONS: readonly Polygon[] = [];
+const hollowMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; known: unknown; out: readonly Polygon[] }>();
 
 /**
- * For the DM window (E-40): the storeys below the one the DM works on, as frames with nothing
- * fogged (the DM sees all), placed by the DM window's camera `cam` (CSS px). Null: none below.
+ * The rooms carved into the storey `sc` shows of `blocks`, with the rock behind their walls (E-92);
+ * none on the map itself. `fog` (the TV's): only what of them was explored.
+ */
+function storeyHollows(sc: Scene, blocks: ReadonlyMap<string, RasterBlock>, missingIsUnknown: boolean, fog?: Scene['fog']): readonly Polygon[] {
+  if (!sc.map.storey || !blocks.size) return NO_POLYGONS;
+  const key = JSON.stringify([sc.map.grid, mapArea(sc), missingIsUnknown]);
+  const hit = hollowMemo.get(blocks);
+  if (hit?.key === key && hit.known === fog) return hit.out;
+  const known = fog ? [...fog.revealed, ...fog.remembered] : undefined;
+  if (known && !known.length) return NO_POLYGONS;
+  const out = hollowFootprint({ source: { blocks, missingIsUnknown }, grid: sc.map.grid, area: mapArea(sc) }, known);
+  const kept = out.length ? out : NO_POLYGONS;
+  hollowMemo.set(blocks, { key, known: fog, out: kept });
+  return kept;
+}
+
+/**
+ * The footprint of a storey on the TV as the players may know it: drawn by hand, and its carved
+ * rooms as far as they explored them (E-85) – the terrain it gets reaches a little beyond, the
+ * outline never does.
+ */
+function tvFootprint(def: MapStorey, scene: Scene, memo: RasterMemo = rasterMemo): Polygon[] {
+  return footprintOfStorey(def, memo.frame ? storeyHollows(scene, knownBlocksOf(memo), true, scene.fog) : NO_POLYGONS);
+}
+
+const knownBlocks = new WeakMap<object, ReadonlyMap<string, RasterBlock>>();
+
+/** The terrain blocks of a TV raster by place. */
+function knownBlocksOf(memo: RasterMemo): ReadonlyMap<string, RasterBlock> {
+  const frame = memo.frame;
+  if (!frame) return new Map();
+  let byPlace = knownBlocks.get(frame);
+  if (!byPlace) {
+    const out = new Map<string, RasterBlock>();
+    for (const [key, sum] of Object.entries(frame.blocks)) {
+      const b = memo.blocks.get(sum);
+      if (b) out.set(key, b);
+    }
+    knownBlocks.set(frame, (byPlace = out));
+  }
+  return byPlace;
+}
+
+let dmBelow: { key: string; terrain: TerrainState | null; frames: StoreyFrame[]; through: boolean } | null = null;
+let dmSeq = 0;
+const dmBelowRasters = new Map<string, RasterMemo>();
+
+/** The terrain blocks of the storeys beneath in the DM window, by checksum (its views resolve them like the TV's). */
+export const dmBelowRaster = new RasterCache(RASTER_TV_CAPACITY);
+
+/**
+ * For the DM window (E-40): the storeys below the one the DM works on – for an underground the map
+ * itself around it (A.8) – as frames with nothing fogged (the DM sees all), with their terrain,
+ * placed by the DM window's camera `cam` (CSS px). Null: none below.
  */
 export function dmFramesBelow(cam: { centerX: number; centerY: number; zoom: number; rotation: 0 | 90 | 180 | 270; width: number; height: number }): PlayerFrame | null {
-  const ids = storeysBelow(state.scene.map.storeys ?? [], state.scene.map.storey ?? '');
+  const { ids, through } = storeysShown(state.scene.map.storeys ?? [], state.scene.map.intent?.undergrounds ?? [], state.scene.map.storey ?? '');
   if (!ids.length || !state.mapDoc) return null;
   const key = `${viewVersion}|${state.storey}|${state.layer}|${ids.join(',')}`;
-  if (dmBelow?.key !== key) {
+  const terrain = ownTerrain();
+  if (dmBelow?.key !== key || dmBelow.terrain !== terrain) {
     const docs = docsFromView();
     const m = state.scene.map;
     const o = m.origin ?? { x: 0, y: 0 };
     const all = rectPolygon(o.x, o.y, o.x + m.widthPx, o.y + m.heightPx);
     dmSeq++;
+    for (const k of [...dmBelowRasters.keys()]) if (!ids.includes(k)) dmBelowRasters.delete(k);
     dmBelow = {
       key,
+      terrain,
+      through,
       frames: ids.map((id) => {
         const scene = sceneFromDocuments(docs.map, docs.ov, state.scene.map.imageUrl, state.scene.table, state.layer, id);
         // The DM sees everything there: no fog, no darkness.
         scene.fog = { revealed: [all], remembered: [] };
         scene.ambient = 'lit';
         const def = scene.map.storeys?.find((x) => x.id === id);
+        let memo = dmBelowRasters.get(id);
+        if (!memo) dmBelowRasters.set(id, (memo = newRasterMemo()));
+        const raster = tvRasterOf(scene, terrain, memo);
+        dmBelowRaster.add(memo.blocks);
         // Its own counter, no transitions of the TV's (DM window only).
-        const f = { ...frameOf({ scene, visible: [all], lights: [], turn: 0, resource: state.mapResource, runs: {} }, Date.now(), null), seq: dmSeq, cut: { n: 0, play: 'cut' as const, ms: 0 } };
-        return def ? { ...f, storeyClip: storeyFootprint(def) } : f;
+        const f = { ...frameOf({ scene, visible: [all], lights: [], turn: 0, resource: state.mapResource, runs: {} }, Date.now(), null, raster), seq: dmSeq, cut: { n: 0, play: 'cut' as const, ms: 0 } };
+        return def ? { ...f, storeyClip: storeyFootprint(def, terrain ? storeyHollows(scene, shownTerrain(scene, terrain), false) : NO_POLYGONS) } : f;
       }),
     };
   }
   const now = Date.now();
   // Placed as the DM window shows the map; fresh, so the view never takes them as stale.
   const frames = dmBelow.frames.map((f) => ({ ...f, issuedAt: now, zoom: cam.zoom, center: { x: cam.centerX, y: cam.centerY }, rotation: cam.rotation, display: { widthPx: Math.max(1, Math.round(cam.width)), heightPx: Math.max(1, Math.round(cam.height)) }, blackout: false }));
-  return { ...frames[0], below: frames };
+  return { ...frames[0], below: frames, ...(dmBelow.through ? { through: true } : {}) };
 }
 
 /** The footprint of the storey the DM works on (E-40); none for the map itself. */
 export function workingFootprint(): Polygon[] | null {
   const m = state.scene.map;
   const def = m.storey ? m.storeys?.find((x) => x.id === m.storey) : undefined;
-  return def ? storeyFootprint(def) : null;
+  if (!def) return null;
+  const t = ownTerrain();
+  return footprintOfStorey(def, t ? storeyHollows(state.scene, shownTerrain(state.scene, t), false) : NO_POLYGONS);
 }
 
 /** The files of the TV's scene, as the TV has them: the map it was put there with, the scene as it is. */

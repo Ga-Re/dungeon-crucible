@@ -14,6 +14,8 @@ export function emptyScene(table: Scene['table'] = DEFAULT_TABLE): Scene {
     ownAssets: [],
     assetLightsOn: {},
     assetDoorsOpen: {},
+    openingsOpen: {},
+    stairScenes: {},
     interiorsOn: {},
     drawnHidden: [],
     ownPaths: [],

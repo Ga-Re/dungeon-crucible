@@ -34,6 +34,16 @@ export interface FogOptionInput {
   jump?: boolean;
 }
 
+/**
+ * Fog at rest, for a storey shown beneath another (E-40, A.8): soft edges, no living fog and no
+ * drift – darkened or blurred there, its motion would hardly show, and it would cost the TV a
+ * second full pass of living fog.
+ */
+export function stillFog(o: FogOptions): FogOptions {
+  const { living: _living, speed: _speed, ...rest } = o;
+  return rest;
+}
+
 export function fogOptions(i: FogOptionInput): FogOptions {
   const living = livingFog(i.look, i.cellSizePx, i.effect);
   const fadeMs = i.look.fadeSeconds * 1000;

@@ -1,22 +1,32 @@
 /**
  * The pictures the rules scatter (E-94): generated with Higgsfield, shipped with the app
  * (`render/build/textures/scatter-<id>.webp`), picked by tags (E-69). `cells`: an object's width
- * on the map at scale 1. Pure.
+ * on the map at scale 1. They can be placed by hand too, as built-in assets (`builtin:object/<id>`,
+ * DM 2026-11-29): then a trunk or boulder blocks sight with `sight` cells (at scale 1) round its
+ * foot, as a scattered one does. Pure.
  */
 import type { ScatterAsset } from './scatter';
 
-export const SCATTER_ASSETS: readonly ScatterAsset[] = [
-  { id: 'tree-a', tags: ['tree', 'leafy'], cells: 3.2, canopy: true },
-  { id: 'tree-b', tags: ['tree', 'leafy'], cells: 3, canopy: true },
-  { id: 'tree-c', tags: ['tree', 'leafy'], cells: 2.4, canopy: true },
-  { id: 'dead-a', tags: ['tree', 'dead'], cells: 2.6, canopy: true },
-  { id: 'dead-b', tags: ['tree', 'dead'], cells: 2.4, canopy: true },
+/** A placement of a built-in object: `builtin:object/<id>` instead of a library path. */
+export const BUILTIN_OBJECT = 'builtin:object/';
+
+/** The built-in object a placement's path names; none: it names a library file. */
+export function builtinObjectOf(assetPath: string): (ScatterAsset & { readonly sight?: number }) | null {
+  return assetPath.startsWith(BUILTIN_OBJECT) ? (SCATTER_ASSETS.find((a) => a.id === assetPath.slice(BUILTIN_OBJECT.length)) ?? null) : null;
+}
+
+export const SCATTER_ASSETS: readonly (ScatterAsset & { readonly sight?: number })[] = [
+  { id: 'tree-a', tags: ['tree', 'leafy'], cells: 3.2, canopy: true, sight: 0.2 },
+  { id: 'tree-b', tags: ['tree', 'leafy'], cells: 3, canopy: true, sight: 0.2 },
+  { id: 'tree-c', tags: ['tree', 'leafy'], cells: 2.4, canopy: true, sight: 0.15 },
+  { id: 'dead-a', tags: ['tree', 'dead'], cells: 2.6, canopy: true, sight: 0.15 },
+  { id: 'dead-b', tags: ['tree', 'dead'], cells: 2.4, canopy: true, sight: 0.15 },
   { id: 'bush-green', tags: ['bush', 'green'], cells: 1.2 },
   { id: 'bush-berry', tags: ['bush', 'green'], cells: 1.1 },
   { id: 'bush-blossom', tags: ['bush', 'green'], cells: 1 },
   { id: 'bush-yellow', tags: ['bush', 'yellow'], cells: 1.2 },
-  { id: 'boulder-a', tags: ['boulder'], cells: 1.1 },
-  { id: 'boulder-b', tags: ['boulder'], cells: 1 },
+  { id: 'boulder-a', tags: ['boulder'], cells: 1.1, sight: 0.4 },
+  { id: 'boulder-b', tags: ['boulder'], cells: 1, sight: 0.35 },
   { id: 'rock-moss', tags: ['boulder'], cells: 0.8 },
   { id: 'log', tags: ['log'], cells: 2 },
   { id: 'stump', tags: ['stump'], cells: 0.7 },

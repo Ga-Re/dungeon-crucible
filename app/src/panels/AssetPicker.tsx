@@ -1,7 +1,8 @@
 /**
  * The Map Forge's "Assets" panel (E-27, DC-041): the library's placeable assets – recently used
  * first, searchable, by kind – to drag onto the map. New files can be imported right here. Sounds
- * become sound sources (E-37); the built-in ones are offered too, so it works without files.
+ * become sound sources (E-37); the built-in ones are offered too, so it works without files, and
+ * so are the built-in objects the rules scatter (E-94).
  */
 import { useEffect, useMemo, useState } from 'react';
 import { filterAssets } from '../core/assets';
@@ -17,6 +18,8 @@ import { importVaultAssets, refreshVault, type VaultItem } from '../app/vault';
 import { ASSET_DRAG, KIND_ICONS } from './VaultPanels';
 import { useSoundName } from './SoundPanels';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS } from '../core/sound';
+import { BUILTIN_OBJECTS, builtinObjectName, builtinObjectUrl } from '../app/builtinObjects';
+import { BUILTIN_OBJECT } from '../core/build/rules/assets';
 
 /** What can stand on a map (a sound as a sound source, E-37); handouts cannot. */
 const PLACEABLE: readonly AssetKind[] = ['prop', 'tile', 'texture', 'effect', 'light', 'sound'];
@@ -42,6 +45,7 @@ export function AssetPicker() {
   const soundName = useSoundName();
   // The built-in sounds, found by their name like the library's.
   const q = query.trim().toLowerCase();
+  const builtinObjects = kind && kind !== 'prop' ? [] : BUILTIN_OBJECTS.filter((ref) => !q || t(builtinObjectName(ref)).toLowerCase().includes(q));
   const builtins = kind && kind !== 'sound' ? [] : BUILTIN_SOUNDS.map((k) => `${BUILTIN_SOUND}${k}`).filter((ref) => !q || soundName(ref).toLowerCase().includes(q));
   const recent = useMemo(() => {
     const byPath = new Map(entries.flatMap((e) => e.variants.map((v) => [v.relPath, e] as const)));
@@ -71,6 +75,12 @@ export function AssetPicker() {
         <p className="hint">{t('picker.empty')}</p>
       ) : (
         <ul className="picker-grid">{shown.map((e) => <PickerTile key={e.key} entry={e} />)}</ul>
+      )}
+      {builtinObjects.length > 0 && (
+        <>
+          <div className="sec">{t('picker.builtinObjects')}</div>
+          <ul className="picker-grid">{builtinObjects.map((ref) => <ObjectTile key={ref} object={ref} name={t(builtinObjectName(ref))} />)}</ul>
+        </>
       )}
       {builtins.length > 0 && (
         <>
@@ -153,6 +163,38 @@ function SoundTile({ sound, name }: { sound: string; name: string }) {
       }}
     >
       <div className="vault-thumb"><Icon name="music" /></div>
+      <span>{name}</span>
+    </li>
+  );
+}
+
+/** A built-in object (E-94): placed like a library asset, with its shipped picture. */
+function ObjectTile({ object, name }: { object: string; name: string }) {
+  const { t } = useI18n();
+  const url = builtinObjectUrl(object.slice(BUILTIN_OBJECT.length));
+  return (
+    <li
+      className="picker-tile"
+      tabIndex={0}
+      role="button"
+      aria-label={`${name}: ${t('picker.placeKey')}`}
+      title={name}
+      draggable
+      onClick={() => startPlacing(object, name)}
+      onKeyDown={(e) => {
+        const at = mapCommands.centre();
+        if (e.key === 'Enter' && at) placeAsset(object, at);
+        if (e.key === ' ') {
+          e.preventDefault();
+          startPlacing(object, name);
+        }
+      }}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(ASSET_DRAG, JSON.stringify([object]));
+        e.dataTransfer.effectAllowed = 'copy';
+      }}
+    >
+      <div className="vault-thumb">{url ? <img src={url} alt="" draggable={false} /> : <Icon name="boulder" />}</div>
       <span>{name}</span>
     </li>
   );

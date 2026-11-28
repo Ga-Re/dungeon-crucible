@@ -62,6 +62,9 @@ import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type
 import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { keepOffOf, objectsOver, RuleCache, scatterSightWalls } from '../core/build/rules/derive';
+import { builtinObjectInfo } from './builtinObjects';
+import { builtinObjectOf } from '../core/build/rules/assets';
+import type { Placed } from '../core/build/rules/scatter';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -355,7 +358,7 @@ function initial(): AppState {
     recent: [],
     notice: null,
     rescueOffer: [],
-    assetInfo: {},
+    assetInfo: builtinObjectInfo(),
     selectedAssetId: null,
     currentLayer: BASE_LAYER,
     effectRuns: {},
@@ -2958,6 +2961,8 @@ export interface AssetInfo {
   group?: string;
   /** Asset-protocol URL of the file; null until known or when the file is gone. */
   url: string | null;
+  /** A tree's crown (E-94, built-in objects): drawn over the figures. */
+  canopy?: boolean;
   video: boolean;
   cover?: AssetSidecar['cover'];
   light?: AssetSidecar['light'];
@@ -2968,7 +2973,8 @@ export interface AssetInfo {
 }
 
 export function setAssetInfo(info: Record<string, AssetInfo>): void {
-  state.assetInfo = info;
+  // The built-in objects are always there (E-94).
+  state.assetInfo = { ...builtinObjectInfo(), ...info };
   // Who is in which house needs the houses' sizes and triggers: a campaign opened before the
   // library was read would otherwise count everyone inside as just entered on the first move.
   interiorInside = charactersInHouses();
@@ -3076,7 +3082,28 @@ function applyInteriorTriggers(): void {
 export function sightWalls(scene: Scene, terrain: TerrainState | null = null): readonly Wall[] {
   const placed = allPlacements(scene);
   const inner = interiorWalls(placed, state.assetInfo, scene.map.grid, scene.interiorsOn, scene.assetDoorsOpen);
-  return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), terrainWallsOf(scene, terrain));
+  return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), joinWalls(terrainWallsOf(scene, terrain), placedObjectWalls(placed)));
+}
+
+let placedObjectMemo: { key: string; walls: readonly Wall[] } = { key: '', walls: [] };
+
+/**
+ * The walls of sight round built-in trunks and boulders placed by hand (E-94, DM 2026-11-29): as
+ * a scattered one's – a hexagon of the object's `sight` round its centre; the same list while
+ * they stay.
+ */
+function placedObjectWalls(placed: readonly MapAssetPlacement[]): readonly Wall[] {
+  const objects = placed.flatMap((p) => {
+    const o = builtinObjectOf(p.assetPath);
+    return o?.sight ? [{ p, r: o.sight * p.scale }] : [];
+  });
+  if (!objects.length) return NO_WALLS;
+  const cell = state.scene.map.grid.cellWidth;
+  const key = JSON.stringify([cell, objects.map(({ p, r }) => [p.id, p.x, p.y, r])]);
+  if (placedObjectMemo.key === key) return placedObjectMemo.walls;
+  const walls = scatterSightWalls(new Map([['placed', objects.map(({ p, r }) => ({ key: p.id, x: p.x, y: p.y, sight: r * cell }) as Placed)]]));
+  placedObjectMemo = { key, walls };
+  return walls;
 }
 
 /**

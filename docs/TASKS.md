@@ -1550,6 +1550,19 @@ Branch: `feature/procedural-forge-phase-0`.
   Punkt- und Cluster-Streuung, Darstellung, TV, erste Objekte; b) Klippen- und Linien-Regeln, Decals, Module, Ufer-Saum;
   c) Overrides, Dichte-Pinsel, Neu würfeln, DETAILS, Debugger, Wald, Emitter, Gemäßigt-Paket, Bench.
   Branch `feature/procedural-forge-phase-4`.
+  ✓ **a)** Regel-Engine (`core/build/rules/`): Umweltfelder je Block (Hang, Krümmung, Sonne über den Tag, Feuchte,
+  Abstand zu Klippenkante und -fuß, Wasser, Fels; Unbekanntes markiert), Regel-Format mit zod (Punkt und Cluster,
+  weiche Bedingungen, Gruppen, Ebenen, Tags, Sicht), Streuung über ein Weltraster je Regel mit Hash aus Karte, Regel
+  und Ort (stabile Schlüssel `scatter:<regel>:<i>_<j>:<n>`; Malen ändert nur die Umgebung); spätere Ebenen halten
+  Abstand; was die Sicht blockiert, liest nur den Ort selbst (DM und TV gleich). Gemäßigt (`temperate.json`): Auto-Boden
+  steil → Erde, feucht und schattig → Moos; Bäume, Totbäume, Findlinge, Büsche, Stämme, Stümpfe, Farne, Gras, Kiesel,
+  Blumen, Pilze, Zweige – nach dem Vergleichsbild doppelt so dicht (DM 2026-11-29). 22 Objekte mit Higgsfield,
+  freigestellt. Darstellung: Sprites mit Kontaktschatten, Kronen über den Figuren und über einer Figur durchsichtig,
+  nichts auf Wandlinien und Türmen, Details folgen beim Malen 0,2 s verzögert. Stämme und Findlinge blockieren die
+  Sicht. Der TV rechnet aus seinen Blöcken. Nachtrag (DM 2026-11-29): die Objekte sind auch **eingebaute Assets**
+  (`builtin:object/<id>`, Assets-Panel „Eingebaute Objekte“), von Hand gesetzt wirken sie wie gestreute (Sicht am
+  Stamm, Krone über den Figuren, auch am TV). Geprüft: 1036 Tests, Build, 29 Bildvergleiche, echte App. Offen: Test
+  mit echten TV-Blöcken, Bench am TV (Streuung kostet etwa 17 ms je Block beim Neuberechnen).
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

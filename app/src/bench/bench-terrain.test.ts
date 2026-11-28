@@ -4,8 +4,9 @@ import { classWeightsAtPx, materialCliffOptions, materialWeights } from '../core
 import { biomeWeightsAtPx } from '../core/build/terrain/groundSample';
 import { shownStack } from '../core/build/terrain/state';
 import { rockLines } from '../core/build/terrain/rock';
+import { hollowFootprint } from '../core/build/rooms';
 import { BAKE_BELOW } from '../render/pixi/terrainBake';
-import { benchTerrain, TERRAIN_GRID, TERRAIN_MAP, TERRAIN_PALETTE, terrainCamera, TERRAIN_CYCLE_MS, terrainFog, terrainTokens } from './bench-terrain';
+import { benchTerrain, benchUnderground, UNDERGROUND, TERRAIN_GRID, TERRAIN_MAP, TERRAIN_PALETTE, terrainCamera, TERRAIN_CYCLE_MS, terrainFog, terrainTokens } from './bench-terrain';
 
 /** The terrain benchmark scene (DC-126, E-91): what it has to show to measure the terrain at its worst. */
 describe('the terrain benchmark scene', () => {
@@ -54,5 +55,15 @@ describe('the terrain benchmark scene', () => {
     expect(Math.min(...zooms)).toBeLessThan(BAKE_BELOW);
     expect(Math.max(...zooms)).toBeGreaterThan(0.8);
     expect(terrainCamera(0, view)).toEqual(terrainCamera(TERRAIN_CYCLE_MS, view));
+  });
+
+  it('has an underground below the map with a long outline, caves and built halls (E-62, A.8)', () => {
+    const u = shownStack(benchUnderground(t), UNDERGROUND, []);
+    const fp = hollowFootprint({ source: { blocks: u, missingIsUnknown: false }, grid: TERRAIN_GRID, area: { x: 0, y: 0, ...TERRAIN_MAP } });
+    expect(fp.length).toBeGreaterThanOrEqual(1);
+    const xs = fp.flatMap((p) => p.outer.map(([x]) => x));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(70 * 140);
+    const styles = new Set(rockLines({ blocks: u, missingIsUnknown: false }, { grid: TERRAIN_GRID, area: { x: 0, y: 0, ...TERRAIN_MAP }, rockGround: true }).map((l) => l.style));
+    expect(styles).toEqual(new Set(['cave', 'built']));
   });
 });

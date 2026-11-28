@@ -246,7 +246,7 @@ function frameAt(frame: PlayerFrame, depth: number): StoreyFrame | null {
 }
 
 /** An SVG path of `polys` on screen, placed as the camera places the map (CSS px). */
-function clipPath(polys: readonly Polygon[], cam: { centerX: number; centerY: number; zoom: number; rotation: number }, s: { width: number; height: number }): string {
+export function clipPath(polys: readonly Polygon[], cam: { centerX: number; centerY: number; zoom: number; rotation: number }, s: { width: number; height: number }): string {
   const a = (cam.rotation * Math.PI) / 180;
   const cos = Math.cos(a) * cam.zoom;
   const sin = Math.sin(a) * cam.zoom;

@@ -81,6 +81,25 @@ export function benchTerrain(): TerrainState {
   return t;
 }
 
+/** The underground's storey (E-62, A.8): its own stack of the terrain. */
+export const UNDERGROUND = 'cave';
+
+/**
+ * An underground below the map (E-62, A.8), shown through it – the worst case on the TV: a cave
+ * passage winding across the whole map with caves on it, and built halls off it, so its outline is
+ * long and the whole map shows around it, darkened. Carved into stack `UNDERGROUND` of `t`.
+ */
+export function benchUnderground(t: TerrainState): TerrainState {
+  const c = (x: number, y: number): Point => ({ x: x * TERRAIN_CELL, y: y * TERRAIN_CELL });
+  let u = applyRock(t, UNDERGROUND, brushPoints([c(6, 72), c(18, 66), c(30, 74), c(44, 68), c(58, 76), c(72, 66), c(88, 72)], 'round', 1.8, TERRAIN_GRID, false), 'carve', 'cave');
+  for (const [x, y, r] of [[12, 69, 4], [36, 71, 5], [64, 72, 4], [84, 70, 5]] as const) u = applyRock(u, UNDERGROUND, roomPoints('circle', [c(x, y), c(x + r, y)], TERRAIN_GRID), 'carve', 'cave');
+  for (const [x, y] of [[24, 78], [50, 58], [76, 80]] as const) {
+    u = applyRock(u, UNDERGROUND, roomPoints('rect', [c(x, y), c(x + 8, y + 6)], TERRAIN_GRID), 'carve', 'built');
+    u = applyRock(u, UNDERGROUND, roomPoints('rect', [c(x + 3.5, y < 70 ? y + 6 : y - 4), c(x + 4.5, y < 70 ? y + 10 : y)], TERRAIN_GRID), 'carve', 'built');
+  }
+  return u;
+}
+
 /** Fog as play leaves it on a large map: most explored, a few regions still dark, a hidden room inside. */
 export function terrainFog(): BenchArea[] {
   const rect = (x: number, y: number, w: number, h: number): [number, number][] => [

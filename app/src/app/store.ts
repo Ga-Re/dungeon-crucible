@@ -58,7 +58,8 @@ import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
-import { findWater, flowArrow, paintWater, waterAtPx, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
+import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
+import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
@@ -4656,6 +4657,41 @@ export function setMapSoundsMuted(muted: boolean): void {
  * prepared or the Map Forge is open, as the soundboard does (E-30); without one, the scene open
  * in the Orchestrator. Null: none.
  */
+/**
+ * The sounds of the water in `scene` (E-72, E-93): derived sources with fixed keys – waterfalls,
+ * brooks, lakes – worked out from its terrain (the TV's scene: the TV's map) and kept while its
+ * blocks and settings stay. Scenes regulate them with DC-134.
+ */
+export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  if (!terrain) return [];
+  const blocks = shownTerrain(scene, terrain);
+  if (!blocks.size) return [];
+  const key = JSON.stringify([terrain.stepFt, scene.map.grid, flowHintsOf(scene), waterSettingsOf(scene), terrain.biomePalette]);
+  const hit = waterSoundMemo.get(blocks);
+  if (hit?.key === key) return hit.sounds;
+  const found = foundWaterOf(scene, terrain, blocks);
+  let sounds: SoundSource[] = [];
+  if (found.bodies.length) {
+    const grid = scene.map.grid;
+    const holds = (p: Point) => {
+      const b = found.at(...supportPointAt(grid, p));
+      return !!b && b.kind !== 'frozen' && b.kind !== 'dry';
+    };
+    const lines = cliffLines({ blocks, missingIsUnknown: false }, materialCliffOptions(blocks, grid, terrain.biomePalette, terrain.stepFt), soundCliffCache);
+    // Only within the map's area: water running off its edge is not heard.
+    const a = mapArea(scene);
+    sounds = waterSounds(found, waterfalls(lines, { blocks, missingIsUnknown: false }, grid, 0, holds), grid, terrain.stepFt)
+      .filter((s) => s.x >= a.x && s.y >= a.y && s.x <= a.x + a.width && s.y <= a.y + a.height)
+      .map((s) => (scene.map.storey ? { ...s, storey: scene.map.storey } : s));
+  }
+  waterSoundMemo.set(blocks, { key, sounds });
+  return sounds;
+}
+
+const waterSoundMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; sounds: SoundSource[] }>();
+const soundCliffCache = new CliffCache();
+
 export function soundView(): Scene | null {
   const tv = tvView();
   if (tv) return tv.scene;

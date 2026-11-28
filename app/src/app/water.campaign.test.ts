@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { selectWaterAt, selectedWaterNow, startWaterBodyTool, updateSelectedWater, acceptSource, cancelSource, sourceGhost, startSourceCommand, updateSourceCommand, addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
+import { waterSoundsOf, selectWaterAt, selectedWaterNow, startWaterBodyTool, updateSelectedWater, acceptSource, cancelSource, sourceGhost, startSourceCommand, updateSourceCommand, addFlowHint, aimFlowHint, applyFogArea, beginTerrainStroke, flowHintAt, flowHintMarks, fogAll, moveTerrainStroke, produceFrame, removeFlowHint, setTvScene, setWorkspace, startFlowCommand, startTerrainCommand, state, undo, updateTerrainCommand } from './store';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -180,5 +180,18 @@ describe('water (E-93)', () => {
     setTvScene(state.scenePath);
     applyFogArea(rectPolygon(0, 0, 12 * grid.cellWidth, 12 * grid.cellHeight), 'reveal');
     expect(produceFrame(1).map.water[0]).toMatchObject({ kind: 'murky' });
+  });
+
+  it('the water sounds in the scene on the TV: a quiet lake with a key from where it is', async () => {
+    const grid = await basin();
+    paint(grid);
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    const sounds = waterSoundsOf(state.scene);
+    expect(sounds).toHaveLength(1);
+    expect(sounds[0]).toMatchObject({ sound: 'builtin:brook', fade: true });
+    expect(sounds[0]!.id).toMatch(/^water~lake~\d+_\d+$/);
   });
 });

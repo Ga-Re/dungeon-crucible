@@ -1530,7 +1530,14 @@ Branch: `feature/procedural-forge-phase-0`.
   mit Schilfstoppeln, gefrorener Schnee-Schlamm, nasser Höhlenfels); Schaum und Gischt aus dem vorhandenen
   `water-foam` (DC-107f). Der Saum reicht je nach Biom 0,35–0,7 Feld ausgefranst aufs Trockene und liegt als Bett unter
   flachem Wasser – eine eigene einfache Regel bis DC-131 (je Block das Biom, wo sein Wasser zuerst nahe kommt).
-  Geprüft: 1018 Tests, Build, Bildvergleiche (neun Wasser-Szenen neu). Offen in d: Abnahme der Texturen, Klang.
+  Geprüft: 1018 Tests, Build, Bildvergleiche (neun Wasser-Szenen neu). DM 2026-11-28: Texturen passen.
+  Teil 3 – Klang (`core/build/terrain/waterSound.ts`, E-72): abgeleitete Quellen in der bestehenden Engine mit
+  festen Schlüsseln aus ihrer Lage – Wasserfall (`water~fall~<x>_<y>`, Mitte des Falls, lauter und weiter je höher
+  und breiter, `builtin:waterfall`), Bach (`water~brook~<x>_<y>`, eine Quelle je 6 × 6 Felder seines Laufs, lauter je
+  schneller), See leise in seiner Mitte (`water~lake~<x>_<y>`); Eis und trockene Betten schweigen, Wasser jenseits
+  des Kartenrands auch. Gespielt wie platzierte Quellen (für die Szene am TV, Wände dämpfen). Die Regler je Szene
+  (`soundLevels`) und das Vorhören mit der Testfigur kommen mit DC-134. Geprüft: 1021 Tests, Build, echte App
+  (Testkarte: Wasserfälle, Bäche, Seen mit ihren Schlüsseln). Offen: Bench am TV zum Abschluss von DC-130.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,
   Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,

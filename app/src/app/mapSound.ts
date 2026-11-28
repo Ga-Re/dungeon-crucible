@@ -8,7 +8,7 @@
 import { mapSoundMix, type MixEntry } from '../core/sound';
 import { playLoop, setLoopVolume, stopLoop } from './audio';
 import { soundUrl } from './soundboard';
-import { emit, log, sightWalls, soundView, state, subscribe } from './store';
+import { emit, log, sightWalls, soundView, state, subscribe, waterSoundsOf } from './store';
 
 /** Below this a source counts as silent and is stopped. */
 const SILENT = 0.001;
@@ -21,14 +21,17 @@ let started = false;
 
 /** What the map plays now; walls are only looked at when someone hears a source. */
 function currentMix(): MixEntry[] {
-  const scene = state.mapSoundsMuted ? null : soundView();
-  if (!scene) return [];
+  const shown = state.mapSoundsMuted ? null : soundView();
+  if (!shown) return [];
+  // The water's own sounds (E-72, E-93) next to the placed sources.
+  const water = waterSoundsOf(shown);
+  const scene = water.length ? { ...shown, sounds: [...shown.sounds, ...water] } : shown;
   const everywhere = scene.ambientOverride === 'none' ? undefined : (scene.ambientOverride ?? scene.map.ambientSound);
   // Most store changes are pointer moves: nothing to hear, nothing to compute.
   if (!scene.sounds.length && !everywhere) return [];
   const open = mapSoundMix(scene);
   // The walls sight uses (drawn ones and doors of assets included) damp the sources behind them.
-  return open.some((e) => e.key !== 'ambient' && e.gain > SILENT) ? mapSoundMix(scene, sightWalls(scene)) : open;
+  return open.some((e) => e.key !== 'ambient' && e.gain > SILENT) ? mapSoundMix(scene, sightWalls(shown)) : open;
 }
 
 function notPlayable(sound: string): void {

@@ -52,7 +52,8 @@ import type { TerrainShape } from '../render/pixi/terrain';
 import { tvRaster } from '../core/build/terrain/tvRaster';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, type RockLook } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, type RockLook, type WallLine } from '../core/build/intent';
+import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallLineWalls } from '../core/build/wallLines';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
@@ -71,7 +72,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain';
+  | 'stair' | 'terrain' | 'wall-line';
 
 export interface LogEntry {
   at: number;
@@ -124,6 +125,10 @@ export interface AppState {
   calibration: CalibrationCommand | null;
   /** "Draw walls" while it runs (Map Forge, DC-014). */
   wallCommand: WallCommand | null;
+  /** "Wandlinie" (E-92): the line being drawn and its look. */
+  wallLineCommand: WallLineCommand | null;
+  /** A wall line selected in the Map Forge, and one of its points (E-92). */
+  selectedWallLine: { id: string; point: number | null } | null;
   /** The terrain tool "Stufe" while it runs (Map Forge, E-87). */
   terrainCommand: TerrainCommand | null;
   /** Lasso and square brush snap to quarter cells instead of cells (E-87). */
@@ -277,6 +282,8 @@ function initial(): AppState {
     vision: [],
     calibration: null,
     wallCommand: null,
+    wallLineCommand: null,
+    selectedWallLine: null,
     terrainCommand: null,
     terrainQuarter: false,
     terrainPreview: readTerrainPreview(),
@@ -683,6 +690,7 @@ export function activateSession(tabId: string): boolean {
     state.ws = 'forge';
     state.areaCommand = null;
     state.wallCommand = null;
+    state.wallLineCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
   }
@@ -999,6 +1007,7 @@ export function setWorkspace(ws: WorkspaceId): void {
     state.ws = ws;
     state.areaCommand = null;
     state.wallCommand = null;
+    state.wallLineCommand = null;
     state.terrainCommand = null;
     state.tool = 'select';
     if (!(scene && activateSession(scene.id))) {
@@ -1011,6 +1020,7 @@ export function setWorkspace(ws: WorkspaceId): void {
   state.ws = ws;
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   // Placing goes on in the Map Forge and the Orchestrator only (DC-116).
@@ -1028,6 +1038,7 @@ export function setTool(tool: ToolId): void {
   // One command at a time: another tool ends "create area" and "draw walls".
   if (tool !== 'area') state.areaCommand = null;
   if (tool !== 'wall') state.wallCommand = null;
+  if (tool !== 'wall-line') state.wallLineCommand = null;
   if (tool !== 'terrain') endTerrainCommand();
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
@@ -1212,8 +1223,10 @@ function reversed<T extends Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>>(w: T): T {
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
 function clearWallEditing(): void {
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   state.selectedWallIds = [];
+  state.selectedWallLine = null;
   state.selectedAssetId = null;
   state.calibration = null;
 }
@@ -1299,6 +1312,7 @@ export function startTerrainCommand(tool: TerrainTool = 'step'): void {
   const before = state.terrainCommand ? state.terrainCommand.before : ownTerrain();
   state.terrainCommand = { ...lastTerrainOptions, tool, picking: false, before };
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.areaCommand = null;
   dropCalibration();
   state.tool = 'terrain';
@@ -1617,6 +1631,218 @@ function terrainChanged(final: boolean): void {
   emit();
 }
 
+/* ---------- Wall lines (E-92, DC-129b) ---------- */
+
+export interface WallLineCommand {
+  style: WallLine['style'];
+  /** A castle wall: battlements and towers. */
+  fortified: boolean;
+  /** The line being drawn (map px, snapped). */
+  points: Point[];
+}
+
+let lastWallLineLook: Pick<WallLineCommand, 'style' | 'fortified'> = { style: 'stone', fortified: false };
+
+/** The map's wall lines (all storeys). */
+function wallLinesNow(): WallLine[] {
+  return [...(state.scene.map.intent?.wallLines ?? [])];
+}
+
+/** Sets the map's wall lines: unsaved, sight sees them. Take a step of undo before, where it is one. */
+function setWallLines(lines: readonly WallLine[]): void {
+  const m = state.scene.map;
+  const { wallLines: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(lines.length ? { wallLines: [...lines] } : {}) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** Starts "Wandlinie" in the Map Forge (one command at a time: another tool ends it). */
+export function startWallLineCommand(): void {
+  if (state.layer !== 'map') return;
+  endTerrainCommand();
+  state.wallCommand = null;
+  state.wallLineCommand = null;
+  state.areaCommand = null;
+  dropCalibration();
+  state.wallLineCommand = { ...lastWallLineLook, points: [] };
+  state.tool = 'wall-line';
+  emit();
+}
+
+export function updateWallLineCommand(patch: Partial<Pick<WallLineCommand, 'style' | 'fortified'>>): void {
+  const c = state.wallLineCommand;
+  if (!c) return;
+  state.wallLineCommand = { ...c, ...patch };
+  lastWallLineLook = { style: state.wallLineCommand.style, fortified: state.wallLineCommand.fortified };
+  emit();
+}
+
+/** Where the next point would go for the pointer at `p` (`free`: any angle, Alt). */
+export function nextWallLinePoint(p: Point, free: boolean): Point {
+  const pts = state.wallLineCommand?.points ?? [];
+  return snapWallPoint(pts[pts.length - 1] ?? null, p, state.scene.map.grid, free);
+}
+
+/** A click with "Wandlinie": the next point; on the first point again the line closes and is drawn. */
+export function addWallLinePoint(p: Point, free: boolean): void {
+  const c = state.wallLineCommand;
+  if (!c) return;
+  const first = c.points[0];
+  // On the first point (on the grid, whatever the angle) the line closes.
+  const onGrid = snapWallPoint(null, p, state.scene.map.grid, true);
+  if (first && c.points.length >= 3 && Math.hypot(first.x - onGrid.x, first.y - onGrid.y) < 1e-6) return finishWallLine(true);
+  const q = nextWallLinePoint(p, free);
+  const last = c.points[c.points.length - 1];
+  if (last && Math.hypot(last.x - q.x, last.y - q.y) < 1e-6) return;
+  state.wallLineCommand = { ...c, points: [...c.points, q] };
+  emit();
+}
+
+/** Draws the line so far (two points at least) – one step of undo – and starts the next. */
+export function finishWallLine(closed = false): void {
+  const c = state.wallLineCommand;
+  if (!c) return;
+  if (c.points.length >= 2) {
+    checkpoint();
+    const line: WallLine = {
+      id: freshId('wl'),
+      points: c.points,
+      closed,
+      style: c.style,
+      thickness: WALL_LINE_LOOKS[c.style].thickness,
+      ...(c.fortified ? { fortified: true } : {}),
+      seed: Math.floor(Math.random() * 1e9),
+      ...(state.scene.map.storey ? { storey: state.scene.map.storey } : {}),
+    };
+    state.wallLineCommand = { ...c, points: [] };
+    setWallLines([...wallLinesNow(), line]);
+    return;
+  }
+  state.wallLineCommand = { ...c, points: [] };
+  emit();
+}
+
+/** Escape while drawing a wall line: its last point goes (true), or there was none (false). */
+export function dropWallLinePoint(): boolean {
+  const c = state.wallLineCommand;
+  if (!c?.points.length) return false;
+  state.wallLineCommand = { ...c, points: c.points.slice(0, -1) };
+  emit();
+  return true;
+}
+
+/** OK: the line being drawn is drawn, the command ends. */
+export function finishWallLineCommand(): void {
+  finishWallLine();
+  state.wallLineCommand = null;
+  if (state.tool === 'wall-line') state.tool = 'select';
+  emit();
+}
+
+/** Cancel: the line being drawn goes; lines drawn before stay (each its own step of undo). */
+export function cancelWallLineCommand(): void {
+  state.wallLineCommand = null;
+  if (state.tool === 'wall-line') state.tool = 'select';
+  emit();
+}
+
+/** The wall line on the storey shown nearest to `p` within `tol` px, with the point or segment hit; none: null. */
+export function wallLineAt(p: Point, tol: number): { id: string; point: number | null; segment: number | null } | null {
+  let best: { id: string; point: number | null; segment: number | null; d: number } | null = null;
+  const storey = state.scene.map.storey;
+  for (const line of wallLinesNow()) {
+    if ((line.storey ?? undefined) !== storey) continue;
+    const reach = tol + ((line.fortified ? 1 : line.thickness) * state.scene.map.grid.cellWidth) / 2;
+    line.points.forEach((q, i) => {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d <= tol && (!best || d < best.d)) best = { id: line.id, point: i, segment: null, d };
+    });
+    const n = line.closed ? line.points.length : line.points.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = line.points[i]!;
+      const b = line.points[(i + 1) % line.points.length]!;
+      const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2));
+      const d = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.y + (b.y - a.y) * t - p.y);
+      // Points win over the segment they end.
+      if (d <= reach && (!best || (best.point === null && d < best.d))) best = { id: line.id, point: null, segment: i, d };
+    }
+  }
+  return best ? { id: best.id, point: best.point, segment: best.segment } : null;
+}
+
+export function selectWallLine(id: string | null, point: number | null = null): void {
+  state.selectedWallLine = id ? { id, point } : null;
+  emit();
+}
+
+/** The selected wall line (none: null). */
+export function selectedWallLineNow(): WallLine | null {
+  const sel = state.selectedWallLine;
+  return sel ? (wallLinesNow().find((l) => l.id === sel.id) ?? null) : null;
+}
+
+/** Changes a wall line's look (style, thickness, castle wall) – one step of undo. */
+export function updateWallLine(id: string, patch: Partial<Pick<WallLine, 'style' | 'thickness' | 'fortified'>>): void {
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === id);
+  if (i < 0) return;
+  checkpoint();
+  const next = { ...lines[i]!, ...patch };
+  // A new style brings its own thickness unless one was given.
+  if (patch.style && patch.thickness === undefined) next.thickness = WALL_LINE_LOOKS[patch.style].thickness;
+  if (!next.fortified) delete next.fortified;
+  lines[i] = next;
+  setWallLines(lines);
+}
+
+/** Moves point `index` of a wall line to `p` (snapped: to the grid, from its neighbour at 0/45/90° unless `free`). `undo`: take a step of undo first. */
+export function moveWallLinePoint(id: string, index: number, p: Point, free: boolean, undo: boolean): void {
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === id);
+  const line = lines[i];
+  if (!line || !line.points[index]) return;
+  if (undo) checkpoint();
+  const q = snapWallPoint(null, p, state.scene.map.grid, free);
+  lines[i] = { ...line, points: line.points.map((x, k) => (k === index ? q : x)) };
+  setWallLines(lines);
+}
+
+/** A point into segment `segment` of a wall line at `p` (snapped) – one step of undo; it is selected. */
+export function insertWallLinePoint(id: string, segment: number, p: Point): void {
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === id);
+  const line = lines[i];
+  if (!line) return;
+  checkpoint();
+  const q = snapWallPoint(null, p, state.scene.map.grid, false);
+  const points = [...line.points.slice(0, segment + 1), q, ...line.points.slice(segment + 1)];
+  lines[i] = { ...line, points };
+  state.selectedWallLine = { id, point: segment + 1 };
+  setWallLines(lines);
+}
+
+/** Delete: the selected point of a wall line (a line keeps two at least, else it goes), or the whole line – one step of undo. */
+export function deleteSelectedWallLine(): boolean {
+  const sel = state.selectedWallLine;
+  const lines = wallLinesNow();
+  const i = lines.findIndex((l) => l.id === sel?.id);
+  const line = lines[i];
+  if (!sel || !line) return false;
+  checkpoint();
+  if (sel.point !== null && line.points.length > (line.closed ? 3 : 2)) {
+    lines[i] = { ...line, points: line.points.filter((_, k) => k !== sel.point) };
+    state.selectedWallLine = { id: line.id, point: null };
+  } else {
+    lines.splice(i, 1);
+    state.selectedWallLine = null;
+  }
+  setWallLines(lines);
+  return true;
+}
+
 /** Starts "draw walls" in the Map Forge (one command at a time: another tool ends it). */
 export function startWallCommand(): void {
   if (state.layer !== 'map') return;
@@ -1689,6 +1915,7 @@ export function finishWallCommand(): boolean {
     recomputeVision();
   }
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   state.tool = 'select';
   emit();
@@ -1698,6 +1925,7 @@ export function finishWallCommand(): boolean {
 export function cancelWallCommand(): void {
   if (!state.wallCommand) return;
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   if (state.tool === 'wall') state.tool = 'select';
   emit();
@@ -1771,6 +1999,7 @@ export function deleteSelectedWalls(): void {
   checkpoint();
   state.scene.walls = removeWalls(state.scene.walls, sel);
   state.selectedWallIds = [];
+  state.selectedWallLine = null;
   log('log.wallsDeleted', { n: sel.size });
   recomputeVision();
   emit();
@@ -1809,6 +2038,7 @@ export function startAreaCommand(areaId?: string): void {
   if (z) state.selectedZoneId = z.id;
   state.tool = 'area';
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   dropCalibration();
   emit();
@@ -2224,6 +2454,21 @@ const NO_BLOCKS: ReadonlyMap<string, RasterBlock> = new Map();
  * What the map view draws of the terrain (E-87): on a drawn map its biome's ground, and its cliffs
  * once painted; over a picture or video only once there is terrain, and only what is painted (E-60).
  */
+const wallLinesMemo = new WeakMap<readonly WallLine[], { key: string; shown: ReturnType<typeof shownWallLines>; walls: readonly Wall[] }>();
+
+/** The wall lines `sc` shows (the storey's) and their walls of sight, kept while the lines stay (E-92). */
+function wallLinesOf(sc: Scene): { shown: ReturnType<typeof shownWallLines>; walls: readonly Wall[] } {
+  const lines = sc.map.intent?.wallLines ?? NO_WALL_LINES;
+  const key = JSON.stringify([sc.map.storey ?? null, sc.map.grid]);
+  const hit = wallLinesMemo.get(lines);
+  if (hit?.key === key) return hit;
+  const next = { key, shown: shownWallLines(lines, sc.map.storey, sc.map.grid), walls: wallLineWalls(lines, sc.map.storey) };
+  wallLinesMemo.set(lines, next);
+  return next;
+}
+const NO_WALL_LINES: readonly WallLine[] = [];
+const shownWallLinesOf = (sc: Scene) => wallLinesOf(sc).shown;
+
 /** The scene's map area (map px). */
 function mapArea(sc: Scene): { x: number; y: number; width: number; height: number } {
   return { x: sc.map.origin?.x ?? 0, y: sc.map.origin?.y ?? 0, width: sc.map.widthPx, height: sc.map.heightPx };
@@ -2250,6 +2495,7 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     erosion: sc.map.intent?.erosionEdges ?? true,
     lightAngle: sc.map.lightAngle,
     ...rockOf(sc),
+    ...(sc.map.intent?.wallLines?.length ? { walls: shownWallLinesOf(sc) } : {}),
     area: mapArea(sc),
     overPicture: !sc.map.drawn,
   };
@@ -2266,13 +2512,26 @@ const terrainWallsMemo = new WeakMap<readonly Wall[], { rock: readonly Wall[]; a
 /** The walls of the terrain `scene` shows: its cliffs' one-way walls and its rock's (E-92); the same list while they stay. */
 function terrainWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
   const cliffs = cliffWallsOf(scene, terrain);
-  const rock = rockWallsOf(scene, terrain);
+  const rock = joinWalls(rockWallsOf(scene, terrain), wallLinesOf(scene).walls);
   if (!rock.length) return cliffs;
   if (!cliffs.length) return rock;
   const hit = terrainWallsMemo.get(cliffs);
   if (hit?.rock === rock) return hit.all;
   const all = [...cliffs, ...rock];
   terrainWallsMemo.set(cliffs, { rock, all });
+  return all;
+}
+
+const joinedMemo = new WeakMap<readonly Wall[], { b: readonly Wall[]; all: readonly Wall[] }>();
+
+/** `a` and `b` as one list – the same list again for the same two. */
+function joinWalls(a: readonly Wall[], b: readonly Wall[]): readonly Wall[] {
+  if (!b.length) return a;
+  if (!a.length) return b;
+  const hit = joinedMemo.get(a);
+  if (hit?.b === b) return hit.all;
+  const all = [...a, ...b];
+  joinedMemo.set(a, { b, all });
   return all;
 }
 
@@ -2391,6 +2650,7 @@ export function placeAsset(assetPath: string, p: Point, how: { rotation?: number
   editableAssets().push({ id, assetPath, x: at.x, y: at.y, rotation: at.rotation, scale, ...onCurrentLayer() });
   state.selectedAssetId = id;
   state.selectedWallIds = [];
+  state.selectedWallLine = null;
   state.selectedZoneId = null;
   rememberRecentAsset(assetPath);
   log(state.layer === 'map' ? 'log.assetPlaced' : 'log.assetPlacedScene', { name: state.assetInfo[assetPath]?.name ?? assetPath });
@@ -2434,6 +2694,7 @@ export function startPlacing(path: string, name: string): void {
   const variants = o ? o.doc.variants.map((v) => `library/${v.file}`).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1 }, at: null };
   rollNext();
@@ -2486,6 +2747,7 @@ export function selectPlacedAsset(id: string | null): void {
     state.selectedSoundId = null;
     state.selectedStairId = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
     state.selectedZoneId = null;
   }
   emit();
@@ -2844,6 +3106,7 @@ export function startCalibration(): void {
   if (state.layer !== 'map') return;
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   if (!state.calibration) state.calibration = { cells: CALIBRATION_CELLS.default, box: null, before: { ...state.scene.map.grid } };
   state.tool = 'calibrate';
@@ -3221,6 +3484,7 @@ export function selectStair(id: string | null): void {
     state.selectedLightId = null;
     state.selectedTokenId = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
     state.selectedZoneId = null;
     state.selectedAssetId = null;
     state.selectedSoundId = null;
@@ -3345,6 +3609,7 @@ export function startLookCommand(): void {
   if (state.layer !== 'map') return;
   state.areaCommand = null;
   state.wallCommand = null;
+  state.wallLineCommand = null;
   state.terrainCommand = null;
   state.placing = null;
   state.lookCommand = { draft: structuredClone(state.scene.map.look ?? { rotation: 0 }) };
@@ -3514,6 +3779,7 @@ export function selectSound(id: string | null): void {
     state.selectedLightId = null;
     state.selectedAssetId = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
     state.selectedZoneId = null;
   }
   emit();
@@ -3703,6 +3969,7 @@ export function selectZone(id: string | null): void {
     state.selectedSoundId = null;
     state.selectedStairId = null;
     state.selectedWallIds = [];
+    state.selectedWallLine = null;
     state.selectedAssetId = null;
   }
   emit();

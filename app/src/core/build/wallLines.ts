@@ -113,7 +113,7 @@ export function towerPoints(line: WallLine, grid: GridConfig): Point[] {
 
 /** A wall line as the TV gets it: a piece of one inside what the players explored, with its look only. */
 export interface TvWallLine {
-  readonly points: readonly Point[];
+  readonly points: Point[];
   readonly style: Style;
   readonly thickness: number;
   readonly fortified: boolean;
@@ -200,4 +200,12 @@ export function shownWallLines(lines: readonly WallLine[], storey: string | unde
     lines: on.map((l) => ({ points: l.closed ? [...l.points, l.points[0]!] : [...l.points], style: l.style, thickness: l.thickness, fortified: !!l.fortified })),
     towers: on.flatMap((l) => towerPoints(l, grid)),
   };
+}
+
+/** What the TV gets of `lines` on `storey` (E-85, A.4): the pieces inside `open` and outside `locked`, the towers there; none: null. */
+export function tvWallLines(lines: readonly WallLine[], storey: string | undefined, grid: GridConfig, open: readonly Polygon[], locked: readonly Polygon[]): { lines: TvWallLine[]; towers: Point[] } | null {
+  const on = lines.filter((l) => (l.storey ?? undefined) === storey);
+  const pieces = clipWallLines(on, open, locked);
+  const towers = on.flatMap((l) => towerPoints(l, grid)).filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]));
+  return pieces.length || towers.length ? { lines: pieces, towers } : null;
 }

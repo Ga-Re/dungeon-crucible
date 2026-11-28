@@ -15,7 +15,8 @@ import { stairsOn } from './stairs';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
-import { BLOCK_KEY, ROCK_LOOKS, stepFtSchema, TERRAIN_BIOMES, type RockLook, type TerrainBiome } from './build/terrainKeys';
+import { BLOCK_KEY, ROCK_LOOKS, stepFtSchema, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './build/terrainKeys';
+import { tvWallLines } from './build/wallLines';
 
 export const FRAME_VERSION = 10;
 
@@ -97,6 +98,16 @@ export const StoreyFrameSchema = z.object({
         rockGround: z.boolean(),
         rockLook: z.enum(ROCK_LOOKS),
         blocks: z.record(z.string().regex(BLOCK_KEY), z.string().regex(/^[0-9a-f]{16}$/)),
+      })
+      .nullable(),
+    /**
+     * Wall lines (E-92): only the pieces inside what the players explored, outside undiscovered
+     * secret areas, with their look but no ids; the castle walls' towers among them.
+     */
+    wallLines: z
+      .object({
+        lines: z.array(z.object({ points: z.array(z.object({ x: z.number(), y: z.number() })).min(2).max(4000), style: z.enum(WALL_LINE_STYLES), thickness: z.number().positive().max(10), fortified: z.boolean() })).max(5000),
+        towers: z.array(z.object({ x: z.number(), y: z.number() })).max(5000),
       })
       .nullable(),
     /** How the picture is cut and adjusted (E-42); its turn is in `rotation`. Numbers only. */
@@ -218,6 +229,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       grid: { type: g.type, cellWidth: g.cellWidth, cellHeight: g.cellHeight, originX: g.originX, originY: g.originY, rotationDeg: g.rotationDeg, feetPerCell: g.feetPerCell },
       showGrid: o.showGrid,
       drawnOrigin: scene.map.drawn ? { x: scene.map.origin?.x ?? 0, y: scene.map.origin?.y ?? 0 } : null,
+      wallLines: tvWallLines(scene.map.intent?.wallLines ?? [], scene.map.storey, scene.map.grid, openArea(scene.fog, o.visible), [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape)),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
       ...(scene.map.look?.crop || scene.map.look?.adjust ? { look: { ...(scene.map.look.crop ? { crop: { ...scene.map.look.crop } } : {}), ...(scene.map.look.adjust ? { adjust: { ...scene.map.look.adjust } } : {}) } } : {}),
     },

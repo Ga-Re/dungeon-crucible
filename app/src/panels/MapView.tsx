@@ -12,6 +12,7 @@ import { areaContains, partFromDrag, partFromPoints, vertexAt, type VertexRef } 
 import { AreaCommandPanel } from './AreaCommandPanel';
 import { WallCommandPanel } from './WallCommandPanel';
 import { TerrainCommandPanel } from './TerrainCommandPanel';
+import { WallLineCommandPanel } from './WallLineCommandPanel';
 import { brushOutline, snapLasso } from '../core/build/terrain/stepTool';
 import { assetShapes, footprintOf, hitsPlacement, ROTATE_STEP } from '../core/placement';
 import { drawnPlacements } from '../core/interiors';
@@ -52,6 +53,7 @@ import {
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
   roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
+  addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
@@ -66,7 +68,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', terrain: 'hint.terrain',
+  stair: 'hint.stair', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine',
 };
 
 type Drag =
@@ -74,6 +76,7 @@ type Drag =
   | { kind: 'token'; id: string; ox: number; oy: number; start: Point; moved: boolean }
   | { kind: 'measure'; a: Point; b: Point }
   | { kind: 'terrain' }
+  | { kind: 'wall-line-point'; id: string; index: number; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
   | { kind: 'area-corner'; at: VertexRef }
@@ -311,8 +314,12 @@ function DmMap() {
         const drawing = polygonDraft.current.length > 0 || drag.current !== null;
         // A stroke of "Stufe" being painted goes, the ground as before it; the command stays (E-87).
         if (drag.current?.kind === 'terrain') abortTerrainStroke();
-        // A polygon room being clicked loses its last corner first (E-92).
+        // A polygon room being clicked loses its last corner first (E-92); a wall line its last point.
         else if (dropRoomCorner()) return;
+        else if (state.wallLineCommand) {
+          if (!dropWallLinePoint()) cancelWallLineCommand();
+          return;
+        }
         drag.current = null;
         polygonDraft.current = [];
         if (state.calibration) cancelCalibration();
@@ -326,7 +333,10 @@ function DmMap() {
       if (e.key === 'Enter') {
         if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
         else if (roomPolygonCorners()) finishRoomPolygon(e.altKey);
-        else if (state.areaCommand) finishAreaCommand();
+        else if (state.wallLineCommand) {
+          if (state.wallLineCommand.points.length) finishWallLine();
+          else finishWallLineCommand();
+        } else if (state.areaCommand) finishAreaCommand();
         else if (state.wallCommand) finishWallCommand();
         else if (state.calibration) finishCalibration();
         else if (state.terrainCommand) finishTerrainCommand();
@@ -340,6 +350,8 @@ function DmMap() {
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (state.wallCommand) undoWallPoint();
+        else if (state.wallLineCommand) dropWallLinePoint();
+        else if (state.selectedWallLine) deleteSelectedWallLine();
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
         else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
@@ -389,6 +401,8 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf(),
       terrainDraft: terrainDraftOf(),
+      wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
+      wallLineSelection: wallLineSelectionOf(),
       heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : null,
@@ -418,6 +432,12 @@ function DmMap() {
     const walls = c.walls.map((w) => (c.flip && w.kind === 'cliff' ? { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 } : w));
     const b = c.start ? wallTarget(mouse.current, altHeld.current) : null;
     return { kind: c.kind, walls, next: c.start && b ? (turn ? { a: b, b: c.start } : { a: c.start, b }) : null };
+  };
+
+  /** The selected wall line with its points (E-92), in the Map Forge. */
+  const wallLineSelectionOf = (): OverlayState['wallLineSelection'] => {
+    const line = state.ws === 'forge' ? selectedWallLineNow() : null;
+    return line ? { points: line.points, closed: line.closed, point: state.selectedWallLine?.point ?? null } : null;
   };
 
   /** "Stufe": the brush under the pointer and, with the outline preview, the stroke so far (E-87). */
@@ -522,6 +542,10 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'wall-line':
+        // "Wandlinie" (E-92): each press a point (Alt: any angle).
+        addWallLinePoint(p, e.altKey);
+        return;
       case 'terrain': {
         // "Stufe" (E-87): a press picks a step with the pipette, else starts a stroke.
         if (beginTerrainStroke(p)) drag.current = { kind: 'terrain' };
@@ -588,6 +612,14 @@ function DmMap() {
         }
         if (state.layer === 'map') {
           const tol = HANDLE_PX / view.current.zoom;
+          // Wall lines (E-92): a point is grabbed to move it, a line selected.
+          const line = state.ws === 'forge' ? wallLineAt(p, tol) : null;
+          if (line) {
+            selectWallLine(line.id, line.point);
+            if (line.point !== null) drag.current = { kind: 'wall-line-point', id: line.id, index: line.point, moved: false };
+            return;
+          }
+          if (state.selectedWallLine) selectWallLine(null);
           // An end is grabbed with every wall joined there; Shift takes only the selected walls' ends.
           const walls = state.scene.walls.filter(editableHere);
           const ends = endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined);
@@ -749,6 +781,9 @@ function DmMap() {
     } else if (d.kind === 'fog-path' || d.kind === 'area-path') {
       const last = d.path[d.path.length - 1];
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
+    } else if (d.kind === 'wall-line-point') {
+      moveWallLinePoint(d.id, d.index, p, e.altKey, !d.moved);
+      d.moved = true;
     } else if (d.kind === 'terrain') {
       moveTerrainStroke(p, { straight: e.shiftKey, invert: e.altKey }, false);
     } else if (d.kind === 'fog-rect' || d.kind === 'fog-ellipse') {
@@ -844,9 +879,13 @@ function DmMap() {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
           else if (state.tool === 'wall') endWallChain();
           else if (roomPolygonCorners()) finishRoomPolygon(e.altKey);
+          else if (state.tool === 'wall-line') finishWallLine();
           // Map Forge: a double-click on a wall selects its chain, on an area edits it.
           else if (state.tool === 'select' && state.layer === 'map') {
             const p = toWorld(e);
+            // On a wall line (E-92): a new point there.
+            const line = state.ws === 'forge' ? wallLineAt(p, HANDLE_PX / view.current.zoom) : null;
+            if (line?.segment != null) return insertWallLinePoint(line.id, line.segment, p);
             const wall = wallAt(state.scene.walls.filter(editableHere), p, HANDLE_PX / view.current.zoom);
             const id = wall ? null : zoneAt(p);
             if (wall) selectWallChain(wall);
@@ -887,6 +926,7 @@ function DmMap() {
       {(ws === 'forge' || ws === 'play') && <PlacingPanel />}
       {ws === 'forge' && <WallCommandPanel />}
       {ws === 'forge' && <TerrainCommandPanel />}
+      {ws === 'forge' && <WallLineCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

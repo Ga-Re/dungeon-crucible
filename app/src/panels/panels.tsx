@@ -19,8 +19,10 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, updateWallLine, deleteSelectedWallLine, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
+import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
+import type { WallLine } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
 import { CREATURE_DRAG } from './MapView';
@@ -259,6 +261,7 @@ function MapProperties() {
   const light = useStore((s) => s.scene.lights.find((l) => l.id === selLight));
   const selSound = useStore((s) => s.selectedSoundId);
   const selStair = useStore((s) => s.selectedStairId);
+  const selLine = useStore((s) => s.selectedWallLine?.id ?? null);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -295,7 +298,9 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {selStair ? (
+      {selLine ? (
+        <WallLineProperties id={selLine} />
+      ) : selStair ? (
         <StairProperties id={selStair} />
       ) : placedAsset ? (
         <PlacedAssetProperties id={placedAsset} />
@@ -310,6 +315,29 @@ function MapProperties() {
         </>
       ) : <p className="hint">{t('props.noSelection')}</p>}
     </div>
+  );
+}
+
+/** The selected wall line (Map Forge, E-92): its style, thickness, castle wall; delete its point or itself. */
+function WallLineProperties({ id }: { id: string }) {
+  const { t } = useI18n();
+  const line = useStore((s) => s.scene.map.intent?.wallLines?.find((l) => l.id === id));
+  const point = useStore((s) => s.selectedWallLine?.point ?? null);
+  if (!line) return null;
+  return (
+    <>
+      <div className="row"><label htmlFor="wl-style">{t('wallLine.style')}</label>
+        <select id="wl-style" value={line.style} onChange={(e) => updateWallLine(id, { style: e.target.value as WallLine['style'] })}>
+          {WALL_LINE_STYLES.map((s) => <option key={s} value={s}>{t(`wallLine.style.${s}` as MessageKey)}</option>)}
+        </select>
+      </div>
+      <div className="row"><label htmlFor="wl-thick">{t('wallLine.thickness')}</label>
+        <input id="wl-thick" type="number" min={0.05} max={3} step={0.05} value={line.thickness} onChange={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 3) updateWallLine(id, { thickness: v }); }} />
+      </div>
+      <div className="row"><label htmlFor="wl-fort">{t('wallLine.fortified')}</label><input id="wl-fort" type="checkbox" checked={!!line.fortified} onChange={(e) => updateWallLine(id, { fortified: e.target.checked })} /></div>
+      <p className="hint">{t('wallLine.editHint')}</p>
+      <button className="btn sm danger" onClick={() => deleteSelectedWallLine()}><Icon name="trash" />{t(point !== null ? 'wallLine.deletePoint' : 'wallLine.delete')}</button>
+    </>
   );
 }
 

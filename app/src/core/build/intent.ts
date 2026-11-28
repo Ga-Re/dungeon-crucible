@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { idSchema } from '../documents';
 import { polygonSchema } from '../poly/types';
-import { BLOCK_KEY, biomePaletteSchema, ROCK_LOOKS, stepFtSchema, type TerrainBiome } from './terrainKeys';
+import { BLOCK_KEY, biomePaletteSchema, ROCK_LOOKS, stepFtSchema, WALL_LINE_STYLES, type TerrainBiome } from './terrainKeys';
 import type { FogBiome, MapType } from '../scene';
 
 const id = idSchema;
@@ -20,7 +20,7 @@ const point = z.object({ x: z.number(), y: z.number() });
 
 /* ---------------------------------------------------------------- terrain (E-46, E-49, E-55, E-58) */
 
-export { BLOCK_KEY, ROCK_LOOKS, TERRAIN_BIOMES, type RockLook, type TerrainBiome } from './terrainKeys';
+export { BLOCK_KEY, ROCK_LOOKS, TERRAIN_BIOMES, WALL_LINE_STYLES, type RockLook, type TerrainBiome } from './terrainKeys';
 const blockKey = z.string().regex(BLOCK_KEY, 'block key must be <bx>_<by>');
 const base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'must be Base64');
 
@@ -64,7 +64,6 @@ export function defaultTerrainBiome(mapType: MapType, fogBiome: FogBiome): Terra
 /* ---------------------------------------------------------------- walls and openings (E-48, E-64) */
 
 /** Thin walls inside hollows and line structures (Teil B §16.1, §17.2); a castle wall is a stone line with `fortified`. */
-export const WALL_LINE_STYLES = ['stone', 'brick', 'wood', 'palisade', 'fence', 'drystone', 'hedge'] as const;
 
 export const wallLineSchema = z.object({
   id,

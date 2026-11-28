@@ -164,6 +164,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'terrain:room', icon: 'room', label: 'tool.rockRoom' },
             ],
           },
+          { label: 'group.wallLines', buttons: [{ id: 'wallline:draw', icon: 'wallline', label: 'tool.wallLine' }] },
           { label: 'group.snapping', buttons: [{ id: 'toggle:quarter', icon: 'quarter', label: 'tool.quarterSnap' }] },
         ],
       },

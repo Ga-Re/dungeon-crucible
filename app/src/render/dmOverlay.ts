@@ -76,6 +76,9 @@ export interface OverlayState {
   heightLines?: readonly (readonly Point[])[];
   /** "Stufe" (E-87): the brush under the pointer; with the outline preview the stroke or the lasso so far. */
   terrainDraft?: { cursor: readonly Point[] | null; stroke: readonly Polygon[] | null; path: readonly Point[] | null } | null;
+  /** "Wandlinie" (E-92): the line so far and where its next point would go; the selected line with its points. */
+  wallLineDraft?: { points: readonly Point[]; next: Point | null } | null;
+  wallLineSelection?: { points: readonly Point[]; closed: boolean; point: number | null } | null;
 }
 
 const labels = new WeakMap<readonly Polygon[], Point>();
@@ -371,6 +374,43 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.beginPath();
     for (const line of o.heightLines) line.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
     g.stroke();
+    g.restore();
+  }
+  if (o.wallLineDraft) {
+    const d = o.wallLineDraft;
+    const pts = d.next ? [...d.points, d.next] : d.points;
+    g.save();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = 'rgba(226,160,60,.95)';
+    g.setLineDash([8 * px, 5 * px]);
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(226,160,60,.95)';
+    for (const p of pts) {
+      g.beginPath();
+      g.arc(p.x, p.y, 4 * px, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+  if (o.wallLineSelection) {
+    const s = o.wallLineSelection;
+    g.save();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = 'rgba(90,160,255,.95)';
+    g.beginPath();
+    s.points.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    if (s.closed) g.closePath();
+    g.stroke();
+    s.points.forEach((p, i) => {
+      g.beginPath();
+      g.rect(p.x - 5 * px, p.y - 5 * px, 10 * px, 10 * px);
+      g.fillStyle = i === s.point ? 'rgba(90,160,255,1)' : 'rgba(20,24,30,.9)';
+      g.fill();
+      g.stroke();
+    });
     g.restore();
   }
   if (o.terrainDraft) {

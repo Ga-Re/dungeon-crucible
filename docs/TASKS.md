@@ -1409,6 +1409,18 @@ Branch: `feature/procedural-forge-phase-0`.
   Raum, Höhlengang per Maus); 96 × 96 Felder: alle Wände 40 ms, beim Malen nur die geänderten Blöcke. Bench-Szene
   mit Felsriegel und Dungeon (gemauerte Säle und Gang, Höhlengang, runde Höhle): in 4K offscreen kostet der Fels
   nichts Messbares (2,5 ms je Bild mit und ohne). DM 2026-11-28: weiter.
+  ◐ **b)** Wandlinien (`core/build/wallLines.ts`): sieben Stile mit Dicke und Sicht (Stein, Ziegel, Holz, Palisade,
+  Hecke sperren; Zaun, Trockenmauer nicht; Bewegung nur gespeichert), Burgmauer mit Türmen an Ecken, Enden und alle
+  höchstens 6 Felder; Zeichnen auf dem Viertelfeld-Raster mit 0/45/90° vom letzten Punkt (Alt beliebig), Klick auf den
+  ersten Punkt schließt; Sichtwände je Segment. TV (E-85): nur die Stücke im Erkundeten, außerhalb unentdeckter
+  Geheimbereiche, ohne IDs, Türme nur dort (`tvWallLines`, Frame 10). Darstellung (`render/pixi/wallLineLayer.ts`):
+  das Bild des Stils mittig entlang der Linie, zwei Hälften ohne Naht, weicher Schatten, Türme obenauf; Bilder: Stein,
+  Ziegel, Holz eine Lage der DC-107-Draufsichten; Palisade, Zaun, Trockenmauer, Hecke, Burgmauer und Turm neu mit
+  Higgsfield (auf Weiß nachbearbeitet, freigestellt, nahtlos). Tab BAUEN: Wandlinie (Befehls-Panel Stil, Burgmauer;
+  Doppelklick/Enter zeichnet, Esc nimmt den letzten Punkt); Auswählen: Punkt ziehen, Doppelklick setzt einen Punkt,
+  Entf löscht Punkt oder Linie; Eigenschaften: Stil, Dicke, Burgmauer, Löschen. Geprüft: 921 Tests, Build mit
+  Tisch-Bundle-Prüfung, Bildvergleiche (drei neue Szenen), echte App (Linien per Maus). Offen: Abnahme der Bilder und
+  der Bedienung durch den DM.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

@@ -227,6 +227,8 @@ export interface AppState {
   interiorAsks: { id: string; name: string }[];
   /** Figures set down on stairs, waiting for the DM's yes to change storey (E-44; not saved). */
   stairAsks: { tokenId: string; name: string; to: string; toName: string }[];
+  /** Player characters on stairs leading on to another scene or map, waiting for the DM (E-92, A.8; not saved). */
+  sceneAsks: { tokenId: string; name: string; stair: string; scene?: string; map?: string }[];
   /** The stair selected in the Map Forge (E-44). */
   selectedStairId: string | null;
   /** The entrance to an underground selected (E-62, A.8). */
@@ -349,6 +351,7 @@ function initial(): AppState {
     effectRuns: {},
     interiorAsks: [],
     stairAsks: [],
+    sceneAsks: [],
     selectedStairId: null,
     selectedEntrance: null,
     placing: null,
@@ -557,6 +560,7 @@ export function replaceScene(scene: Scene, opts: { resource: string; fileName: s
   interiorInside = charactersInHouses();
   state.interiorAsks = [];
   state.stairAsks = [];
+  state.sceneAsks = [];
   state.selectedStairId = null;
   state.selectedEntrance = null;
   state.effectRuns = {};
@@ -979,6 +983,7 @@ export function refreshView(): void {
   state.selectedEntrance = null;
   // Another storey or view: open questions about stairs are moot (E-44).
   state.stairAsks = [];
+  state.sceneAsks = [];
   clearWallEditing();
   recomputeVision();
 }
@@ -1004,6 +1009,7 @@ export function showLayer(layer: ViewLayer): void {
   interiorInside = charactersInHouses();
   state.interiorAsks = [];
   state.stairAsks = [];
+  state.sceneAsks = [];
   state.selectedStairId = null;
   state.selectedEntrance = null;
   clearHistory();
@@ -1149,8 +1155,15 @@ export function moveToken(id: string, p: Point, final: boolean): void {
 /** A figure set down on stairs asks the DM (E-44); off them again, the question goes. */
 function askStairs(t: Token): void {
   if (state.layer === 'map') return;
-  const to = passageTo(t);
   state.stairAsks = state.stairAsks.filter((a) => a.tokenId !== t.id);
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== t.id);
+  // Stairs leading on to another scene or map (A.8): a player character there offers the change.
+  const link = t.kind === 'pc' ? stairLink(t) : null;
+  if (link) {
+    state.sceneAsks = [...state.sceneAsks, { tokenId: t.id, name: t.name, ...link }];
+    return;
+  }
+  const to = passageTo(t);
   if (to === null) return;
   const toName = to ? (state.scene.map.storeys?.find((s) => s.id === to)?.name ?? to) : '';
   state.stairAsks = [...state.stairAsks, { tokenId: t.id, name: t.name, to, toName }];
@@ -1194,6 +1207,41 @@ function stairAskStands(a: { tokenId: string; to: string }): boolean {
   if (!t) return false;
   if (a.to && !state.scene.map.storeys?.some((s) => s.id === a.to)) return false;
   return passageTo(t) === a.to;
+}
+
+/** Where the stairs at `p` lead on to (A.8): the scene this scene names for them, else their map; none: nowhere beyond this map. */
+function stairLink(p: Point): { stair: string; scene?: string; map?: string } | null {
+  const stair = stairAt(state.scene.map.stairs ?? [], state.scene.map.storey ?? '', p);
+  if (!stair) return null;
+  const scene = state.scene.stairScenes[stair.id];
+  if (scene) return { stair: stair.id, scene };
+  return stair.toMap ? { stair: stair.id, map: stair.toMap } : null;
+}
+
+/** Drops the offer for figure `tokenId` (it stays here). */
+export function dismissSceneAsk(tokenId: string): void {
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== tokenId);
+  emit();
+}
+
+/** Takes the offer for figure `tokenId` off the list and returns it, if it still stands (the figure on those stairs). */
+export function takeSceneAsk(tokenId: string): AppState['sceneAsks'][number] | null {
+  const ask = state.sceneAsks.find((a) => a.tokenId === tokenId) ?? null;
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== tokenId);
+  const t = state.scene.tokens.find((x) => x.id === tokenId);
+  const now = t ? stairLink(t) : null;
+  emit();
+  return ask && now && now.stair === ask.stair && now.scene === ask.scene && now.map === ask.map ? ask : null;
+}
+
+/** The scene stair `id` leads on to in this scene (A.8; null: none, the stair's map counts). One undoable step. */
+export function setStairScene(id: string, scenePath: string | null): void {
+  if (state.layer === 'map' || !state.scene.map.stairs?.some((s) => s.id === id) || (state.scene.stairScenes[id] ?? null) === scenePath) return;
+  checkpoint();
+  const { [id]: _was, ...rest } = state.scene.stairScenes;
+  state.scene.stairScenes = scenePath ? { ...rest, [id]: scenePath } : rest;
+  markDirty();
+  emit();
 }
 
 /**
@@ -3953,6 +4001,7 @@ function putOnStorey(tokenId: string, id: string): void {
   state.scene.offStoreyTokens = [...(state.scene.offStoreyTokens ?? []), moved];
   if (state.selectedTokenId === tokenId) state.selectedTokenId = null;
   state.stairAsks = state.stairAsks.filter((a) => a.tokenId !== tokenId);
+  state.sceneAsks = state.sceneAsks.filter((a) => a.tokenId !== tokenId);
 }
 
 /**
@@ -4048,11 +4097,17 @@ export function selectStair(id: string | null): void {
 }
 
 /** Changes a stair (Map Forge, one undoable step): its way up, or the storey at its other end. */
-export function updateStair(id: string, patch: Partial<Pick<Stair, 'dir' | 'from' | 'to'>>): void {
+export function updateStair(id: string, patch: Partial<Pick<Stair, 'dir' | 'from' | 'to'>> & { toMap?: string | null }): void {
   const s = state.scene.map.stairs?.find((x) => x.id === id);
   if (state.layer !== 'map' || !s) return;
   checkpoint();
-  Object.assign(s, patch);
+  const { toMap, ...rest } = patch;
+  Object.assign(s, rest);
+  // The map further down (A.8): none removes it.
+  if (toMap !== undefined) {
+    if (toMap) s.toMap = toMap;
+    else delete s.toMap;
+  }
   // "from" stays the lower end; turned round, the way up turns with it.
   const level = (id2: string | undefined) => (id2 ? (state.scene.map.storeys?.find((x) => x.id === id2)?.level ?? 0) : 0);
   if (patch.dir === undefined && level(s.from) > level(s.to)) {

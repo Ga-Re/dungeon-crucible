@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
-import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { addEntrance, answerStairAsk, dmFramesBelow, entranceOf, fogAll, moveToken, produceFrame, removeEntrance, setEntranceFound, setTvScene, setTvStorey, setUnderground, setUndergroundFade, setWorkingStorey, setWorkspace, state, tvRasterBlocks, undergroundNow, undo, updateEntrance } from './store';
+import { closeCampaign, followStairs, newCampaign, newSceneOnMap, openMapTab, saveCampaign, scenesOnMap } from './campaign';
+import { addEntrance, answerStairAsk, setStairScene, dmFramesBelow, entranceOf, fogAll, moveToken, produceFrame, removeEntrance, setEntranceFound, setTvScene, setTvStorey, setUnderground, setUndergroundFade, setWorkingStorey, setWorkspace, state, tvRasterBlocks, undergroundNow, undo, updateEntrance } from './store';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
@@ -168,5 +168,57 @@ describe('entrances to an underground (A.8)', () => {
     await saveCampaign();
     const scene = [...files.entries()].find(([k]) => k.endsWith('.scene.json'));
     expect(JSON.parse(scene![1]).doors[`${id}:found`]).toBe(true);
+  });
+});
+
+describe('stairs on to a deeper level (A.8, O-A3)', () => {
+  const MINES = 'library/mines.map.json';
+  /** The hills, with stairs in the cave leading on to the map of the mines; a scene on the TV, the party in the cave on the stairs. */
+  async function down() {
+    const grid = createSampleScene().map.grid;
+    const stairs = [{ id: 'st-down', x: 3 * grid.cellWidth, y: 3 * grid.cellHeight, w: grid.cellWidth, h: grid.cellHeight, from: 'cave', dir: 'n', toMap: MINES }];
+    const storeys = [{ id: 'cave', name: 'Cave', level: -1, footprint: [] }];
+    files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(createSampleScene(), DRAWN_RESOURCE, 'map'), name: 'Hills', storeys, stairs }));
+    files.set(MINES, JSON.stringify({ ...mapSidecarFromScene(createSampleScene(), DRAWN_RESOURCE, 'map'), name: 'Mines' }));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    setWorkingStorey('cave');
+    state.scene.tokens.push(...createSampleScene().tokens.filter((t) => t.kind === 'pc'));
+    return { at: { x: 3.5 * grid.cellWidth, y: 3.5 * grid.cellHeight }, hills: state.scenePath! };
+  }
+
+  it('a player character on them is offered the map further down; a new scene there goes on the TV', async () => {
+    const { at, hills } = await down();
+    const t = state.scene.tokens.find((x) => x.kind === 'pc')!;
+    moveToken(t.id, at, true);
+    expect(state.stairAsks).toEqual([]);
+    expect(state.sceneAsks).toEqual([expect.objectContaining({ tokenId: t.id, map: MINES })]);
+    expect(await scenesOnMap(MINES)).toEqual([]);
+    await followStairs(t.id, { newOn: MINES });
+    expect(state.scenePath).not.toBe(hills);
+    expect(state.tvScenePath).toBe(state.scenePath);
+    expect(state.sceneDoc?.mapSidecar).toBe(MINES);
+  });
+
+  it('the scene may name its own scene for them; it goes before the map and is saved with the scene', async () => {
+    const { at, hills } = await down();
+    await newSceneOnMap(MINES);
+    const mines = state.scenePath!;
+    await (await import('./campaign')).switchScene(hills);
+    setWorkingStorey('cave');
+    setStairScene('st-down', mines);
+    // The party went on to the cellar's view of the map before: back on the stairs here.
+    if (!state.scene.tokens.some((x) => x.kind === 'pc')) state.scene.tokens.push(...createSampleScene().tokens.filter((x) => x.kind === 'pc'));
+    const t = state.scene.tokens.find((x) => x.kind === 'pc')!;
+    moveToken(t.id, at, true);
+    expect(state.sceneAsks).toEqual([expect.objectContaining({ scene: mines })]);
+    await saveCampaign();
+    const file = JSON.parse([...files.entries()].find(([k]) => k.endsWith(hills))![1]);
+    expect(file.stairScenes).toEqual({ 'st-down': mines });
+    await followStairs(t.id, { scene: mines });
+    expect(state.scenePath).toBe(mines);
   });
 });

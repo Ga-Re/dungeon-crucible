@@ -32,7 +32,7 @@ import { addRecent, loadRecent, saveRecent } from './recent';
 import type { WorkspaceId } from './store';
 import { createSampleScene } from '../sample/crypt';
 import { SAMPLE_CREATURES } from '../sample/creatures';
-import { setPictureResolver, activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
+import { placeParty, takeSceneAsk, setPictureResolver, activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 
 const AUTOSAVE_MS = 1500;
@@ -634,6 +634,42 @@ export async function switchScene(scenePath: string): Promise<void> {
   if (state.ws === 'play' && state.scenePath && state.tvScenePath && state.tvScenePath !== state.scenePath) state.tvAsk = state.scenePath;
   emit();
   await saveCampaign();
+}
+
+/** The name of scene `path` of this campaign; null: it cannot be read. */
+export async function sceneNameOf(path: string): Promise<string | null> {
+  const doc = openSceneDoc(path) ?? (await readDoc(campaignPath(path), 'scene', SceneOverrideSchema, { quiet: true }));
+  return doc?.name ?? null;
+}
+
+/** The scenes of this campaign on map `mapFile` (A.8): by path, with their names. */
+export async function scenesOnMap(mapFile: string): Promise<{ path: string; name: string }[]> {
+  const out: { path: string; name: string }[] = [];
+  for (const path of state.scenes) {
+    const doc = openSceneDoc(path) ?? (await readDoc(campaignPath(path), 'scene', SceneOverrideSchema, { quiet: true }));
+    if (doc?.mapSidecar === mapFile) out.push({ path, name: doc.name });
+  }
+  return out;
+}
+
+/**
+ * A player character takes stairs on to another scene (E-92, A.8, O-A3): to the scene `target`
+ * names, or a new one on the stairs' map. The party comes along; was this scene on the TV, the TV
+ * follows with the new map's transition (E-38). Nothing when the offer no longer stands.
+ */
+export async function followStairs(tokenId: string, target: { scene: string } | { newOn: string }): Promise<void> {
+  const ask = takeSceneAsk(tokenId);
+  if (!ask) return;
+  const onTv = !!state.scenePath && state.scenePath === state.tvScenePath;
+  if ('scene' in target) {
+    await switchScene(target.scene);
+    // Characters the scene lacks join there (those it has keep their place).
+    if (state.scenePath === target.scene) placeParty();
+  } else await newSceneOnMap(target.newOn);
+  state.tvAsk = null;
+  if (onTv && state.scenePath) await putOnTv(state.scenePath);
+  log('log.tookStairsOn', { name: ask.name, scene: state.sceneName });
+  emit();
 }
 
 /** Puts an open scene on the TV (E-30); the soundboard plays its ambience. */

@@ -260,6 +260,8 @@ export interface Scene {
   assetDoorsOpen: Record<string, boolean>;
   /** Openings of the map's intent (E-92): `<id>` → open, `<id>:found` → a secret door found. Not listed: closed, not found. */
   openingsOpen: Record<string, boolean>;
+  /** Stair id → the scene of the campaign it leads on to (E-92, A.8). Not listed: the stair's map, if it names one. */
+  stairScenes: Record<string, string>;
   /** Houses showing their interior (E-29), by placement id. Not listed: outside. */
   interiorsOn: Record<string, boolean>;
   /** What this scene hides of the map's drawing (E-59): elements by id, derived objects by key; none in the Map Forge. */

@@ -282,6 +282,8 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     ...copyAmbientSound(scene.ambientOverride),
     ...(scene.variant ? { variant: scene.variant } : {}),
     soundLevels: Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])),
+    // Links of stairs that are gone are left out.
+    stairScenes: Object.fromEntries(Object.entries(scene.stairScenes).filter(([id]) => (scene.map.stairs ?? []).some((s) => s.id === id))),
     overrides: layer.overrides,
     added: layer.added,
   };
@@ -416,6 +418,7 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     assetLightsOn,
     assetDoorsOpen,
     openingsOpen,
+    stairScenes: onMap ? {} : Object.fromEntries(Object.entries(state?.stairScenes ?? {}).filter(([id]) => map.stairs.some((s) => s.id === id))),
     drawnHidden: drawing ? drawing.hidden : [],
     ownPaths: drawing ? drawing.paths : [],
     effectsOn: onMap ? {} : { ...(state?.effects ?? {}) },

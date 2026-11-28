@@ -91,11 +91,11 @@ describe('map file version 16: the look of solid rock per map (E-92)', () => {
 });
 
 describe('map file version 14 (E-46 – E-77, DC-121)', () => {
-  it('map version 16, scene version 13, the same in the file rules', async () => {
+  it('map version 16, scene version 14, the same in the file rules', async () => {
     const { DOCUMENT_VERSIONS } = await import('../documents');
     const { SCENE_VERSION } = await import('../sidecar');
     expect(MAP_VERSION).toBe(16);
-    expect(SCENE_VERSION).toBe(13);
+    expect(SCENE_VERSION).toBe(14);
     expect(DOCUMENT_VERSIONS.map).toBe(MAP_VERSION);
     expect(DOCUMENT_VERSIONS.scene).toBe(SCENE_VERSION);
   });
@@ -126,7 +126,7 @@ describe('map file version 14 (E-46 – E-77, DC-121)', () => {
     if (!r.ok) return;
     expect(r.raw['drawing']).toEqual({ future: 1 });
     expect((r.raw['start'] as Record<string, unknown>)['drawing']).toEqual({ future: 1 });
-    expect(r.value.schemaVersion).toBe(13);
+    expect(r.value.schemaVersion).toBe(14);
     expect(r.value.drawing).toEqual({ paths: [], hidden: [] });
     expect(r.value.start?.drawing).toEqual({ paths: [], hidden: [] });
     expect(r.value.doors).toEqual({ 'md-a': true });
@@ -199,8 +199,15 @@ describe('map file version 14 (E-46 – E-77, DC-121)', () => {
   });
 
   it('a scene may hide derived objects by their key, not only elements by id', () => {
-    const ov = SceneOverrideSchema.safeParse({ kind: 'scene', schemaVersion: 13, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, drawing: { hidden: ['p-a', 'water~fall~3_7', 'scatter:temperate.oak:1_1:0'] } });
+    const ov = SceneOverrideSchema.safeParse({ kind: 'scene', schemaVersion: 14, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, drawing: { hidden: ['p-a', 'water~fall~3_7', 'scatter:temperate.oak:1_1:0'] } });
     expect(ov.success).toBe(true);
-    expect(SceneOverrideSchema.safeParse({ kind: 'scene', schemaVersion: 13, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, drawing: { hidden: ['Upper'] } }).success).toBe(false);
+    expect(SceneOverrideSchema.safeParse({ kind: 'scene', schemaVersion: 14, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, drawing: { hidden: ['Upper'] } }).success).toBe(false);
+  });
+
+  it('scene version 14 (A.8): a version 13 scene reads with no stairs leading on; a link stays as written', () => {
+    const old = readDocument('scene', SceneOverrideSchema, JSON.stringify({ kind: 'scene', schemaVersion: 13, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] } }));
+    expect(old.ok && old.value).toMatchObject({ schemaVersion: 14, stairScenes: {} });
+    const now = SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: 14, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, stairScenes: { 'stair-a': 'scenes/mines.scene.json' } });
+    expect(now.stairScenes).toEqual({ 'stair-a': 'scenes/mines.scene.json' });
   });
 });

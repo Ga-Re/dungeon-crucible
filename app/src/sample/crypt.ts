@@ -128,6 +128,7 @@ export function createSampleScene(): Scene {
     assetLightsOn: {},
     assetDoorsOpen: {},
     openingsOpen: {},
+    stairScenes: {},
     interiorsOn: {},
     drawnHidden: [],
     ownPaths: [],

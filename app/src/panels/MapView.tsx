@@ -3,7 +3,7 @@
  * Dungeon-Manager (see-through fog for the DM); DM overlays are a 2D canvas on top. "Player
  * view" shows the table's frame with the table's own view component.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Point } from '../core/geometry';
 import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
 import { clearArea, openArea } from '../core/fogModel';
@@ -31,7 +31,7 @@ import { rectPolygon } from '../core/fogModel';
 import type { MapAssetPlacement, Scene, TemplateShape } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import { hasMap } from '../core/emptyScene';
-import { importMapIntoCampaign, putOnTv } from '../app/campaign';
+import { followStairs, importMapIntoCampaign, putOnTv, sceneNameOf, scenesOnMap } from '../app/campaign';
 import { Icon } from '../ui/Icon';
 import type { MessageKey } from '../i18n/en';
 import { drawDmOverlay, rotateHandleAt, SOUND_HANDLE_PX, type OverlayState } from '../render/dmOverlay';
@@ -47,8 +47,8 @@ import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/r
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { softMask, SOFT_EDGE_CELLS, TableView, type FrameSource } from '../table/TableView';
 import {
-  addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
-  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  type AppState, addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
+  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dismissSceneAsk, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   editableHere, shownInForge, activateAsset, placeHere, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -640,6 +640,13 @@ function DmMap() {
             return;
           }
           if (state.selectedEntrance) selectEntrance(null);
+          // Stairs: selected for the scene they lead on to (A.8).
+          const stair = stairUnder(p);
+          if (stair) {
+            selectStair(stair);
+            return;
+          }
+          if (state.selectedStairId) selectStair(null);
         }
         selectToken(null);
         selectLight(null);
@@ -1164,9 +1171,11 @@ function InteriorAsks() {
 function StairAsks() {
   const { t } = useI18n();
   const asks = useStore((s) => s.stairAsks);
-  if (!asks.length) return null;
+  const onward = useStore((s) => s.sceneAsks);
+  if (!asks.length && !onward.length) return null;
   return (
     <div className="interior-asks" role="status">
+      {onward.map((a) => <SceneAsk key={a.tokenId} ask={a} />)}
       {asks.map((a) => (
         <div key={a.tokenId} className="interior-ask">
           <span>{t('stair.ask', { name: a.name, storey: a.toName || t('storey.ground') })}</span>
@@ -1178,6 +1187,43 @@ function StairAsks() {
       ))}
     </div>
   );
+}
+
+/**
+ * A player character on stairs leading on (A.8, O-A3): "Thorin – on to the mines?" – to the scene
+ * named, or on the stairs' map to one of its scenes or a new one; the DM confirms.
+ */
+function SceneAsk({ ask }: { ask: AppState['sceneAsks'][number] }) {
+  const { t } = useI18n();
+  const maps = useStore((s) => s.libraryMaps);
+  const [onMap, setOnMap] = useState<{ path: string; name: string }[] | null>(null);
+  const [sceneName, setSceneName] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (ask.map) void scenesOnMap(ask.map).then((list) => live && setOnMap(list));
+    if (ask.scene) void sceneNameOf(ask.scene).then((name) => live && setSceneName(name));
+    return () => {
+      live = false;
+    };
+  }, [ask.map, ask.scene]);
+  const mapName = ask.map ? (maps.find((m) => m.mapFile === ask.map)?.name ?? fileTitle(ask.map)) : '';
+  const target = ask.scene ? (sceneName ?? fileTitle(ask.scene)) : mapName;
+  return (
+    <div className="interior-ask">
+      <span>{t('stair.askOn', { name: ask.name, target })}</span>
+      <div className="library-buttons">
+        {ask.scene && <button className="btn sm pri" onClick={() => void followStairs(ask.tokenId, { scene: ask.scene! })}>{t('stair.goOn')}</button>}
+        {ask.map && onMap?.map((s) => <button key={s.path} className="btn sm" onClick={() => void followStairs(ask.tokenId, { scene: s.path })}>{s.name}</button>)}
+        {ask.map && <button className="btn sm pri" onClick={() => void followStairs(ask.tokenId, { newOn: ask.map! })}>{t('stair.newScene')}</button>}
+        <button className="btn sm" onClick={() => dismissSceneAsk(ask.tokenId)}>{t('stair.stay')}</button>
+      </div>
+    </div>
+  );
+}
+
+/** A file's name without its folders and extensions, as a fallback title. */
+function fileTitle(path: string): string {
+  return (path.split('/').pop() ?? path).replace(/\..*$/, '');
 }
 
 /** The cells from `a` to `b` as one rectangle (map px). */

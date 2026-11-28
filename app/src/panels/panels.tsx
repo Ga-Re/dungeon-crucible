@@ -19,7 +19,7 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
@@ -27,6 +27,7 @@ import { OpeningFields } from './OpeningCommandPanel';
 import { ROOM_FLOORS, type RoomFloor, type WallLine } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
+import { refreshLibraryMaps } from '../app/library';
 import { CREATURE_DRAG } from './MapView';
 import { VaultBrowser } from './VaultPanels';
 import { LayerList } from './LayerList';
@@ -403,7 +404,31 @@ function StairProperties({ id }: { id: string }) {
   const stair = useStore((s) => s.scene.map.stairs?.find((x) => x.id === id));
   const here = useStore((s) => s.scene.map.storey ?? '');
   const storeys = useStore((s) => s.scene.map.storeys ?? []);
+  const forge = useStore((s) => s.layer === 'map');
+  const maps = useStore((s) => s.libraryMaps);
+  const thisMap = useStore((s) => s.mapFile);
+  const scenes = useStore((s) => s.scenes);
+  const thisScene = useStore((s) => s.scenePath);
+  const sceneLink = useStore((s) => s.scene.stairScenes[id] ?? '');
+  // The library's maps to lead on to: known once the catalog was shown, else read now.
+  useEffect(() => {
+    if (forge && !state.libraryMaps.length) void refreshLibraryMaps();
+  }, [forge]);
   if (!stair) return null;
+  // In a scene: only where the stairs lead on to (A.8); their storeys are the map's.
+  if (!forge) {
+    return (
+      <>
+        <div className="row"><label>{t('stair.title')}</label><span className="mono hint">{Math.round(stair.w)}×{Math.round(stair.h)} px</span></div>
+        <div className="row"><label htmlFor="stair-scene">{t('stair.toScene')}</label>
+          <select id="stair-scene" value={sceneLink} onChange={(e) => setStairScene(id, e.target.value || null)}>
+            <option value="">{stair.toMap ? `${t('stair.toMap')}: ${maps.find((m) => m.mapFile === stair.toMap)?.name ?? stair.toMap}` : t('stair.nowhere')}</option>
+            {scenes.filter((p) => p !== thisScene).map((p) => <option key={p} value={p}>{(p.split('/').pop() ?? p).replace(/\..*$/, '')}</option>)}
+          </select>
+        </div>
+      </>
+    );
+  }
   const other = otherEnd(stair, here);
   const targets = [{ id: '', name: t('storey.ground') }, ...storeys.map((s) => ({ id: s.id, name: s.name }))].filter((s) => s.id !== here);
   const setTarget = (to: string) => updateStair(id, (stair.from ?? '') === here ? { to } : { from: to });
@@ -417,6 +442,12 @@ function StairProperties({ id }: { id: string }) {
       </div>
       <div className="row"><label>{t('stair.dir')}</label>
         <div className="seg">{(['n', 'e', 's', 'w'] as const).map((d) => <button key={d} className={stair.dir === d ? 'on' : ''} aria-pressed={stair.dir === d} onClick={() => updateStair(id, { dir: d })}>{({ n: '↑', e: '→', s: '↓', w: '←' } as const)[d]}</button>)}</div>
+      </div>
+      <div className="row"><label htmlFor="stair-map">{t('stair.toMap')}</label>
+        <select id="stair-map" value={stair.toMap ?? ''} onChange={(e) => updateStair(id, { toMap: e.target.value || null })}>
+          <option value="">{t('stair.nowhere')}</option>
+          {maps.filter((m) => m.mapFile !== thisMap).map((m) => <option key={m.mapFile} value={m.mapFile}>{m.name}</option>)}
+        </select>
       </div>
       <button className="btn sm danger" onClick={() => removeStair(id)}><Icon name="trash" />{t('stair.remove')}</button>
     </>

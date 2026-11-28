@@ -1456,6 +1456,23 @@ Branch: `feature/procedural-forge-phase-0`.
   Tisch-Bundle-Prüfung, Bildvergleiche (zwei neue Szenen: Holzdielen, Stockwerk), echte App (Raum benennen, Holzboden,
   Keller aus einem Raum, Durchbruch). DM 2026-11-28: passt (Plattengröße und Verlegung als Nachtrag in E-92).
   Offen: Bench am TV nach den Böden; die Holzdielen zeigen Flecken aus ihrem Bild (neues Bild bei Bedarf).
+  ◐ **e)** Untergrund (`core/storeyShape.ts`: `undergroundOf`, `storeysShown`): ein Keller −1 wird per Schalter in der
+  Stockwerkliste zum Untergrund, mit Überblendung (`fade` in Sekunden, Standard 0,8 s). Durchblick am TV und im
+  DM-Fenster: die Karte selbst darunter, abgedunkelt und scharf, mit ihrem eigenen Nebel; der Rand der Grundfläche
+  weich (SVG-Maske). Stockwerke darunter tragen jetzt ihr Gelände (eigener Raster-Speicher je Stockwerk; der TV bekommt
+  ihre Blöcke mit, das DM-Fenster löst sie aus einem eigenen Cache) – vorher blieb eine gezeichnete Karte unter einem
+  Stockwerk schwarz. Eingänge: Werkzeug „Eingang“ (BAUEN, Felder aufziehen), auf der Karte zum Untergrund, unter dem
+  ausgehöhlte Räume liegen; eine Figur darin wird wie auf einer Treppe gefragt (hinab, von unten hinauf), sind alle
+  Spielerfiguren unten, folgt der TV mit der Überblendung; geheim bis im Spiel „gefunden“ (Szenenzustand in `doors`),
+  der TV bekommt Eingänge nie. Tiefere Geschosse: Treppe in der Karte mit `toMap` (Karte v16), in der Szene je Treppe
+  eine Zielszene (`stairScenes`, Szene v14, Migration von v13); eine Spielerfigur darauf bietet „Weiter zu …“ an
+  (Szene, Szenen der Karte oder neue Szene), der DM bestätigt, die Gruppe zieht mit, der TV folgt; lässt sich das Ziel
+  nicht öffnen, bleibt das Angebot und der DM bekommt einen Hinweis. Nach dem Review: der TV-Umriss eines Stockwerks
+  zeigt ausgehöhlte Räume nur so weit, wie sie erkundet sind (sein Raster reicht 2 Felder weiter); Stockwerke darunter
+  bekommen ihre Räume ebenso; Raumnamen höchstens 200 Zeichen, ein Undo-Schritt je Namen. Geprüft: 972 Tests,
+  Build mit Tisch-Bundle-Prüfung, Bildvergleiche, echte App (Untergrund-Schalter, Durchblick, Eingang zeichnen,
+  Treppen-Panel). Offen: Abnahme durch den DM; Bench am TV (Durchblick: Maske und zweites Raster); das Bild
+  „Höhleneingang“ an der Klippe mit DC-131.
 - **DC-130 Wasser** (E-47): Wasser-Raster, Wasserkörper und Überlauf, Fließfeld und Richtungsangabe, Shader,
   Wasserfälle, Quellen-Werkzeug, Ufer; Ribbon-Tab WASSER.
 - **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69): Regel-Schema, Umweltfelder, Streuung, Overrides,

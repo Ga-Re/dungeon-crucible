@@ -937,6 +937,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'tool.entrance': 'Eingang',
   'hint.entrance': 'Über Felder ziehen: der Eingang. Eine Figur darin wird gefragt, ob sie hinabsteigt (von unten: hinauf).',
   'log.tookStairsOn': '{name} hat die Treppe weiter nach {scene} genommen',
+  'log.stairsOnFailed': "Das Ziel der Treppe für {name} ließ sich nicht öffnen: Szene oder Karte fehlt oder ist unlesbar. Prüfe den Verweis der Treppe im Eigenschaften-Panel.",
   'stair.askOn': '{name} auf der Treppe – weiter zu {target}?',
   'stair.goOn': 'Weiter',
   'stair.newScene': 'Neue Szene',

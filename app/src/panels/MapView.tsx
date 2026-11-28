@@ -633,20 +633,6 @@ function DmMap() {
             toggleDoor(door.id);
             return;
           }
-          // An entrance to an underground (A.8): selected, a secret one to be marked found.
-          const entrance = entranceUnder(p);
-          if (entrance) {
-            selectEntrance(entrance);
-            return;
-          }
-          if (state.selectedEntrance) selectEntrance(null);
-          // Stairs: selected for the scene they lead on to (A.8).
-          const stair = stairUnder(p);
-          if (stair) {
-            selectStair(stair);
-            return;
-          }
-          if (state.selectedStairId) selectStair(null);
         }
         selectToken(null);
         selectLight(null);
@@ -667,6 +653,22 @@ function DmMap() {
             if (activateAsset(asset)) return;
           }
           selectPlacedAsset(null);
+          // In play, after figures, doors and assets: an entrance to an underground (A.8) – a secret
+          // one to be marked found – or stairs, for the scene they lead on to.
+          if (state.ws === 'play') {
+            const entrance = entranceUnder(p);
+            if (entrance) {
+              selectEntrance(entrance);
+              return;
+            }
+            if (state.selectedEntrance) selectEntrance(null);
+            const stair = stairUnder(p);
+            if (stair) {
+              selectStair(stair);
+              return;
+            }
+            if (state.selectedStairId) selectStair(null);
+          }
         }
         if (state.layer === 'map') {
           const tol = HANDLE_PX / view.current.zoom;

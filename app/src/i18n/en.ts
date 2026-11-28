@@ -937,6 +937,7 @@ export const en = {
   'tool.entrance': 'Entrance',
   'hint.entrance': 'Drag over cells: the entrance. A figure set down in it is asked to go down (from below: up).',
   'log.tookStairsOn': '{name} took the stairs on to {scene}',
+  'log.stairsOnFailed': "Could not open where the stairs lead for {name}: the scene or map is gone or unreadable. Check the stairs' link in the Properties panel.",
   'stair.askOn': '{name} on the stairs – on to {target}?',
   'stair.goOn': 'Go on',
   'stair.newScene': 'New scene',

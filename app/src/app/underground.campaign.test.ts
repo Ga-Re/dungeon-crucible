@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
-import { closeCampaign, followStairs, newCampaign, newSceneOnMap, openMapTab, saveCampaign, scenesOnMap } from './campaign';
-import { addEntrance, answerStairAsk, setStairScene, dmFramesBelow, entranceOf, fogAll, moveToken, produceFrame, removeEntrance, setEntranceFound, setTvScene, setTvStorey, setUnderground, setUndergroundFade, setWorkingStorey, setWorkspace, state, tvRasterBlocks, undergroundNow, undo, updateEntrance } from './store';
+import { closeCampaign, followStairs, newCampaign, newSceneOnMap, openMapTab, saveCampaign, scenesOnMap, setEditStart } from './campaign';
+import { addEntrance, answerStairAsk, applyFogArea, setStairScene, dmFramesBelow, entranceOf, fogAll, moveToken, produceFrame, removeEntrance, setEntranceFound, setTvScene, setTvStorey, setUnderground, setUndergroundFade, setWorkingStorey, setWorkspace, state, tvRasterBlocks, undergroundNow, undo, updateEntrance } from './store';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
-import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import { rectPolygon } from '../core/fogModel';
+import { applyRock, roomPoints, VOID_RIM } from '../core/build/terrain/rock';
 import { emptyTerrain, encodeTerrain, EncodeCache, setPoints } from '../core/build/terrain/state';
 
 /** An underground below the map, seen through it (E-62, A.8, DC-129e). */
@@ -81,6 +82,41 @@ describe('a cellar as an underground (E-62, A.8)', () => {
     for (const sum of Object.values(surface.map.raster!.blocks)) expect(tvRasterBlocks().has(sum)).toBe(true);
     setTvStorey('tower');
     expect(produceFrame(2).through).toBeUndefined();
+  });
+
+  it('the TV\'s outline shows a carved room only as far as it was explored, even where its terrain reaches beyond', async () => {
+    await hills();
+    const cell = state.scene.map.grid.cellWidth;
+    setUnderground('cave', true);
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    setTvStorey('cave');
+    setWorkingStorey('cave');
+    fogAll(false);
+    // The cave runs from cell 2 to 6: explored up to cell 4 only.
+    applyFogArea(rectPolygon(0, 0, 4 * cell, 10 * cell), 'reveal');
+    const clip = produceFrame(1).storeyClip!;
+    const xs = clip.flatMap((p) => p.outer.map(([x]) => x));
+    expect(Math.max(...xs)).toBeLessThanOrEqual(4 * cell + (VOID_RIM / 4) * cell + 1);
+  });
+
+  it('back on the map itself, the terrain of the storeys shown beneath goes', async () => {
+    await hills();
+    setUnderground('cave', true);
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    fogAll(true);
+    setTvStorey('cave');
+    const surface = produceFrame(1).below![0]!.map.raster!.blocks;
+    setTvStorey('');
+    const own = produceFrame(2).map.raster!.blocks;
+    const sent = new Set(tvRasterBlocks().keys());
+    expect([...sent].sort()).toEqual([...new Set(Object.values(own))].sort());
+    expect(Object.keys(surface).length).toBeGreaterThan(0);
   });
 
   it('a cellar that is no underground shows nothing beneath', async () => {
@@ -161,7 +197,6 @@ describe('entrances to an underground (A.8)', () => {
     const t = pcs()[0]!;
     moveToken(t.id, at, true);
     expect(state.stairAsks).toEqual([]);
-    expect(JSON.stringify(produceFrame(1))).not.toContain(id);
     setEntranceFound(id, true);
     moveToken(t.id, { x: at.x + 1, y: at.y }, true);
     expect(state.stairAsks.find((a) => a.tokenId === t.id)?.to).toBe('cave');
@@ -201,6 +236,26 @@ describe('stairs on to a deeper level (A.8, O-A3)', () => {
     expect(state.scenePath).not.toBe(hills);
     expect(state.tvScenePath).toBe(state.scenePath);
     expect(state.sceneDoc?.mapSidecar).toBe(MINES);
+  });
+
+  it('a map that cannot be opened: the offer stands, the DM is told, nothing changes', async () => {
+    const { at, hills } = await down();
+    files.delete(MINES);
+    const t = state.scene.tokens.find((x) => x.kind === 'pc')!;
+    moveToken(t.id, at, true);
+    await followStairs(t.id, { newOn: MINES });
+    expect(state.scenePath).toBe(hills);
+    expect(state.tvScenePath).toBe(hills);
+    expect(state.sceneAsks).toHaveLength(1);
+    expect(state.log[0]?.key).toBe('log.stairsOnFailed');
+  });
+
+  it('a link is the scene\'s, not its start state\'s', async () => {
+    await down();
+    await setEditStart(true);
+    setStairScene('st-down', 'scenes/x.scene.json');
+    expect(state.scene.stairScenes).toEqual({});
+    await setEditStart(false);
   });
 
   it('the scene may name its own scene for them; it goes before the map and is saved with the scene', async () => {

@@ -660,12 +660,20 @@ export async function scenesOnMap(mapFile: string): Promise<{ path: string; name
 export async function followStairs(tokenId: string, target: { scene: string } | { newOn: string }): Promise<void> {
   const ask = takeSceneAsk(tokenId);
   if (!ask) return;
-  const onTv = !!state.scenePath && state.scenePath === state.tvScenePath;
+  const from = state.scenePath;
+  const onTv = !!from && from === state.tvScenePath;
   if ('scene' in target) {
     await switchScene(target.scene);
     // Characters the scene lacks join there (those it has keep their place).
     if (state.scenePath === target.scene) placeParty();
   } else await newSceneOnMap(target.newOn);
+  // The scene or map could not be opened (deleted, unreadable): the offer stands, nothing else changes.
+  if (state.scenePath === from) {
+    state.sceneAsks = [...state.sceneAsks, ask];
+    log('log.stairsOnFailed', { name: ask.name });
+    emit();
+    return;
+  }
   state.tvAsk = null;
   if (onTv && state.scenePath) await putOnTv(state.scenePath);
   log('log.tookStairsOn', { name: ask.name, scene: state.sceneName });

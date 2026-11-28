@@ -244,7 +244,9 @@ export type RoomFloor = (typeof ROOM_FLOORS)[number];
  * A room's name and floor, anchored at a point (version 16, E-92): the room the point lies in
  * carries them, also when it grows; a point in the rock is orphaned.
  */
-export const roomEntrySchema = z.object({ id, x: z.number(), y: z.number(), name: z.string().max(200).optional(), floor: z.enum(ROOM_FLOORS).optional(), storey: storeyRef });
+/** The longest room name a map file takes. */
+export const ROOM_NAME_MAX = 200;
+export const roomEntrySchema = z.object({ id, x: z.number(), y: z.number(), name: z.string().max(ROOM_NAME_MAX).optional(), floor: z.enum(ROOM_FLOORS).optional(), storey: storeyRef });
 export type RoomEntry = z.infer<typeof roomEntrySchema>;
 
 /* ---------------------------------------------------------------- the whole */

@@ -14,6 +14,7 @@ import { stitch, type Pt } from './geom/contours';
 import { SUBDIVISIONS } from './terrain/block';
 import type { CliffSource } from './terrain/cliffs';
 import { roomCellStyle, VOID_RIM, type RockStyle } from './terrain/rock';
+import { isInside } from '../poly/fog';
 
 export interface RoomInput {
   readonly source: CliffSource;
@@ -126,8 +127,10 @@ export function findRooms(input: RoomInput): FoundRooms {
 /**
  * What the hollows of a storey cover (E-92): on a storey untouched is nothing, so its carved rooms
  * with the rock behind their walls (`VOID_RIM`) belong to its footprint – besides the one drawn.
+ * `known` (the TV's: what the players explored): only the room inside it counts, so the outline
+ * shows no more of a room than was explored.
  */
-export function hollowFootprint(input: Omit<RoomInput, 'rockGround' | 'barriers'>): Polygon[] {
+export function hollowFootprint(input: Omit<RoomInput, 'rockGround' | 'barriers'>, known?: readonly Polygon[]): Polygon[] {
   const { grid } = input;
   const r = VOID_RIM;
   const corners = [
@@ -145,6 +148,10 @@ export function hollowFootprint(input: Omit<RoomInput, 'rockGround' | 'barriers'
   for (let y = r; y < h - r; y++)
     for (let x = r; x < w - r; x++) {
       if (roomCellStyle(input.source, true, x0 + x, y0 + y) === null) continue;
+      if (known) {
+        const c = fromCellSpace(grid, { x: (x0 + x + 0.5) / SUBDIVISIONS, y: (y0 + y + 0.5) / SUBDIVISIONS });
+        if (!isInside(known, [c.x, c.y])) continue;
+      }
       any = true;
       for (let dy = -r; dy <= r; dy++) part.fill(0, (y + dy) * w + x - r, (y + dy) * w + x + r + 1);
     }

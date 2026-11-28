@@ -53,7 +53,7 @@ import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain
 import { isInside } from '../core/poly/fog';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type Opening, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -1236,7 +1236,8 @@ export function takeSceneAsk(tokenId: string): AppState['sceneAsks'][number] | n
 
 /** The scene stair `id` leads on to in this scene (A.8; null: none, the stair's map counts). One undoable step. */
 export function setStairScene(id: string, scenePath: string | null): void {
-  if (state.layer === 'map' || !state.scene.map.stairs?.some((s) => s.id === id) || (state.scene.stairScenes[id] ?? null) === scenePath) return;
+  // A link is the scene's, not its start state's: set in play only.
+  if (state.layer !== 'scene' || !state.scene.map.stairs?.some((s) => s.id === id) || (state.scene.stairScenes[id] ?? null) === scenePath) return;
   checkpoint();
   const { [id]: _was, ...rest } = state.scene.stairScenes;
   state.scene.stairScenes = scenePath ? { ...rest, [id]: scenePath } : rest;
@@ -2894,16 +2895,24 @@ function structuresOf(sc: Scene, terrain: TerrainState | null): Structures {
 const shownOpenings = (s: Structures): TvOpening[] => s.placed.filter((o) => !(o.secret && !o.found)).map((o) => ({ kind: o.kind, a: o.a, b: o.b, open: o.open, hinge: o.hinge, opensTo: o.opensTo, material: o.material }));
 
 /** The rooms' own floors of a scene (E-92): per room with a floor chosen, its outline and the way boards run (its longer side). */
+const floorsMemo = new WeakMap<FoundRooms, { entries: unknown; storey: string | undefined; out: FloorChoice[] }>();
+const NO_FLOORS: FloorChoice[] = [];
+
 function floorChoicesOf(sc: Scene, terrain: TerrainState | null): FloorChoice[] {
-  if (!sc.map.intent?.rooms?.some((e) => e.floor)) return [];
+  if (!sc.map.intent?.rooms?.some((e) => e.floor)) return NO_FLOORS;
   const rooms = roomsOf(sc, terrain);
-  return rooms.rooms.flatMap((r) => {
+  // The same while the rooms and their entries stay: the TV cuts them only when they change.
+  const hit = floorsMemo.get(rooms);
+  if (hit && hit.entries === sc.map.intent.rooms && hit.storey === sc.map.storey) return hit.out;
+  const out = rooms.rooms.flatMap((r) => {
     const floor = roomEntryOf(sc, rooms, r)?.floor;
     if (!floor) return [];
     const xs = r.outline.flatMap((p) => p.outer.map(([x]) => x));
     const ys = r.outline.flatMap((p) => p.outer.map(([, y]) => y));
     return [{ kind: floor, polygons: r.outline, along: Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs) ? ('y' as const) : ('x' as const) }];
   });
+  floorsMemo.set(rooms, { entries: sc.map.intent.rooms, storey: sc.map.storey, out });
+  return out;
 }
 
 function floorShapes(sc: Scene, terrain: TerrainState | null): Pick<TerrainShape, 'floors'> {
@@ -3537,14 +3546,18 @@ export function updateSelectedRoom(patch: { name?: string; floor?: RoomFloor | n
   const rooms = roomsOf(state.scene, ownTerrain());
   const room = p ? rooms.at(p) : null;
   if (!p || !room) return;
+  const old = roomEntryOf(state.scene, rooms, room);
+  // Unchanged: no step of undo (a field left as it was).
+  if (patch.name !== undefined && patch.floor === undefined && (old?.name ?? '') === patch.name.trim().slice(0, ROOM_NAME_MAX)) return;
   checkpoint();
   const m = state.scene.map;
   const list = [...(m.intent?.rooms ?? [])];
-  const old = roomEntryOf(state.scene, rooms, room);
   const base: RoomEntry = old ?? { id: freshId('rm'), x: p.x, y: p.y, ...(m.storey ? { storey: m.storey } : {}) };
   const next: RoomEntry = { ...base };
   if (patch.name !== undefined) {
-    if (patch.name.trim()) next.name = patch.name;
+    // Never longer than a map file takes: the map stays readable.
+    const name = patch.name.trim().slice(0, ROOM_NAME_MAX);
+    if (name) next.name = name;
     else delete next.name;
   }
   if (patch.floor !== undefined) {
@@ -3908,6 +3921,11 @@ export function deleteStorey(id: string): void {
     walls: keep(doc.walls), zones: keep(doc.zones), lights: keep(doc.lights), sounds: keep(doc.sounds), assets: keep(doc.assets),
     // Stairs to or from it lead nowhere now (E-44).
     stairs: doc.stairs.filter((x) => x.from !== id && x.to !== id),
+    // Its wall lines, openings and rooms, and the underground it was with its entrances (E-92).
+    ...(doc.wallLines ? { wallLines: keep(doc.wallLines) } : {}),
+    ...(doc.openings ? { openings: keep(doc.openings) } : {}),
+    ...(doc.rooms ? { rooms: keep(doc.rooms) } : {}),
+    ...(doc.undergrounds ? { undergrounds: doc.undergrounds.filter((u) => u.storey !== id) } : {}),
   };
   state.storey = '';
   refreshView();
@@ -4652,6 +4670,8 @@ export function produceFrame(now: number): PlayerFrame {
   const st = tv.scene.map.storey;
   const def = st ? tv.scene.map.storeys?.find((x) => x.id === st) : undefined;
   const shown = storeysShown(tv.scene.map.storeys ?? [], tv.scene.map.intent?.undergrounds ?? [], st ?? '');
+  // None beneath: the terrain of storeys shown before goes, never sent again.
+  if (!def || !shown.ids.length) belowRasters.clear();
   state.frame = def ? { ...top, storeyClip: tvFootprint(def, tv.scene), below: framesBelow(tv, now, shown.ids), ...(shown.through ? { through: true } : {}) } : top;
   return state.frame;
 }
@@ -4679,7 +4699,11 @@ const belowRasters = new Map<string, RasterMemo>();
  */
 function tvRasterOf(scene: Scene, terrain: TerrainState | null = tvTerrainNow(), memo: RasterMemo = rasterMemo): NonNullable<ProjectionOptions['raster']> | null {
   // A drawn map has its ground even before the first step (E-87), a picture map terrain only once painted (E-60).
-  if (!terrain && !scene.map.drawn) return null;
+  if (!terrain && !scene.map.drawn) {
+    // Nothing of a map shown before stays known.
+    Object.assign(memo, newRasterMemo());
+    return null;
+  }
   const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle, ...rockOf(scene) };
   if (!terrain) {
     memo.blocks = new Map();
@@ -4788,60 +4812,70 @@ function framesBelow(tv: TvView, now: number, ids: readonly string[]): StoreyFra
     let memo = belowRasters.get(id);
     if (!memo) belowRasters.set(id, (memo = newRasterMemo()));
     const f = frameOf(v, now, null, tvRasterOf(v.scene, tvTerrainNow(), memo));
-    // Their footprint as drawn (their carved rooms with their own terrain, not sent here).
-    return def ? { ...f, storeyClip: footprintOfStorey(def) } : f;
+    return def ? { ...f, storeyClip: tvFootprint(def, v.scene, memo) } : f;
   });
 }
 
-const footprints = new WeakMap<object, { hollows: readonly Polygon[]; fp: Polygon[] }>();
+/** Footprints by the drawn one and the hollows joined to it: the DM's and the TV's of one storey are kept side by side. */
+const footprints = new WeakMap<object, WeakMap<object, Polygon[]>>();
 
 /**
  * The footprint of a storey (E-40): the area drawn by hand and `hollows`, its carved rooms (E-92).
  * Kept while the storey and its hollows stay the same.
  */
 function footprintOfStorey(def: MapStorey, hollows: readonly Polygon[] = NO_POLYGONS): Polygon[] {
-  const hit = footprints.get(def.footprint);
-  if (hit?.hollows === hollows) return hit.fp;
-  const fp = storeyFootprint(def, hollows);
-  footprints.set(def.footprint, { hollows, fp });
+  let byHollows = footprints.get(def.footprint);
+  if (!byHollows) footprints.set(def.footprint, (byHollows = new WeakMap()));
+  let fp = byHollows.get(hollows);
+  if (!fp) byHollows.set(hollows, (fp = storeyFootprint(def, hollows)));
   return fp;
 }
 
 const NO_POLYGONS: readonly Polygon[] = [];
-const hollowMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; out: readonly Polygon[] }>();
+const hollowMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; known: unknown; out: readonly Polygon[] }>();
 
-/** The rooms carved into the storey `sc` shows of `blocks`, with the rock behind their walls (E-92); none on the map itself. */
-function storeyHollows(sc: Scene, blocks: ReadonlyMap<string, RasterBlock>, missingIsUnknown: boolean): readonly Polygon[] {
+/**
+ * The rooms carved into the storey `sc` shows of `blocks`, with the rock behind their walls (E-92);
+ * none on the map itself. `fog` (the TV's): only what of them was explored.
+ */
+function storeyHollows(sc: Scene, blocks: ReadonlyMap<string, RasterBlock>, missingIsUnknown: boolean, fog?: Scene['fog']): readonly Polygon[] {
   if (!sc.map.storey || !blocks.size) return NO_POLYGONS;
   const key = JSON.stringify([sc.map.grid, mapArea(sc), missingIsUnknown]);
   const hit = hollowMemo.get(blocks);
-  if (hit?.key === key) return hit.out;
-  const out = hollowFootprint({ source: { blocks, missingIsUnknown }, grid: sc.map.grid, area: mapArea(sc) });
-  hollowMemo.set(blocks, { key, out: out.length ? out : NO_POLYGONS });
-  return hollowMemo.get(blocks)!.out;
+  if (hit?.key === key && hit.known === fog) return hit.out;
+  const known = fog ? [...fog.revealed, ...fog.remembered] : undefined;
+  if (known && !known.length) return NO_POLYGONS;
+  const out = hollowFootprint({ source: { blocks, missingIsUnknown }, grid: sc.map.grid, area: mapArea(sc) }, known);
+  const kept = out.length ? out : NO_POLYGONS;
+  hollowMemo.set(blocks, { key, known: fog, out: kept });
+  return kept;
 }
 
 /**
- * The footprint of the TV's storey as the TV may know it: drawn by hand, and its carved rooms from
- * the terrain the TV may know (E-85) – a room not found yet adds nothing.
+ * The footprint of a storey on the TV as the players may know it: drawn by hand, and its carved
+ * rooms as far as they explored them (E-85) – the terrain it gets reaches a little beyond, the
+ * outline never does.
  */
-function tvFootprint(def: MapStorey, scene: Scene): Polygon[] {
-  return footprintOfStorey(def, rasterMemo.frame ? storeyHollows(scene, tvKnownBlocks(), true) : NO_POLYGONS);
+function tvFootprint(def: MapStorey, scene: Scene, memo: RasterMemo = rasterMemo): Polygon[] {
+  return footprintOfStorey(def, memo.frame ? storeyHollows(scene, knownBlocksOf(memo), true, scene.fog) : NO_POLYGONS);
 }
 
-let knownBlocks: { frame: unknown; blocks: ReadonlyMap<string, RasterBlock> } | null = null;
+const knownBlocks = new WeakMap<object, ReadonlyMap<string, RasterBlock>>();
 
-/** The TV's terrain blocks by place, from its last raster. */
-function tvKnownBlocks(): ReadonlyMap<string, RasterBlock> {
-  if (knownBlocks?.frame !== rasterMemo.frame) {
-    const byPlace = new Map<string, RasterBlock>();
-    for (const [key, sum] of Object.entries(rasterMemo.frame?.blocks ?? {})) {
-      const b = rasterMemo.blocks.get(sum);
-      if (b) byPlace.set(key, b);
+/** The terrain blocks of a TV raster by place. */
+function knownBlocksOf(memo: RasterMemo): ReadonlyMap<string, RasterBlock> {
+  const frame = memo.frame;
+  if (!frame) return new Map();
+  let byPlace = knownBlocks.get(frame);
+  if (!byPlace) {
+    const out = new Map<string, RasterBlock>();
+    for (const [key, sum] of Object.entries(frame.blocks)) {
+      const b = memo.blocks.get(sum);
+      if (b) out.set(key, b);
     }
-    knownBlocks = { frame: rasterMemo.frame, blocks: byPlace };
+    knownBlocks.set(frame, (byPlace = out));
   }
-  return knownBlocks.blocks;
+  return byPlace;
 }
 
 let dmBelow: { key: string; terrain: TerrainState | null; frames: StoreyFrame[]; through: boolean } | null = null;

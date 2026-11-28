@@ -24,7 +24,7 @@ import {
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
 import { OpeningFields } from './OpeningCommandPanel';
-import { ROOM_FLOORS, type RoomFloor, type WallLine } from '../core/build/intent';
+import { ROOM_FLOORS, ROOM_NAME_MAX, type RoomFloor, type WallLine } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
 import { refreshLibraryMaps } from '../app/library';
@@ -342,7 +342,8 @@ function RoomProperties() {
     <>
       <div className="row"><label>{t('room.title')}</label><span className="mono hint">{t('room.area', { n: room.areaCells.toFixed(1) })}</span></div>
       <div className="row"><label htmlFor="room-name">{t('props.name')}</label>
-        <input id="room-name" value={entry?.name ?? ''} placeholder={t('room.unnamed')} onChange={(e) => updateSelectedRoom({ name: e.target.value })} />
+        {/* Taken when the field is left: one step of undo for the whole name. */}
+        <input id="room-name" key={`${entry?.id ?? 'none'}:${entry?.name ?? ''}`} defaultValue={entry?.name ?? ''} maxLength={ROOM_NAME_MAX} placeholder={t('room.unnamed')} onBlur={(e) => updateSelectedRoom({ name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </div>
       <div className="row"><label htmlFor="room-floor">{t('room.floor')}</label>
         <select id="room-floor" value={entry?.floor ?? ''} onChange={(e) => updateSelectedRoom({ floor: (e.target.value || null) as RoomFloor | null })}>

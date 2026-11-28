@@ -244,7 +244,19 @@ function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map
   if (!s) return { wallLines: tvWallLines(scene.map.intent?.wallLines ?? [], scene.map.storey, scene.map.grid, open, locked), openings: [], floors: [] };
   const lines = clipWallLines(s.lines, open, locked);
   const towers = s.towers.filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y])).map((p) => ({ x: p.x, y: p.y }));
-  // A floor's outline only where it was explored: it says no more than the explored floor shows.
+  return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked), floors: tvFloors(s.floors, scene.fog, o.visible, open, locked) };
+}
+
+let floorsKept: { floors: unknown; fog: unknown; visible: unknown; locked: string; out: PlayerFrame['map']['floors'] } | null = null;
+
+/**
+ * Rooms' floors as the TV may know them: each outline only where it was explored, outside
+ * undiscovered secret areas – it says no more than the explored floor shows; the boards run along
+ * the longer side of what is shown. Cut again only when the floors, the fog or the sight changed.
+ */
+function tvFloors(floors: readonly FloorChoice[], fog: unknown, visible: unknown, open: readonly Polygon[], locked: readonly Polygon[]): PlayerFrame['map']['floors'] {
+  const lockedKey = JSON.stringify(locked);
+  if (floorsKept && floorsKept.floors === floors && floorsKept.fog === fog && floorsKept.visible === visible && floorsKept.locked === lockedKey) return floorsKept.out;
   const known = (ps: readonly Polygon[]): Polygon[] => {
     if (!open.length || !ps.length) return [];
     try {
@@ -254,11 +266,16 @@ function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map
       return [];
     }
   };
-  const floors = s.floors.flatMap((f) => {
+  const out = floors.flatMap((f) => {
     const polygons = known(f.polygons);
-    return polygons.length ? [{ kind: f.kind, polygons, along: f.along }] : [];
+    if (!polygons.length) return [];
+    const xs = polygons.flatMap((p) => p.outer.map(([x]) => x));
+    const ys = polygons.flatMap((p) => p.outer.map(([, y]) => y));
+    const along: 'x' | 'y' = Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs) ? 'y' : 'x';
+    return [{ kind: f.kind, polygons, along }];
   });
-  return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked), floors };
+  floorsKept = { floors, fog, visible, locked: lockedKey, out };
+  return out;
 }
 
 export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFrame {

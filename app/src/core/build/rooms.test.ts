@@ -68,6 +68,14 @@ describe('the footprint of a storey from its hollows', () => {
     expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([100 - rim, 500 + rim, 100 - rim, 400 + rim]);
   });
 
+  it('the TV\'s: only the room inside what was explored counts, with its rim', () => {
+    const t = hollows([[1, 1, 5, 4, 'built'], [8, 1, 11, 6, 'cave']]);
+    const out = hollowFootprint({ source: { blocks: shownStack(t, 'map', []), missingIsUnknown: false }, grid, area }, [{ outer: [[0, 0], [300, 0], [300, 600], [0, 600]], holes: [] }]);
+    expect(out).toHaveLength(1);
+    const xs = out[0]!.outer.map(([x]) => x);
+    expect(Math.max(...xs)).toBe(300 + rim);
+  });
+
   it('none without hollows; unknown points are none', () => {
     expect(fp(emptyTerrain(['dungeon']))).toEqual([]);
     const t = hollows([[1, 1, 5, 4, 'built']]);

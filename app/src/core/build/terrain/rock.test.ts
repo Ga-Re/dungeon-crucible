@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID, type GridConfig } from '../../grid';
 import { BLOCK_CELLS, SUBDIVISIONS } from './block';
 import { emptyTerrain, pointOf, shownStack, type TerrainState } from './state';
-import { applyRock, HOLLOW, ROCK, rockLines, rockWalls, roomPoints, ROCK_STYLE } from './rock';
+import { applyRock, FIELD_BORDER, FIELD_SIDE, HOLLOW, ROCK, rockField, rockLines, rockWalls, roomPoints, ROCK_STYLE } from './rock';
 import { UNKNOWN_STEP } from './tvRaster';
 import { withPoints } from './block';
 
@@ -150,5 +150,39 @@ describe('walls where room meets rock', () => {
       expect(w.kind).toBe('wall');
       expect(w.id.startsWith('rock:')).toBe(true);
     }
+  });
+});
+
+describe('the rock field a block is drawn from', () => {
+  const field = (t: TerrainState) => rockField({ blocks: shownStack(t, S, []), missingIsUnknown: false }, true, 0, 0);
+  const at = (f: Uint8Array, cx: number, cy: number) => {
+    const i = ((cy + FIELD_BORDER) * FIELD_SIDE + cx + FIELD_BORDER) * 4;
+    return { rock: f[i]!, distance: f[i + 1]! };
+  };
+
+  it('per quarter cell: rock or not, and how far the nearest room is (for hatching)', () => {
+    const f = field(dungeon([[2, 2, 5, 4, 'built']]));
+    expect(f.length).toBe(FIELD_SIDE * FIELD_SIDE * 4);
+    // In the room: no rock.
+    expect(at(f, 3 * SUBDIVISIONS, 3 * SUBDIVISIONS).rock).toBe(0);
+    // Right beside its wall: rock, close; two cells away: as far as it counts.
+    const near = at(f, 5 * SUBDIVISIONS, 3 * SUBDIVISIONS);
+    const far = at(f, 7 * SUBDIVISIONS + 2, 3 * SUBDIVISIONS);
+    expect(near.rock).toBe(255);
+    expect(far.rock).toBe(255);
+    expect(near.distance).toBeLessThan(far.distance);
+    expect(far.distance).toBe(255);
+  });
+
+  it('reads the neighbours across the block edge (a border of one quarter cell)', () => {
+    const f = field(dungeon([[0, 0, 33, 3, 'cave']]));
+    expect(at(f, -1, 1).rock).toBe(255);
+    expect(at(f, BLOCK_CELLS * SUBDIVISIONS, 1).rock).toBe(0);
+  });
+
+  it('on the TV unknown counts as untouched ground: rock on rock ground, open elsewhere', () => {
+    const f = (rockGround: boolean) => rockField({ blocks: new Map(), missingIsUnknown: true }, rockGround, 0, 0);
+    expect(f(true)[0]).toBe(255);
+    expect(f(false)[0]).toBe(0);
   });
 });

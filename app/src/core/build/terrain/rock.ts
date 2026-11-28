@@ -293,6 +293,66 @@ function dropStraight(points: Pt[], closed: boolean): Pt[] {
   return out.length >= 2 ? out : points;
 }
 
+/** Quarter cells a rock field reads beyond its block on each side, and its side. */
+export const FIELD_BORDER = 1;
+export const FIELD_SIDE = BLOCK_POINTS + 2 * FIELD_BORDER;
+/** How far hatching reaches from a wall (quarter cells): two cells. */
+const HATCH_REACH = 2 * SUBDIVISIONS;
+
+/**
+ * What the rock of block (bx, by) is drawn from: per quarter cell (with a border of one from the
+ * neighbours, so blocks meet without a seam) RGBA – R 255 where rock (unknown as untouched ground), 0 elsewhere; G
+ * how far the nearest room is, 0 to 255 over two cells (hatching fades out over it).
+ */
+export function rockField(source: CliffSource, rockGround: boolean, bx: number, by: number): Uint8Array {
+  // Distances need the rooms up to two cells beyond the field.
+  const pad = FIELD_BORDER + HATCH_REACH;
+  const side = BLOCK_POINTS + 2 * pad;
+  const ox = bx * BLOCK_POINTS - pad;
+  const oy = by * BLOCK_POINTS - pad;
+  const dist = new Float32Array(side * side);
+  const rock = new Uint8Array(side * side);
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const k = cellKind(source, rockGround, ox + x, oy + y);
+      // Unknown (the TV's, under fog) draws as untouched ground; it never gets a wall.
+      rock[y * side + x] = k === ROCK_CELL || (k === UNKNOWN_CELL && rockGround) ? 1 : 0;
+      dist[y * side + x] = isRoom(k) ? 0 : HATCH_REACH;
+    }
+  // Chamfer distance in two passes (1 straight, √2 diagonal), capped at the reach.
+  const D = Math.SQRT2;
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const i = y * side + x;
+      let d = dist[i]!;
+      if (x > 0) d = Math.min(d, dist[i - 1]! + 1);
+      if (y > 0) d = Math.min(d, dist[i - side]! + 1);
+      if (x > 0 && y > 0) d = Math.min(d, dist[i - side - 1]! + D);
+      if (x < side - 1 && y > 0) d = Math.min(d, dist[i - side + 1]! + D);
+      dist[i] = d;
+    }
+  for (let y = side - 1; y >= 0; y--)
+    for (let x = side - 1; x >= 0; x--) {
+      const i = y * side + x;
+      let d = dist[i]!;
+      if (x < side - 1) d = Math.min(d, dist[i + 1]! + 1);
+      if (y < side - 1) d = Math.min(d, dist[i + side]! + 1);
+      if (x < side - 1 && y < side - 1) d = Math.min(d, dist[i + side + 1]! + D);
+      if (x > 0 && y < side - 1) d = Math.min(d, dist[i + side - 1]! + D);
+      dist[i] = d;
+    }
+  const out = new Uint8Array(FIELD_SIDE * FIELD_SIDE * 4);
+  for (let y = 0; y < FIELD_SIDE; y++)
+    for (let x = 0; x < FIELD_SIDE; x++) {
+      const i = (y + HATCH_REACH) * side + x + HATCH_REACH;
+      const o = (y * FIELD_SIDE + x) * 4;
+      out[o] = rock[i] ? 255 : 0;
+      out[o + 1] = Math.round((Math.min(dist[i]!, HATCH_REACH) / HATCH_REACH) * 255);
+      out[o + 3] = 255;
+    }
+  return out;
+}
+
 /** Walls of sight along the rock's faces: they block both ways. */
 export function rockWalls(lines: readonly RockLine[], grid: GridConfig): Wall[] {
   const walls: Wall[] = [];

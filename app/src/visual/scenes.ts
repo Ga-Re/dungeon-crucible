@@ -3,7 +3,9 @@
 // how the terrain is drawn. Developer tool: its text is English on purpose.
 import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
-import type { TerrainBiome } from '../core/build/terrainKeys';
+import type { RockLook, TerrainBiome } from '../core/build/terrainKeys';
+import { applyRock, roomPoints } from '../core/build/terrain/rock';
+import { brushPoints } from '../core/build/terrain/stepTool';
 import { emptyTerrain, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushWeights, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
@@ -20,6 +22,8 @@ export interface VisualScene {
   readonly grid: GridConfig;
   readonly map: Size;
   readonly camera: Camera;
+  /** Rock (E-92): untouched ground is rock, and how it looks; none: open ground. */
+  readonly rock?: { readonly look: RockLook };
 }
 
 const CELL = 70;
@@ -49,6 +53,17 @@ function heights(): TerrainState {
   return t;
 }
 
+/** A dungeon in rock: a built hall, a slanted built room joined to it, a winding cave passage to a round cave. */
+function dungeon(): TerrainState {
+  let t = emptyTerrain(['dungeon']);
+  t = applyRock(t, 'map', roomPoints('rect', [c(1, 1), c(6, 5)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', roomPoints('polygon', [c(1, 7), c(7, 7), c(1, 12.5)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', roomPoints('rect', [c(2, 5), c(3, 7)], GRID), 'carve', 'built');
+  t = applyRock(t, 'map', brushPoints([c(6.5, 3), c(8.5, 2.5), c(10, 3.8), c(10.5, 6)], 'round', 1.4, GRID, false), 'carve', 'cave');
+  t = applyRock(t, 'map', roomPoints('circle', [c(10.5, 9), c(13, 9)], GRID), 'carve', 'cave');
+  return t;
+}
+
 const small = (terrain: TerrainState): VisualScene => ({ terrain, grid: GRID, map: SMALL, camera: fitCamera(SMALL, VISUAL_VIEW, 0) });
 
 /** The scenes by name; each builds its terrain when asked. */
@@ -58,6 +73,12 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'clay': () => small(plateaus('desert', 'earth')),
   'built-walls': () => small(plateaus('swamp', 'paving')),
   'slope-shade-erosion': () => small(heights()),
+  // Rock (E-92) in its three looks.
+  'rock-dungeon': () => ({ ...small(dungeon()), rock: { look: 'rock' } }),
+  'rock-hatch': () => ({ ...small(dungeon()), rock: { look: 'hatch' } }),
+  'rock-black': () => ({ ...small(dungeon()), rock: { look: 'black' } }),
+  // Close: where the built hall meets the cave passage, the crown and the cave face.
+  'rock-close': () => ({ terrain: dungeon(), grid: GRID, map: SMALL, camera: { centerX: 6.5 * CELL, centerY: 3.5 * CELL, zoom: 512 / (4 * CELL), rotation: 0 }, rock: { look: 'rock' } }),
   // The bench map far out: drawn from baked blocks.
   'bench-far': () => ({ terrain: benchTerrain(), grid: TERRAIN_GRID, map: TERRAIN_MAP, camera: fitCamera(TERRAIN_MAP, VISUAL_VIEW, 0) }),
 };

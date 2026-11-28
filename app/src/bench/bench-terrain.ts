@@ -4,14 +4,15 @@ import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
 import type { TerrainBiome } from '../core/build/terrainKeys';
 import { emptyTerrain, type TerrainState } from '../core/build/terrain/state';
-import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
+import { applyStroke, brushPoints, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushCells, brushWeights, paintBiome, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
+import { applyRock, roomPoints } from '../core/build/terrain/rock';
 import type { BenchArea } from './bench-scene';
 
 // The terrain benchmark scene (DC-126, E-91): a large drawn map as the Map Forge paints it – four
 // biomes, cliffs of 10 to 40 ft in many materials, ground classes, fine height, erosion edges and
-// shading – under fog with tokens, and a camera that zooms from the whole map (drawn from baked
+// shading, a dungeon in a ridge of rock (E-92) – under fog with tokens, and a camera that zooms from the whole map (drawn from baked
 // blocks) down to play distance. Pure data: the benchmark page draws it with the real renderer.
 
 /** Cells per side. */
@@ -67,6 +68,16 @@ export function benchTerrain(): TerrainState {
     t = paintRelief(t, STACK, brushWeights([c(x(36), y(40)), c(x(44), y(44))], 2, 0.2, TERRAIN_GRID), 'lower', { amountFt: 6, strength: 1, startFt: 0 });
     ground([c(x(4), y(24)), c(x(12), y(26))], 5, 'gravel');
   }
+  // A ridge of rock down the middle with a dungeon in it (E-92): built halls joined by a built
+  // corridor, a cave passage to a round cave.
+  const room = (shape: 'rect' | 'circle', a: Point, b: Point, style: 'cave' | 'built') => (t = applyRock(t, STACK, roomPoints(shape, [a, b], TERRAIN_GRID), 'carve', style));
+  t = applyRock(t, STACK, roomPoints('rect', [c(42, 3), c(55, 93)], TERRAIN_GRID), 'fill', 'built');
+  room('rect', c(44, 8), c(53, 16), 'built');
+  room('rect', c(45, 30), c(52, 38), 'built');
+  room('rect', c(48, 38), c(49, 56), 'built');
+  t = applyRock(t, STACK, brushPoints([c(48.5, 16.5), c(47, 21), c(49.5, 25), c(48.5, 30)], 'round', 1.6, TERRAIN_GRID, false), 'carve', 'cave');
+  room('circle', c(48.5, 62), c(52.5, 62), 'cave');
+  room('rect', c(48, 56), c(49, 59), 'cave');
   return t;
 }
 

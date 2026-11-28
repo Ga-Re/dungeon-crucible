@@ -3,6 +3,7 @@ import { cliffLines } from '../core/build/terrain/cliffs';
 import { classWeightsAtPx, materialCliffOptions, materialWeights } from '../core/build/terrain/cliffMaterial';
 import { biomeWeightsAtPx } from '../core/build/terrain/groundSample';
 import { shownStack } from '../core/build/terrain/state';
+import { rockLines } from '../core/build/terrain/rock';
 import { BAKE_BELOW } from '../render/pixi/terrainBake';
 import { benchTerrain, TERRAIN_GRID, TERRAIN_MAP, TERRAIN_PALETTE, terrainCamera, TERRAIN_CYCLE_MS, terrainFog, terrainTokens } from './bench-terrain';
 
@@ -32,6 +33,14 @@ describe('the terrain benchmark scene', () => {
         for (const [m, w] of materialWeights(biomeWeightsAtPx(blocks, TERRAIN_GRID, p), t.biomePalette, classWeightsAtPx(blocks, TERRAIN_GRID, p), l.drop * t.stepFt)) if (w > 0.5) materials.add(m);
       }
     expect(materials.size, [...materials].join()).toBeGreaterThanOrEqual(8);
+  });
+
+  it('has a dungeon in a ridge of rock: built rooms and walls, a cave passage and a round cave (E-92)', () => {
+    const rock = rockLines({ blocks, missingIsUnknown: false }, { grid: TERRAIN_GRID, area: { x: 0, y: 0, ...TERRAIN_MAP }, rockGround: false });
+    const styles = new Set(rock.map((l) => l.style));
+    expect([...styles].sort()).toEqual(['built', 'cave']);
+    // The ridge itself is one outline, the rooms inside it more.
+    expect(rock.length).toBeGreaterThanOrEqual(3);
   });
 
   it('fog and tokens lie on the map', () => {

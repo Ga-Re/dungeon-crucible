@@ -55,7 +55,9 @@ function turnPoint(dx: number, dy: number, t: PasteTurn): [number, number] {
 
 /** The raster of a selection, relative to its anchor. */
 export interface ClipRaster {
-  /** Support points: offset, every point channel's value (`step` relative to the anchor's), distance to the selection's edge (cells, at most 10). */
+  /** The point channels `v` holds, in order; none: all (`POINT_CHANNELS`). A prefab may bring only some (E-96). */
+  readonly channels?: readonly PointChannel[];
+  /** Support points: offset, the channels' values (`step` relative to the anchor's), distance to the selection's edge (cells, at most 10). */
   readonly points: readonly { readonly dx: number; readonly dy: number; readonly v: readonly number[]; readonly edge: number }[];
   /** Cells: offset, biome weights by name, distance of the cell's middle to the edge (cells). */
   readonly cells: readonly { readonly dx: number; readonly dy: number; readonly w: Readonly<Record<string, number>>; readonly edge: number }[];
@@ -152,13 +154,15 @@ export function copyRaster(blocks: ReadonlyMap<string, RasterBlock>, palette: re
  * `t` with `raster` pasted into `stack` with its anchor on the cell corner `at` (cells), turned:
  * steps relative to the step at `at` plus `stepOffset`; within `featherCells` of its edge the soft
  * channels blend into what lies there (ground by a dither, water by halves). Biomes not in the
- * palette are added while it has room (four, E-88); `paletteFull` if one had none.
+ * palette are added while it has room (four, E-88) – unless `addBiomes` is false (a view, whose
+ * palette is the map's) – `paletteFull` if one had none.
  */
-export function pasteRaster(t: TerrainState, stack: string, raster: ClipRaster, at: Point, turn: PasteTurn, stepOffset: number, featherCells: number): { terrain: TerrainState; paletteFull: boolean } {
+export function pasteRaster(t: TerrainState, stack: string, raster: ClipRaster, at: Point, turn: PasteTurn, stepOffset: number, featherCells: number, addBiomes = true): { terrain: TerrainState; paletteFull: boolean } {
   const ax = at.x * SUBDIVISIONS;
   const ay = at.y * SUBDIVISIONS;
   const anchorStep = pointOf(t, stack, 'step', ax, ay);
-  const edits = new Map<PointChannel, [number, number, number][]>(POINT_CHANNELS.map((ch) => [ch, []]));
+  const channels = raster.channels ?? POINT_CHANNELS;
+  const edits = new Map<PointChannel, [number, number, number][]>(channels.map((ch) => [ch, []]));
   for (const p of raster.points) {
     const [dx, dy] = turnPoint(p.dx, p.dy, turn);
     const x = ax + dx;
@@ -166,7 +170,7 @@ export function pasteRaster(t: TerrainState, stack: string, raster: ClipRaster, 
     const f = featherCells > 0 ? Math.min(1, p.edge / featherCells) : 1;
     // Ground goes whole (class and weight) where a dither below the feather says so.
     const ground = f >= 1 || hashNoise(x, y, 41) < f;
-    POINT_CHANNELS.forEach((ch, i) => {
+    channels.forEach((ch, i) => {
       let v = p.v[i]!;
       if (ch === 'step') v = Math.max(-127, Math.min(127, anchorStep + v + stepOffset));
       else if (f < 1 && SOFT.has(ch)) v = Math.round(pointOf(t, stack, ch, x, y) * (1 - f) + v * f);
@@ -182,7 +186,7 @@ export function pasteRaster(t: TerrainState, stack: string, raster: ClipRaster, 
   let paletteFull = false;
   const slot = (name: string) => {
     let i = palette.indexOf(name as TerrainBiome);
-    if (i < 0 && palette.length < CELL_CHANNELS.length) {
+    if (i < 0 && addBiomes && palette.length < CELL_CHANNELS.length) {
       palette.push(name as TerrainBiome);
       i = palette.length - 1;
     }

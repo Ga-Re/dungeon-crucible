@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { migrateArea, migrateAreaOverride } from './areas';
 
-export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' | 'object' | 'session';
+export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' | 'object' | 'session' | 'prefab';
 
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
@@ -26,6 +26,7 @@ export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   asset: 4,
   object: 1,
   session: 1,
+  prefab: 1,
 };
 
 type Raw = Record<string, unknown>;
@@ -153,6 +154,7 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
   },
   object: {},
   session: {},
+  prefab: {},
 };
 
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;

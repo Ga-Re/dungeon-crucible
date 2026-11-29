@@ -3,6 +3,7 @@
  * Dungeon-Manager (see-through fog for the DM); DM overlays are a 2D canvas on top. "Player
  * view" shows the table's frame with the table's own view component.
  */
+import { instanceAssets } from '../core/prefab';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Point } from '../core/geometry';
 import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
@@ -19,6 +20,7 @@ import { DetailCommandPanel } from './DetailCommandPanel';
 import { PathCommandPanel } from './PathCommandPanel';
 import { CrossingCommandPanel } from './CrossingCommandPanel';
 import { PasteCommandPanel } from './PasteCommandPanel';
+import { SavePrefabPanel } from './SavePrefabPanel';
 import { supportPointPx } from '../core/build/terrain/groundTool';
 import type { River } from '../core/build/terrain/river';
 import type { GridConfig } from '../core/grid';
@@ -70,7 +72,7 @@ import {
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
   acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
-  clearSelection, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
+  clearSelection, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -114,6 +116,7 @@ type Drag =
   | { kind: 'area-corner'; at: VertexRef }
   | { kind: 'wall-ends'; ends: WallEnd[]; to: Point; moved: boolean }
   | { kind: 'asset-move'; id: string; ox: number; oy: number; moved: boolean; activate?: boolean }
+  | { kind: 'prefab-move'; id: string; ox: number; oy: number; moved: boolean }
   | { kind: 'asset-turn'; id: string; pivot: Point; from: number; start: number; moved: boolean }
   /** A sound source (E-37): moved, or its radius dragged at the handle on its edge. */
   | { kind: 'sound-move'; id: string; ox: number; oy: number; moved: boolean }
@@ -250,7 +253,8 @@ function DmMap() {
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
       // The Map Forge leaves out layers hidden in the editor.
-      const placements = allPlacements(sc).filter((a) => state.ws !== 'forge' || shownInForge(a));
+      // Prefab instances bring theirs (E-96).
+      const placements = shownPlacements(sc).filter((a) => state.ws !== 'forge' || shownInForge(a));
       // Houses (E-29): in a scene as switched there, the DM seeing through roofs if set; the Map Forge shows outsides.
       const inScene = state.layer !== 'map';
       const drawn = drawnPlacements(placements, state.assetInfo, inScene ? sc.interiorsOn : {}, inScene && state.roofsSeeThrough);
@@ -258,7 +262,11 @@ function DmMap() {
       const inner = placements.flatMap((a) => state.assetInfo[a.assetPath]?.interior?.asset ?? []);
       // The placing mode's preview (DC-116): see-through, above the rest – in this window only.
       const pl = state.placing;
-      const ghost = pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, alpha: 0.55 }] : [];
+      // A prefab (E-96) shows the assets its instance would bring there.
+      const placingPf = placingPrefab();
+      const ghost = placingPf
+        ? instanceAssets(placingPf.prefab, placingPf.placement, sc.map.grid).map((a) => ({ ...a, id: `__placing-${a.id}`, alpha: 0.55 }))
+        : pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, alpha: 0.55 }] : [];
       requestAssetUrls([...new Set([...placements.map((a) => a.assetPath), ...inner, ...ghost.map((g) => g.assetPath)])]);
       // In a scene, effects follow its state (switched off, played once); the Map Forge shows all.
       // Stairs on this storey first (E-44), then the placed assets.
@@ -440,6 +448,7 @@ function DmMap() {
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
         else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
+        else if (state.selectedPrefab) deletePrefab(state.selectedPrefab);
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
         else if (state.selectedStairId) removeStair(state.selectedStairId);
         else if (state.selectedEntrance) removeEntrance(state.selectedEntrance);
@@ -453,6 +462,13 @@ function DmMap() {
         else if (e.key === '+' || e.key === '=') scalePlacedAsset(sel, 1.25);
         else if (e.key === '-') scalePlacedAsset(sel, 0.8);
         else if (k === 'v') cycleAssetVariant(sel);
+      }
+      // A selected prefab instance (E-96): R / Shift+R a quarter turn, F mirrors it.
+      const pf = state.selectedPrefab;
+      if (pf && !sel && !e.metaKey && !e.ctrlKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'r') turnPrefab(pf, e.shiftKey);
+        else if (k === 'f') flipPrefab(pf);
       }
       // A selected scattered object (E-94): V its next variant.
       if (state.selectedScatter && !sel && e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey) cycleScatterVariant();
@@ -505,6 +521,7 @@ function DmMap() {
       pathEdit: state.ws === 'forge' ? pathEditMarks() : null,
       pathDraft: d?.kind === 'path-draw' && d.moved ? d.path : null,
       crossings: crossingOverlay(d?.kind === 'crossing-draw' ? d : null),
+      prefabs: prefabMarks(),
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
       detailPath: d?.kind === 'detail-path' ? d.path : null,
@@ -901,6 +918,15 @@ function DmMap() {
             return;
           }
           selectPlacedAsset(null);
+          // A prefab instance (E-96): selected and dragged as a whole.
+          const instance = state.ws === 'forge' ? prefabAt(p) : null;
+          if (instance) {
+            selectPrefab(instance);
+            const pf = state.scene.map.intent!.prefabs!.find((x) => x.id === instance)!;
+            drag.current = { kind: 'prefab-move', id: instance, ox: pf.x - p.x, oy: pf.y - p.y, moved: false };
+            return;
+          }
+          if (state.selectedPrefab) selectPrefab(null);
           // Stairs (E-44): after everything that may stand on them, before the area they lie in.
           const st = stairUnder(p);
           if (st) {
@@ -1024,6 +1050,10 @@ function DmMap() {
       if (!d.moved) checkpoint();
       d.moved = true;
       moveAssetTo(d.id, { x: p.x + d.ox, y: p.y + d.oy }, false);
+    } else if (d.kind === 'prefab-move') {
+      if (!d.moved) checkpoint('history.movePrefab');
+      d.moved = true;
+      movePrefabTo(d.id, { x: p.x + d.ox, y: p.y + d.oy });
     } else if (d.kind === 'crop' || d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
       d.b = p;
     } else if (d.kind === 'leak-figure') {
@@ -1291,6 +1321,7 @@ function DmMap() {
       {ws === 'forge' && <PathCommandPanel />}
       {ws === 'forge' && <CrossingCommandPanel />}
       {ws === 'forge' && <PasteCommandPanel />}
+      {ws === 'forge' && <SavePrefabPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

@@ -126,6 +126,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
               { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
               { id: 'edit:paste', icon: 'paste', label: 'tool.paste' },
+              { id: 'edit:savePrefab', icon: 'prefab', label: 'tool.savePrefab' },
             ],
           },
           {

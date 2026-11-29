@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, startCrossingCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, startCrossingCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, startSavePrefab, selectionNow, canPaste, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -223,6 +223,7 @@ function Ribbon() {
       case 'edit:copy': return void copySelection();
       case 'edit:cut': return void cutSelection();
       case 'edit:paste': return void startPasteCommand();
+      case 'edit:savePrefab': return void startSavePrefab();
       case 'detail:density': return startDetailCommand('density');
       case 'detail:reroll': return startDetailCommand('reroll');
       case 'detail:object': return startDetailCommand('object');

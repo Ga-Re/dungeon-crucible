@@ -90,6 +90,8 @@ export interface OverlayState {
   /** "Übergang" (E-95): proposals (ghosts, a click takes one), the selected crossing's outline, one being dragged. */
   crossings?: { ghosts: readonly { quad: readonly Point[]; label: string }[]; selected: readonly Point[] | null; draft: { a: Point; b: Point; width: number } | null } | null;
   /** "Auswahl" and "Einfügen" (E-96): the area selected, the copy's ghost at the pointer, an area being drawn. */
+  /** Prefab instances (E-96): every one faint (linked), the selected one, where placing would put one. */
+  prefabs?: readonly { outline: readonly Polygon[]; kind: 'instance' | 'selected' | 'ghost' }[];
   selection?: { shape: readonly Polygon[]; ghost: { outline: readonly Point[][]; lines: readonly Point[][] } | null; draft: readonly Point[] | null } | null;
   /** The scattered object selected (E-94): a ring round it. */
   scatterMark?: { x: number; y: number; r: number } | null;
@@ -504,6 +506,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.restore();
   }
   if (o.crossings) drawCrossingMarks(g, o.crossings, px);
+  if (o.prefabs?.length) drawPrefabs(g, o.prefabs, px);
   if (o.selection) drawSelection(g, o.selection, px);
   if (o.pathEdit) {
     g.save();
@@ -1167,6 +1170,38 @@ function drawCrossingMarks(g: CanvasRenderingContext2D, c: NonNullable<OverlaySt
     g.moveTo(a.x, a.y);
     g.lineTo(b.x, b.y);
     g.stroke();
+  }
+  g.restore();
+}
+
+/** Outlines of prefab instances: faint dots for each (it is linked), the selected one solid, a placing preview dashed. */
+function drawPrefabs(g: CanvasRenderingContext2D, marks: NonNullable<OverlayState['prefabs']>, px: number): void {
+  g.save();
+  for (const m of marks) {
+    for (const poly of m.outline) {
+      g.beginPath();
+      poly.outer.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      if (m.kind === 'instance') {
+        g.lineWidth = 1 * px;
+        g.setLineDash([2 * px, 4 * px]);
+        g.strokeStyle = 'rgba(226,160,60,.55)';
+        g.stroke();
+        continue;
+      }
+      g.lineWidth = 2 * px;
+      g.setLineDash(m.kind === 'ghost' ? [6 * px, 4 * px] : []);
+      g.strokeStyle = 'rgba(20,24,30,.8)';
+      g.lineWidth = 3.5 * px;
+      g.stroke();
+      g.lineWidth = 2 * px;
+      g.strokeStyle = 'rgba(226,160,60,.95)';
+      g.stroke();
+      if (m.kind === 'ghost') {
+        g.fillStyle = 'rgba(226,160,60,.12)';
+        g.fill();
+      }
+    }
   }
   g.restore();
 }

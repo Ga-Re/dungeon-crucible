@@ -5,13 +5,14 @@
  * What counts as an asset: a file with an asset sidecar (or an older audio sidecar), and audio
  * without one. Maps (map sidecar, or an image without any sidecar) stay in the Map Forge.
  */
+import { parsePrefab, PREFAB_SUFFIX, type Prefab } from '../core/prefab';
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
 import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, sharedOf, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
-import { keepUnknown } from '../core/documents';
+import { keepUnknown, slugId } from '../core/documents';
 import { ASSET_VERSION, AssetObjectSchema, AssetSidecarSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from '../core/sidecar';
 import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
-import { emit, log, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
+import { emit, log, prefabFromSelection, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -80,9 +81,14 @@ export async function refreshVault(): Promise<void> {
   const items: VaultItem[] = [];
   const objects: VaultObject[] = [];
   const objectFiles: string[] = [];
+  const prefabFiles: string[] = [];
   let unread = false;
   for (const e of await listLibrary()) {
     const relPath = `library/${e.name}`;
+    if (e.name.endsWith(PREFAB_SUFFIX)) {
+      prefabFiles.push(relPath);
+      continue;
+    }
     if (e.name.endsWith(OBJECT_SUFFIX)) {
       objectFiles.push(relPath);
       const o = await readObject(relPath);
@@ -128,11 +134,68 @@ export async function refreshVault(): Promise<void> {
     log('log.objectsMade', { n: made.length });
     for (const o of made) for (const v of o.doc.variants) await clearGroup(`library/${v.file}`);
   }
+  state.prefabs = await readPrefabs(prefabFiles);
   updateAssetInfo();
   emit();
 }
 
 const OBJECT_SUFFIX = '.object.json';
+
+/** A free prefab file for `name` in the (flat) library. */
+function prefabFileFor(name: string): string {
+  const base = slugId(name, 'prefab');
+  let p = `library/${base}${PREFAB_SUFFIX}`;
+  for (let i = 2; p in state.prefabs; i++) p = `library/${base}-${i}${PREFAB_SUFFIX}`;
+  return p;
+}
+
+/**
+ * "Als Prefab speichern" (E-96): what the selection holds – its terrain and assets – as a new
+ * prefab file in the library, named `name`. Its path, or null (no selection, or it could not be written).
+ */
+export async function savePrefab(name: string): Promise<string | null> {
+  const n = name.trim();
+  const prefab = n ? prefabFromSelection(n) : null;
+  if (!prefab) return null;
+  await refreshVault();
+  const relPath = prefabFileFor(n);
+  try {
+    await writeText(relPath, JSON.stringify(prefab, null, 2));
+  } catch (error) {
+    log('log.prefabNotSaved', { name: n, reason: error instanceof Error ? error.message : String(error) });
+    emit();
+    return null;
+  }
+  await refreshVault();
+  log('log.prefabSaved', { name: n });
+  emit();
+  return relPath;
+}
+
+/** The text each prefab file had when read: one read again unchanged keeps its object (views keep what they derived). */
+const prefabTexts = new Map<string, string>();
+
+/** The library's prefab files (E-96); one that cannot be read (or is from a newer app) is null, and said so once. */
+async function readPrefabs(paths: readonly string[]): Promise<Record<string, Prefab | null>> {
+  const out: Record<string, Prefab | null> = {};
+  for (const relPath of paths) {
+    try {
+      const text = await readText(relPath);
+      const before = state.prefabs[relPath];
+      if (before && prefabTexts.get(relPath) === text) {
+        out[relPath] = before;
+        continue;
+      }
+      const r = parsePrefab(text);
+      out[relPath] = r.ok ? r.value : null;
+      if (!r.ok && state.prefabs[relPath] !== null) log('log.prefabUnreadable', { file: relPath.slice('library/'.length) });
+      prefabTexts.set(relPath, text);
+    } catch {
+      out[relPath] = null;
+    }
+  }
+  return out;
+}
 
 /** An object file; one that cannot be read (or is from a newer app) is left out, and said so. */
 async function readObject(relPath: string): Promise<VaultObject | null> {

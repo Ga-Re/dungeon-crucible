@@ -92,6 +92,15 @@ describe('copy and paste (E-96)', () => {
     expect(pointOf(terrainOf(MAP)!, 'map', 'step', 10, 10)).toBe(1);
   });
 
+  it('cut taking a whole path away leaves no path behind', async () => {
+    const { at, area } = await open();
+    startPathCommand();
+    addPath(Array.from({ length: 5 }, (_, i) => at(2 + i * 0.5, 3)));
+    selectArea([area(1, 1, 6, 5)], 'replace');
+    cutSelection();
+    expect(state.scene.map.intent?.paths).toBeUndefined();
+  });
+
   it('a selection grows with Shift and shrinks with Alt', async () => {
     const { area } = await open();
     selectArea([area(0, 0, 2, 2)], 'replace');

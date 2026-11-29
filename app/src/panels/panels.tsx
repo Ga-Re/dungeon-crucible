@@ -19,7 +19,7 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, selectedScatterNow, selectedPathNow, updateSelectedPath, setPathNodeWidth, selectPath, deleteSelectedPathPart, selectedCrossingNow, updateSelectedCrossing, deleteSelectedCrossing, cycleScatterVariant, pinSelectedScatter, resetSelectedScatter, deleteSelectedScatter, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, selectedPrefabNow, turnPrefab, flipPrefab, dissolvePrefab, deletePrefab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, selectedScatterNow, selectedPathNow, updateSelectedPath, setPathNodeWidth, selectPath, deleteSelectedPathPart, selectedCrossingNow, updateSelectedCrossing, deleteSelectedCrossing, cycleScatterVariant, pinSelectedScatter, resetSelectedScatter, deleteSelectedScatter, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
@@ -272,6 +272,7 @@ function MapProperties() {
   const selScatter = useStore((s) => s.selectedScatter);
   const selPath = useStore((s) => s.selectedPath?.id ?? null);
   const selCrossing = useStore((s) => s.selectedCrossing);
+  const selPrefab = useStore((s) => s.selectedPrefab);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -326,6 +327,8 @@ function MapProperties() {
         <EntranceProperties id={selEntrance} />
       ) : placedAsset ? (
         <PlacedAssetProperties id={placedAsset} />
+      ) : selPrefab ? (
+        <PrefabProperties />
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />
       ) : selRoom && !zone ? (
@@ -397,6 +400,33 @@ function PathProperties() {
 }
 
 /** The selected crossing (Map Forge, E-95): its kind (auto shows what it became) and width; delete. */
+/**
+ * The prefab instance selected (Map Forge, E-96): its file, and what may be done with it as a
+ * whole – turn, mirror, dissolve into the map, delete. Its parts are changed in its file.
+ */
+function PrefabProperties() {
+  const { t } = useI18n();
+  useStore((s) => [s.selectedPrefab, s.scene.map.intent?.prefabs, s.prefabs]);
+  const sel = selectedPrefabNow();
+  if (!sel) return null;
+  const { placement: pl, prefab, name } = sel;
+  return (
+    <>
+      <div className="row"><label>{t('prefab.title')}</label><span>{name}</span></div>
+      <div className="row"><label>{t('vault.file')}</label><span className="mono hint">{pl.prefab.slice('library/'.length)}</span></div>
+      <div className="row"><label>{t('prefab.turn')}</label><span className="hint">{pl.rotation}°{pl.flip ? ` · ${t('prefab.mirrored')}` : ''}</span></div>
+      {!prefab && <p className="hint">{t('prefab.missing')}</p>}
+      <div className="cmd-row">
+        <button className="btn sm" title={t('prefab.turnHint')} onClick={() => turnPrefab(pl.id)}><Icon name="rotate" />{t('paste.rotate')}</button>
+        <button className="btn sm" title={t('prefab.flipHint')} onClick={() => flipPrefab(pl.id)}><Icon name="flip" />{t('paste.flip')}</button>
+      </div>
+      <button className="btn sm" disabled={!prefab} onClick={() => dissolvePrefab(pl.id)}><Icon name="unlink" />{t('prefab.dissolve')}</button>
+      <p className="hint">{t('prefab.dissolveHint')}</p>
+      <button className="btn sm danger" onClick={() => deletePrefab(pl.id)}><Icon name="trash" />{t('prefab.delete')}</button>
+    </>
+  );
+}
+
 function CrossingProperties() {
   const { t } = useI18n();
   useStore((s) => [s.selectedCrossing, s.scene.map.intent?.crossings, s.scene.map.intent?.paths]);

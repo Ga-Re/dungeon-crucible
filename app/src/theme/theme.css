@@ -389,6 +389,12 @@ fieldset.plain:disabled { opacity: 0.55; }
 .vault { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--panel); }
 .vault-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
 .vault-bar input[type='search'] { flex: 1; max-width: 360px; }
+/* The map catalog's filter bar under its search (E-100): choices in a row, wrapping when narrow. */
+.map-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
+.map-filter-bar select { min-width: 0; max-width: 190px; }
+.map-filter-bar .btn.on { border-color: var(--accent); color: var(--accent); }
+.menu button.danger { color: var(--crit); }
+.menu button:disabled { color: var(--fg-faint); background: none; cursor: default; }
 .vault-size { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--fg-dim); }
 .vault-size input { width: 110px; }
 .vault-empty { padding: 24px; }

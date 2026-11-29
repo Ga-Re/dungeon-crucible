@@ -712,6 +712,7 @@ export function closeSessionTab(tabId: string): void {
   if (state.tvAsk === tabId) state.tvAsk = null;
   if (tabId !== state.activeTab) {
     sessions.delete(tabId);
+    forgetClosedMaps();
     emit();
     return;
   }
@@ -723,8 +724,14 @@ export function closeSessionTab(tabId: string): void {
   // Nothing of the closed document is kept: activating the next must not put it away again.
   state.activeTab = null;
   state.scenePath = null;
-  if (next && activateSession(next.id)) return;
-  replaceScene(emptyScene(state.scene.table), { resource: '', fileName: '', scenePath: null, sceneName: '' });
+  if (!(next && activateSession(next.id))) replaceScene(emptyScene(state.scene.table), { resource: '', fileName: '', scenePath: null, sceneName: '' });
+  forgetClosedMaps();
+}
+
+/** The maps no open tab shows any more: from now on their files count again (they were saved before closing). */
+function forgetClosedMaps(): void {
+  const open = new Set([state.mapFile, ...[...sessions.values()].map((x) => x.mapFile)]);
+  for (const file of openMaps.keys()) if (!open.has(file)) openMaps.delete(file);
 }
 
 /** All tabs closed (the campaign closes). */
@@ -2657,6 +2664,8 @@ export function removeSound(id: string): void {
 export interface MapSettings {
   name: string;
   mapType: MapType;
+  subtype: string;
+  mapBiome: string;
   region: string;
   tags: string[];
   biome: FogBiome;
@@ -2674,7 +2683,7 @@ export function openMapSettings(open = true): void {
 
 export function currentMapSettings(): MapSettings {
   const m = state.scene.map;
-  return { name: m.name, mapType: m.mapType, region: m.region, tags: [...m.tags], biome: m.biome, ambient: state.scene.ambient, ambientSound: m.ambientSound ? { ...m.ambientSound } : null, transition: { ...(m.transition ?? DEFAULT_TRANSITION) } };
+  return { name: m.name, mapType: m.mapType, subtype: m.subtype ?? '', mapBiome: m.mapBiome ?? '', region: m.region, tags: [...m.tags], biome: m.biome, ambient: state.scene.ambient, ambientSound: m.ambientSound ? { ...m.ambientSound } : null, transition: { ...(m.transition ?? DEFAULT_TRANSITION) } };
 }
 
 /** Applies the dialog as one undoable step; only in the Map Forge (the map's data). */
@@ -2686,6 +2695,13 @@ export function applyMapSettings(s: MapSettings): boolean {
   m.name = name;
   m.mapType = s.mapType;
   m.region = s.region.trim();
+  // Written only when set.
+  const subtype = s.subtype.trim();
+  const mapBiome = s.mapBiome.trim();
+  if (subtype) m.subtype = subtype;
+  else delete m.subtype;
+  if (mapBiome) m.mapBiome = mapBiome;
+  else delete m.mapBiome;
   m.tags = [...s.tags];
   m.biome = s.biome;
   if (s.ambientSound) m.ambientSound = { ...s.ambientSound };

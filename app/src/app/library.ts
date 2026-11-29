@@ -7,7 +7,7 @@ import { mapSidecarPath } from '../core/persistence';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
-import { isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
+import { importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
 import { campaignPath, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { duplicateMap, mapFileFor } from '../core/mapCopy';
 import { newId } from '../core/documents';
@@ -25,6 +25,10 @@ export interface LibraryMap {
   /** Landscape/theme, free text. */
   region: string;
   mapType: MapType;
+  /** Free text within its type (E-100); '' none. */
+  subtype: string;
+  /** A built-in biome key or the DM's own text (E-100); '' none. */
+  mapBiome: string;
   isVideo: boolean;
   /** A copy with its own map file (on a picture other maps may use too). */
   copy: boolean;
@@ -105,6 +109,8 @@ function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null
     tags: side?.tags ?? [],
     region: side?.biome ?? '',
     mapType: side?.mapType ?? 'dungeon',
+    subtype: side?.subtype ?? '',
+    mapBiome: side?.mapBiome ?? '',
     isVideo: /\.(mp4|webm)$/i.test(resource),
     size: pic.size,
     mtimeMs: pic.mtimeMs,
@@ -153,12 +159,16 @@ export function mapIsOpen(mapFile: string): boolean {
 }
 
 /** Changes a map's name, type or tags in its map file (file rules: unknown fields stay; never one from a newer app). */
-export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapSidecar, 'name' | 'mapType' | 'tags'>>): Promise<boolean> {
+export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapSidecar, 'name' | 'mapType' | 'tags' | 'subtype' | 'mapBiome'>>): Promise<boolean> {
   if (mapIsOpen(mapFile)) return false;
   const path = mapFile;
   const doc = await readDoc(path, 'map', MapSidecarSchema);
   if (!doc) return false;
-  await writeDoc(path, MapSidecarSchema, { ...doc, ...patch });
+  // An emptied subtype or biome leaves the file.
+  const next: MapSidecar = { ...doc, ...patch };
+  if (!next.subtype) delete next.subtype;
+  if (!next.mapBiome) delete next.mapBiome;
+  await writeDoc(path, MapSidecarSchema, next);
   await refreshLibraryMaps();
   return true;
 }
@@ -224,6 +234,22 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
     state.scene.map.imageUrl = null;
   }
   await refreshLibraryMaps();
+}
+
+/**
+ * "Neue Karte → Kartendatei laden" (E-100): a picture or video into the library, picked in the
+ * catalog; no campaign needed. Its map file, or null when nothing was loaded.
+ */
+export async function importLibraryMap(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  const f = await importToLibrary('map');
+  if (!f) return null;
+  await refreshLibraryMaps();
+  const mapFile = mapSidecarPath(f.relPath);
+  state.mapSelected = mapFile;
+  log(f.reused ? 'log.mapReused' : 'log.mapImported', { file: f.relPath });
+  emit();
+  return mapFile;
 }
 
 /** Opens a library map in the open campaign (its scene, or a new one). */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { MAP_VERSION } from '../core/sidecar';
-import { duplicateLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
+import { duplicateLibraryMap, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
 import { state } from './store';
 
 /** Map copies in the library (E-32, DC-118), files kept in memory. */
@@ -58,5 +58,28 @@ describe('map copies', () => {
     await updateLibraryMap('library/hall-copy.map.json', { name: 'Cellar' });
     expect(JSON.parse(files.get('library/hall-copy.map.json')!).name).toBe('Cellar');
     expect(JSON.parse(files.get('library/hall.png.dm.json')!).name).toBe('Hall');
+  });
+});
+
+describe('new maps in the catalog (E-100)', () => {
+  it('a map file loaded goes into the library and is picked in the catalog, without a campaign', async () => {
+    window.dc!.importToLibrary = async () => {
+      files.set('library/cave.png', '');
+      return { relPath: 'library/cave.png', absPath: '/root/library/cave.png', reused: false };
+    };
+    expect(await importLibraryMap()).toBe('library/cave.png.dm.json');
+    expect(state.libraryMaps.map((m) => m.name)).toContain('cave');
+    expect(state.mapSelected).toBe('library/cave.png.dm.json');
+    window.dc!.importToLibrary = async () => null;
+    expect(await importLibraryMap()).toBeNull();
+  });
+
+  it('subtype and biome are kept in the map file, an emptied one leaves it', async () => {
+    await refreshLibraryMaps();
+    await updateLibraryMap('library/hall.png.dm.json', { subtype: 'Taverne', mapBiome: 'city' });
+    expect(JSON.parse(files.get('library/hall.png.dm.json')!)).toMatchObject({ subtype: 'Taverne', mapBiome: 'city' });
+    expect(state.libraryMaps[0]).toMatchObject({ subtype: 'Taverne', mapBiome: 'city' });
+    await updateLibraryMap('library/hall.png.dm.json', { subtype: '' });
+    expect(JSON.parse(files.get('library/hall.png.dm.json')!)).not.toHaveProperty('subtype');
   });
 });

@@ -151,6 +151,10 @@ export interface MapInfo {
   /** Landscape/theme, free text (sidecar `biome`, not the fog biome). */
   region: string;
   mapType: MapType;
+  /** Free text within its type (E-100); '' none. */
+  subtype?: string;
+  /** A built-in biome key or the DM's own text (E-100); '' none. */
+  mapBiome?: string;
   /** Not edited yet; kept as read. */
   pois: MapPoi[];
   assets: MapAssetPlacement[];

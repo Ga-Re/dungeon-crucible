@@ -141,6 +141,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
 |---|---|---|---|
 | E-99 | Rückbau der Kartenschmiede | DM 2026-11-29: Der Karteneditor und seine Werkzeuge werden **komplett neu gedacht**. Der bisherige Stand (`main` plus der unfertige DC-135-Export nach E-98) liegt im Branch **`archive/kartenschmiede-v1`**. Auf `main` kann die Kartenschmiede danach nur noch: **Karten aus Bild- und Videodateien importieren**, **Karteneinstellungen und Rastereinmessung**, **Wände, Türen, Geheimtüren, Fenster, Klippen und Licht**, **Bereiche**, **Auswahl, Kopieren, Ausschneiden und Einfügen** (Wände, Bereiche, Licht, Klangquellen, Assets) und **Assets platzieren**. Nachtrag DM 2026-11-30: **Prefabs entfallen vorerst** (kommen mit dem neuen Editor); **Elemente und Figuren auf alten Stockwerken oder Ebenen werden beiseitegelegt** (nicht gezeigt, nie auf dem TV, unverändert zurückgeschrieben); **Klänge von Assets** bekommen wieder einen Pegel je Szene (Kartenklang-Panel). **Der Code wird gelöscht** (nicht nur ausgeblendet): die prozedurale Kartenschmiede (Gelände, Wasser, Fels und Dungeons, Wandlinien, Öffnungen, Untergrund, Wege und Übergänge, Streuung und Regeln, Ebenen-Patches, Stimmung und Wetter samt abgeleiteten Klängen, gezeichnete und neue leere Karten), außerdem Stockwerke, Treppen, Kartenvarianten, Zuschneiden/Drehen/Bildanpassung, Ebenen sowie Leck-Prüfung und Testfigur. Vorhandene Karten mit solchen Daten sind nicht wichtig (DM); ihre Felder bleiben beim Speichern als unbekannte Felder erhalten (`keepUnknown`), werden aber nicht mehr gezeigt; keine neue Dateiversion. Spiel, TV, Nebel, Tokens, Klangquellen, Soundboard, Szenen und die Asset-Funktionen (Türen, Licht, Effekte, Innenansicht) bleiben. | Hebt auf `main` E-28, E-40 – E-44 und E-46 – E-97 auf, soweit sie die Kartenschmiede betreffen; E-98 gilt nur im Archiv. Danach: Änderungen an der Kartenauswahl (DM). |
+| E-100 | Kartenauswahl (DC-139) | DM 2026-11-30: Im Katalog öffnet ein **Rechtsklick** auf eine Karte auch **„Karte duplizieren“** und **„Karte löschen“**. Ein Knopf **„Neue Karte“** fragt: **Kartendatei laden** (Bild/Video in die Bibliothek) oder **aus einer bestehenden Karte** (das Duplizieren). **Filter** nach Typ, **Untertyp**, **Biom** und Tags sitzen **in einer Leiste über den Karten und im Browser links**. **Biom** ist ein neues Feld je Karte mit fester Liste (Wald, Gebirge, Wüste …), die der DM um eigene Einträge erweitern kann (eigener Text). **Untertyp** ist ein neues Feld je Karte, freier Text mit Vorschlägen aus den Karten desselben Typs (z. B. Typ Region → Regionsname); der Filter bietet die Untertypen der gewählten Typen. Beide Felder sind optional in der Kartendatei (`mapBiome`, `subtype`); ältere Dateien kommen ohne sie aus, keine neue Version. | Ergänzt E-32 (Katalog); die „Landschaft“ bleibt. |
 
 ---
 
@@ -287,7 +288,10 @@ Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Kar
   Version 12 ohne Raster, Stockwerke, Treppen, Stimmung; der Raster-Kanal zum TV (IPC) ist entfernt. Bench nur noch
   mit der Videokarte, `npm run visual` entfällt. Gezeichnete Karten erscheinen nicht mehr im Katalog (ihre
   Kartendatei gilt als unlesbar).
-- **DC-139 Kartenauswahl überarbeiten** (DM): Wünsche des DM, nach DC-138.
+- ✓ **DC-139 Kartenauswahl überarbeiten** (E-100): Rechtsklick „Duplizieren“ und „Löschen“, Knopf „Neue Karte“ (Datei
+  laden oder aus bestehender), Filterleiste und Browser mit Typ, Untertyp, Biom und Tags; neue Felder Biom und
+  Untertyp in Karteneinstellungen und Katalog-Details. Dabei behoben: eine Karte, deren Tabs alle zu sind, wurde noch
+  aus dem Zwischenstand der Tabs statt aus ihrer Datei gelesen (z. B. beim Duplizieren).
 
 ### 3.0 Fundament (zuerst)
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, closeScene, closeTab, newCampaign, newCreature, newSceneOnMap, openCampaign, pictureOf, putOnTv, saveCampaign, showTab, switchScene } from './campaign';
 import { showMapCatalog } from './library';
-import { activateSession, checkpoint, moveToken, openCreatureTab, setNextTransition, setWorkspace, state } from './store';
+import { activateSession, checkpoint, latestMap, moveToken, openCreatureTab, setNextTransition, setWorkspace, state } from './store';
 
 /** Scene tabs with the campaign's files (E-30, DC-034): saving, closing, opening again. Files kept in memory. */
 let files: Map<string, string>;
@@ -46,6 +46,21 @@ describe('scene tabs and the campaign files', () => {
     expect(state.tabs.find((t) => t.id === b)!.unsaved).toBe(true);
     await closeScene(b);
     expect(scene(b).tokens.find((t) => t.id === pc.id)!.x).toBe(moved);
+  });
+
+  it('a map whose tabs are all closed is read from its file again, never from what its tabs held', async () => {
+    await newCampaign('C', true);
+    const a = state.scenePath!;
+    await newSceneOnMap('builtin:crypt');
+    const b = state.scenePath!;
+    const mapFile = state.mapFile;
+    activateSession(a);
+    expect(latestMap(mapFile)).not.toBeNull();
+    await closeScene(b);
+    // Still open in A.
+    expect(latestMap(mapFile)).not.toBeNull();
+    await closeScene(a);
+    expect(latestMap(mapFile)).toBeNull();
   });
 
   it('nothing is on the TV until put there; opening the campaign again brings the tabs back, the TV black', async () => {

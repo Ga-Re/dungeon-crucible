@@ -11,6 +11,7 @@ import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { applyMapSettings, currentMapSettings, useStore } from './store';
 import { SoundSelect } from '../panels/SoundPanels';
+import { useMapLabels } from '../panels/mapLabels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import './start.css';
 
@@ -28,6 +29,10 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
 
   const tagHints = useMemo(() => suggestions(library.flatMap((m) => m.tags), draft.tags), [library, draft.tags]);
   const regionHints = useMemo(() => suggestions(library.map((m) => m.region)), [library]);
+  const { biomeLabel, biomeOf, biomeChoices } = useMapLabels();
+  // Subtypes of maps of the same type (E-100).
+  const subtypeHints = useMemo(() => suggestions(library.filter((m) => m.mapType === draft.mapType).map((m) => m.subtype)), [library, draft.mapType]);
+  const biomeHints = biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel);
   const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const commitTag = () => {
     if (!tagInput.trim()) return;
@@ -71,6 +76,18 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
             <select value={draft.mapType} onChange={(e) => set('mapType', e.target.value as MapType)}>
               {MAP_TYPES.map((m) => <option key={m} value={m}>{t(`mapType.${m}` as MessageKey)}</option>)}
             </select>
+          </label>
+          <label className="start-field">
+            <span>{t('mapSettings.subtype')}</span>
+            <input value={draft.subtype} maxLength={80} list="ms-subtypes" placeholder={t('mapSettings.subtypeHint')} onChange={(e) => set('subtype', e.target.value)} />
+            <datalist id="ms-subtypes">{subtypeHints.map((r) => <option key={r} value={r} />)}</datalist>
+          </label>
+        </div>
+        <div className="ms-row">
+          <label className="start-field">
+            <span>{t('mapSettings.biome')}</span>
+            <input value={biomeLabel(draft.mapBiome)} maxLength={80} list="ms-biomes" placeholder={t('mapSettings.biomeHint')} onChange={(e) => set('mapBiome', biomeOf(e.target.value))} />
+            <datalist id="ms-biomes">{biomeHints.map((b) => <option key={b} value={b} />)}</datalist>
           </label>
           <label className="start-field">
             <span>{t('mapSettings.region')}</span>

@@ -19,12 +19,12 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, selectedScatterNow, cycleScatterVariant, pinSelectedScatter, resetSelectedScatter, deleteSelectedScatter, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, selectedScatterNow, selectedPathNow, updateSelectedPath, setPathNodeWidth, selectPath, deleteSelectedPathPart, cycleScatterVariant, pinSelectedScatter, resetSelectedScatter, deleteSelectedScatter, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
 import { OpeningFields } from './OpeningCommandPanel';
-import { ROOM_FLOORS, ROOM_NAME_MAX, WATER_KINDS, type RoomFloor, type WallLine, type WaterKind } from '../core/build/intent';
+import { PATH_KINDS, type PathKind, ROOM_FLOORS, ROOM_NAME_MAX, WATER_KINDS, type RoomFloor, type WallLine, type WaterKind } from '../core/build/intent';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
 import { refreshLibraryMaps } from '../app/library';
@@ -270,6 +270,7 @@ function MapProperties() {
   const selRoom = useStore((s) => s.selectedRoom);
   const selWater = useStore((s) => s.selectedWater);
   const selScatter = useStore((s) => s.selectedScatter);
+  const selPath = useStore((s) => s.selectedPath?.id ?? null);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -306,7 +307,9 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {selScatter ? (
+      {selPath ? (
+        <PathProperties />
+      ) : selScatter ? (
         <ScatterProperties />
       ) : selWater ? (
         <WaterProperties />
@@ -357,6 +360,35 @@ function RoomProperties() {
           {ROOM_FLOORS.map((f) => <option key={f} value={f}>{t(`room.floor.${f}` as MessageKey)}</option>)}
         </select>
       </div>
+    </>
+  );
+}
+
+/** The path selected (Map Forge, E-95): its kind and width, the width at the selected point, delete. */
+function PathProperties() {
+  const { t } = useI18n();
+  const sel = useStore((s) => s.selectedPath);
+  useStore((s) => s.scene.map.intent?.paths);
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  const p = selectedPathNow();
+  if (!p || !sel) return null;
+  const node = sel.node !== null ? p.nodes[sel.node] : undefined;
+  return (
+    <>
+      <div className="row"><label htmlFor="path-kind">{t('path.kind')}</label>
+        <select id="path-kind" value={p.kind} onChange={(e) => updateSelectedPath({ kind: e.target.value as PathKind })}>
+          {PATH_KINDS.map((k) => <option key={k} value={k}>{t(`path.kind.${k}` as MessageKey)}</option>)}
+        </select>
+      </div>
+      <div className="row"><label htmlFor="path-width">{t('path.width')}</label>
+        <input id="path-width" type="number" min={0.25} max={6} step={0.25} value={Number((p.width / cell).toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v > 0) updateSelectedPath({ widthCells: v }); }} />
+      </div>
+      {node && sel.node !== null && (
+        <div className="row"><label htmlFor="path-node-width">{t('path.nodeWidth')}</label>
+          <input id="path-node-width" type="number" min={0.25} max={6} step={0.25} placeholder={t('path.nodeWidthAuto')} value={node.w ? Number((node.w / cell).toFixed(2)) : ''} onChange={(e) => setPathNodeWidth(sel.node!, e.target.value ? Number(e.target.value) : null, true)} />
+        </div>
+      )}
+      <button className="btn sm danger" onClick={() => { selectPath(p.id, null); deleteSelectedPathPart(); }}><Icon name="trash" />{t('path.delete')}</button>
     </>
   );
 }

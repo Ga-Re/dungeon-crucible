@@ -1608,6 +1608,20 @@ Branch: `feature/procedural-forge-phase-0`.
   Brücke, Steg, Furt; Ribbon-Tab WEGE.
   Aufgeteilt in zwei Pakete nach E-95: a) Wege; b) Übergänge an Klippen und Wasser. Ausweich-Routing später.
   Branch `feature/procedural-forge-phase-5`.
+  ◐ a) **Wege**: Tab WEGE, Werkzeug „Weg“ mit Art und Breite (Befehlspanel). Freihand wird zu kubischem Bézier
+  (Douglas–Peucker, Catmull-Rom-Anfasser); Enden rasten an andere Wege (½ Feld); ein Ring (Enden zusammen) ist ein Weg.
+  Bearbeiten: Weg anklicken, Punkte und Anfasser ziehen, Doppelklick fügt einen Punkt ein (die Kurve behält ihre Form),
+  Entf löscht ihn (bei zwei Punkten den Weg), Alt+Mausrad setzt die Breite am Punkt (eine Rückgängig-Stufe je Geste);
+  Art, Breite, Punktbreite und Löschen auch im Eigenschaften-Panel. Fünf Arten (Trampelpfad, Feldweg, Kopfstein,
+  Steinplatten, Bohlenweg) als Band mit Higgsfield-Textur, Rand je Art ausgefranst, zertrampelter Saum; Steinplatten als
+  einzelne Bilder entlang der Linie; die Textur läuft nach der Strecke entlang des ganzen Wegs (DM und TV gleich). Wo drei
+  oder mehr Arme zusammenkommen (Wegende an einem Weg, mehrere Enden, Kreuzung), liegt ein runder Platz. Gestreuter
+  Kleinkram hält Abstand zum Weg samt Saum. TV: Wegstücke zugeschnitten aufs Erkundete und außerhalb unentdeckter geheimer
+  Bereiche, ohne IDs; ein Platz nur, wenn er ganz bekannt ist (Frame `paths`, `plazas`; Projektionstest). Gerade Stücke
+  werden ausgedünnt; das Zuschneiden ist zwischengespeichert und sucht Kanten über ein Raster. Liegt ein Weg im Fels,
+  verdeckt ihn der Fels. Geprüft: 1065 Tests, Build mit Tisch-Bundle-Prüfung, 33 Bildvergleiche (neu: Wege, Wege nah),
+  echte App. Offen: Abnahme per Vergleichsbild; Bohlenweg als durchgehendes Band statt einzelner Bohlen (Abweichung von
+  E-95, Entscheidung des DM).
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,
   Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;

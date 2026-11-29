@@ -52,9 +52,10 @@ import type { TerrainShape } from '../render/pixi/terrain';
 import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
 import { isInside } from '../core/poly/fog';
 import { strokeArea } from '../core/poly/shapes';
+import { fitPath, pathPlazas, samplePath, type PathPoint } from '../core/build/paths';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type FlowHint, type Opening, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type FlowHint, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -85,7 +86,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail' | 'path';
 
 export interface LogEntry {
   at: number;
@@ -146,6 +147,10 @@ export interface AppState {
   openingCommand: OpeningCommand | null;
   /** "Quelle" (E-93): where the river proposed starts, how wide, its meander. */
   sourceCommand: SourceCommand | null;
+  /** "Weg" (E-95): the kind and width of the next path. */
+  pathCommand: PathCommand | null;
+  /** A path selected for editing (E-95), and one of its nodes. */
+  selectedPath: { id: string; node: number | null } | null;
   /** "Dichte" and "Neu würfeln" (E-94): the tool, the group and how much, the brush's size. */
   detailCommand: DetailCommand | null;
   /** A scattered object selected with "Objekt" (E-94): its stable key. */
@@ -317,6 +322,8 @@ function initial(): AppState {
     selectedWallLine: null,
     openingCommand: null,
     sourceCommand: null,
+    pathCommand: null,
+    selectedPath: null,
     detailCommand: null,
     selectedScatter: null,
     selectedWater: null,
@@ -511,6 +518,11 @@ function restore(snap: Snapshot): void {
   if (state.selectedAssetId && !editableAssets().some((a) => a.id === state.selectedAssetId)) state.selectedAssetId = null;
   // Stairs (E-44): a selection or a question that this step took away goes too.
   if (state.selectedStairId && !state.scene.map.stairs?.some((s) => s.id === state.selectedStairId)) state.selectedStairId = null;
+  // A path (E-95) or a node of it that this step took away is no longer selected.
+  const sp = state.selectedPath;
+  const path = sp ? state.scene.map.intent?.paths?.find((p) => p.id === sp.id) : undefined;
+  if (sp && !path) state.selectedPath = null;
+  else if (sp && path && sp.node !== null && sp.node >= path.nodes.length) state.selectedPath = { id: sp.id, node: null };
   state.stairAsks = state.stairAsks.filter((a) => stairAskStands(a));
   // Who is in which house as of this step (E-29): stepping back into a house is no new entering.
   interiorInside = charactersInHouses();
@@ -1094,6 +1106,10 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'opening') state.openingCommand = null;
   if (tool !== 'source') state.sourceCommand = null;
   if (tool !== 'water-body') state.selectedWater = null;
+  if (tool !== 'path') {
+    state.pathCommand = null;
+    state.selectedPath = null;
+  }
   if (tool !== 'detail') {
     state.detailCommand = null;
     state.selectedScatter = null;
@@ -2188,6 +2204,277 @@ export function placeOpening(p: Point): void {
   setOpenings([...openingsNow(), { ...draft, id }]);
   state.selectedOpening = id;
   emit();
+}
+
+/* ---------------------------------------------------------------- paths (E-63, E-95) */
+
+export interface PathCommand {
+  kind: PathKind;
+  /** The width of the next path (cells). */
+  widthCells: number;
+}
+
+let lastPath: PathCommand = { kind: 'trail', widthCells: 1 };
+
+/** How finely paths are sampled (cells). */
+const PATH_STEP_CELLS = 0.25;
+/** Within how far (cells) a path's end snaps onto another path. */
+const PATH_SNAP_CELLS = 0.5;
+
+/** The paths on the storey `sc` shows. */
+function pathsOf(sc: Scene): MapPath[] {
+  return (sc.map.intent?.paths ?? []).filter((p) => (p.storey ?? null) === (sc.map.storey ?? null));
+}
+
+/** The paths of `sc` sampled for drawing, and the plazas where they meet (kept per list, storey and cell while they stay). */
+function sampledPathsOf(sc: Scene): SampledPaths {
+  const all = sc.map.intent?.paths;
+  if (!all?.length) return NO_SAMPLED_PATHS;
+  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}`;
+  const memo = sampledMemo.get(all) ?? new Map<string, SampledPaths>();
+  sampledMemo.set(all, memo);
+  const known = memo.get(key);
+  if (known) return known;
+  const cell = sc.map.grid.cellWidth;
+  const paths = pathsOf(sc).map((p) => ({ kind: p.kind, width: p.width, points: samplePath(p, cell * PATH_STEP_CELLS) }));
+  const out = { paths, plazas: pathPlazas(paths, cell * PATH_SNAP_CELLS) };
+  memo.set(key, out);
+  return out;
+}
+type SampledPaths = { paths: { kind: PathKind; width: number; points: PathPoint[] }[]; plazas: { x: number; y: number; r: number }[] };
+const NO_SAMPLED_PATHS: SampledPaths = { paths: [], plazas: [] };
+const sampledMemo = new WeakMap<readonly MapPath[], Map<string, SampledPaths>>();
+
+/** Sets the map's paths: unsaved. Take a step of undo before. */
+function setPaths(list: readonly MapPath[]): void {
+  const m = state.scene.map;
+  const { paths: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { paths: [...list] } : {}) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** Starts "Weg" in the Map Forge (E-95): draw freehand, or click a path to edit it. */
+export function startPathCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('path');
+  // Delete and the properties act on the path now, never on something selected before.
+  state.selectedAssetId = null;
+  state.selectedWallIds = [];
+  state.selectedWallLine = null;
+  state.selectedOpening = null;
+  state.selectedStairId = null;
+  state.selectedEntrance = null;
+  state.selectedSoundId = null;
+  state.pathCommand = { ...lastPath };
+  emit();
+}
+
+export function updatePathCommand(patch: Partial<PathCommand>): void {
+  const c = state.pathCommand;
+  if (!c) return;
+  state.pathCommand = { ...c, ...patch, ...(patch.widthCells !== undefined ? { widthCells: Math.max(0.25, Math.min(6, patch.widthCells)) } : {}) };
+  lastPath = state.pathCommand;
+  emit();
+}
+
+export function endPathCommand(): void {
+  state.pathCommand = null;
+  state.selectedPath = null;
+  if (state.tool === 'path') state.tool = 'select';
+  emit();
+}
+
+/** The nearest point on another path within the snapping distance of `p` (map px); none: `p`. */
+function snapToPaths(p: Point, except?: string): Point {
+  const tol = state.scene.map.grid.cellWidth * PATH_SNAP_CELLS;
+  let best: { p: Point; d: number } | null = null;
+  const cell = state.scene.map.grid.cellWidth;
+  for (const path of pathsOf(state.scene)) {
+    if (path.id === except) continue;
+    const pts = samplePath(path, cell * PATH_STEP_CELLS);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const q = { x: a.x + dx * t, y: a.y + dy * t };
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d <= tol && (!best || d < best.d)) best = { p: q, d };
+    }
+  }
+  return best?.p ?? p;
+}
+
+/** A path along the freehand `stroke` (map px), its ends snapped onto paths near them – one step of undo. */
+export function addPath(stroke: readonly Point[]): string | null {
+  const c = state.pathCommand;
+  if (!c || stroke.length < 2) return null;
+  const cell = state.scene.map.grid.cellWidth;
+  const pts = [snapToPaths(stroke[0]!), ...stroke.slice(1, -1), snapToPaths(stroke[stroke.length - 1]!)];
+  const nodes = fitPath(pts, cell * 0.15);
+  // A slip of the pointer is no path; a loop whose ends meet is one (a ring road).
+  const length = pts.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - pts[i - 1]!.x, q.y - pts[i - 1]!.y) : 0), 0);
+  if (nodes.length < 2 || length < cell * 0.5) return null;
+  checkpoint();
+  const id = freshId('pa');
+  const storey = state.scene.map.storey;
+  setPaths([...(state.scene.map.intent?.paths ?? []), { id, kind: c.kind, nodes, width: c.widthCells * cell, seed: Math.floor(Math.random() * 1e6), ...(storey ? { storey } : {}) }]);
+  state.selectedPath = { id, node: null };
+  emit();
+  return id;
+}
+
+/** The path under `p` (within its half width, at least `tol` px) on the storey shown; none: null. */
+export function pathAt(p: Point, tol: number): string | null {
+  const cell = state.scene.map.grid.cellWidth;
+  let best: { id: string; d: number } | null = null;
+  for (const path of pathsOf(state.scene)) {
+    const pts = samplePath(path, cell * PATH_STEP_CELLS);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+      if (d <= Math.max(tol, (a.w + (b.w - a.w) * t) / 2) && (!best || d < best.d)) best = { id: path.id, d };
+    }
+  }
+  return best?.id ?? null;
+}
+
+export function selectPath(id: string | null, node: number | null = null): void {
+  state.selectedPath = id ? { id, node } : null;
+  emit();
+}
+
+/** The selected path (none: null). */
+export function selectedPathNow(): MapPath | null {
+  const s = state.selectedPath;
+  return s ? (state.scene.map.intent?.paths ?? []).find((p) => p.id === s.id) ?? null : null;
+}
+
+/** Changes the selected path – one step of undo unless `undo` is false (dragging). */
+function changePath(change: (p: MapPath) => MapPath | null, undo = true): void {
+  const s = state.selectedPath;
+  const list = [...(state.scene.map.intent?.paths ?? [])];
+  const i = s ? list.findIndex((p) => p.id === s.id) : -1;
+  if (i < 0) return;
+  const next = change(structuredClone(list[i]!));
+  if (undo) checkpoint();
+  if (next) list[i] = next;
+  else {
+    list.splice(i, 1);
+    state.selectedPath = null;
+  }
+  setPaths(list);
+}
+
+/** The selected path's kind or width (cells). */
+export function updateSelectedPath(patch: { kind?: PathKind; widthCells?: number }): void {
+  changePath((p) => ({ ...p, ...(patch.kind ? { kind: patch.kind } : {}), ...(patch.widthCells ? { width: Math.max(0.25, Math.min(6, patch.widthCells)) * state.scene.map.grid.cellWidth } : {}) }));
+}
+
+/** Moves node `i` of the selected path (an end snaps onto other paths); or, with `handle`, its out handle to `p` (the in handle mirrors it). */
+export function movePathNode(i: number, p: Point, handle: boolean, undo: boolean): void {
+  const s = state.selectedPath;
+  if (!s) return;
+  changePath((path) => {
+    const n = path.nodes[i];
+    if (!n) return path;
+    if (handle) {
+      n.outX = p.x - n.x;
+      n.outY = p.y - n.y;
+      n.inX = -n.outX;
+      n.inY = -n.outY;
+    } else {
+      const end = i === 0 || i === path.nodes.length - 1;
+      const at = end ? snapToPaths(p, path.id) : p;
+      n.x = at.x;
+      n.y = at.y;
+    }
+    return path;
+  }, undo);
+  state.selectedPath = { id: s.id, node: i };
+}
+
+/**
+ * A node inserted in the selected path where its curve passes nearest `p` – the segment split
+ * there (de Casteljau), so the curve keeps its shape – one step of undo.
+ */
+export function insertPathNode(p: Point): void {
+  changePath((path) => {
+    const lerp = (a: Point, b: Point, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    const controls = (i: number) => {
+      const a = path.nodes[i - 1]!;
+      const b = path.nodes[i]!;
+      return [a, { x: a.x + a.outX, y: a.y + a.outY }, { x: b.x + b.inX, y: b.y + b.inY }, b] as const;
+    };
+    let best = { i: 1, t: 0.5, d: Infinity };
+    for (let i = 1; i < path.nodes.length; i++) {
+      const [p0, p1, p2, p3] = controls(i);
+      for (let k = 1; k < 64; k++) {
+        const t = k / 64;
+        const q = lerp(lerp(lerp(p0, p1, t), lerp(p1, p2, t), t), lerp(lerp(p1, p2, t), lerp(p2, p3, t), t), t);
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < best.d) best = { i, t, d };
+      }
+    }
+    const { i, t } = best;
+    const [p0, p1, p2, p3] = controls(i);
+    const a = path.nodes[i - 1]!;
+    const b = path.nodes[i]!;
+    const p01 = lerp(p0, p1, t);
+    const p12 = lerp(p1, p2, t);
+    const p23 = lerp(p2, p3, t);
+    const p012 = lerp(p01, p12, t);
+    const p123 = lerp(p12, p23, t);
+    const at = lerp(p012, p123, t);
+    a.outX = p01.x - a.x;
+    a.outY = p01.y - a.y;
+    b.inX = p23.x - b.x;
+    b.inY = p23.y - b.y;
+    const own = a.w !== undefined || b.w !== undefined ? { w: (a.w ?? path.width) + ((b.w ?? path.width) - (a.w ?? path.width)) * t } : {};
+    path.nodes.splice(i, 0, { x: at.x, y: at.y, inX: p012.x - at.x, inY: p012.y - at.y, outX: p123.x - at.x, outY: p123.y - at.y, ...own });
+    return path;
+  });
+}
+
+/** Deletes the selected node – the whole path when only two are left – or the selected path; one step of undo. */
+export function deleteSelectedPathPart(): boolean {
+  const s = state.selectedPath;
+  const path = selectedPathNow();
+  if (!s || !path) return false;
+  if (s.node !== null && !path.nodes[s.node]) return false;
+  changePath((p) => {
+    if (s.node === null || p.nodes.length <= 2) return null;
+    p.nodes.splice(s.node, 1);
+    return p;
+  });
+  if (state.selectedPath) state.selectedPath = { id: s.id, node: null };
+  emit();
+  return true;
+}
+
+/** The selected node's width (cells; none: the path's) – Alt+wheel. */
+export function setPathNodeWidth(i: number, widthCells: number | null, undo: boolean): void {
+  changePath((path) => {
+    const n = path.nodes[i];
+    if (!n) return path;
+    if (widthCells === null) delete n.w;
+    else n.w = Math.max(0.25, Math.min(6, widthCells)) * state.scene.map.grid.cellWidth;
+    return path;
+  }, undo);
+}
+
+/** What the overlay shows of the selected path: its nodes and handles. */
+export function pathEditMarks(): { nodes: { x: number; y: number; outX: number; outY: number; selected: boolean }[] } | null {
+  const p = selectedPathNow();
+  if (!p || state.tool !== 'path') return null;
+  return { nodes: p.nodes.map((n, i) => ({ x: n.x, y: n.y, outX: n.outX, outY: n.outY, selected: state.selectedPath?.node === i })) };
 }
 
 /* ---------------------------------------------------------------- details: density and rolling anew (E-94) */
@@ -3558,14 +3845,16 @@ function scatterAreaShapes(sc: Scene): NonNullable<TerrainShape['scatterAreas']>
 }
 
 /** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
-function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides' | 'scatterKeyPrefix'> {
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides' | 'scatterKeyPrefix' | 'paths' | 'plazas'> {
   const areas = scatterAreaShapes(sc);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
   // A secret entrance not found shows no mouth, as a secret door shows none.
   const mouths = caveEntrancesOf(sc).filter((e) => !e.secret || e.found);
   const overrides = objectOverridesOf(sc);
+  const sampled = sampledPathsOf(sc);
   return {
+    ...(sampled.paths.length ? { paths: sampled.paths, plazas: sampled.plazas } : {}),
     ...(sc.map.storey ? { scatterKeyPrefix: scatterKeyPrefix(sc) } : {}),
     ...(overrides ? { scatterOverrides: overrides } : {}),
     ...(areas ? { scatterAreas: areas } : {}),
@@ -3601,13 +3890,13 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   const lines = structureShapes(structuresOf(scene, terrain)).walls;
   const areas = scatterAreaShapes(scene);
   const overrides = objectOverridesOf(scene);
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null]);
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene)]);
   const hit = scatterMemo.get(blocks);
   if (hit?.look === look) return hit;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, sampledPathsOf(scene).paths), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
   const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
@@ -5497,6 +5786,7 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     structures: tvStructuresOf(tv.scene),
     water: tvWaterOf(tv.scene),
     entrances: caveEntrancesOf(tv.scene),
+    paths: sampledPathsOf(tv.scene),
     scatterAreas: scatterAreaShapes(tv.scene),
     scatterOverrides: tvScatterOverridesOf(tv.scene),
   });

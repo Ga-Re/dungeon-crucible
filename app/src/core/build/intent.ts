@@ -111,6 +111,7 @@ export type Opening = z.infer<typeof openingSchema>;
 
 /** Teil B §14.2; in dungeons the ground class does what a path would. */
 export const PATH_KINDS = ['trail', 'track', 'cobblestone', 'flagstone', 'boardwalk'] as const;
+export type PathKind = (typeof PATH_KINDS)[number];
 
 /** A node of a path: its handles relative to it (none: a corner) and, if it differs, its width. */
 const pathNodeSchema = z.object({

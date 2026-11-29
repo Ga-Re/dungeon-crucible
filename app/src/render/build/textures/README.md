@@ -74,3 +74,6 @@ connected to the border and large enclosed areas of nearly pure white became tra
 The eight pictures of package b (E-94, DC-131b) were generated the same way on 2026-11-29: ivy, fern and roots hanging
 (front view, cut to their box so their top lies on a cliff's edge), reeds and cattails, and three ground decals (moss,
 leaves, puddle).
+The five path pictures (E-95, DC-132a) were generated the same way on 2026-11-29: four strips (trail, track,
+cobblestone, boardwalk) seen from above, made seamless along their length offline by a cross-fade of their ends and
+scaled to 1024 × 256 WebP, and one flagstone on a plain white background, cut out offline.

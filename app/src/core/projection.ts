@@ -22,6 +22,8 @@ import { clipWallLines, tvWallLines, type TvWallLine } from './build/wallLines';
 import { tvOpenings, type PlacedOpening } from './build/openings';
 import type { FloorChoice } from './build/floors';
 import { ROOM_FLOORS, WATER_KINDS, type WaterKind } from './build/terrainKeys';
+import { PATH_KINDS } from './build/intent';
+import { clipPaths, type PathPoint } from './build/paths';
 
 export const FRAME_VERSION = 11;
 
@@ -144,6 +146,9 @@ export const StoreyFrameSchema = z.object({
         pinned: z.array(z.object({ key: z.string().max(200), x: z.number(), y: z.number(), rotation: z.number(), scale: z.number().positive(), asset: z.string().max(60) })).max(5000),
       })
       .default({ suppressed: [], moved: [], variant: [], pinned: [] }),
+    /** Paths (E-95): their pieces inside what was explored, outside undiscovered secret areas, sampled with their widths; plazas there; no ids. */
+    paths: z.array(z.object({ kind: z.enum(PATH_KINDS), width: z.number().positive(), points: z.array(z.object({ x: z.number(), y: z.number(), w: z.number().positive(), d: z.number() })).max(20000) })).max(2000).default([]),
+    plazas: z.array(z.object({ x: z.number(), y: z.number(), r: z.number().positive() })).max(500).default([]),
     /** Cave mouths on cliffs (E-94): entrances to an underground that the players may know – not secret or found, explored, outside undiscovered secret areas; no ids. */
     caveMouths: z.array(z.object({ x: z.number(), y: z.number(), width: z.number().positive() })).max(200).default([]),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
@@ -250,6 +255,8 @@ export interface ProjectionOptions {
     variant: readonly { key: string; asset: string; at: readonly Point[] }[];
     pinned: readonly { key: string; x: number; y: number; rotation: number; scale: number; asset: string; at: readonly Point[] }[];
   } | null;
+  /** The paths sampled and their plazas (E-95), as the DM's side worked them out. */
+  paths?: { paths: readonly { kind: (typeof PATH_KINDS)[number]; width: number; points: readonly PathPoint[] }[]; plazas: readonly { x: number; y: number; r: number }[] } | null;
   /** Entrances to undergrounds on the map itself (E-94): where a cave mouth would show, whether secret and found. */
   entrances?: readonly { x: number; y: number; width: number; secret: boolean; found: boolean }[] | null;
   /** The water bodies as the DM worked them out (E-93): points spread over each (map px), its level (none: flowing), the arrows for the flow in it. */
@@ -327,6 +334,32 @@ function tvScatterOverrides(scene: Scene, o: ProjectionOptions): PlayerFrame['ma
     variant: v.variant.filter((x) => known(x.at)).slice(0, 5000).map(({ key, asset }) => ({ key, asset })),
     pinned: v.pinned.filter((x) => known(x.at)).slice(0, 5000).map(({ key, x, y, rotation, scale, asset }) => ({ key, x, y, rotation, scale, asset })),
   };
+}
+
+/** Eight points round a plaza's rim (unit circle). */
+const RIM = Array.from({ length: 8 }, (_, i) => [Math.cos((i / 8) * Math.PI * 2), Math.sin((i / 8) * Math.PI * 2)] as const);
+
+/** The TV's paths last cut, per sampled list: kept while the fog, the sight and the secret areas stay (the frame is made ten times a second). */
+const tvPathMemo = new WeakMap<object, { revealed: object; remembered: object; visible: object; locked: string; out: Pick<PlayerFrame['map'], 'paths' | 'plazas'> }>();
+
+/**
+ * Paths as the TV may know them (E-95): cut to what was explored, outside undiscovered secret
+ * areas; a plaza only where all of it is known (so it never hints at an arm still hidden).
+ */
+function tvPaths(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map'], 'paths' | 'plazas'> {
+  const p = o.paths;
+  if (!p || !p.paths.length) return { paths: [], plazas: [] };
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const lockedKey = JSON.stringify(locked);
+  const known = tvPathMemo.get(p);
+  if (known && known.revealed === scene.fog.revealed && known.remembered === scene.fog.remembered && known.visible === o.visible && known.locked === lockedKey) return known.out;
+  const open = openArea(scene.fog, o.visible);
+  const paths = clipPaths(p.paths, open, locked).slice(0, 2000).map((x) => ({ kind: x.kind, width: x.width, points: x.points.slice(0, 20000) }));
+  const shown = (x: number, y: number) => isInside(open, [x, y]) && !isInside(locked, [x, y]);
+  const plazas = p.plazas.filter((q) => shown(q.x, q.y) && RIM.every(([cx, cy]) => shown(q.x + cx * q.r, q.y + cy * q.r))).slice(0, 500);
+  const out = { paths, plazas };
+  tvPathMemo.set(p, { revealed: scene.fog.revealed, remembered: scene.fog.remembered, visible: o.visible, locked: lockedKey, out });
+  return out;
 }
 
 /** Cave mouths the TV may know (E-94): of entrances not secret or found, whose middle was explored, outside undiscovered secret areas. */
@@ -411,6 +444,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       ...tvStructures(scene, o),
       water: tvWater(scene, o),
       caveMouths: tvCaveMouths(scene, o),
+      ...tvPaths(scene, o),
       scatterAreas: tvScatterAreas(scene, o),
       scatterOverrides: tvScatterOverrides(scene, o),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockVoid: o.raster.rockVoid, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,

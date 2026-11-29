@@ -65,6 +65,7 @@ import {
   addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
   acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand, selectWaterAt, selectedWaterNow,
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
+  selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
@@ -94,6 +95,8 @@ type Drag =
   /** "Dichte" (E-94): a stroke being painted; "Neu würfeln": an area being dragged. */
   | { kind: 'detail-path'; path: Point[]; invert: boolean }
   | { kind: 'detail-rect'; a: Point; b: Point }
+  /** "Objekt" (E-94): the selected scattered object dragged. */
+  | { kind: 'scatter-move'; moved: boolean }
   | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
@@ -410,6 +413,7 @@ function DmMap() {
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
         else if (state.selectedStairId) removeStair(state.selectedStairId);
         else if (state.selectedEntrance) removeEntrance(state.selectedEntrance);
+        else if (state.selectedScatter) deleteSelectedScatter();
       }
       // A selected placed asset (Map Forge): R / Shift+R turn by 15°, + / − scale, V next variant.
       const sel = state.selectedAssetId;
@@ -420,6 +424,8 @@ function DmMap() {
         else if (e.key === '-') scalePlacedAsset(sel, 0.8);
         else if (k === 'v') cycleAssetVariant(sel);
       }
+      // A selected scattered object (E-94): V its next variant.
+      if (state.selectedScatter && !sel && e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey) cycleScatterVariant();
       // "Nebel ausblenden" (N): DM window only; the TV never changes.
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) toggleDmFog();
     };
@@ -465,6 +471,7 @@ function DmMap() {
       heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.detailCommand?.tool === 'density' ? { p: mouse.current, r: (state.detailCommand.sizeCells / 2) * cell } : null,
+      scatterMark: state.ws === 'forge' ? selectedScatterMark() : null,
       scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
       detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
@@ -640,6 +647,11 @@ function DmMap() {
         // "Dichte" / "Neu würfeln" (E-94): Alt+click removes an area; else a stroke or an area.
         const dc = state.detailCommand;
         if (!dc) return;
+        if (dc.tool === 'object') {
+          // "Objekt": the object under the pointer selected; dragged, it moves.
+          if (selectScatterAt(p)) drag.current = { kind: 'scatter-move', moved: false };
+          return;
+        }
         if (e.altKey && removeScatterAreaAt(p)) return;
         drag.current = dc.tool === 'density' ? { kind: 'detail-path', path: [p], invert: e.altKey } : { kind: 'detail-rect', a: p, b: p };
         return;
@@ -947,6 +959,9 @@ function DmMap() {
       d.moved = true;
       d.to = wallTarget(p, e.altKey, new Set(d.ends.map((x) => x.id)));
       moveWallEnds(d.ends, d.to, false);
+    } else if (d.kind === 'scatter-move') {
+      moveSelectedScatter(p, !d.moved);
+      d.moved = true;
     } else if (d.kind === 'detail-path') {
       const last = d.path[d.path.length - 1]!;
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);

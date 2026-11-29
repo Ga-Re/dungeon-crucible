@@ -1580,8 +1580,14 @@ Branch: `feature/procedural-forge-phase-0`.
   neu gewürfelte Bereiche mit eigenem Seed. Tab DETAILS mit „Dichte“ (Pinsel; Alt malt umgekehrt) und „Neu würfeln“
   (Bereich aufziehen), Alt+Klick entfernt einen Bereich, je ein Undo-Schritt; die Bereiche sind beim Werkzeug umrandet und
   beschriftet. Sichtwände folgen. TV: die Bereiche auf Erkundetes zugeschnitten (Frame `scatterAreas`, Projektionstest).
-  Geprüft: 1045 Tests, Build, Bildvergleiche, echte App. Offen in c: Overrides einzelner Objekte, Debugger, Wald,
-  Emitter, Bench.
+  Geprüft: 1045 Tests, Build, Bildvergleiche, echte App.
+  Teil 2 – einzelne Objekte (E-51): Werkzeug „Objekt“ in DETAILS wählt ein gestreutes Objekt (Ring); Löschen (Entf) bleibt
+  gelöscht, Ziehen verschiebt (an die Regel gebunden), V wechselt die Variante, „Fixieren“ friert es ein (die Regeln
+  ändern es nicht mehr), „Wie die Regeln es setzen“ nimmt alles zurück – je ein Undo-Schritt, über die stabilen
+  Schlüssel in `derived` (`suppressed`, `moved`, `variant`, `pinned`). **Regel-Debugger** in den Eigenschaften: die
+  Regel und jede ihrer Bedingungen mit dem Wert am Ort (✓, ~, ✗). Sichtwände folgen. TV: die Overrides von Objekten, die
+  im Erkundeten stehen oder dorthin gesetzt wurden (Frame `scatterOverrides`, Projektionstest). Geprüft: 1050 Tests,
+  Build, Bildvergleiche, echte App. Offen in c: Wald mit Kronendach, Emitter, Bench; verwaiste Overrides melden.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

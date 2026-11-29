@@ -12,7 +12,8 @@ import { autoGroundAt } from './autoGround';
 import { SCATTER_ASSETS } from './assets';
 import { blockFields, type BlockFields } from './fields';
 import { RULE_SETS } from './index';
-import { scatterBlock, type KeepOff, type Placed, type ScatterContext } from './scatter';
+import { inRange, scatterBlock, siteAt, type KeepOff, type Placed, type ScatterContext } from './scatter';
+import { GROUND_CLASSES } from '../terrain/groundTool';
 import { cliffObjects, type CliffRun } from './cliffRules';
 import { FORTIFIED_THICKNESS } from '../wallLines';
 
@@ -180,4 +181,34 @@ export function scatterSightWalls(byBlock: ReadonlyMap<string, readonly Placed[]
 /** The objects along `runs` (cliffs as drawn) by the rules of `input` (E-94): hanging over faces, talus at feet. */
 export function cliffRuleObjects(input: RuleInput, cache: RuleCache, runs: readonly CliffRun[]): Placed[] {
   return cliffObjects({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}) }, runs);
+}
+
+/** Why a rule put an object where it is (the rule debugger, E-94): its conditions there, each with the value found and whether it holds. */
+export interface RuleExplained {
+  readonly rule: string;
+  readonly density: number;
+  readonly checks: readonly { readonly name: string; readonly value: number | string; readonly range: string; readonly weight: number }[];
+}
+
+export function explainRule(input: RuleInput, cache: RuleCache, ruleId: string, p: { x: number; y: number }): RuleExplained | null {
+  const rule = [...RULE_SETS.values()].flatMap((s) => s.rules).find((r) => r.id === ruleId);
+  if (!rule) return null;
+  const c = toCellSpace(input.grid, p);
+  const site = siteAt({ blocks: input.blocks, fieldsOf: fieldsGetter(input, cache) }, c.x, c.y);
+  const f = site.fields as unknown as Record<string, Float32Array>;
+  const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
+  const checks = Object.entries(rule.when.fields).flatMap(([name, r]) => {
+    if (!r) return [];
+    const value = f[name]![site.o]!;
+    const range = [r.min !== undefined ? `≥ ${fmt(r.min)}` : '', r.max !== undefined ? `≤ ${fmt(r.max)}` : ''].filter(Boolean).join(' ');
+    return [{ name, value: fmt(value), range, weight: inRange(value, r) }];
+  });
+  const ground = rule.when.ground ? [{ name: 'ground', value: groundOf(site), range: rule.when.ground.join(', '), weight: rule.when.ground.includes(groundOf(site) as never) ? 1 : 0 }] : [];
+  return { rule: rule.id, density: rule.density, checks: [...checks, ...ground] };
+}
+
+function groundOf(s: ReturnType<typeof siteAt>): string {
+  const b = s.block;
+  const c = b?.planes.ground1Class[s.o] ?? 0;
+  return c && b!.planes.ground1Weight[s.o]! >= 128 ? (GROUND_CLASSES[c - 1] ?? 'auto') : 'auto';
 }

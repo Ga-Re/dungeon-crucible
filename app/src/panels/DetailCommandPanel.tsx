@@ -24,7 +24,7 @@ export function DetailCommandPanel() {
   return (
     <form className="command-panel" aria-labelledby="detail-cmd-title" onKeyDown={onKey} onSubmit={(e) => { e.preventDefault(); endDetailCommand(); }}>
       <div className="cmd-head">
-        <b id="detail-cmd-title">{t(density ? 'detail.cmd.density' : 'detail.cmd.reroll')}</b>
+        <b id="detail-cmd-title">{t(density ? 'detail.cmd.density' : c.tool === 'object' ? 'detail.cmd.object' : 'detail.cmd.reroll')}</b>
         <button type="button" className="ab-btn" title={t('start.cancel')} aria-label={t('start.cancel')} onClick={endDetailCommand}><Icon name="close" /></button>
       </div>
       <div className="cmd-body">
@@ -47,7 +47,7 @@ export function DetailCommandPanel() {
             </label>
           </>
         )}
-        <p className="hint">{t(density ? 'detail.cmd.hintDensity' : 'detail.cmd.hintReroll')}</p>
+        <p className="hint">{t(density ? 'detail.cmd.hintDensity' : c.tool === 'object' ? 'detail.cmd.hintObject' : 'detail.cmd.hintReroll')}</p>
       </div>
       <div className="cmd-buttons">
         <button type="submit" className="btn pri">{t('area.cmd.ok')}</button>

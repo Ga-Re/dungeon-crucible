@@ -84,6 +84,8 @@ export interface OverlayState {
   /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
   openingGhost?: { a: Point; b: Point } | null;
   openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: readonly Point[] }[];
+  /** The scattered object selected (E-94): a ring round it. */
+  scatterMark?: { x: number; y: number; r: number } | null;
   /** The detail tools' areas (E-94): outlined with their group and amount; a stroke being painted. */
   scatterAreas?: readonly { shape: readonly Polygon[]; label: string }[];
   detailPath?: readonly Point[] | null;
@@ -485,6 +487,16 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.restore();
   }
   if (o.scatterAreas?.length) drawScatterAreas(g, o.scatterAreas, px);
+  if (o.scatterMark) {
+    g.save();
+    g.strokeStyle = 'rgba(90,160,255,.95)';
+    g.lineWidth = 2 * px;
+    g.setLineDash([5 * px, 3 * px]);
+    g.beginPath();
+    g.arc(o.scatterMark.x, o.scatterMark.y, o.scatterMark.r, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
   if (o.detailPath && o.detailPath.length) {
     g.save();
     g.strokeStyle = 'rgba(140,220,120,.9)';

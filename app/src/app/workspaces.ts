@@ -175,6 +175,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             buttons: [
               { id: 'detail:density', icon: 'brush', label: 'tool.density' },
               { id: 'detail:reroll', icon: 'dice', label: 'tool.reroll' },
+              { id: 'detail:object', icon: 'select', label: 'tool.scatterObject' },
             ],
           },
         ],

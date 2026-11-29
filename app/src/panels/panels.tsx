@@ -19,7 +19,7 @@ import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import { otherEnd } from '../core/stairs';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setElementsLayer, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, updateStair, removeStair, setStairScene, entranceOf, updateEntrance, removeEntrance, setEntranceFound, updateWallLine, deleteSelectedWallLine, updateOpening, deleteSelectedOpening, selectedRoomNow, roomEntryOf, roomsOf, ownTerrainShown, updateSelectedRoom, updateSelectedWater, selectedWaterNow, selectedScatterNow, cycleScatterVariant, pinSelectedScatter, resetSelectedScatter, deleteSelectedScatter, setSceneVariant, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { WALL_LINE_STYLES } from '../core/build/terrainKeys';
 import { OPENING_LOOKS } from '../core/build/openings';
@@ -269,6 +269,7 @@ function MapProperties() {
   const selOpening = useStore((s) => s.selectedOpening);
   const selRoom = useStore((s) => s.selectedRoom);
   const selWater = useStore((s) => s.selectedWater);
+  const selScatter = useStore((s) => s.selectedScatter);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -305,7 +306,9 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {selWater ? (
+      {selScatter ? (
+        <ScatterProperties />
+      ) : selWater ? (
         <WaterProperties />
       ) : selOpening ? (
         <OpeningProperties id={selOpening} />
@@ -353,6 +356,41 @@ function RoomProperties() {
           <option value="">{t('room.floor.auto', { floor: t(`room.floor.${auto}` as MessageKey) })}</option>
           {ROOM_FLOORS.map((f) => <option key={f} value={f}>{t(`room.floor.${f}` as MessageKey)}</option>)}
         </select>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The scattered object selected with "Objekt" (Map Forge, E-94): what it is, why its rule put it
+ * there (the rule debugger: each condition with the value found), and delete, pin, variant, reset.
+ */
+function ScatterProperties() {
+  const { t } = useI18n();
+  useStore((s) => [s.selectedScatter, s.scene.map.intent]);
+  const sel = selectedScatterNow();
+  if (!sel) return null;
+  const { object, explained } = sel;
+  const state2 = sel.pinned ? t('scatter.pinned') : sel.moved || sel.variant ? t('scatter.changed') : t('scatter.byRule');
+  return (
+    <>
+      <div className="row"><label>{t('scatter.title')}</label><span>{t(`object.${object.asset}` as MessageKey)}</span></div>
+      <div className="row"><label>{t('scatter.state')}</label><span className="hint">{state2}</span></div>
+      {explained && (
+        <>
+          <div className="row"><label>{t('scatter.rule')}</label><span className="mono hint">{explained.rule}</span></div>
+          {explained.checks.map((c) => (
+            <div className="row" key={c.name}><label className="mono">{c.name}</label><span className="mono hint">{c.value} {c.range} {c.weight >= 1 ? '✓' : c.weight > 0 ? '~' : '✗'}</span></div>
+          ))}
+        </>
+      )}
+      <div className="row">
+        {sel.variants > 1 && <button className="btn sm" onClick={() => cycleScatterVariant()}><Icon name="next" />{t('placed.variant')}</button>}
+        <button className="btn sm" onClick={() => pinSelectedScatter(!sel.pinned)}><Icon name="lock" />{t(sel.pinned ? 'scatter.unpin' : 'scatter.pin')}</button>
+      </div>
+      <div className="row">
+        {(sel.pinned || sel.moved || sel.variant) && <button className="btn sm" onClick={() => resetSelectedScatter()}><Icon name="reset" />{t('scatter.reset')}</button>}
+        <button className="btn sm danger" onClick={() => deleteSelectedScatter()}><Icon name="trash" />{t('scatter.delete')}</button>
       </div>
     </>
   );

@@ -40,6 +40,7 @@ import { scatterTextures, type ScatterTextures } from '../build/scatterTextures'
 import { createScatterLayer } from './scatterLayer';
 import { autoGetter, cliffRuleObjects, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
 import type { Placed } from '../../core/build/rules/scatter';
+import { applyOverrides, type ObjectOverrides } from '../../core/build/rules/overrides';
 import { SUBDIVISIONS } from '../../core/build/terrain/block';
 import { fromCellSpace } from '../../core/grid';
 import { waterfalls } from '../../core/build/terrain/water';
@@ -78,6 +79,8 @@ export interface TerrainShape {
   readonly flowHints?: readonly FlowHintAt[];
   /** The density brush's areas and the areas rolled anew (E-94; map px): the DM's of the storey, the TV's cut to what it may know. */
   readonly scatterAreas?: { readonly density: NonNullable<RuleInput['regions']>; readonly reseeds: NonNullable<RuleInput['reseeds']> };
+  /** The DM's overrides of single scattered objects (E-51, E-94): the DM's all, the TV's those it may know. */
+  readonly scatterOverrides?: ObjectOverrides;
   /** Cave mouths on cliffs (E-94): entrances to undergrounds the viewer may know (map px, width). */
   readonly caveMouths?: readonly { readonly x: number; readonly y: number; readonly width: number }[];
   /** Kinds and levels of water bodies set by hand (E-93): the DM's; the TV has them in `waterLevels`. */
@@ -305,7 +308,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -538,7 +541,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
     // After the cliff lines are known: some rules go along them.
-    const setScatter = () => scatter.set(rules ? withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)) : null, scatterPictures, s.grid.cellWidth);
+    const setScatter = () => scatter.set(rules ? applyOverrides(withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)), s.scatterOverrides, s.grid) : null, scatterPictures, s.grid.cellWidth);
     // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
     const levelAt = (px: number, py: number) => {
       const b = bodies.at(px, py);

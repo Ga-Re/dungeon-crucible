@@ -316,6 +316,20 @@ describe('player projection (fail-closed)', () => {
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
 
+  it('overrides of scattered objects (E-94): only of objects standing or put where explored', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
+    const scatterOverrides = {
+      suppressed: [{ key: 'scatter:a:0_0:0', at: [{ x: 100, y: 100 }] }, { key: 'scatter:a:9_9:0', at: [{ x: 900, y: 900 }] }],
+      moved: [{ key: 'scatter:a:1_1:0', x: 900, y: 900, rotation: 0, scale: 1, at: [{ x: 200, y: 200 }, { x: 900, y: 900 }] }],
+      variant: [{ key: 'scatter:a:8_8:0', asset: 'tree-b', at: [{ x: 1000, y: 1000 }] }],
+      pinned: [{ key: 'scatter:a:2_2:0', x: 300, y: 300, rotation: 0, scale: 1, asset: 'tree-a', at: [{ x: 300, y: 300 }] }],
+    };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterOverrides });
+    expect(frame.map.scatterOverrides).toEqual({ suppressed: ['scatter:a:0_0:0'], moved: [{ key: 'scatter:a:1_1:0', x: 900, y: 900, rotation: 0, scale: 1 }], variant: [], pinned: [{ key: 'scatter:a:2_2:0', x: 300, y: 300, rotation: 0, scale: 1, asset: 'tree-a' }] });
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

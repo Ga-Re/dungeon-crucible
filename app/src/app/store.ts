@@ -62,9 +62,10 @@ import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOp
 import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
 import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
-import { keepOffOf, objectsOver, RuleCache, scatterSightWalls } from '../core/build/rules/derive';
+import { explainRule, keepOffOf, objectsOver, RuleCache, scatterSightWalls, type RuleExplained } from '../core/build/rules/derive';
+import { applyOverrides, hasOverrides, type ObjectOverrides } from '../core/build/rules/overrides';
 import { builtinObjectInfo } from './builtinObjects';
-import { builtinObjectOf } from '../core/build/rules/assets';
+import { BUILTIN_OBJECT, builtinObjectOf, objectGroupOf, OBJECT_GROUPS, SCATTER_ASSETS } from '../core/build/rules/assets';
 import type { Placed } from '../core/build/rules/scatter';
 import { applyRock, RockCache, rockLines, rockWalls, roomPoints, type RockStyle, type RoomShape } from '../core/build/terrain/rock';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
@@ -147,6 +148,8 @@ export interface AppState {
   sourceCommand: SourceCommand | null;
   /** "Dichte" and "Neu würfeln" (E-94): the tool, the group and how much, the brush's size. */
   detailCommand: DetailCommand | null;
+  /** A scattered object selected with "Objekt" (E-94): its stable key. */
+  selectedScatter: string | null;
   /** A water body selected in the Map Forge (E-93): the point it was clicked at (bodies are found by point). */
   selectedWater: Point | null;
   /** An opening selected in the Map Forge (E-92). */
@@ -315,6 +318,7 @@ function initial(): AppState {
     openingCommand: null,
     sourceCommand: null,
     detailCommand: null,
+    selectedScatter: null,
     selectedWater: null,
     selectedOpening: null,
     selectedRoom: null,
@@ -1090,7 +1094,10 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'opening') state.openingCommand = null;
   if (tool !== 'source') state.sourceCommand = null;
   if (tool !== 'water-body') state.selectedWater = null;
-  if (tool !== 'detail') state.detailCommand = null;
+  if (tool !== 'detail') {
+    state.detailCommand = null;
+    state.selectedScatter = null;
+  }
   if (tool !== 'terrain') endTerrainCommand();
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
@@ -2185,7 +2192,7 @@ export function placeOpening(p: Point): void {
 
 /* ---------------------------------------------------------------- details: density and rolling anew (E-94) */
 
-export type DetailTool = 'density' | 'reroll';
+export type DetailTool = 'density' | 'reroll' | 'object';
 export type DensityGroup = (typeof DENSITY_GROUPS)[number];
 
 export interface DetailCommand {
@@ -2227,7 +2234,7 @@ export function endDetailCommand(): void {
 }
 
 /** Sets the derived overrides' areas: unsaved. Take a step of undo before. */
-function setScatterAreas(patch: Partial<Pick<DerivedOverrides, 'regions' | 'reseeds'>>): void {
+function setScatterAreas(patch: Partial<DerivedOverrides>): void {
   const m = state.scene.map;
   const d: DerivedOverrides = { pinned: {}, suppressed: {}, moved: {}, variant: {}, regions: [], reseeds: [], ...(m.intent?.derived ?? {}), ...patch };
   const empty = !Object.keys(d.pinned).length && !Object.keys(d.suppressed).length && !Object.keys(d.moved).length && !Object.keys(d.variant).length && !d.regions.length && !d.reseeds.length;
@@ -2279,6 +2286,129 @@ export function removeScatterAreaAt(p: Point): boolean {
   if (c.tool === 'density') setScatterAreas({ regions: (d?.regions ?? []).filter((r) => r.id !== hit.id) });
   else setScatterAreas({ reseeds: (d?.reseeds ?? []).filter((r) => r.id !== hit.id) });
   return true;
+}
+
+/* ---------------------------------------------------------------- single scattered objects (E-51, E-94) */
+
+/** The scattered objects shown in the DM window (after the overrides), with their keys. */
+function shownScatter(): Placed[] {
+  const s = scatterOf(state.scene, ownTerrain());
+  return s ? [...s.shown.values()].flat() : [];
+}
+
+/** "Objekt": the scattered object at `p` – the smallest under the pointer –, selected; none there: none. */
+export function selectScatterAt(p: Point): string | null {
+  const hit = shownScatter()
+    .filter((o) => Math.hypot(o.x - p.x, o.y - p.y) < Math.max(o.size * 0.4, state.scene.map.grid.cellWidth * 0.2))
+    .sort((a, b) => a.size - b.size)[0];
+  state.selectedScatter = hit?.key ?? null;
+  emit();
+  return state.selectedScatter;
+}
+
+/** The selected scattered object as shown, what overrides it, and why its rule put it there. */
+export function selectedScatterNow(): { object: Placed; pinned: boolean; moved: boolean; variant: boolean; explained: RuleExplained | null; variants: number } | null {
+  const key = state.selectedScatter;
+  if (!key) return null;
+  const object = shownScatter().find((o) => o.key === key);
+  if (!object) return null;
+  const d = state.scene.map.intent?.derived;
+  const t = ownTerrain();
+  const s = scatterOf(state.scene, t);
+  const raw = s ? [...s.raw.values()].flat().find((o) => o.key === key) : undefined;
+  const view = JSON.stringify(terrainView(state.scene));
+  const cache = scatterCaches.get(view);
+  const explained = t && cache && raw ? explainRule({ blocks: shownTerrain(state.scene, t), grid: state.scene.map.grid, palette: t.biomePalette, stepFt: t.stepFt, rockGround: rockOf(state.scene).rockGround, seed: 1 }, cache, raw.rule, raw) : null;
+  const group = objectGroupOf(object.asset);
+  return { object, pinned: !!d?.pinned[key], moved: !!d?.moved[key], variant: !!d?.variant[key], explained, variants: group ? OBJECT_GROUPS[group]!.length : 1 };
+}
+
+/** Changes the overrides of the selected object: `change` gets them and the object – one step of undo unless `undo` is false (dragging). */
+function changeScatter(change: (d: DerivedOverrides, o: Placed) => void, undo = true): void {
+  const key = state.selectedScatter;
+  const object = key ? shownScatter().find((o) => o.key === key) : null;
+  if (!key || !object) return;
+  if (undo) checkpoint();
+  const m = state.scene.map;
+  const d: DerivedOverrides = structuredClone({ pinned: {}, suppressed: {}, moved: {}, variant: {}, regions: [], reseeds: [], ...(m.intent?.derived ?? {}) });
+  change(d, object);
+  setScatterAreas(d);
+}
+
+/** Deletes the selected scattered object: it stays gone, also when the ground changes (E-51). */
+export function deleteSelectedScatter(): boolean {
+  const key = state.selectedScatter;
+  if (!key) return false;
+  changeScatter((d) => {
+    delete d.pinned[key];
+    delete d.moved[key];
+    delete d.variant[key];
+    d.suppressed[key] = true;
+  });
+  state.selectedScatter = null;
+  emit();
+  return true;
+}
+
+/** Moves the selected scattered object to `p`, still bound to its rule (pinned: frozen there). */
+export function moveSelectedScatter(p: Point, undo: boolean): void {
+  const key = state.selectedScatter;
+  if (!key) return;
+  changeScatter((d, o) => {
+    const pin = d.pinned[key];
+    if (pin) d.pinned[key] = { ...pin, x: p.x, y: p.y };
+    else d.moved[key] = { x: p.x, y: p.y, rotation: d.moved[key]?.rotation ?? o.rotation, scale: d.moved[key]?.scale ?? 1 };
+  }, undo);
+}
+
+/** Pins the selected scattered object as it is now – the rules no longer touch it – or lets it go again. */
+export function pinSelectedScatter(on: boolean): void {
+  const key = state.selectedScatter;
+  if (!key) return;
+  changeScatter((d, o) => {
+    if (!on) {
+      delete d.pinned[key];
+      return;
+    }
+    const asset = SCATTER_ASSETS.find((a) => a.id === o.asset);
+    d.pinned[key] = { x: o.x, y: o.y, rotation: o.rotation, scale: asset ? o.size / (asset.cells * state.scene.map.grid.cellWidth) : 1, assetPath: `${BUILTIN_OBJECT}${o.asset}` };
+    delete d.moved[key];
+    delete d.variant[key];
+  });
+}
+
+/** The next variant of the selected scattered object's group (V). */
+export function cycleScatterVariant(): void {
+  const key = state.selectedScatter;
+  if (!key) return;
+  changeScatter((d, o) => {
+    const group = objectGroupOf(o.asset);
+    if (!group) return;
+    const ids = OBJECT_GROUPS[group]!;
+    const next = ids[(ids.indexOf(o.asset) + 1) % ids.length]!;
+    const pin = d.pinned[key];
+    if (pin) d.pinned[key] = { ...pin, assetPath: `${BUILTIN_OBJECT}${next}`, variant: undefined };
+    else d.variant[key] = next;
+  });
+}
+
+/** The selected scattered object back as the rules put it. */
+export function resetSelectedScatter(): void {
+  const key = state.selectedScatter;
+  if (!key) return;
+  changeScatter((d) => {
+    delete d.pinned[key];
+    delete d.moved[key];
+    delete d.variant[key];
+    delete d.suppressed[key];
+  });
+}
+
+/** The selected scattered object for the overlay: where and how large. */
+export function selectedScatterMark(): { x: number; y: number; r: number } | null {
+  const key = state.selectedScatter;
+  const o = key ? shownScatter().find((x) => x.key === key) : null;
+  return o ? { x: o.x, y: o.y, r: Math.max(o.size * 0.4, state.scene.map.grid.cellWidth * 0.25) } : null;
 }
 
 /** What the DM's overlay outlines of the detail tool's areas on the storey shown. */
@@ -3399,13 +3529,15 @@ function scatterAreaShapes(sc: Scene): NonNullable<TerrainShape['scatterAreas']>
 }
 
 /** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
-function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas'> {
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides'> {
   const areas = scatterAreaShapes(sc);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
   // A secret entrance not found shows no mouth, as a secret door shows none.
   const mouths = caveEntrancesOf(sc).filter((e) => !e.secret || e.found);
+  const overrides = objectOverridesOf(sc);
   return {
+    ...(overrides ? { scatterOverrides: overrides } : {}),
     ...(areas ? { scatterAreas: areas } : {}),
     ...(mouths.length ? { caveMouths: mouths.map((e) => ({ x: e.x, y: e.y, width: e.width })) } : {}),
     ...(hints.length ? { flowHints: hints.map((h) => ({ x: h.x, y: h.y, angle: h.angle })) } : {}),
@@ -3414,7 +3546,7 @@ function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings'
 }
 
 const NO_WALLS: readonly Wall[] = [];
-const scatterMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; walls: readonly Wall[] }>();
+const scatterMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { look: string; raw: ReadonlyMap<string, readonly Placed[]>; shown: ReadonlyMap<string, readonly Placed[]>; walls: readonly Wall[] }>();
 const scatterCaches = new Map<string, RuleCache>();
 
 /**
@@ -3422,22 +3554,59 @@ const scatterCaches = new Map<string, RuleCache>();
  * shows – drawn maps only; the same list while blocks and look stay.
  */
 function scatterWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
-  if (!terrain || !scene.map.drawn) return NO_WALLS;
+  const s = scatterOf(scene, terrain);
+  return s ? s.walls : NO_WALLS;
+}
+
+/**
+ * What the rules scatter on the terrain `scene` shows (E-94) – drawn maps only: by block before
+ * the DM's overrides (`raw`) and after (`shown`), and the walls of sight of what is shown. Kept
+ * while blocks and look stay.
+ */
+function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyMap<string, readonly Placed[]>; shown: ReadonlyMap<string, readonly Placed[]>; walls: readonly Wall[] } | null {
+  if (!terrain || !scene.map.drawn) return null;
   const blocks = shownTerrain(scene, terrain);
   const area = mapArea(scene);
   const rock = rockOf(scene).rockGround;
   const lines = structureShapes(structuresOf(scene, terrain)).walls;
   const areas = scatterAreaShapes(scene);
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas]);
+  const overrides = objectOverridesOf(scene);
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null]);
   const hit = scatterMemo.get(blocks);
-  if (hit?.look === look) return hit.walls;
+  if (hit?.look === look) return hit;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
   const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
-  const walls = scatterSightWalls(objectsOver(input, cache, area, false));
-  scatterMemo.set(blocks, { look, walls });
-  return walls;
+  const raw = objectsOver(input, cache, area, false);
+  const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
+  const out = { look, raw, shown, walls: scatterSightWalls(shown) };
+  scatterMemo.set(blocks, out);
+  return out;
+}
+
+/** The overrides of the TV's scene (E-94) with where each object stands – before and after – for the projection to cut them to what was explored. */
+function tvScatterOverridesOf(sc: Scene): ProjectionOptions['scatterOverrides'] {
+  const o = objectOverridesOf(sc);
+  const s = o ? scatterOf(sc, tvTerrainNow()) : null;
+  if (!o || !s) return null;
+  const at = new Map<string, Placed>();
+  for (const objects of s.raw.values()) for (const x of objects) at.set(x.key, x);
+  const where = (key: string, also?: { x: number; y: number }) => [...(at.get(key) ? [{ x: at.get(key)!.x, y: at.get(key)!.y }] : []), ...(also ? [also] : [])];
+  return {
+    suppressed: Object.keys(o.suppressed).map((key) => ({ key, at: where(key) })),
+    moved: Object.entries(o.moved).map(([key, m]) => ({ key, x: m.x, y: m.y, rotation: m.rotation, scale: m.scale, at: where(key, m) })),
+    variant: Object.entries(o.variant).map(([key, asset]) => ({ key, asset, at: where(key) })),
+    pinned: Object.entries(o.pinned).map(([key, p]) => ({ key, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, asset: (p.variant ?? p.assetPath.replace('builtin:object/', '')), at: [{ x: p.x, y: p.y }] })),
+  };
+}
+
+/** The DM's overrides of single scattered objects on the map (E-51, E-94); none: null. */
+function objectOverridesOf(scene: Scene): ObjectOverrides | null {
+  const d = scene.map.intent?.derived;
+  if (!d) return null;
+  const o = { pinned: d.pinned, suppressed: d.suppressed, moved: d.moved, variant: d.variant };
+  return hasOverrides(o) ? o : null;
 }
 
 /** One-way walls per shown blocks and grid (kept with the blocks); segments per view, so storeys never push each other out. */
@@ -5284,6 +5453,7 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     water: tvWaterOf(tv.scene),
     entrances: caveEntrancesOf(tv.scene),
     scatterAreas: scatterAreaShapes(tv.scene),
+    scatterOverrides: tvScatterOverridesOf(tv.scene),
   });
 }
 

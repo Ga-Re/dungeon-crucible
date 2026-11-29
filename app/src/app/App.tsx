@@ -209,6 +209,7 @@ function Ribbon() {
       case 'terrain:waterBody': return startWaterBodyTool();
       case 'detail:density': return startDetailCommand('density');
       case 'detail:reroll': return startDetailCommand('reroll');
+      case 'detail:object': return startDetailCommand('object');
       case 'wallline:draw': return startWallLineCommand();
       case 'opening:place': return startOpeningCommand();
       case 'toggle:heightLines': return setHeightLines(!flags.heightLines);

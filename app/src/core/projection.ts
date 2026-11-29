@@ -135,6 +135,15 @@ export const StoreyFrameSchema = z.object({
         reseeds: z.array(z.object({ shape: z.array(polygonSchema).max(500), seed: z.number().int() })).max(500),
       })
       .default({ density: [], reseeds: [] }),
+    /** Overrides of single scattered objects (E-51, E-94): those of objects standing (or put) where it was explored; keys, no ids. */
+    scatterOverrides: z
+      .object({
+        suppressed: z.array(z.string().max(200)).max(5000),
+        moved: z.array(z.object({ key: z.string().max(200), x: z.number(), y: z.number(), rotation: z.number(), scale: z.number().positive() })).max(5000),
+        variant: z.array(z.object({ key: z.string().max(200), asset: z.string().max(60) })).max(5000),
+        pinned: z.array(z.object({ key: z.string().max(200), x: z.number(), y: z.number(), rotation: z.number(), scale: z.number().positive(), asset: z.string().max(60) })).max(5000),
+      })
+      .default({ suppressed: [], moved: [], variant: [], pinned: [] }),
     /** Cave mouths on cliffs (E-94): entrances to an underground that the players may know – not secret or found, explored, outside undiscovered secret areas; no ids. */
     caveMouths: z.array(z.object({ x: z.number(), y: z.number(), width: z.number().positive() })).max(200).default([]),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
@@ -234,6 +243,13 @@ export interface ProjectionOptions {
   structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[]; floors: readonly FloorChoice[] } | null;
   /** The density brush's areas and the areas rolled anew on the storey shown (E-94; map px). */
   scatterAreas?: { density: readonly { shape: readonly Polygon[]; group?: string; rule?: string; factor: number }[]; reseeds: readonly { shape: readonly Polygon[]; seed: number }[] } | null;
+  /** The DM's overrides of scattered objects (E-94), each with where its object stands (and is put). */
+  scatterOverrides?: {
+    suppressed: readonly { key: string; at: readonly Point[] }[];
+    moved: readonly { key: string; x: number; y: number; rotation: number; scale: number; at: readonly Point[] }[];
+    variant: readonly { key: string; asset: string; at: readonly Point[] }[];
+    pinned: readonly { key: string; x: number; y: number; rotation: number; scale: number; asset: string; at: readonly Point[] }[];
+  } | null;
   /** Entrances to undergrounds on the map itself (E-94): where a cave mouth would show, whether secret and found. */
   entrances?: readonly { x: number; y: number; width: number; secret: boolean; found: boolean }[] | null;
   /** The water bodies as the DM worked them out (E-93): points spread over each (map px), its level (none: flowing), the arrows for the flow in it. */
@@ -292,6 +308,23 @@ function tvScatterAreas(scene: Scene, o: ProjectionOptions): PlayerFrame['map'][
       const shape = cut(r.shape);
       return shape.length ? [{ shape, seed: r.seed }] : [];
     }),
+  };
+}
+
+/** Overrides of scattered objects the TV may know (E-94): of those standing or put where it was explored, outside undiscovered secret areas. */
+function tvScatterOverrides(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['scatterOverrides'] {
+  const v = o.scatterOverrides;
+  const none = { suppressed: [], moved: [], variant: [], pinned: [] };
+  if (!v) return none;
+  const open = openArea(scene.fog, o.visible);
+  if (!open.length) return none;
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const known = (at: readonly Point[]) => at.some((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]));
+  return {
+    suppressed: v.suppressed.filter((x) => known(x.at)).map((x) => x.key),
+    moved: v.moved.filter((x) => known(x.at)).map(({ key, x, y, rotation, scale }) => ({ key, x, y, rotation, scale })),
+    variant: v.variant.filter((x) => known(x.at)).map(({ key, asset }) => ({ key, asset })),
+    pinned: v.pinned.filter((x) => known(x.at)).map(({ key, x, y, rotation, scale, asset }) => ({ key, x, y, rotation, scale, asset })),
   };
 }
 
@@ -378,6 +411,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       water: tvWater(scene, o),
       caveMouths: tvCaveMouths(scene, o),
       scatterAreas: tvScatterAreas(scene, o),
+      scatterOverrides: tvScatterOverrides(scene, o),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockVoid: o.raster.rockVoid, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
       ...(scene.map.look?.crop || scene.map.look?.adjust ? { look: { ...(scene.map.look.crop ? { crop: { ...scene.map.look.crop } } : {}), ...(scene.map.look.adjust ? { adjust: { ...scene.map.look.adjust } } : {}) } } : {}),
     },

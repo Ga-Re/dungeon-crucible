@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
+import { selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, cycleScatterVariant, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
 import { newSceneOnMap, saveCampaign } from './campaign';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
@@ -94,5 +94,36 @@ describe('scattered objects (E-94)', () => {
     startDetailCommand('reroll');
     expect(addReseed({ x: 0, y: 0 }, { x: 10 * cell, y: 10 * cell })).not.toBeNull();
     expect(state.scene.map.intent?.derived?.reseeds).toHaveLength(1);
+  });
+
+  it('"Objekt": a tree selected tells its rule; moved, its walls go along; its variant changed; pinned; deleted it stays gone; reset brings it back', async () => {
+    const scene = createSampleScene();
+    files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    const wallsOf = (key: string) => sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith(`${key}~`));
+    const tree = sightWalls(state.scene, terrainOf(MAP)).find((w) => w.id.startsWith('scatter:temperate.tree:'))!;
+    const key = tree.id.split('~')[0]!;
+    const at = { x: (tree.x1 + tree.x2) / 2, y: (tree.y1 + tree.y2) / 2 };
+    startDetailCommand('object');
+    expect(selectScatterAt(at)).toBe(key);
+    const sel = selectedScatterNow()!;
+    expect(sel.explained?.rule).toBe('temperate.tree');
+    expect(sel.explained?.checks.some((c) => c.name === 'slope')).toBe(true);
+    moveSelectedScatter({ x: at.x + 500, y: at.y }, true);
+    expect(Math.abs(wallsOf(key)[0]!.x1 - at.x - 500)).toBeLessThan(40);
+    cycleScatterVariant();
+    expect(selectedScatterNow()!.variant).toBe(true);
+    pinSelectedScatter(true);
+    expect(state.scene.map.intent?.derived?.pinned[key]).toBeTruthy();
+    expect(state.scene.map.intent?.derived?.moved[key]).toBeUndefined();
+    expect(deleteSelectedScatter()).toBe(true);
+    expect(wallsOf(key)).toEqual([]);
+    expect(state.scene.map.intent?.derived?.suppressed[key]).toBe(true);
+    undo();
+    expect(state.scene.map.intent?.derived?.pinned[key]).toBeTruthy();
+    state.selectedScatter = key;
+    resetSelectedScatter();
+    expect(state.scene.map.intent?.derived).toBeUndefined();
   });
 });

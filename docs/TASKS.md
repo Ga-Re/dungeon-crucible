@@ -1604,7 +1604,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Nachtrag (DM 2026-11-29): große Objekte nur von Hand (E-94); der automatische Wald und sein Klang entfallen, die
   Dichte-Gruppe „Bäume“ ebenso; gestreut wird nur noch Kleinkram, nichts Gestreutes blockiert die Sicht. 1054 Tests.
   **Abgenommen vom DM (2026-11-29).** Bench am TV in 4K: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
-- **DC-132 Wege und Übergänge** (E-63, E-95): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter,
+- ✓ **DC-132 Wege und Übergänge** (E-63, E-95): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter,
   Brücke, Steg, Furt; Ribbon-Tab WEGE.
   Aufgeteilt in zwei Pakete nach E-95: a) Wege; b) Übergänge an Klippen und Wasser. Ausweich-Routing später.
   Branch `feature/procedural-forge-phase-5`.
@@ -1634,7 +1634,8 @@ Branch: `feature/procedural-forge-phase-0`.
   draußen im Wasser beginnt; ein Übergang ohne Länge (aus einer Datei) öffnet keine Sicht und fängt keine Klicks; der TV
   bekommt nur Stile, die er kennt. Geprüft: 1075 Tests, Build mit
   Tisch-Bundle-Prüfung, 35 Bildvergleiche (neu: Übergänge, Übergänge nah), echte App (Vorschläge per Mausklick
-  übernommen). **Abgenommen vom DM (2026-11-29).** Offen: Bench in 4K am TV.
+  übernommen). **Abgenommen vom DM (2026-11-29).**
+  Bench am TV in 4K: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,
   Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;

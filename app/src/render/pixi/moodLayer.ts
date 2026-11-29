@@ -24,10 +24,11 @@ out vec2 vWorld;
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
+uniform vec2 uMaskScale;
 void main() {
   mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((mvp * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
-  vUV = aUV;
+  vUV = aUV * uMaskScale;
   vWorld = aPosition;
 }`;
 
@@ -100,15 +101,27 @@ export function createMoodLayer(): MoodLayer {
     uClouds: { value: 0, type: 'f32' },
     uCell: { value: 100, type: 'f32' },
     uTime: { value: 0, type: 'f32' },
+    uMaskScale: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
   });
   let drifting = false;
-  let builtFor: { size: string; lit: LitMask | null } | null = null;
-  const drop = () => {
-    mesh?.destroy();
-    mesh = null;
+  /** The size the mesh was built for, and the mask it shows: a new lighting swaps the mask only. */
+  let builtSize = '';
+  let shownLit: LitMask | null | undefined;
+  const dropTexture = () => {
     texture?.destroy(true);
     texture = null;
-    builtFor = null;
+    shownLit = undefined;
+  };
+  const drop = () => {
+    // Pixi 8 leaves a mesh's geometry and shader behind: freed with it.
+    if (mesh) {
+      mesh.geometry.destroy(true);
+      mesh.shader?.destroy();
+      mesh.destroy();
+    }
+    mesh = null;
+    builtSize = '';
+    dropTexture();
   };
   return {
     view,
@@ -120,25 +133,37 @@ export function createMoodLayer(): MoodLayer {
         drifting = false;
         return;
       }
-      const sizeKey = `${size.width}x${size.height}`;
-      if (!mesh || !builtFor || builtFor.size !== sizeKey || builtFor.lit !== lit) {
-        drop();
+      if (shownLit !== lit) {
+        const old = texture;
         texture = lit ? maskTextureOf(lit) : unlitTexture();
+        shownLit = lit;
         // The mask covers its own texels: its far edge may lie a little beyond the map's.
-        const u = lit ? size.width / (lit.width * lit.texel) : 1;
-        const v = lit ? size.height / (lit.height * lit.texel) : 1;
+        const scale = mood.uniforms.uMaskScale as Float32Array;
+        scale[0] = lit ? size.width / (lit.width * lit.texel) : 1;
+        scale[1] = lit ? size.height / (lit.height * lit.texel) : 1;
+        // Swapped in before the old one goes: a texture destroyed while bound leaves the shader a hole.
+        if (mesh) mesh.shader!.resources['uMask'] = texture.source;
+        old?.destroy(true);
+      }
+      const sizeKey = `${size.width}x${size.height}`;
+      if (!mesh || builtSize !== sizeKey) {
+        if (mesh) {
+          mesh.geometry.destroy(true);
+          mesh.shader?.destroy();
+          mesh.destroy();
+        }
         const geometry = new Geometry({
           attributes: {
             aPosition: new Float32Array([0, 0, size.width, 0, size.width, size.height, 0, size.height]),
-            aUV: new Float32Array([0, 0, u, 0, u, v, 0, v]),
+            aUV: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
           },
           indexBuffer: new Uint32Array([0, 1, 2, 0, 2, 3]),
         });
-        const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT }, resources: { uMask: texture.source, mood } });
+        const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT }, resources: { uMask: texture!.source, mood } });
         mesh = new Mesh({ geometry, shader });
         mesh.blendMode = 'multiply';
         view.addChild(mesh);
-        builtFor = { size: sizeKey, lit };
+        builtSize = sizeKey;
       }
       const u = mood.uniforms.uTint as Float32Array;
       u[0] = tint[0];

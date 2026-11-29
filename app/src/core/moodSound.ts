@@ -10,21 +10,25 @@ import type { SoundSource } from './scene';
 import { BLOCK_POINTS, SUBDIVISIONS, type RasterBlock } from './build/terrain/block';
 import type { Mood } from './build/intent';
 
-/** How many steps above the map's lowest ground a block's highest must stand for wind (20 ft at 10 ft steps). */
+/** How many steps above the map's usual ground a block's highest must stand for wind (20 ft at 10 ft steps). */
 const WIND_RISE = 2;
 /** How much of a block the high ground must cover: four cells. */
 const WIND_POINTS = 4 * SUBDIVISIONS * SUBDIVISIONS;
 
-/** Wind over the high open ground: per block with high ground, at its middle; louder the higher, and in rain or snow. */
+/**
+ * Wind over the high open ground: per block with high ground, at its middle; louder the higher, and
+ * in rain or snow. High against the map's usual ground (its most common step), so a single pit does
+ * not make the land around it a height.
+ */
 export function windSources(blocks: ReadonlyMap<string, RasterBlock>, grid: GridConfig, stepFt: number, weather: Mood['weather']): SoundSource[] {
-  let lowest = Infinity;
+  const counts = new Map<number, number>();
   const tops: { key: string; bx: number; by: number; top: number; sx: number; sy: number; n: number }[] = [];
   for (const [key, b] of blocks) {
     const steps = b.planes.step;
     let top = -Infinity;
     for (let i = 0; i < steps.length; i++) {
       const v = steps[i]!;
-      if (v < lowest) lowest = v;
+      counts.set(v, (counts.get(v) ?? 0) + 1);
       if (v > top) top = v;
     }
     const [bx, by] = key.split('_').map(Number) as [number, number];
@@ -39,9 +43,17 @@ export function windSources(blocks: ReadonlyMap<string, RasterBlock>, grid: Grid
     }
     tops.push({ key, bx, by, top, sx, sy, n });
   }
+  let usual = 0;
+  let most = -1;
+  for (const [v, n] of counts) {
+    if (n > most || (n === most && v < usual)) {
+      usual = v;
+      most = n;
+    }
+  }
   const loud = weather === 'rain' || weather === 'snow' ? 1.5 : 1;
   return tops.flatMap((t) => {
-    const rise = t.top - lowest;
+    const rise = t.top - usual;
     if (rise < WIND_RISE || t.n < WIND_POINTS) return [];
     const px = t.bx * BLOCK_POINTS + t.sx / t.n;
     const py = t.by * BLOCK_POINTS + t.sy / t.n;

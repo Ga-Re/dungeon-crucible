@@ -1757,8 +1757,18 @@ Branch: `feature/procedural-forge-phase-0`.
     - Echte App: Abend, Nacht, Regen, Winter, Panel.
     - Vergleichsbild im Ordner Testbilder (`dc134-stimmung`).
     - Bench-Szene unter Nacht, Regen, Dunst und Wolken.
+  - **Nach dem Review:**
+    - Stimmungsfarbe und Atmosphäre liegen auch auf Karten mit verschobenem Ursprung richtig.
+    - Sonnenhöhe und Lichtrichtung wirken beim Loslassen des Reglers (jeder Zwischenwert hätte Schummerung und
+      Schatten neu gerechnet und den TV ruckeln lassen); Dunst und Wolken folgen dem Regler live. Ein Regler gibt
+      einen Rückgängig-Schritt je Griff oder Tastendruck, ein Klick ohne Änderung keinen.
+    - Unter der Erde (Untergeschoss, Felskarte) kein Wetter, keine Wolken, keine Jahreszeit – weder im Bild noch im
+      Klang; der Dunst bleibt als Höhlennebel. Das Panel behält die Werte der Karte.
+    - Wind misst die Höhe vom üblichen Boden der Karte (häufigste Stufe), nicht vom tiefsten Punkt: eine einzelne
+      Grube macht das Land ringsum nicht windig.
+    - Die Stimmungsebene wird nur bei neuer Größe neu gebaut, sonst tauscht sie die Lichtmaske; Geometrie und
+      Shader werden freigegeben.
   - Offen:
-    - Review.
     - Test durch den DM.
     - Bench in 4K.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).

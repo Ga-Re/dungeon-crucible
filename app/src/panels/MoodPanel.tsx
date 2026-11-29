@@ -2,9 +2,11 @@
  * The mood (E-71, E-97) as a dock panel: in the Map Forge the map's, in a scene its own over the
  * map's ("wie Karte" goes back to it) – time of day, the sun's height, season, weather, haze and
  * clouds; in the Map Forge also where the light falls from. Only the look: a night on a map lit
- * by day says that sight still goes by daylight. Changes show at once, on the TV too; a slider is
- * one step of undo from where it was grabbed.
+ * by day says that sight still goes by daylight. Haze and clouds change while their slider moves,
+ * on the TV too; the sun's height and the light's direction when it is let go (they bake the
+ * terrain's light and shadow anew). A slider moved is one step of undo.
  */
+import { useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
@@ -31,21 +33,36 @@ function Choice<T extends string>({ label, all, value, name, onPick }: { label: 
   );
 }
 
-/** A slider whose change shows at once; grabbed, it is one step of undo. */
-function Slider({ label, value, min, max, step, shown, onChange }: { label: string; value: number; min: number; max: number; step: number; shown: string; onChange: (v: number) => void }) {
+/**
+ * A slider of the mood: one step of undo per grab or key press that changes it (taken at its first
+ * change, so a click that moves nothing makes none). `live`: every change goes out while it moves;
+ * else it is held here and goes out when let go.
+ */
+function Slider({ label, value, min, max, step, shown, live, onChange }: { label: string; value: number; min: number; max: number; step: number; shown: (v: number) => string; live: boolean; onChange: (v: number, final: boolean) => void }) {
+  const [held, setHeld] = useState<number | null>(null);
+  // From grab to let go: 'armed' until the first change takes the step of undo, then 'taken' (a held key repeats its keydown).
+  const grab = useRef<'idle' | 'armed' | 'taken'>('idle');
+  useEffect(() => setHeld(null), [value]);
+  const arm = () => {
+    if (grab.current === 'idle') grab.current = 'armed';
+  };
+  const change = (v: number) => {
+    if (grab.current === 'armed') {
+      grab.current = 'taken';
+      checkpoint('history.mood');
+    }
+    if (live) onChange(v, false);
+    else setHeld(v);
+  };
+  const release = () => {
+    grab.current = 'idle';
+    if (!live && held !== null && held !== value) onChange(held, false);
+  };
+  const v = held ?? value;
   return (
     <label className="cmd-field">
-      <span>{label} <span className="mono hint">{shown}</span></span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onPointerDown={() => checkpoint('history.mood')}
-        onKeyDown={(e) => e.key.startsWith('Arrow') && checkpoint('history.mood')}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
+      <span>{label} <span className="mono hint">{shown(v)}</span></span>
+      <input type="range" min={min} max={max} step={step} value={v} onPointerDown={arm} onKeyDown={arm} onChange={(e) => change(Number(e.target.value))} onPointerUp={release} onKeyUp={release} onBlur={release} />
     </label>
   );
 }
@@ -68,15 +85,15 @@ export function MoodPanel() {
       )}
       <Choice label="mood.time" all={TIMES} value={m.timeOfDay ?? 'noon'} name={(x) => `mood.time.${x}` as MessageKey} onPick={(timeOfDay) => set({ timeOfDay })} />
       {(look.night || m.timeOfDay === 'twilight') && lit && <p className="hint warn-text">{t('mood.nightOnLitMap')}</p>}
-      <Slider label={t('mood.sun')} value={look.sunElevation} min={5} max={90} step={1} shown={`${look.sunElevation}°`} onChange={(v) => set({ sunElevation: v }, false)} />
+      <Slider label={t('mood.sun')} value={look.sunElevation} min={5} max={90} step={1} shown={(v) => `${v}°`} live={false} onChange={(v, final) => set({ sunElevation: v }, final)} />
       {m.sunElevation !== undefined && (
         <button type="button" className="btn sm" onClick={() => set({ sunElevation: undefined })}>{t('mood.sunByTime')}</button>
       )}
-      {forge && <Slider label={t('mood.lightFrom')} value={lightAngle} min={0} max={359} step={1} shown={`${lightAngle}°`} onChange={(v) => setLightAngle(v, false)} />}
+      {forge && <Slider label={t('mood.lightFrom')} value={lightAngle} min={0} max={359} step={1} shown={(v) => `${v}°`} live={false} onChange={(v, final) => setLightAngle(v, final)} />}
       <Choice label="mood.season" all={SEASONS} value={m.season ?? 'summer'} name={(x) => `mood.season.${x}` as MessageKey} onPick={(season) => set({ season })} />
       <Choice label="mood.weather" all={WEATHERS} value={m.weather ?? 'clear'} name={(x) => `mood.weather.${x}` as MessageKey} onPick={(weather) => set({ weather })} />
-      <Slider label={t('mood.haze')} value={m.haze ?? 0} min={0} max={1} step={0.05} shown={`${Math.round((m.haze ?? 0) * 100)} %`} onChange={(v) => set({ haze: v }, false)} />
-      <Slider label={t('mood.clouds')} value={m.clouds ?? 0} min={0} max={1} step={0.05} shown={`${Math.round((m.clouds ?? 0) * 100)} %`} onChange={(v) => set({ clouds: v }, false)} />
+      <Slider label={t('mood.haze')} value={m.haze ?? 0} min={0} max={1} step={0.05} shown={(v) => `${Math.round(v * 100)} %`} live onChange={(v, final) => set({ haze: v }, final)} />
+      <Slider label={t('mood.clouds')} value={m.clouds ?? 0} min={0} max={1} step={0.05} shown={(v) => `${Math.round(v * 100)} %`} live onChange={(v, final) => set({ clouds: v }, final)} />
       <p className="hint">{t('mood.hint')}</p>
     </div>
   );

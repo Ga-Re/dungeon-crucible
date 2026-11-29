@@ -22,6 +22,13 @@ describe('wind', () => {
     // Rain or snow make it louder.
     expect(windSources(shownStack(t, 'map', []), grid, 10, 'rain')[0]!.volume).toBeGreaterThan(w!.volume);
   });
+
+  it('measures from the usual ground: a single pit does not make the flat land around it windy', () => {
+    const pit: [number, number, number][] = [];
+    for (let y = 20; y < 30; y++) for (let x = 20; x < 30; x++) pit.push([x, y, -3]);
+    const t = setPoints(emptyTerrain(['temperate']), 'map', 'step', pit);
+    expect(windSources(shownStack(t, 'map', []), grid, 10, undefined)).toEqual([]);
+  });
 });
 
 describe('forest', () => {

@@ -96,7 +96,12 @@ export function createSnowCover(): SnowCover {
   let mask: Texture | null = null;
   let key = '';
   const drop = () => {
-    mesh?.destroy();
+    // Pixi 8 leaves a mesh's geometry and shader behind: freed with it.
+    if (mesh) {
+      mesh.geometry.destroy(true);
+      mesh.shader?.destroy();
+      mesh.destroy();
+    }
     mesh = null;
     mask?.destroy(true);
     mask = null;

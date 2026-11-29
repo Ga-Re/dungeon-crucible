@@ -780,7 +780,8 @@ export async function createRenderer(
     memoryInput = rawMemory && { ...rawMemory, clear: shiftPolygons(rawMemory.clear, origin) };
     lightInput = shiftLighting(rawLight, origin);
     gridInput = shiftGrid(rawGrid, origin);
-    for (const layer of [fogHost, memoryLayer, lightLayer, gridLayer]) layer.position.set(origin.x, origin.y);
+    // The mood's light and the atmosphere lie over the map's own area too (E-97): they follow its origin.
+    for (const layer of [fogHost, memoryLayer, lightLayer, gridLayer, moodLayer.view, atmosphere.view]) layer.position.set(origin.x, origin.y);
     map?.position.set(origin.x, origin.y);
   };
   let fog: Container | null = null;

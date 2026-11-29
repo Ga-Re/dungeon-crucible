@@ -73,7 +73,7 @@ import {
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
   acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
-  clearSelection, moodOf, beginStamp, moveStamp, endStamp, isPrefabPath, setPlacing, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
+  clearSelection, shownMoodOf, beginStamp, moveStamp, endStamp, isPrefabPath, setPlacing, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -252,7 +252,7 @@ function DmMap() {
       // The terrain's ground and cliffs (E-87); the same blocks again build nothing.
       r.setTerrain(terrainShape());
       // The mood (E-97): the map's in the Map Forge, the scene's own over it in a scene.
-      const look = moodLook(moodOf(sc));
+      const look = moodLook(shownMoodOf(sc));
       r.setMood(look, { cell: sc.map.grid.cellWidth, animated: sc.map.waterAnimated });
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);

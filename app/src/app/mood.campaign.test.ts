@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, loadScene, newCampaign, newSceneOnMap, openMapTab, reloadCampaign, resetScene, saveCampaign } from './campaign';
-import { moodOf, moodSoundsOf, placeAsset, produceFrame, rainOf, resetSceneMood, setLeakCheck, setMood, setSourceLevel, setTvScene, setWorkspace, soundListeners, soundView, state, terrainShape, undo, updateLeakCheck, withSceneLevels } from './store';
+import { moodOf, moodSoundsOf, placeAsset, produceFrame, rainOf, resetSceneMood, shownMoodOf, setLeakCheck, setMood, setSourceLevel, setTvScene, setWorkspace, soundListeners, soundView, state, terrainShape, undo, updateLeakCheck, withSceneLevels } from './store';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
 import { emptyTerrain, encodeTerrain, EncodeCache } from '../core/build/terrain/state';
@@ -30,13 +30,25 @@ afterEach(async () => {
   delete window.dc;
 });
 
-async function open() {
-  files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(createSampleScene(), DRAWN_RESOURCE, 'map'), name: 'Mood', terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
+async function open(rockGround = false) {
+  files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(createSampleScene(), DRAWN_RESOURCE, 'map'), name: 'Mood', ...(rockGround ? { rockGround: true } : {}), terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
   await newCampaign('C', false);
   await openMapTab(MAP);
 }
 
 describe('the mood (E-97)', () => {
+  it('under the ground no weather, clouds or season are drawn or heard; the haze stays; the panel keeps them', async () => {
+    await open(true);
+    setMood({ timeOfDay: 'evening', season: 'winter', weather: 'rain', clouds: 0.6, haze: 0.4 });
+    expect(moodOf(state.scene)).toMatchObject({ season: 'winter', weather: 'rain', clouds: 0.6 });
+    expect(shownMoodOf(state.scene)).toEqual({ timeOfDay: 'evening', haze: 0.4 });
+    const shape = terrainShape()!;
+    expect(shape.snowCover).toBeFalsy();
+    expect(shape.rain).toBeFalsy();
+    expect(shape.season).toBeFalsy();
+    expect(rainOf(state.scene)).toBeNull();
+  });
+
   it('the Map Forge sets the map\'s; the sun sinks with the evening; one step of undo', async () => {
     await open();
     setMood({ timeOfDay: 'evening', season: 'autumn' });

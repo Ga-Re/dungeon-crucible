@@ -1717,6 +1717,50 @@ Branch: `feature/procedural-forge-phase-0`.
   - Offen: Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
 - **DC-134 Stimmung und Klang** (E-71, E-72, E-97): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur. Ein Paket nach E-97, Branch `feature/procedural-forge-phase-7`.
+  ◐ **Stimmung und Klang**:
+  - **Stimmung** (Karte `mood`, Szene v15 mit eigener `mood` darüber, Migration 14 → 15 Identität):
+    - Panel „Stimmung“ in Kartenschmiede (Karte, dazu die Lichtrichtung) und Orchestrator (Szene, „Wie Karte“).
+    - Tageszeit (Morgen, Mittag, Abend, Dämmerung, Nacht) setzt Sonnenhöhe, Lichtfarbe und Helligkeit; die
+      Sonnenhöhe lässt sich auch von Hand setzen.
+    - Live am TV, nur die Optik. Nacht auf einer hellen Karte zeigt einen Hinweis.
+  - **Licht:**
+    - Die Sonnenhöhe wirkt auf Schummerung, Schattenwurf, Wandschatten und Asset-Schatten (bei tiefer Sonne
+      länger).
+    - Die Stimmungsfarbe liegt über Karte und Assets, unter Licht, Figuren und Nebel. Wo Lichter leuchten, weicht
+      sie: Nachts tragen die Lichter die Szene. Baumkronen über den Figuren werden mit getönt. Videokarten
+      bleiben ohne Stimmungsfarbe.
+  - **Atmosphäre:**
+    - Wolkenschatten ziehen mit dem Wind.
+    - Dunst in Bänken (nachts bläulich), sparsame Regenstreifen und Schneeflocken – über den Figuren, unter dem
+      Nebel.
+    - Regen: Ringe auf dem Wasser, Boden etwas dunkler.
+    - Alles bewegt sich, solange „bewegt sich“ der Karte an ist; der Schalter kommt jetzt auch im TV an.
+  - **Jahreszeit:**
+    - Gras, Moos, Laub und die gestreuten Pflanzen werden eingefärbt.
+    - Im Winter (und bei Schneefall) liegt der Schnee des Winter-Bioms auf offenem Boden, fleckig. Wege, Wasser,
+      Böden in Räumen und Klippen bleiben frei.
+    - Im Winter friert stehendes Wasser, in jedem Biom.
+    - Die Streuung folgt der Jahreszeit: Frühling mehr Blumen, Herbst Laub und Pilze, Winter kaum Grün. Es wird
+      nur ausgedünnt, was bleibt, steht, wo es stand. DM und TV rechnen gleich.
+  - **Klang** (E-72):
+    - Wind über hohem, offenem Gelände (bei Regen und Schnee lauter, nicht unter der Erde).
+    - Wald, wo drei oder mehr Bäume beieinanderstehen.
+    - Tropfen in Höhlen (Felskarten, Untergrund).
+    - Regen überall, in gebauten Räumen gedämpft.
+    - Feste Schlüssel aus der Lage. Im Panel „Kartenklänge“ unter „Von der Karte“ mit Lautstärke und Stumm je
+      Szene (`soundLevels`).
+    - In der Kartenschmiede hört die Testfigur der Leck-Prüfung (E-43).
+    - Sumpf, Nachtklänge und Raumton erst mit eigenen Loops (eigene Aufgabe).
+  - **Geprüft:**
+    - Tests: Kern; Kampagne für Stimmung und Klang.
+    - Build; 41 Bildvergleiche (neu: Morgen, Abend, Nacht, Regen, Schnee, Herbst).
+    - Echte App: Abend, Nacht, Regen, Winter, Panel.
+    - Vergleichsbild im Ordner Testbilder (`dc134-stimmung`).
+    - Bench-Szene unter Nacht, Regen, Dunst und Wolken.
+  - Offen:
+    - Review.
+    - Test durch den DM.
+    - Bench in 4K.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).
 - **DC-136 Haus-Generator im Asset-Editor** (E-64).
 - **DC-137 Weitere Biome, Generator neu, Stil-Modell** (E-66, E-69, E-75): Dungeon/Höhle, Sumpf, Wüste, Winter;

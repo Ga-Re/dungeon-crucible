@@ -8,7 +8,7 @@ import type { Point } from '../core/geometry';
 import { fromCellSpace, gridFromBox, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig } from '../core/grid';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions, type StoreyFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
-import { isSoundRef } from '../core/sound';
+import { hearingPoints, isSoundRef } from '../core/sound';
 import { findLeaks, type Leak } from '../core/leaks';
 import { storeyFootprint, storeysShown, undergroundOf, UNDERGROUND_FADE_S } from '../core/storeyShape';
 import { otherEnd, stairAt } from '../core/stairs';
@@ -23,6 +23,8 @@ import { rollDice, type RollResult } from '../core/rules/dice';
 import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
 import { placementCovers, placementLights } from '../core/cover';
+import { effectiveMood, moodLook, moodTerrain } from '../core/mood';
+import { dripSources, forestSources, rainHearing, windSources } from '../core/moodSound';
 import { PREFAB_SUFFIX, instanceAnchor, instanceAssets, instanceOutline, instanceTurn, prefabFromClip, prefabRaster, withInstances, type Prefab } from '../core/prefab';
 import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type GroundDisc, type SiteFacts } from '../core/assetEffects';
 import { biomeSlot, siteAt } from '../core/build/rules/scatter';
@@ -62,7 +64,7 @@ import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import { blockKeyOf, localPoint, pointAt, POINT_CHANNELS, SUBDIVISIONS, type RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, type Mood, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -3582,7 +3584,7 @@ function foundWaterOf(sc: Scene, terrain: TerrainState, blocks: ReadonlyMap<stri
     const [px, py] = supportPointAt(grid, e);
     return { px, py, ...(e.kind ? { kind: e.kind } : {}), ...(e.levelFt !== undefined ? { levelFt: e.levelFt } : {}) };
   });
-  const cold = winterAt(blocks, grid, terrain.biomePalette);
+  const cold = winterAt(blocks, grid, terrain.biomePalette, shownMoodOf(sc).season);
   return findWater({ blocks, missingIsUnknown: false }, terrain.stepFt, flowHintsOf(sc).map((h) => flowArrow(grid, h)), { settings, ...(cold ? { cold } : {}) });
 }
 
@@ -3593,7 +3595,7 @@ function ownWater(): FoundWater | null {
   const t = ownTerrain();
   if (!t) return null;
   const blocks = shownTerrain(state.scene, t);
-  const key = JSON.stringify([t.stepFt, state.scene.map.grid, flowHintsOf(state.scene), waterSettingsOf(state.scene), t.biomePalette]);
+  const key = JSON.stringify([t.stepFt, state.scene.map.grid, flowHintsOf(state.scene), waterSettingsOf(state.scene), t.biomePalette, shownMoodOf(state.scene).season ?? null]);
   if (bodyMemo?.blocks !== blocks || bodyMemo.key !== key) bodyMemo = { blocks, key, found: foundWaterOf(state.scene, t, blocks) };
   return bodyMemo.found;
 }
@@ -4370,6 +4372,75 @@ export interface AssetInfo {
   requires?: AssetSidecar['requires'];
 }
 
+/* ---------- Mood (E-71, E-97) ---------- */
+
+/** The mood `scene` shows: the map's, the scene's own fields over it. */
+export function moodOf(scene: Scene): Mood {
+  return effectiveMood(scene.map.intent?.mood, scene.moodOverride);
+}
+
+/**
+ * The mood `scene` is drawn and heard with (E-97): under the ground no weather, clouds or season
+ * (no sky there); the haze stays, as a cave's mist. The panel edits `moodOf`.
+ */
+export function shownMoodOf(scene: Scene): Mood {
+  const m = moodOf(scene);
+  if (!undergroundScene(scene)) return m;
+  const { weather: _w, clouds: _c, season: _s, ...rest } = m;
+  return rest;
+}
+
+/**
+ * Changes the mood (E-97): in the Map Forge the map's, in a scene its own over the map's (only the
+ * fields it sets). `undefined` for a field takes it out (the map's or the default counts again).
+ * `final` false while a slider moves: no step of undo yet.
+ */
+export function setMood(patch: Partial<Record<keyof Mood, Mood[keyof Mood] | undefined>>, final = true): void {
+  const sc = state.scene;
+  if (final) checkpoint('history.mood');
+  const merge = (m: Mood | undefined): Mood | undefined => {
+    const next: Record<string, unknown> = { ...(m ?? {}) };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+    }
+    return Object.keys(next).length ? (next as Mood) : undefined;
+  };
+  if (state.layer === 'map') {
+    const mood = merge(sc.map.intent?.mood);
+    const { mood: _old, ...rest } = sc.map.intent ?? {};
+    sc.map.intent = { ...rest, ...(mood ? { mood } : {}) };
+  } else {
+    const mood = merge(sc.moodOverride);
+    if (mood) sc.moodOverride = mood;
+    else delete sc.moodOverride;
+  }
+  viewVersion++;
+  markDirty();
+  emit();
+}
+
+/** "Wie Karte" (E-97): the scene's own mood goes, the map's counts. */
+export function resetSceneMood(): void {
+  const sc = state.scene;
+  if (state.layer === 'map' || !sc.moodOverride) return;
+  checkpoint('history.mood');
+  delete sc.moodOverride;
+  viewVersion++;
+  markDirty();
+  emit();
+}
+
+/** The map's light direction (E-35, E-71): where the light falls towards, in degrees; one step of undo when `final`. */
+export function setLightAngle(deg: number, final = true): void {
+  if (state.layer !== 'map') return;
+  if (final) checkpoint('history.mood');
+  state.scene.map.lightAngle = ((Math.round(deg) % 360) + 360) % 360;
+  viewVersion++;
+  markDirty();
+  emit();
+}
+
 /* ---------- Prefab instances (E-65, E-96) ---------- */
 
 /** The instances on the storey shown that the Map Forge may change (their layer neither hidden nor locked). */
@@ -4956,6 +5027,7 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     perspective: sc.map.intent?.cliffPerspective ?? BAND_PER_10_FT,
     erosion: sc.map.intent?.erosionEdges ?? true,
     lightAngle: sc.map.lightAngle,
+    ...moodTerrain(moodLook(shownMoodOf(sc))),
     ...rockOf(sc),
     ...structureShapes(structuresOf(sc, terrain)),
     ...floorShapes(sc, terrain),
@@ -5065,13 +5137,14 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   const overrides = objectOverridesOf(scene);
   const crossings = crossingShapesOf(scene, terrain);
   const footprints = footprintsOf(scene);
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings, footprints]);
+  const season = moodTerrain(moodLook(shownMoodOf(scene))).season;
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings, footprints, season ?? null]);
   const hit = scatterMemo.get(blocks);
   if (hit?.look === look) return hit;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)], footprints), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)], footprints), keyPrefix: scatterKeyPrefix(scene), ...(season ? { season } : {}), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
   const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
@@ -6719,27 +6792,109 @@ export function setMapSoundsMuted(muted: boolean): void {
   emit();
 }
 
+/** Whether `scene` lies under the ground: an underground storey, or a map of solid rock (no wind, no rain). */
+function undergroundScene(scene: Scene): boolean {
+  const here = scene.map.storey ? (scene.map.storeys ?? []).find((x) => x.id === scene.map.storey) : undefined;
+  return (here ? here.level < 0 : false) || rockOf(scene).rockGround;
+}
+
+/** Per blocks a few results by key: the DM's scene and the TV's may share blocks with different weather or trees. */
+const moodSoundMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, Map<string, { rooms: FoundRooms | null; sounds: SoundSource[] }>>();
+const MOOD_SOUND_KEYS = 4;
+
 /**
- * The scene whose map sounds play (E-37, DM 2026-11-26): the TV's – also while another tab is
- * prepared or the Map Forge is open, as the soundboard does (E-30); without one, the scene open
- * in the Orchestrator. Null: none.
+ * Sources the map makes of itself besides its water (E-97): wind over high open ground (not under
+ * the ground), a forest where trees stand together, drips in caves (under the ground or in a map of
+ * solid rock) – kept while blocks, rooms, trees and weather stay.
  */
+export function moodSoundsOf(scene: Scene): readonly SoundSource[] {
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  const grid = scene.map.grid;
+  const trees = shownPlacements(scene).filter((a) => builtinObjectOf(a.assetPath)?.tags.includes('tree')).map((a) => ({ x: a.x, y: a.y }));
+  const blocks = terrain ? shownTerrain(scene, terrain) : NO_BLOCKS;
+  const under = undergroundScene(scene);
+  // Rooms only matter for the drips, which are only under the ground.
+  const rooms = terrain && under ? roomsOf(scene, terrain) : null;
+  const weather = shownMoodOf(scene).weather;
+  const key = JSON.stringify([trees, weather ?? null, under, grid, terrain?.stepFt ?? 10]);
+  const memo = moodSoundMemo.get(blocks) ?? new Map<string, { rooms: FoundRooms | null; sounds: SoundSource[] }>();
+  moodSoundMemo.set(blocks, memo);
+  const hit = memo.get(key);
+  if (hit && hit.rooms === rooms) return hit.sounds;
+  const sounds = [
+    ...(terrain && !under ? windSources(blocks, grid, terrain.stepFt, weather) : []),
+    ...forestSources(trees, grid),
+    // Drips in the hollows of rock only: on open ground the "rooms" are land between barriers.
+    ...(rooms ? dripSources(rooms.rooms, grid) : []),
+  ].map((x) => (scene.map.storey ? { ...x, storey: scene.map.storey } : x));
+  memo.delete(key);
+  memo.set(key, { rooms, sounds });
+  if (memo.size > MOOD_SOUND_KEYS) memo.delete(memo.keys().next().value!);
+  return sounds;
+}
+
+/** The rain heard everywhere while it rains in `scene` (E-97): muffled when every listener is inside a built room; none underground. */
+export function rainOf(scene: Scene): { gain: number; muffle: number } | null {
+  const weather = shownMoodOf(scene).weather;
+  if (weather !== 'rain') return null;
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  const rooms = terrain ? roomsOf(scene, terrain) : null;
+  const level = scene.derivedLevels?.['rain'];
+  // Inside: in a built room (on open ground the "rooms" are land between barriers, open to the sky).
+  const heard = rainHearing(weather, soundListeners(scene).map((p) => rooms?.at(p)?.style === 'built'), undergroundScene(scene));
+  return heard && level !== undefined ? { ...heard, gain: heard.gain * level } : heard;
+}
+
+/** Who listens in `scene`: the player characters (E-37); in the Map Forge the test figure (E-43). */
+export function soundListeners(scene: Scene): Point[] {
+  const figure = state.leakCheck?.figure;
+  if (scene === state.scene && state.layer === 'map' && figure) return [figure];
+  return hearingPoints(scene);
+}
+
+/** Derived sources with the scene's own levels on them (E-97). */
+export function withSceneLevels(scene: Scene, sources: readonly SoundSource[]): SoundSource[] {
+  const levels = scene.derivedLevels;
+  return sources.map((x) => (levels?.[x.id] === undefined ? x : { ...x, level: levels[x.id] }));
+}
+
 /**
- * The sounds of the water in `scene` (E-72, E-93): derived sources with fixed keys – waterfalls,
- * brooks, lakes – worked out from its terrain (the TV's scene: the TV's map) and kept while its
- * blocks and settings stay. Scenes regulate them with DC-134.
+ * Sets a source's level in this scene (DC-104c, E-97): a placed one's own, or one the map makes of
+ * itself by its key (`rain` for the rain); `null` gives a derived one back its own level. One step of undo.
  */
+export function setSourceLevel(id: string, level: number | null): void {
+  if (state.layer === 'map') return;
+  const sc = state.scene;
+  if (sc.sounds.some((q) => q.id === id)) {
+    if (level !== null) setSoundLevel(id, level);
+    return;
+  }
+  checkpoint();
+  const next = { ...(sc.derivedLevels ?? {}) };
+  if (level === null) delete next[id];
+  else next[id] = Math.max(0, Math.min(1, level));
+  if (Object.keys(next).length) sc.derivedLevels = next;
+  else delete sc.derivedLevels;
+  markDirty();
+  emit();
+}
+
 /** The sounds the placed assets `scene` shows make (E-96): sources by placement (`<id>:sound`), never on the TV. */
 export function assetSoundsOf(scene: Scene): readonly SoundSource[] {
   return placementSounds(shownPlacements(scene), state.assetInfo);
 }
 
+/**
+ * The sounds of the water in `scene` (E-72, E-93): derived sources with fixed keys – waterfalls,
+ * brooks, lakes – worked out from its terrain (the TV's scene: the TV's map) and kept while its
+ * blocks and settings stay; scenes set their levels (E-97).
+ */
 export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
   const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
   if (!terrain) return [];
   const blocks = shownTerrain(scene, terrain);
   if (!blocks.size) return [];
-  const key = JSON.stringify([terrain.stepFt, scene.map.grid, flowHintsOf(scene), waterSettingsOf(scene), terrain.biomePalette]);
+  const key = JSON.stringify([terrain.stepFt, scene.map.grid, flowHintsOf(scene), waterSettingsOf(scene), terrain.biomePalette, shownMoodOf(scene).season ?? null]);
   const hit = waterSoundMemo.get(blocks);
   if (hit?.key === key) return hit.sounds;
   const found = foundWaterOf(scene, terrain, blocks);
@@ -6767,7 +6922,9 @@ const soundCliffCache = new CliffCache();
 export function soundView(): Scene | null {
   const tv = tvView();
   if (tv) return tv.scene;
-  return state.ws === 'play' && state.layer !== 'map' && state.mapDoc ? state.scene : null;
+  if (state.ws === 'play' && state.layer !== 'map' && state.mapDoc) return state.scene;
+  // Listening in the Map Forge (E-43, E-97): where the test figure stands.
+  return state.ws === 'forge' && state.layer === 'map' && state.leakCheck?.figure ? state.scene : null;
 }
 
 /**
@@ -7148,8 +7305,9 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     lights: tv.lights,
     // Only the scene's shown placements: assets it hides never reach the TV.
     // Houses as switched in the scene (E-29); the TV never sees through a roof.
-    assets: assetShapes(drawnPlacements(shownPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }, tv.scene.map.lightAngle),
+    assets: assetShapes(drawnPlacements(shownPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }, tv.scene.map.lightAngle, moodLook(shownMoodOf(tv.scene)).sunElevation),
     footprints: footprintsOf(tv.scene),
+    mood: shownMoodOf(tv.scene),
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     raster,
@@ -7175,7 +7333,7 @@ function tvWaterOf(sc: Scene): ProjectionOptions['water'] {
   const blocks = shownTerrain(sc, terrain);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
-  const key = JSON.stringify([terrain.stepFt, sc.map.grid, hints, settings, terrain.biomePalette]);
+  const key = JSON.stringify([terrain.stepFt, sc.map.grid, hints, settings, terrain.biomePalette, shownMoodOf(sc).season ?? null]);
   const hit = waterMemo.get(blocks);
   if (hit?.key === key) return hit.out;
   const found = foundWaterOf(sc, terrain, blocks);

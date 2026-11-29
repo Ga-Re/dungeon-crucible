@@ -21,7 +21,7 @@ export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' |
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 1,
   map: 18,
-  scene: 14,
+  scene: 15,
   creature: 1,
   asset: 4,
   object: 1,
@@ -139,6 +139,8 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
     12: (doc) => omitFromSceneDrawings(doc, [...RETIRED_OF_SCENE_DRAWINGS, 'hidden']),
     // Version 14 (E-92, A.8) adds where stairs lead on to another scene: nowhere yet.
     13: (doc) => doc,
+    // Version 15 (E-97) adds a scene's own mood: none yet, the map's counts.
+    14: (doc) => doc,
   },
   creature: {},
   // The first asset format (variants with props, never used by files) → E-27 (DC-040).

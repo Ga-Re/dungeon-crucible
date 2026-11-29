@@ -112,12 +112,12 @@ export interface MixEntry {
 
 /**
  * What the map plays now: its sound everywhere and every shown source at its level; `walls`:
- * those sight uses (drawn walls included), which damp the sources behind them.
+ * those sight uses (drawn walls included), which damp the sources behind them; `at`: who listens
+ * (the player characters; the test figure in the Map Forge, E-43).
  */
-export function mapSoundMix(scene: Pick<Scene, 'map' | 'sounds' | 'tokens' | 'table' | 'ambientOverride'>, walls: readonly Wall[] = []): MixEntry[] {
+export function mapSoundMix(scene: Pick<Scene, 'map' | 'sounds' | 'tokens' | 'table' | 'ambientOverride'>, walls: readonly Wall[] = [], at: readonly Point[] = hearingPoints(scene)): MixEntry[] {
   const g = scene.map.grid;
   const ftPx = g.cellWidth / g.feetPerCell;
-  const at = hearingPoints(scene);
   const out: MixEntry[] = [];
   // The scene's own sound everywhere, or silence, before the map's (DC-104c).
   const amb = scene.ambientOverride === 'none' ? undefined : (scene.ambientOverride ?? scene.map.ambientSound);

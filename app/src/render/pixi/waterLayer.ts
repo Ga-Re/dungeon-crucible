@@ -53,6 +53,8 @@ export interface WaterInput {
   readonly settings?: readonly WaterSettingAt[];
   /** The map's biomes by palette place: standing water freezes in Winter. */
   readonly palette?: readonly (string | null)[];
+  /** The season (E-97): in winter standing water freezes everywhere. */
+  readonly season?: string;
 }
 
 /** An arrow for the flow: where (map px) and which way (degrees in map coordinates). */
@@ -70,13 +72,13 @@ export interface WaterBodies {
 }
 
 /** The bodies of `input`'s blocks with the DM's levels where given (`levels`): what both the water and the shading go by. */
-export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'levels' | 'grid' | 'flowHints' | 'settings' | 'palette'>): WaterBodies {
+export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'levels' | 'grid' | 'flowHints' | 'settings' | 'palette' | 'season'>): WaterBodies {
   const arrows = (input.flowHints ?? []).map((h) => flowArrow(input.grid, h));
   const settings = (input.settings ?? []).map((st) => {
     const [px, py] = supportPointAt(input.grid, st);
     return { px, py, ...(st.kind ? { kind: st.kind } : {}), ...(st.levelFt !== undefined ? { levelFt: st.levelFt } : {}) };
   });
-  const cold = input.palette ? winterAt(input.source.blocks, input.grid, input.palette) : undefined;
+  const cold = input.palette ? winterAt(input.source.blocks, input.grid, input.palette, input.season) : undefined;
   const found = findWater(input.source, input.stepFt, arrows, { settings, ...(cold ? { cold } : {}) });
   const levels = new Map<number, { levelFt: number | null; flowing: boolean; kind: WaterKind }>();
   for (const l of input.levels ?? []) {
@@ -129,6 +131,7 @@ uniform vec4 uHemWidths;
 uniform vec2 uOrigin;
 uniform float uCell;
 uniform float uTime;
+uniform float uRain;
 uniform vec2 uLight;
 uniform vec4 uArea;
 out vec4 finalColor;
@@ -263,6 +266,15 @@ void main() {
   c *= mix(0.95, 0.92, flowing) + mix(0.1, 0.16, flowing) * wave;
   float glint = smoothstep(0.55, 0.95, dot(normalize(grad + 1e-4), -uLight)) * smoothstep(0.02, 0.12, length(grad));
   c += vec3(0.85, 0.92, 1.0) * glint * 0.08;
+  // Rain (E-97): rings spreading on the water, each at its own time, sparse.
+  if (uRain > 0.0) {
+    vec2 q = w * 2.0;
+    vec2 id = floor(q);
+    float phase = fract(uTime * 0.9 + h(id));
+    vec2 at = id + 0.3 + 0.4 * vec2(h(id + 3.1), h(id + 7.7));
+    float ring = smoothstep(0.045, 0.0, abs(length(q - at) - phase * 0.45)) * (1.0 - phase) * step(h(id + 1.3), 0.6 * uRain);
+    c += vec3(0.85, 0.9, 1.0) * ring * 0.35;
+  }
   // Foam along the shore: a narrow, frayed hem that moves; on flowing water streaks of flecks.
   float edge = 1.0 - smoothstep(0.0, 0.3, shore);
   float foam = edge * smoothstep(0.62 - edge * 0.45, 0.72 - edge * 0.45, froth) + flowing * smoothstep(0.6, 0.72, froth) * (0.25 + 0.45 * flowSpeed);
@@ -302,6 +314,8 @@ export interface WaterLayer {
   set(input: WaterInput | null, bodies?: WaterBodies, textures?: WaterTextures | null): boolean;
   /** Moves the waves to `seconds`; true while there is water to move. */
   setTime(seconds: number): boolean;
+  /** How hard it rains (0…1, E-97): rings on the water. */
+  setRain(amount: number): void;
   destroy(): void;
 }
 
@@ -316,6 +330,8 @@ export function createWaterLayer(): WaterLayer {
   const view = new Container();
   const kept = new Map<string, Kept>();
   const shaders: Shader[] = [];
+  /** How hard it rains (E-97): new blocks' shaders start with it. */
+  let rain = 0;
   let shownKey = '';
   let shownBlocks: ReadonlyMap<string, RasterBlock> | null = null;
 
@@ -342,7 +358,7 @@ export function createWaterLayer(): WaterLayer {
   return {
     view,
     set(input, given, textures) {
-      const key = input ? JSON.stringify([!!textures, input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.source.missingIsUnknown]) : '';
+      const key = input ? JSON.stringify([!!textures, input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.season ?? null, input.source.missingIsUnknown]) : '';
       if (key === shownKey && input?.source.blocks === shownBlocks) return false;
       shownKey = key;
       shownBlocks = input?.source.blocks ?? null;
@@ -422,7 +438,7 @@ export function createWaterLayer(): WaterLayer {
             uHem1: hemOf(1).source,
             uHem2: hemOf(2).source,
             uHem3: hemOf(3).source,
-            waterUniforms: { uHemWidths: { value: [0, 1, 2, 3].map((i) => (k.biomes && textures && input.palette?.[i] ? hemCells(input.palette[i] as TerrainBiome) : 0)), type: 'vec4<f32>' }, uOrigin: { value: [bx * BLOCK_POINTS, by * BLOCK_POINTS], type: 'vec2<f32>' }, uCell: { value: cell, type: 'f32' }, uTime: { value: 0, type: 'f32' }, uLight: { value: [Math.cos(a), Math.sin(a)], type: 'vec2<f32>' }, uArea: { value: area, type: 'vec4<f32>' } },
+            waterUniforms: { uHemWidths: { value: [0, 1, 2, 3].map((i) => (k.biomes && textures && input.palette?.[i] ? hemCells(input.palette[i] as TerrainBiome) : 0)), type: 'vec4<f32>' }, uOrigin: { value: [bx * BLOCK_POINTS, by * BLOCK_POINTS], type: 'vec2<f32>' }, uCell: { value: cell, type: 'f32' }, uTime: { value: 0, type: 'f32' }, uRain: { value: rain, type: 'f32' }, uLight: { value: [Math.cos(a), Math.sin(a)], type: 'vec2<f32>' }, uArea: { value: area, type: 'vec4<f32>' } },
           },
         });
         shaders.push(shader);
@@ -433,6 +449,10 @@ export function createWaterLayer(): WaterLayer {
     setTime(seconds) {
       for (const s of shaders) (s.resources['waterUniforms'] as { uniforms: { uTime: number } }).uniforms.uTime = seconds;
       return shaders.length > 0;
+    },
+    setRain(amount) {
+      rain = amount;
+      for (const s of shaders) (s.resources['waterUniforms'] as { uniforms: { uRain: number } }).uniforms.uRain = amount;
     },
     destroy() {
       clear();

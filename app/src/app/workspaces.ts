@@ -22,7 +22,7 @@ export interface RibbonTab {
 
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
-  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history';
+  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'mood';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -237,7 +237,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
       },
       fogTools,
     ],
-    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog'], bottom: ['log', 'history'] },
+    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog', 'mood'], bottom: ['log', 'history'] },
   },
   vault: {
     id: 'vault',
@@ -340,7 +340,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'assets', 'fog'],
-      right: ['initiative', 'party', 'mapSound', 'table'],
+      right: ['initiative', 'party', 'mapSound', 'mood', 'table'],
       bottom: ['sound', 'dice', 'log'],
       floating: [{ id: 'preview', width: 360, height: 260 }],
     },
@@ -369,4 +369,5 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   party: 'panel.party',
   mapSound: 'panel.mapSound',
   history: 'panel.history',
+  mood: 'panel.mood',
 };

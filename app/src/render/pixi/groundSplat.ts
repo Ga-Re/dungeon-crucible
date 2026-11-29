@@ -31,7 +31,13 @@ export interface GroundInput {
    * blocks around: a block is built again when any of those changes there.
    */
   readonly auto?: { readonly at: (px: number, py: number) => ReadonlyMap<number, number>; readonly blocks: ReadonlyMap<string, RasterBlock> };
+  /** What the season does to what grows (E-97): multiplied onto grassy grounds and green classes; none: as drawn. */
+  readonly foliage?: readonly [number, number, number];
 }
+
+/** What grows and takes the season's colour: these classes, and the own ground of these biomes. */
+const GREEN_CLASSES: ReadonlySet<string> = new Set(['grass', 'tallgrass', 'moss', 'leaves']);
+const GREEN_BIOMES: ReadonlySet<TerrainBiome> = new Set(['temperate', 'swamp']);
 
 /** The blocks a block's ground reads with Auto by the fields: two around it. */
 function wideKeys(bx: number, by: number): string[] {
@@ -76,6 +82,8 @@ uniform float uClassMask;
 uniform float uBiomeMask;
 uniform vec4 uSlot;
 uniform vec4 uCum;
+uniform float uGreen;
+uniform vec3 uFoliage;
 out vec4 finalColor;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -116,6 +124,8 @@ void main() {
     if (a > 0.0) c = mix(c, variant, smoothstep(0.4, 0.6, fbm(vWorld / (uCell * 6.0) + uSeed * 0.37 + 17.0)));
   }
   if (a <= 0.0) discard;
+  // What grows takes the season's colour (E-97).
+  c *= mix(vec3(1.0), uFoliage, uGreen);
   finalColor = vec4(c * a, a);
 }`;
 
@@ -130,8 +140,9 @@ function quad(corners: readonly { x: number; y: number }[]): Geometry {
   });
 }
 
-function layer(geometry: Geometry, surface: Surface, cell: number, opts: { weights?: Texture; biomes?: Texture; slot?: number; seed: number }): Layer {
+function layer(geometry: Geometry, surface: Surface, cell: number, season: UniformGroup, opts: { weights?: Texture; biomes?: Texture; slot?: number; seed: number; green: boolean }): Layer {
   const uniforms = new UniformGroup({
+    uGreen: { value: opts.green ? 1 : 0, type: 'f32' },
     uTile: { value: surface.tileCells * cell, type: 'f32' },
     uCell: { value: cell, type: 'f32' },
     uSeed: { value: opts.seed, type: 'f32' },
@@ -145,7 +156,7 @@ function layer(geometry: Geometry, surface: Surface, cell: number, opts: { weigh
   const blank = surface.texture.source;
   const shader = Shader.from({
     gl: { vertex: VERTEX, fragment: FRAGMENT },
-    resources: { uTex: surface.texture.source, uVar: surface.variant?.source ?? blank, uWeights: opts.weights?.source ?? blank, uBiomes: opts.biomes?.source ?? blank, ground: uniforms },
+    resources: { uTex: surface.texture.source, uVar: surface.variant?.source ?? blank, uWeights: opts.weights?.source ?? blank, uBiomes: opts.biomes?.source ?? blank, ground: uniforms, season },
   });
   return new Mesh({ geometry, shader, texture: surface.texture });
 }
@@ -180,6 +191,8 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
   view.addChild(base, blocks);
   const built = new Map<string, Built>();
   let lookKey = '';
+  // The season's colour, one for every layer of this ground: a new season changes no layer.
+  const season = new UniformGroup({ uFoliage: { value: new Float32Array([1, 1, 1]), type: 'vec3<f32>' } });
 
   const drop = (b: Built) => {
     blocks.removeChild(b.view);
@@ -214,7 +227,7 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
     for (const slot of input.overPicture ? [] : [...g.slots].sort()) {
       const biome = input.palette[slot];
       const tex = biome ? input.textures.get(biome) : undefined;
-      if (tex) out.addChild(layer(quad(corners), tex.ground, cell, { biomes, slot, seed: 3 + slot }));
+      if (tex) out.addChild(layer(quad(corners), tex.ground, cell, season, { biomes, slot, seed: 3 + slot, green: GREEN_BIOMES.has(biome!) }));
     }
     // Painted classes by number, each over what lies below; in the first biome whole, in the others
     // over it by their share – a class the biome lacks shows its Auto there.
@@ -226,7 +239,7 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
       for (const slot of [0, ...[...g.slots].sort()]) {
         const biome = input.palette[slot];
         const surface = biome && BIOME_CLASSES[biome].includes(cls) ? input.textures.get(biome)?.classes.get(cls) : undefined;
-        if (surface) out.addChild(layer(quad(corners), surface, cell, { weights: w, biomes: slot ? biomes : undefined, slot, seed: 11 + id * 7 }));
+        if (surface) out.addChild(layer(quad(corners), surface, cell, season, { weights: w, biomes: slot ? biomes : undefined, slot, seed: 11 + id * 7, green: GREEN_CLASSES.has(cls) }));
       }
     }
     blocks.addChild(out);
@@ -241,6 +254,12 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
         lookKey = '';
         return;
       }
+      const f = input.foliage ?? [1, 1, 1];
+      const u = season.uniforms.uFoliage as Float32Array;
+      if (u[0] !== f[0] || u[1] !== f[1] || u[2] !== f[2]) {
+        u.set(f);
+        season.update();
+      }
       const key = JSON.stringify([input.grid, input.palette, input.area, input.overPicture, !!input.auto]);
       if (key !== lookKey) {
         clearAll();
@@ -254,7 +273,7 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
             { x: a.x + a.width, y: a.y + a.height },
             { x: a.x, y: a.y + a.height },
           ];
-          base.addChild(layer(quad(corners), first.ground, input.grid.cellWidth, { seed: 1 }));
+          base.addChild(layer(quad(corners), first.ground, input.grid.cellWidth, season, { seed: 1, green: GREEN_BIOMES.has(input.palette[0]!) }));
         }
       }
       // A block's data reads its neighbours: the blocks around a painted one are drawn too, so its

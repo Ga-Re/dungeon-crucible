@@ -1,4 +1,5 @@
 /** Runtime scene model used by the DM window. Never sent to the table as a whole. */
+import type { Mood } from './build/intent';
 import type { Point, Segment } from './geometry';
 import type { GridConfig, DisplaySpec } from './grid';
 import type { FogEffect, LevelFog, Polygon } from './poly/types';
@@ -288,6 +289,13 @@ export interface Scene {
   tvStorey?: string;
   /** This scene's sound everywhere instead of the map's, or "none" (E-37); missing: the map's. */
   ambientOverride?: { sound: string; volume: number } | 'none';
+  /** The scene's own mood over the map's (E-97): only the fields it changes; none: the map's. */
+  moodOverride?: Mood;
+  /**
+   * The scene's levels of sources the map makes of itself (E-72, E-97: water, wind, forest, drips,
+   * rain, placed assets' sounds), by their key; 0: silent. Not listed: as worked out.
+   */
+  derivedLevels?: Record<string, number>;
   ambient: AmbientLight;
   /** Polygon fog in map pixels (Dungeon-Manager's model): revealed and remembered. */
   fog: LevelFog;

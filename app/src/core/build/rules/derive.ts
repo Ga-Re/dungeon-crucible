@@ -34,6 +34,8 @@ export interface RuleInput {
   /** The density brush's areas and the areas rolled anew (E-94; map px). */
   readonly regions?: ScatterContext['regions'];
   readonly reseeds?: ScatterContext['reseeds'];
+  /** The season (E-97): what grows thins or thickens by it. */
+  readonly season?: string;
 }
 
 /**
@@ -122,10 +124,10 @@ export function blockObjects(input: RuleInput, cache: RuleCache, bx: number, by:
   const key = `${bx}_${by}`;
   const refs = around(bx, by, 1).map((k) => input.blocks.get(k));
   let look = lookOf.get(input);
-  if (look === undefined) lookOf.set(input, (look = JSON.stringify([input.grid, input.palette, input.stepFt, input.rockGround, input.seed, input.keepOff ?? [], input.regions ?? [], input.reseeds ?? [], input.keyPrefix ?? ''])));
+  if (look === undefined) lookOf.set(input, (look = JSON.stringify([input.grid, input.palette, input.stepFt, input.rockGround, input.seed, input.keepOff ?? [], input.regions ?? [], input.reseeds ?? [], input.keyPrefix ?? '', input.season ?? null])));
   const kept = cache.objects.get(key);
   if (kept && kept.look === look && same(kept.refs, refs)) return kept.objects;
-  const objects = scatterBlock({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.keepOff?.length ? { keepOff: input.keepOff } : {}), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}), ...(input.keyPrefix ? { keyPrefix: input.keyPrefix } : {}) }, bx, by);
+  const objects = scatterBlock({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.keepOff?.length ? { keepOff: input.keepOff } : {}), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}), ...(input.keyPrefix ? { keyPrefix: input.keyPrefix } : {}), ...(input.season ? { season: input.season } : {}) }, bx, by);
   cache.objects.set(key, { refs, look, objects });
   return objects;
 }

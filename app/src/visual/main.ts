@@ -1,5 +1,6 @@
 // Draws one scene of the image comparisons (`?scene=<name>`, see `scenes.ts`) and says so in the
 // title; `scripts/visual.mjs` takes the picture. Developer tool: its text is English on purpose.
+import { moodLook, moodTerrain } from '../core/mood';
 import { createRenderer } from '../render/pixi/renderer';
 import { shownStack } from '../core/build/terrain/state';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
@@ -50,9 +51,12 @@ async function main() {
     ...(scene.crossings ? { crossings: scene.crossings } : {}),
     ...structures(scene),
     lightAngle: 45,
+    ...(scene.mood ? moodTerrain(moodLook(scene.mood)) : {}),
     area: { x: 0, y: 0, ...scene.map },
     overPicture: false,
   });
+  // The mood still: clouds, haze and drops at one moment, the same in every picture.
+  if (scene.mood) r.setMood(moodLook(scene.mood), { cell: scene.grid.cellWidth, animated: false });
   r.setCamera(scene.camera);
   await r.drawn();
   // Baking far out takes a few frames.

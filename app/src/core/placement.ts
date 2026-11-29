@@ -120,6 +120,8 @@ export function assetShapes(
   play?: EffectState,
   /** Where the light falls towards (degrees): shadows fall that way (E-96). */
   lightAngle = 45,
+  /** How high the sun stands (degrees, E-97): shadows grow as it sinks. */
+  sunElevation = 50,
 ): AssetDraw[] {
   const out: AssetDraw[] = [];
   for (const p of placements) {
@@ -135,7 +137,7 @@ export function assetShapes(
       }
     }
     const fp = footprintOf(p, i.sizeCells, grid);
-    const shadow = placementShadow(i, p.scale, grid, lightAngle);
+    const shadow = placementShadow(i, p.scale, grid, lightAngle, sunElevation);
     const tint = placementTint(p.id, i.tint);
     out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }), ...(i.canopy ? { canopy: true } : {}), ...(shadow ? { shadow } : {}), ...(tint ? { tint } : {}), ...(p.flip ? { flip: true } : {}) });
   }

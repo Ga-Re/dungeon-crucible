@@ -74,6 +74,26 @@ export interface ScatterContext {
   readonly keyPrefix?: string;
   /** Areas rolled anew (E-94): inside, the scattering takes their seed; the last one painted wins. Map px. */
   readonly reseeds?: readonly { readonly shape: readonly Polygon[]; readonly seed: number }[];
+  /** The season (E-97): what grows thins or thickens by it (`SEASON_DENSITY`); none: summer. */
+  readonly season?: string;
+}
+
+/**
+ * How the season changes a rule's density (E-97, Teil B §20.5), by the rule's name after its biome
+ * (`temperate.flowers` → `flowers`): more flowers in spring, leaf litter and mushrooms in autumn,
+ * little green and no flowers in winter. Stones, twigs and roots stay. Thinning only lowers a
+ * threshold: what still stands stands where it stood.
+ */
+const SEASON_DENSITY: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  spring: { flowers: 1.8, 'grass-tuft': 1.1, mushrooms: 0.6, 'leaf-litter': 0.4 },
+  autumn: { flowers: 0.3, mushrooms: 1.8, 'leaf-litter': 2.5, fern: 0.7, 'grass-tuft': 0.8 },
+  winter: { flowers: 0, mushrooms: 0, 'grass-tuft': 0.2, fern: 0.2, 'fern-hanging': 0.3, reeds: 0.5, ivy: 0.6, 'moss-patch': 0.5, 'leaf-litter': 0.3, puddle: 0 },
+};
+
+/** The season's factor for `rule` (1: unchanged). */
+export function seasonDensity(season: string | undefined, ruleId: string): number {
+  if (!season) return 1;
+  return SEASON_DENSITY[season]?.[ruleId.slice(ruleId.indexOf('.') + 1)] ?? 1;
 }
 
 export interface DensityRegion {
@@ -236,7 +256,7 @@ function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y
       // Rolled anew where an area says so; denser or sparser where the brush painted.
       const centre = fromCellSpace(ctx.grid, { x: (i + 0.5) * sp, y: (j + 0.5) * sp });
       const seed = (seedAt(ctx.seed, ctx.reseeds, centre) ^ ruleSeed) | 0;
-      const factor = densityAt(ctx.regions, rule, centre);
+      const factor = densityAt(ctx.regions, rule, centre) * seasonDensity(ctx.season, rule.id);
       if (factor <= 0) continue;
       const kx = (i + 0.2 + 0.6 * hashNoise(i, j, seed)) * sp;
       const ky = (j + 0.2 + 0.6 * hashNoise(i, j, seed + 1)) * sp;

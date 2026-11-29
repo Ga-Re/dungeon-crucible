@@ -10,6 +10,7 @@ import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
 import { applyRock, roomPoints } from '../core/build/terrain/rock';
 import { paintWater } from '../core/build/terrain/water';
 import type { BenchArea } from './bench-scene';
+import type { Mood } from '../core/build/intent';
 
 // The terrain benchmark scene (DC-126, E-91): a large drawn map as the Map Forge paints it – four
 // biomes, cliffs of 10 to 40 ft in many materials, ground classes, fine height, erosion edges and
@@ -85,6 +86,12 @@ export function benchTerrain(): TerrainState {
   room('rect', c(48, 56), c(49, 59), 'cave');
   return t;
 }
+
+/**
+ * The mood the bench draws under (E-97): night, rain, haze and clouds – all moving, the worst case
+ * of the mood pass, the atmosphere and the rain on the water.
+ */
+export const BENCH_MOOD: Mood = { timeOfDay: 'night', weather: 'rain', haze: 0.4, clouds: 0.6 };
 
 /** A drawing layer with its own raster (E-58, E-96): "Damm gebrochen", shown on in the bench. */
 export const BENCH_LAYER = 'dam';

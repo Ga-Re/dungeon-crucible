@@ -122,10 +122,15 @@ export function placementSounds(placements: readonly Placement[], info: EffectIn
 /** How far a shadow falls per foot of height, in cells per cell: low, as the sun stands high over the table. */
 const SHADOW_PER_FOOT = 0.15;
 
-/** Where a placed asset's shadow lies from it (map px): away from the light (`lightAngle`, degrees), longer for higher things. */
-export function placementShadow(a: Readonly<Partial<Effects>>, scale: number, grid: GridConfig, lightAngle: number): { dx: number; dy: number } | null {
+/**
+ * Where a placed asset's shadow lies from it (map px): away from the light (`lightAngle`, degrees),
+ * longer for higher things and the lower the sun stands (`sunElevation`, degrees; E-97).
+ */
+export function placementShadow(a: Readonly<Partial<Effects>>, scale: number, grid: GridConfig, lightAngle: number, sunElevation = 50): { dx: number; dy: number } | null {
   if (!a.shadow) return null;
-  const len = (a.shadow.heightFt / grid.feetPerCell) * SHADOW_PER_FOOT * cellOf(grid) * scale;
+  // As long as at the default sun (50°), longer as it sinks – at most four times (a long evening shadow).
+  const low = Math.min(4, Math.tan((50 * Math.PI) / 180) / Math.tan((Math.max(5, sunElevation) * Math.PI) / 180));
+  const len = (a.shadow.heightFt / grid.feetPerCell) * SHADOW_PER_FOOT * cellOf(grid) * scale * low;
   const r = (lightAngle * Math.PI) / 180;
   return { dx: Math.cos(r) * len, dy: Math.sin(r) * len };
 }

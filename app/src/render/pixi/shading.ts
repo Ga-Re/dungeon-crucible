@@ -4,8 +4,8 @@
  * lighter the ground below is – slopes by their turn to the sun (hillshade; a cliff's sheer drop is
  * left to its band), cast shadows by marching towards the sun over the heights (soft with distance),
  * hollows by their curvature (AO). That is baked once into a texture per block, drawn over the
- * ground: a frame only draws the textures. The sun stands at 50° (a mood comes with DC-134) on the
- * side the map's light comes from. A block is baked again only when it or a neighbour changed its
+ * ground: a frame only draws the textures. The sun stands as high as the mood says (E-97; 50° by
+ * default) on the side the map's light comes from. A block is baked again only when it or a neighbour changed its
  * heights. Shared by the DM window and the TV.
  */
 import { BufferImageSource, Container, Geometry, Mesh, MeshGeometry, RenderTexture, Shader, Texture, UniformGroup, type Renderer } from 'pixi.js';
@@ -21,6 +21,8 @@ export interface ShadeInput {
   readonly stepFt: number;
   /** Where the light falls towards (degrees, map coordinates); the sun stands on the other side. */
   readonly lightAngle: number;
+  /** The sun's height over the horizon (degrees, E-97); none: `SUN_ELEVATION_DEG`. */
+  readonly sunElevation?: number;
   /**
    * Standing water (E-93): its surface is flat at its level – the ground under it is not shaded as a
    * slope, while shadows still fall onto it. `levelAt` gives the level at a support point (none:
@@ -29,8 +31,8 @@ export interface ShadeInput {
   readonly water?: { readonly key: string; levelAt(px: number, py: number): number | null };
 }
 
-/** The sun's height over the horizon (Teil B §20.1: 50°) until moods come (DC-134). */
-export const SUN_ELEVATION = (50 * Math.PI) / 180;
+/** The sun's height over the horizon by default (Teil B §20.1: 50°); a mood may set another (E-97). */
+export const SUN_ELEVATION_DEG = 50;
 /** Side of a block's baked light and shadow (px): two per support point – they are soft. */
 const BAKE_SIDE = 2 * BLOCK_POINTS;
 
@@ -51,10 +53,10 @@ uniform sampler2D uHeights;
 uniform vec2 uSun;
 uniform float uFtPerPoint;
 uniform float uStepFt;
+uniform float uElev;
 out vec4 finalColor;
 const float SIDE = ${HEIGHT_SIDE}.0;
 const float HALO = ${HEIGHT_HALO}.0;
-const float ELEV = ${SUN_ELEVATION.toFixed(5)};
 const float RAMP = ${(SLOPE_RAMP / 255).toFixed(5)};
 // A texel read exactly (nearest): x the height (ft, two bytes), y the slope mask, z the step.
 vec3 texel(vec2 t) {
@@ -94,13 +96,13 @@ void main() {
   vec3 shape = shapeAt(p);
   // Hillshade: the slope's turn to the sun against flat ground's.
   vec3 n = normalize(vec3(-shape.x, -shape.y, 1.0));
-  vec3 sun = vec3(uSun * cos(ELEV), sin(ELEV));
-  float turn = dot(n, sun) - sin(ELEV);
+  vec3 sun = vec3(uSun * cos(uElev), sin(uElev));
+  float turn = dot(n, sun) - sin(uElev);
   // Cast shadow: towards the sun, anything above the sun's ray hides it; softer the farther it is,
   // also at its sides (three rays side by side, wider apart with distance) – the raster's straight
   // steps would otherwise show against the cliff's wandering edge.
   float shadow = 0.0;
-  float climb = tan(ELEV) * uFtPerPoint;
+  float climb = tan(uElev) * uFtPerPoint;
   vec2 across = vec2(-uSun.y, uSun.x);
   for (int i = 1; i <= 48; i++) {
     float d = float(i) * 0.65;
@@ -174,6 +176,7 @@ function bake(renderer: Renderer, bx: number, by: number, input: ShadeInput): Re
     uSun: { value: new Float32Array([-Math.cos(a), -Math.sin(a)]), type: 'vec2<f32>' },
     uFtPerPoint: { value: input.grid.feetPerCell / SUBDIVISIONS, type: 'f32' },
     uStepFt: { value: input.stepFt, type: 'f32' },
+    uElev: { value: ((input.sunElevation ?? SUN_ELEVATION_DEG) * Math.PI) / 180, type: 'f32' },
   });
   const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT }, resources: { uHeights: texture.source, shade: uniforms } });
   const mesh = new Mesh({ geometry, shader });
@@ -232,7 +235,7 @@ export function createShadeLayer(renderer: Renderer): { readonly view: Container
         lookKey = '';
         return;
       }
-      const key = JSON.stringify([input.grid, input.stepFt, input.lightAngle, input.water?.key ?? '']);
+      const key = JSON.stringify([input.grid, input.stepFt, input.lightAngle, input.sunElevation ?? SUN_ELEVATION_DEG, input.water?.key ?? '']);
       if (key !== lookKey) {
         clearAll();
         lookKey = key;

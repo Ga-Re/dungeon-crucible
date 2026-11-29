@@ -280,6 +280,9 @@ describe('kinds and levels set by hand (E-93, package d)', () => {
     const t = emptyTerrain(['winter']);
     expect(winterAt(shownStack(t, S, []), grid, ['winter'])!(4, 4)).toBe(true);
     expect(winterAt(shownStack(t, S, []), grid, ['temperate'])).toBeUndefined();
+    // The season Winter (E-97) freezes standing water in any biome.
+    expect(winterAt(shownStack(t, S, []), grid, ['temperate'], 'winter')!(4, 4)).toBe(true);
+    expect(winterAt(shownStack(t, S, []), grid, ['temperate'], 'autumn')).toBeUndefined();
   });
 
   it('the field carries the kind', () => {

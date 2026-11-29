@@ -22,6 +22,7 @@ import type { GridConfig } from '../../core/grid';
 import { terrainTextures, type TerrainTextures } from '../build/terrainTextures';
 import { bandAtlas, type BandAtlas } from '../build/cliffTextures';
 import { biomeWeightsAtPx } from '../../core/build/terrain/groundSample';
+import { createSnowCover } from './snowCover';
 import { createGroundLayer } from './groundSplat';
 import { createShadeLayer } from './shading';
 import { createTerrainBake } from './terrainBake';
@@ -65,6 +66,16 @@ export interface TerrainShape {
   readonly perspective: number;
   /** Where the light falls towards (degrees, map coordinates). */
   readonly lightAngle: number;
+  /** The sun's height over the horizon (degrees, E-97): shading and cast shadows; none: 50°. */
+  readonly sunElevation?: number;
+  /** What the season does to what grows (E-97): grassy grounds, green classes, scattered plants; none: as drawn. */
+  readonly foliage?: readonly [number, number, number];
+  /** Snow lies on the open ground (E-97: winter, or snowing). */
+  readonly snowCover?: boolean;
+  /** The season when not summer (E-97): standing water freezes in winter, the rules scatter by it. */
+  readonly season?: string;
+  /** Rain (E-97, 0…1): rings on the water. */
+  readonly rain?: number;
   /** Erosion edges where the fine height is steep (E-89); off per map. */
   readonly erosion: boolean;
   /** Untouched ground is rock, and how rock looks (E-92). */
@@ -321,7 +332,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 /** True if `a` and `b` show the same: the same blocks (by identity) and the same look. */
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
-  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
+  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.sunElevation !== b.sunElevation || String(a.foliage) !== String(b.foliage) || !!a.snowCover !== !!b.snowCover || a.season !== b.season || (a.rain ?? 0) !== (b.rain ?? 0) || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
   if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null, a.scatterKeyPrefix ?? null, a.paths ?? null, a.plazas ?? null, a.crossings ?? null, a.footprints ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null, b.scatterKeyPrefix ?? null, b.paths ?? null, b.plazas ?? null, b.crossings ?? null, b.footprints ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
@@ -332,6 +343,8 @@ function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
 export function createTerrainLayer(redraw: () => void, renderer: Renderer): TerrainLayer {
   const view = new Container();
   const ground = createGroundLayer();
+  // Snow on the open ground (E-97): over the ground, under everything standing or lying on it.
+  const snow = createSnowCover();
   const shade = createShadeLayer(renderer);
   // Cliffs below the light and shadow (their feet, faces, erosion edges), the overhang and stones above it.
   const cliffs = new Container();
@@ -358,7 +371,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   // What the rules scatter (E-94): on the ground with the terrain; crowns go over the figures.
   const scatter = createScatterLayer();
   const ruleCache = new RuleCache();
-  live.addChild(ground.view, floors.view, pathLayer.view, water.view, cliffs, shade.view, above, falls.view, crossingLayer.view, scatter.view, rock.view, wallLines.view, openings.view);
+  live.addChild(ground.view, snow.view, floors.view, pathLayer.view, water.view, cliffs, shade.view, above, falls.view, crossingLayer.view, scatter.view, rock.view, wallLines.view, openings.view);
   /** The foam's picture, for the spray at waterfalls. */
   let waterFoam: Texture | null = null;
   /** The cliff lines shown, as planned: where water falls over them. */
@@ -522,7 +535,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   /** What the rules read of `s` (none over a picture: only what is painted shows there). */
   const ruleInput = (s: TerrainShape): RuleInput | null =>
-    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls, [...(s.paths ?? []), ...(s.crossings ?? []).map(crossingKeepOff)], s.footprints), ...(s.scatterAreas ? { regions: s.scatterAreas.density, reseeds: s.scatterAreas.reseeds } : {}), ...(s.scatterKeyPrefix ? { keyPrefix: s.scatterKeyPrefix } : {}) };
+    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls, [...(s.paths ?? []), ...(s.crossings ?? []).map(crossingKeepOff)], s.footprints), ...(s.scatterAreas ? { regions: s.scatterAreas.density, reseeds: s.scatterAreas.reseeds } : {}), ...(s.scatterKeyPrefix ? { keyPrefix: s.scatterKeyPrefix } : {}), ...(s.season ? { season: s.season } : {}) };
 
   /** The waterfalls where water lies at the top of the cliffs shown (E-93); true if that changed what is drawn. */
   const buildFalls = (s: TerrainShape, bodies: WaterBodies): boolean => {
@@ -547,29 +560,33 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures, scatterPictures: ScatterTextures, pathPictures: PathTextures, crossingPictures: CrossingTextures) => {
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
-    const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette };
+    const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette, ...(s.season ? { season: s.season } : {}) };
     const bodies = waterBodiesOf(waterInput);
+    water.setRain(s.rain ?? 0);
     if (water.set(waterInput, bodies, waterPictures)) wallBuilds++;
     if (pathLayer.set(s.overPicture ? [] : (s.paths ?? []), s.overPicture ? [] : (s.plazas ?? []), s.grid.cellWidth, pathPictures)) wallBuilds++;
     if (crossingLayer.set(s.overPicture ? [] : (s.crossings ?? []), s.grid.cellWidth, { own: crossingPictures, paths: pathPictures })) wallBuilds++;
     waterFoam = waterPictures.foam;
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
-    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
+    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround, ...(s.sunElevation !== undefined ? { sunElevation: s.sunElevation } : {}) } : null, linePictures)) wallBuilds++;
     // The details by the rules follow a moment after the last change (Teil B §4.9): painting stays fluid.
     const rules = settle(s);
     rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures);
-    ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
+    ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(s.foliage ? { foliage: s.foliage } : {}), ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
     // After the cliff lines are known: some rules go along them.
+    // Scattered plants take the season's colour too (E-97).
+    const f = s.foliage ?? [1, 1, 1];
+    scatter.view.tint = (Math.round(f[0] * 255) << 16) | (Math.round(f[1] * 255) << 8) | Math.round(f[2] * 255);
     const setScatter = () => scatter.set(rules ? applyOverrides(withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)), s.scatterOverrides, s.grid) : null, scatterPictures, s.grid.cellWidth);
     // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
     const levelAt = (px: number, py: number) => {
       const b = bodies.at(px, py);
       return b && !b.flowing && b.kind !== 'dry' ? b.levelFt : null;
     };
-    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle, water: { key: bodies.key, levelAt } });
+    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle, ...(s.sunElevation !== undefined ? { sunElevation: s.sunElevation } : {}), water: { key: bodies.key, levelAt } });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.
-    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
+    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.sunElevation ?? null, s.foliage ?? null, !!s.snowCover, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
     // Painting that leaves every cliff as it was – fine height away from erosion edges, ground away
     // from cliff tops – keeps them, and the baked blocks away from the brush.
     if (!cliffPlan || sameKey(cliffsFrom, cliffPlan.key) || showsSame(cliffPlan)) {
@@ -702,6 +719,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         water.set(null);
         falls.set([], 0, 0, null);
         scatter.set(null, null, 0);
+        snow.set(null);
         pathLayer.set([], [], 0, null);
         crossingLayer.set([], 0, null);
         shownLines = [];
@@ -713,7 +731,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures] = await Promise.all([
+        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures, snowTextures] = await Promise.all([
           Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
           Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
           wallLineTextures(),
@@ -723,6 +741,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
           scatterTextures(),
           pathTextures(),
           crossingTextures(),
+          // The snow lying in winter is the Winter biome's (E-97), whatever biomes the map has.
+          next.snowCover && !next.overPicture ? terrainTextures('winter') : Promise.resolve(null),
         ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
@@ -736,6 +756,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         if (stale()) return;
         shown = next;
         build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures);
+        const snowSurface = snowTextures?.classes.get('snow');
+        snow.set(next.snowCover && snowSurface ? { area: next.area, cell: next.grid.cellWidth, surface: snowSurface } : null);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,
@@ -758,6 +780,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       openings.destroy();
       floors.destroy();
       ground.destroy();
+      snow.destroy();
       shade.destroy();
       bake.destroy();
       view.destroy({ children: true });

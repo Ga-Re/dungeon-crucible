@@ -134,6 +134,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-94 | Regel-Engine und Gemäßigt (DC-131) | DM 2026-11-29: **Drei Pakete**, je einzeln abgenommen: a) Engine, Regel-Schema, Umweltfelder, Auto-Bodenregeln (steil → Erde, feucht und schattig → Moos, Klippenfuß → Kies), Streuung Punkt und Cluster, Darstellung, TV, erste Objekte; b) Klippen- und Linien-Regeln (hängend, Geröll, entlang Ufer und Kanten), Decals, Module inkl. Höhleneingang, Ufer-Saum als Regel; c) Overrides (löschen, verschieben, fixieren, Variante), Dichte-Pinsel, Bereich neu würfeln, Tab DETAILS, Regel-Debugger, Wald mit Kronendach, Emitter, ganzes Gemäßigt-Paket, Bench. **Objekte**: Grundsatz mit Higgsfield (freigestellte Draufsichten mit Kontur, S6), in der App ausgeliefert, Abnahme per Vergleichsbild; größere Sätze später als Bibliotheks-Packs (E-69). **Regeln**: JSON je Biom in der App, zod-Schema, Prüfung in CI; der DM steuert über Dichte-Pinsel und Overrides. **Umweltfelder**: Hang, Ausrichtung, Krümmung, Feuchte, Sonne, Abstand zu Klippenkante und -fuß, Wasser und Wänden, Kronendach; Wege mit DC-132, Schnee und Saison mit DC-134. **Darstellung**: Sprites aus einem Atlas mit Kontaktschatten (S1), weit draußen in die Block-Bakes (E-90). **TV** rechnet die Streuung selbst aus seinen Blöcken (F14), Overrides nur für Erkundetes; Projektionstest. **Spielwirkung**: Stämme und große Findlinge blockieren die Sicht (kleiner Kreis am Fuß); was die Sicht blockiert, hängt nur von lokalen Daten ab (DM und TV gleich); Bewegung bleibt frei. **Kronen** über den Figuren, über einer Figur durchsichtig. **Dichte-Pinsel** nach Gruppen (Bäume, Büsche, Totholz, Steine, Blumen, Bodendeko, Alles), Faktor 0 bis ×4. **Neu würfeln** im aufgezogenen Bereich, der Rest bleibt stehen. **Format**: Karte v18 – Seed-Bereiche und Dichte nach Gruppe in `derived`, ältere Karten ohne Änderung hochgestuft. **Abnahme**: Testkarte mit den Schritten 1–4, 7 und 8 von „Lager am Abbruch“ neben der Referenz (Karten im Ordner Testbilder, nur als Vorbild, nicht im Repo); Wege und Lagerplatz folgen mit DC-132/DC-133. Nachtrag (DM 2026-11-29, nach Paket c): **große Objekte nur von Hand** – automatische Platzierung ist zu ungenau. Bäume, Totbäume, Büsche, Findlinge, Stämme und Stümpfe streuen die Regeln nicht mehr, sie kommen als eingebaute Objekte von Hand (mit Sicht am Stamm, Krone über den Figuren). Automatisch bleibt Kleinkram ohne Spielwirkung (Gras, Kiesel, Blumen, Pilze, Zweige, Farne, Schilf, Decals, Efeu und Geröll an Klippen) sowie Auto-Boden, Ufer-Saum und Höhleneingang. Der automatische Wald entfällt; die Dichte-Gruppe „Bäume“ ebenso. | konkretisiert E-50, E-51, E-69 |
 | E-95 | Wege und Übergänge (DC-132) | DM 2026-11-29: **Zwei Pakete**, je einzeln abgenommen: a) Wege – Freihand zu kubischem Bézier, Bearbeiten (Anfasser, Punkt einfügen/löschen, Breite je Punkt), fünf Wegtypen (Trampelpfad, Feldweg, Kopfstein, Steinplatten, Bohlenweg), Kreuzungsplätze, Wirkung auf die Umgebung, TV; b) Übergänge – Treppe, Rampe, Leiter an Klippen, Brücke, Steg, Furt am Wasser. **Optik**: Band mit Higgsfield-Textur je Wegtyp, Ränder per Rauschen ausgefranst, Steinplatten und Bohlen als einzelne Bilder entlang der Linie; Abnahme per Vergleichsbild. **Übergänge aus Wegen als Vorschlag**: kreuzt ein Weg eine Klippe oder Wasser, zeigt der Editor dort einen Ghost mit passendem Typ, ein Klick übernimmt ihn (`crossings` mit `path`); ohne Klick passiert nichts; Übergänge auch von Hand. **Ausweich-Routing später** – Wege folgen genau dem Strich. **Umgebung**: gestreuter Kleinkram weicht dem Weg samt Rand, der Rand wird zertrampelt (Gras kürzer, Erde blitzt durch); von Hand gesetzte Objekte bleiben. **Sicht**: wo eine Treppe oder Rampe eine Klippe kreuzt, entfällt die Einweg-Sichtwand auf ihrer Breite; Leitern lassen sie; Bewegung bleibt frei. **TV**: Wegstücke und Übergänge zugeschnitten aufs Erkundete, außerhalb unentdeckter geheimer Bereiche, ohne IDs; Projektionstest. **Format**: `paths` und `crossings` wie seit Karte v14. **Abnahme**: Vergleichsbild je Paket, Bench in 4K am Ende. Nachtrag (DM 2026-11-29, nach Paket a): **Bohlenweg als durchgehendes Band** mit Bohlen-Textur statt einzelner Bohlen (folgt Kurven ohne Lücken); Steinplatten bleiben einzelne Bilder. | konkretisiert E-63 |
 | E-96 | Bearbeitung (DC-133) | DM 2026-11-29: **Zwei Pakete**, je einzeln abgenommen: a) Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf; b) Prefabs, Stempel, Asset-Sidecar v4. **Ebenen-Patches** (E-58): ist eine Ebene gewählt, malen alle Gelände-Werkzeuge in sie; „Karte“ ist die Grundebene; die Kartenschmiede zeigt die gewählte Ebene obenauf, sonst wie die Szene. **Auswahl**: Rechteck und Lasso (Umschalt hinzu, Alt ab); Zauberstab später. **Kopieren/Ausschneiden/Einfügen der Absicht** (Teil B §19.3): alles in der Auswahl – Raster (Stufe relativ zum Ankerpunkt), Wandlinien, Öffnungen, Wege, Übergänge, Assets, Lichter, Klänge, Bereiche; Linien und Bereiche werden zugeschnitten, Objekte nach ihrem Anker; Türen nur mit ihrer Wand. Einfügen mit Ghost, Befehls-Panel: 90° drehen, spiegeln, Stufe ±, Feder (Standard hart, Stufen immer hart); Ziel aktuelle Ebene und aktuelles Stockwerk, auch in anderen Karten-Tabs; die Zwischenablage nur im Speicher. **Verlauf-Panel**: benannte Schritte je Tab, Klick springt zurück oder vor. **Prefabs** (E-65): „Als Prefab speichern“ aus der Auswahl, neue Dateiart `library/<name>.prefab.json` v1; Instanzen verknüpft, auf der Karte nur als Ganzes änderbar (verschieben, 90° drehen, spiegeln, löschen), „Auflösen“ backt ein; mitgeliefert ein paar gemäßigte (Lagerplatz, Brunnen, Holzstapel, Steinkreis), fehlende Bilder mit Higgsfield. **Stempel**: Asset oder Prefab aus dem Browser, Klick setzt eins, Ziehen mit Abstand, Zufall für Drehung, Spiegelung, Variante, Größe. **Asset-Sidecar v4** (E-68, Migration 3 → 4 Identität): alle Felder mit Wirkung – `footprint` (räumt Streuung frei), `terrain` (Bodenklasse, plattgetreten), `sound` (dazu das vorhandene `light`), `shadow`, `tint`, `placeOn`, `requires`; bearbeitet im Asset-Editor. **Karte** unverändert (`prefabs` und Ebenen-Patches seit v14). **Abnahme**: der DM testet selbst in der App, Claude prüft vorher (Tests, Bildvergleiche, echte App); Bench in 4K am Ende mit einer Ebene. Nachtrag (DM 2026-11-29, Paket b): Ein Prefab enthält **Gelände und Assets** (Licht und Klang über die Assets), keine Wände, Wege oder Bereiche; mitgelieferte Prefabs werden **beim ersten Setzen in die Bibliothek kopiert** (danach eigene Datei, Kartenformat unverändert); `terrain` eines Assets ist **abgeleitet** und wandert mit dem Asset (Zeichnung, Auto-Boden, Streuung, TV). Asset-Platzierungen bekommen ein optionales Feld **`flip`** (gespiegelt; Karte bleibt v18, ältere Stände behalten es beim Speichern): Stempel, Einfügen und Prefab-Instanzen spiegeln damit auch das Bild, auch am TV. | konkretisiert E-58, E-65, E-68 |
+| E-97 | Stimmung und Klang (DC-134) | DM 2026-11-29: **Ein Paket**, eine Abnahme am Ende. **Ort**: die Karte hat ihre Stimmung (`mood`, seit v14), eine Szene darf sie überschreiben – Szene v15 mit optionalem Feld, ältere Szenen ohne Änderung hochgestuft; im Spiel umschaltbar. **Licht**: Sonnenhöhe (Schattenlänge, Schummerung), Tageszeit (Morgen, Mittag, Abend, Dämmerung, Nacht) mit Farbstimmung; `lightAngle` bleibt die Richtung. **Nacht nur Optik** (E-71): dunkel und bläulich, Lichter tragen die Szene; steht die Karte auf „hell“, zeigt das Panel einen Hinweis, dass Dunkelsicht und Licht dann nicht zählen. **Wetter am TV**: Regen – nasser, dunklerer Boden, Ringe auf Wasser, sparsame Tropfen; Schnee – Schneedecke, sparsame Flocken; alles unter dem Fog of War. **Dunst und Wolkenschatten** ziehen langsam, auch am TV, mit dem Schalter „bewegt sich“ der Karte. **Jahreszeit**: Farbe von Laub und Gras im Shader, Eis auf stehendem Wasser im Winter, Schneedecke im Winter, Streuung je Jahreszeit über die Regeln (Blumen im Frühling, Laub im Herbst, weniger Grün im Winter); kahle Bäume erst mit neuen Bildern. **Klang** (E-72): abgeleitete Quellen für Wind (hohe, offene Stellen, Wetter verstärkt), Wald (von Hand gesetzte Bäume), Höhlentropfen, Regen überall (drinnen gedämpft); Sumpf, Nachtklänge und Raumton erst mit eigenen Loops (eigene Aufgabe). **Regler**: eine Liste je Szene mit allen Quellen (platzierte und abgeleitete), Lautstärke und Stumm (`soundLevels`); Vorhören in der Kartenschmiede mit der Testfigur (E-43). **Bedienung**: Dock-Panel „Stimmung“ in Kartenschmiede (Karte) und Orchestrator (Szene, „wie Karte“ setzt zurück), live am TV. **Abnahme**: der DM testet; vorher Tests, neue Bildvergleiche (Morgen, Abend, Nacht, Regen, Schnee, Herbst), echte App, Vergleichsbild; Bench in 4K mit Nacht, Regen, Dunst und Wolken. | konkretisiert E-71, E-72 |
 
 ---
 
@@ -1714,8 +1715,61 @@ Branch: `feature/procedural-forge-phase-0`.
   - **Abgenommen vom DM (2026-11-29).**
   - Bench am TV in 4K mit Ebene: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
   - Offen: Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
-- **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
-  abgeleitete Klangquellen, Vorhören mit der Testfigur.
+- **DC-134 Stimmung und Klang** (E-71, E-72, E-97): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
+  abgeleitete Klangquellen, Vorhören mit der Testfigur. Ein Paket nach E-97, Branch `feature/procedural-forge-phase-7`.
+  ✓ **Stimmung und Klang** (vom DM abgenommen 2026-11-29):
+  - **Stimmung** (Karte `mood`, Szene v15 mit eigener `mood` darüber, Migration 14 → 15 Identität):
+    - Panel „Stimmung“ in Kartenschmiede (Karte, dazu die Lichtrichtung) und Orchestrator (Szene, „Wie Karte“).
+    - Tageszeit (Morgen, Mittag, Abend, Dämmerung, Nacht) setzt Sonnenhöhe, Lichtfarbe und Helligkeit; die
+      Sonnenhöhe lässt sich auch von Hand setzen.
+    - Live am TV, nur die Optik. Nacht auf einer hellen Karte zeigt einen Hinweis.
+  - **Licht:**
+    - Die Sonnenhöhe wirkt auf Schummerung, Schattenwurf, Wandschatten und Asset-Schatten (bei tiefer Sonne
+      länger).
+    - Die Stimmungsfarbe liegt über Karte und Assets, unter Licht, Figuren und Nebel. Wo Lichter leuchten, weicht
+      sie: Nachts tragen die Lichter die Szene. Baumkronen über den Figuren werden mit getönt. Videokarten
+      bleiben ohne Stimmungsfarbe.
+  - **Atmosphäre:**
+    - Wolkenschatten ziehen mit dem Wind.
+    - Dunst in Bänken (nachts bläulich), sparsame Regenstreifen und Schneeflocken – über den Figuren, unter dem
+      Nebel.
+    - Regen: Ringe auf dem Wasser, Boden etwas dunkler.
+    - Alles bewegt sich, solange „bewegt sich“ der Karte an ist; der Schalter kommt jetzt auch im TV an.
+  - **Jahreszeit:**
+    - Gras, Moos, Laub und die gestreuten Pflanzen werden eingefärbt.
+    - Im Winter (und bei Schneefall) liegt der Schnee des Winter-Bioms auf offenem Boden, fleckig. Wege, Wasser,
+      Böden in Räumen und Klippen bleiben frei.
+    - Im Winter friert stehendes Wasser, in jedem Biom.
+    - Die Streuung folgt der Jahreszeit: Frühling mehr Blumen, Herbst Laub und Pilze, Winter kaum Grün. Es wird
+      nur ausgedünnt, was bleibt, steht, wo es stand. DM und TV rechnen gleich.
+  - **Klang** (E-72):
+    - Wind über hohem, offenem Gelände (bei Regen und Schnee lauter, nicht unter der Erde).
+    - Wald, wo drei oder mehr Bäume beieinanderstehen.
+    - Tropfen in Höhlen (Felskarten, Untergrund).
+    - Regen überall, in gebauten Räumen gedämpft.
+    - Feste Schlüssel aus der Lage. Im Panel „Kartenklänge“ unter „Von der Karte“ mit Lautstärke und Stumm je
+      Szene (`soundLevels`).
+    - In der Kartenschmiede hört die Testfigur der Leck-Prüfung (E-43).
+    - Sumpf, Nachtklänge und Raumton erst mit eigenen Loops (eigene Aufgabe).
+  - **Geprüft:**
+    - Tests: Kern; Kampagne für Stimmung und Klang.
+    - Build; 41 Bildvergleiche (neu: Morgen, Abend, Nacht, Regen, Schnee, Herbst).
+    - Echte App: Abend, Nacht, Regen, Winter, Panel.
+    - Vergleichsbild im Ordner Testbilder (`dc134-stimmung`).
+    - Bench-Szene unter Nacht, Regen, Dunst und Wolken.
+  - **Nach dem Review:**
+    - Stimmungsfarbe und Atmosphäre liegen auch auf Karten mit verschobenem Ursprung richtig.
+    - Sonnenhöhe und Lichtrichtung wirken beim Loslassen des Reglers (jeder Zwischenwert hätte Schummerung und
+      Schatten neu gerechnet und den TV ruckeln lassen); Dunst und Wolken folgen dem Regler live. Ein Regler gibt
+      einen Rückgängig-Schritt je Griff oder Tastendruck, ein Klick ohne Änderung keinen.
+    - Unter der Erde (Untergeschoss, Felskarte) kein Wetter, keine Wolken, keine Jahreszeit – weder im Bild noch im
+      Klang; der Dunst bleibt als Höhlennebel. Das Panel behält die Werte der Karte.
+    - Wind misst die Höhe vom üblichen Boden der Karte (häufigste Stufe), nicht vom tiefsten Punkt: eine einzelne
+      Grube macht das Land ringsum nicht windig.
+    - Die Stimmungsebene wird nur bei neuer Größe neu gebaut, sonst tauscht sie die Lichtmaske; Geometrie und
+      Shader werden freigegeben.
+  - **Abnahme:** Test durch den DM. Bench der Gelände-Szene unter Nacht, Regen, Dunst und ziehenden Wolken: 60 FPS,
+    keine verpassten Frames, p99 17,6 ms (gemessen in 3440 × 1440, nicht in 4K).
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).
 - **DC-136 Haus-Generator im Asset-Editor** (E-64).
 - **DC-137 Weitere Biome, Generator neu, Stil-Modell** (E-66, E-69, E-75): Dungeon/Höhle, Sumpf, Wüste, Winter;

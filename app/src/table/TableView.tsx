@@ -9,6 +9,7 @@
  * fog only ever darken. Templates are clipped to the open area. This module must not import
  * DM-side state (src/app/store.ts and friends).
  */
+import { moodLook, moodTerrain } from '../core/mood';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame, type StoreyFrame } from '../core/projection';
 import type { ObjectOverrides } from '../core/build/rules/overrides';
@@ -176,13 +177,15 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const origin = f.map.drawnOrigin ?? { x: 0, y: 0 };
         r.setTerrain(
           ras
-            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), ...(f.map.water.length ? { waterLevels: f.map.water, flowHints: f.map.water.flatMap((w) => w.flow) } : {}), ...(f.map.caveMouths.length ? { caveMouths: f.map.caveMouths } : {}), ...(f.map.footprints.length ? { footprints: f.map.footprints } : {}), ...(f.map.paths.length ? { paths: f.map.paths, plazas: f.map.plazas } : {}), ...(f.map.crossings.length ? { crossings: f.map.crossings } : {}), ...(f.map.scatterAreas.density.length || f.map.scatterAreas.reseeds.length ? { scatterAreas: f.map.scatterAreas } : {}), ...(scatterOverridesOfFrame(f.map.scatterOverrides) ? { scatterOverrides: scatterOverridesOfFrame(f.map.scatterOverrides)! } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
+            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, ...moodTerrain(moodLook(f.map.mood)), rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), ...(f.map.water.length ? { waterLevels: f.map.water, flowHints: f.map.water.flatMap((w) => w.flow) } : {}), ...(f.map.caveMouths.length ? { caveMouths: f.map.caveMouths } : {}), ...(f.map.footprints.length ? { footprints: f.map.footprints } : {}), ...(f.map.paths.length ? { paths: f.map.paths, plazas: f.map.plazas } : {}), ...(f.map.crossings.length ? { crossings: f.map.crossings } : {}), ...(f.map.scatterAreas.density.length || f.map.scatterAreas.reseeds.length ? { scatterAreas: f.map.scatterAreas } : {}), ...(scatterOverridesOfFrame(f.map.scatterOverrides) ? { scatterOverrides: scatterOverridesOfFrame(f.map.scatterOverrides)! } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
             : null,
         );
         // Stairs (E-44) as pictures drawn here from their place – under the fog like the assets.
         r.setAssets([...stairShapes(f.stairs ?? []), ...f.assets.map((a, i) => ({ ...a, id: `asset-${i}` }))]);
         r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active })), { glide: 120 });
         r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
+        // The mood the DM set (E-97): only the look.
+        r.setMood(moodLook(f.map.mood), { cell, animated: f.map.moving });
         const look = lookFromWire(f.fog.look);
         r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
         // Another scene's fog comes at once, never grown out of the fog before (DC-105).

@@ -22,7 +22,7 @@ import { clipWallLines, tvWallLines, type TvWallLine } from './build/wallLines';
 import { tvOpenings, type PlacedOpening } from './build/openings';
 import type { FloorChoice } from './build/floors';
 import { ROOM_FLOORS, WATER_KINDS, type WaterKind } from './build/terrainKeys';
-import { CROSSING_KINDS, PATH_KINDS } from './build/intent';
+import { CROSSING_KINDS, moodSchema, PATH_KINDS, type Mood } from './build/intent';
 import { clipPaths, type PathPoint } from './build/paths';
 
 export const FRAME_VERSION = 11;
@@ -81,6 +81,10 @@ export const StoreyFrameSchema = z.object({
       feetPerCell: z.number().positive(),
     }),
     showGrid: z.boolean(),
+    /** The mood shown (E-97): the map's with the scene's own over it – only the look, nothing hidden. */
+    mood: moodSchema.default({}),
+    /** Whether water, clouds, haze and drops move (the map's "bewegt sich", E-97). */
+    moving: z.boolean().default(true),
     /** A drawn map (E-33): where its area starts (it has no picture); null for a picture or video map. */
     drawnOrigin: z.object({ x: z.number(), y: z.number() }).nullable(),
     /**
@@ -227,6 +231,8 @@ export type PlayerFrame = z.infer<typeof PlayerFrameSchema>;
 export type StoreyFrame = z.infer<typeof StoreyFrameSchema>;
 
 export interface ProjectionOptions {
+  /** The mood shown (E-97). */
+  mood?: Mood;
   seq: number;
   now: number;
   showGrid: boolean;
@@ -467,6 +473,8 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       seedKey: o.seedKey,
       grid: { type: g.type, cellWidth: g.cellWidth, cellHeight: g.cellHeight, originX: g.originX, originY: g.originY, rotationDeg: g.rotationDeg, feetPerCell: g.feetPerCell },
       showGrid: o.showGrid,
+      mood: { ...(o.mood ?? {}) },
+      moving: scene.map.waterAnimated,
       drawnOrigin: scene.map.drawn ? { x: scene.map.origin?.x ?? 0, y: scene.map.origin?.y ?? 0 } : null,
       ...tvStructures(scene, o),
       water: tvWater(scene, o),

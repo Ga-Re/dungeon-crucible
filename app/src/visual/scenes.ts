@@ -1,6 +1,7 @@
 // The scenes of the image comparisons (DC-126, E-91): fixed terrain the real renderer draws the same
 // every time – no animation, no time, no randomness – so a picture that changes shows a change in
 // how the terrain is drawn. Developer tool: its text is English on purpose.
+import type { Mood } from '../core/build/intent';
 import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
 import type { RockLook, TerrainBiome, WaterKind } from '../core/build/terrainKeys';
@@ -51,6 +52,8 @@ export interface VisualScene {
   readonly waterSettings?: readonly { readonly x: number; readonly y: number; readonly kind?: WaterKind; readonly levelFt?: number }[];
   /** Arrows for the flow on flat ground (E-93): map px, degrees. */
   readonly flowHints?: readonly { readonly x: number; readonly y: number; readonly angle: number }[];
+  /** The mood (E-97): drawn still (clouds, haze and drops at one moment). */
+  readonly mood?: Mood;
 }
 
 const CELL = 70;
@@ -262,6 +265,13 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'paths-close': () => ({ ...pathScene(), camera: { centerX: 7 * CELL, centerY: 4.5 * CELL, zoom: 512 / (5 * CELL), rotation: 0 } }),
   'meadow': () => small(waters()),
   'meadow-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 7 * CELL, centerY: 9 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
+  // The mood (E-97) over the meadow with its water.
+  'mood-morning': () => ({ ...small(waters()), mood: { timeOfDay: 'morning' } }),
+  'mood-evening': () => ({ ...small(waters()), mood: { timeOfDay: 'evening' } }),
+  'mood-night': () => ({ ...small(waters()), mood: { timeOfDay: 'night' } }),
+  'mood-rain': () => ({ ...small(waters()), mood: { weather: 'rain', clouds: 0.7, haze: 0.3 } }),
+  'mood-snow': () => ({ ...small(waters()), mood: { season: 'winter', weather: 'snow' } }),
+  'mood-autumn': () => ({ ...small(waters()), mood: { season: 'autumn' } }),
   // Wall lines (E-92): every style, a castle wall with towers.
   'wall-lines': () => ({ ...small(plateaus('temperate', null)), wallLines: wallLines() }),
   'wall-lines-close': () => ({ terrain: emptyTerrain(['temperate']), grid: GRID, map: SMALL, camera: { centerX: 4.5 * CELL, centerY: 4.6 * CELL, zoom: 512 / (7.5 * CELL), rotation: 0 }, wallLines: wallLines() }),

@@ -20,7 +20,7 @@ import { createRenderer, type FogOptions } from '../render/pixi/renderer';
 import type { Size } from '../render/pixi/camera';
 import { createMapVideo } from '../render/mapImages';
 import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
-import { BENCH_LAYER, benchLayer, benchTerrain, benchUnderground, TERRAIN_CELL, TERRAIN_GRID, TERRAIN_MAP, terrainCamera, terrainFog, terrainTokens, UNDERGROUND } from './bench-terrain';
+import { BENCH_LAYER, BENCH_MOOD, benchLayer, benchTerrain, benchUnderground, TERRAIN_CELL, TERRAIN_GRID, TERRAIN_MAP, terrainCamera, terrainFog, terrainTokens, UNDERGROUND } from './bench-terrain';
 import { hollowFootprint } from '../core/build/rooms';
 import { BENEATH_RESOLUTION, SOFT_EDGE_CELLS, THROUGH_FILTER } from '../table/TableView';
 import { stillFog } from '../render/fogOptions';
@@ -28,6 +28,7 @@ import { applyMask, createSoftMask } from '../table/softMask';
 import type { Renderer } from '../render/pixi/renderer';
 import type { Polygon } from '../core/poly/types';
 import { shownStack } from '../core/build/terrain/state';
+import { moodLook, moodTerrain } from '../core/mood';
 import { BAND_PER_10_FT } from '../core/build/geom/band';
 import { MAX_MISSED_PERCENT, TARGET_FPS, summarize, verdict, type FrameStats } from './frame-stats';
 
@@ -158,9 +159,12 @@ async function main() {
       rockGround: false,
       rockLook: 'rock',
       lightAngle: 45,
+      ...moodTerrain(moodLook(BENCH_MOOD)),
       area: { x: 0, y: 0, ...TERRAIN_MAP },
       overPicture: false,
     });
+    // Night, rain, haze and clouds, moving (E-97).
+    renderer.setMood(moodLook(BENCH_MOOD), { cell: TERRAIN_GRID.cellWidth, animated: true });
     await renderer.drawn();
   }
   if (UNDER && terrain) {
@@ -233,7 +237,7 @@ async function main() {
     canvas: `${top.width}×${top.height}`,
     refreshHz,
     measureSeconds: MEASURE_MS / 1000,
-    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors, a layer with its own raster (water, height, a step) shown${UNDER ? '; seen through from an underground (second renderer; the map beneath at half resolution, its fog at rest; soft mask placed per frame)' : '; no underground'}` : 'video map',
+    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors, a layer with its own raster (water, height, a step) shown, mood night with rain, haze and clouds (moving)${UNDER ? '; seen through from an underground (second renderer; the map beneath at half resolution, its fog at rest; soft mask placed per frame)' : '; no underground'}` : 'video map',
     fog: QUALITY === 'off' ? 'soft edges (still)' : `living fog, quality ${QUALITY}`,
     video: videoNote,
     frames,

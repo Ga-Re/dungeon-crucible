@@ -3,7 +3,7 @@ import type { TokenShape } from '../render/pixi/renderer';
 import { DEFAULT_GRID, type GridConfig } from '../core/grid';
 import type { Point } from '../core/geometry';
 import type { TerrainBiome } from '../core/build/terrainKeys';
-import { emptyTerrain, type TerrainState } from '../core/build/terrain/state';
+import { emptyTerrain, layerView, writeLayer, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, brushPoints, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushCells, brushWeights, paintBiome, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
@@ -84,6 +84,22 @@ export function benchTerrain(): TerrainState {
   room('circle', c(48.5, 62), c(52.5, 62), 'cave');
   room('rect', c(48, 56), c(49, 59), 'cave');
   return t;
+}
+
+/** A drawing layer with its own raster (E-58, E-96): "Damm gebrochen", shown on in the bench. */
+export const BENCH_LAYER = 'dam';
+
+/**
+ * The layer "Damm gebrochen" (E-96): painted as the Map Forge paints into a layer – on the terrain
+ * with the layer on top, what changes kept as its patches. The middle plateau's lake spills: its
+ * basin deepens and floods to the south, and a gap is cut into the plateau's edge.
+ */
+export function benchLayer(t: TerrainState): TerrainState {
+  const view = layerView(t, STACK, BENCH_LAYER, []);
+  let next = paintRelief(view, STACK, brushWeights([c(37, 23), c(37, 29), c(36, 34)], 4, 0.6, TERRAIN_GRID), 'lower', { amountFt: 5, strength: 1, startFt: 0 });
+  next = paintWater(next, STACK, brushWeights([c(37, 23), c(37, 28), c(36, 33)], 3.5, 0.25, TERRAIN_GRID), false);
+  next = applyStroke(next, STACK, brushPoints([c(30, 17), c(33, 18)], 'round', 1.5, TERRAIN_GRID, false), 'lower', 1);
+  return writeLayer(t, STACK, BENCH_LAYER, view, next);
 }
 
 /** The underground's storey (E-62, A.8): its own stack of the terrain. */

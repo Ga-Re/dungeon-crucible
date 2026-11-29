@@ -20,7 +20,7 @@ import { createRenderer, type FogOptions } from '../render/pixi/renderer';
 import type { Size } from '../render/pixi/camera';
 import { createMapVideo } from '../render/mapImages';
 import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
-import { benchTerrain, benchUnderground, TERRAIN_CELL, TERRAIN_GRID, TERRAIN_MAP, terrainCamera, terrainFog, terrainTokens, UNDERGROUND } from './bench-terrain';
+import { BENCH_LAYER, benchLayer, benchTerrain, benchUnderground, TERRAIN_CELL, TERRAIN_GRID, TERRAIN_MAP, terrainCamera, terrainFog, terrainTokens, UNDERGROUND } from './bench-terrain';
 import { hollowFootprint } from '../core/build/rooms';
 import { BENEATH_RESOLUTION, SOFT_EDGE_CELLS, THROUGH_FILTER } from '../table/TableView';
 import { stillFog } from '../render/fogOptions';
@@ -143,12 +143,13 @@ async function main() {
   let videoNote = 'none (the terrain scene has a drawn map)';
   let below: { renderer: Renderer; host: HTMLDivElement; outline: Polygon[]; mask: ReturnType<typeof createSoftMask> } | null = null;
   // The map's terrain, with the underground's stack carved too.
-  const terrain = TERRAIN ? benchUnderground(benchTerrain()) : null;
+  // And a drawing layer with its own raster, switched on (E-96).
+  const terrain = TERRAIN ? benchLayer(benchUnderground(benchTerrain())) : null;
   if (terrain) {
     say('Building the terrain …');
     renderer.setMap({ blank: true, ...TERRAIN_MAP });
     renderer.setTerrain({
-      source: { blocks: shownStack(terrain, 'map', []), missingIsUnknown: false },
+      source: { blocks: shownStack(terrain, 'map', [BENCH_LAYER]), missingIsUnknown: false },
       grid: TERRAIN_GRID,
       palette: terrain.biomePalette,
       stepFt: terrain.stepFt,
@@ -232,7 +233,7 @@ async function main() {
     canvas: `${top.width}×${top.height}`,
     refreshHz,
     measureSeconds: MEASURE_MS / 1000,
-    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors${UNDER ? '; seen through from an underground (second renderer; the map beneath at half resolution, its fog at rest; soft mask placed per frame)' : '; no underground'}` : 'video map',
+    scene: TERRAIN ? `terrain: drawn map 96 × 96 cells, four biomes, cliffs 10–40 ft, built rooms with floors, a layer with its own raster (water, height, a step) shown${UNDER ? '; seen through from an underground (second renderer; the map beneath at half resolution, its fog at rest; soft mask placed per frame)' : '; no underground'}` : 'video map',
     fog: QUALITY === 'off' ? 'soft edges (still)' : `living fog, quality ${QUALITY}`,
     video: videoNote,
     frames,

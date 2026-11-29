@@ -1667,7 +1667,44 @@ Branch: `feature/procedural-forge-phase-0`.
     - Kopieren mit großem Lasso bleibt schnell.
     - Ohne Auswahl oder Zwischenablage meldet das Protokoll den Grund.
   - **Abgenommen vom DM (2026-11-29).**
-  ◐ b) **Prefabs, Stempel, Asset-Sidecar v4**: in Arbeit.
+  ◐ b) **Prefabs, Stempel, Asset-Sidecar v4**:
+  - **Asset-Sidecar v4** (Migration 3 → 4 Identität), im Asset-Editor unter „Smart Asset“:
+    - Grundfläche: hält Kleinkram fern, DM und TV.
+    - Boden darunter: eine Bodenklasse im Kreis, abgeleitet; wandert mit dem Asset, Kopieren nimmt sie nicht mit.
+    - Geräusch: eine Klangquelle je Platzierung, nur im Orchestrator.
+    - Schatten nach Höhe, weg vom Licht.
+    - Farbe variiert je Platzierung.
+    - „Steht auf“ und „Nur im Biom / auf Boden / eben“: Setzen lehnt mit Begründung ab, Stempeln lässt die Stelle frei.
+  - **Prefabs** (`library/<name>.prefab.json` v1):
+    - „Als Prefab speichern“ in KARTE › Bearbeiten nimmt Gelände (wie gemalt, mit den gezeigten Ebenen) und Assets
+      der Auswahl; anderes bleibt draußen, das Protokoll sagt es.
+    - Im Assets-Panel unter „Prefabs“ gesetzt als verknüpfte Instanz: auf einer Feldecke, in Vierteln gedreht, mit
+      Vorschau.
+    - Eine Instanz zeigt ihr Raster und ihre Assets überall (Zeichnung, Sicht, Licht, Klang, TV), schreibt nichts
+      in die Karte und ändert sich mit ihrer Datei.
+    - In der Kartenschmiede nur als Ganzes änderbar: verschieben, drehen (R) und spiegeln (F) an Ort und Stelle,
+      löschen, „Auflösen“ (backt in ihre Ebene ein, Assets mit neuen IDs).
+    - Instanzen zeigen einen feinen Umriss, die gewählte einen festen.
+  - **Mitgeliefert:** Lagerplatz, Brunnen, Holzstapel, Steinkreis.
+    - Gebaut aus fünf neuen eingebauten Objekten: Lagerfeuer mit Licht, Klang und Erde; Brunnen; Holzstapel;
+      Menhir, der die Sicht sperrt; Schlafrolle. Bilder mit Higgsfield, Herkunft im Textur-README.
+    - Beim ersten Setzen werden sie in die Bibliothek kopiert.
+  - **Stempel:**
+    - Klick setzt eins, Ziehen setzt eins je Abstand (Felder, oder nach Größe); ein Strich ist ein Schritt Rückgängig.
+    - Zufall für Variante (auch eingebaute Gruppen), Drehung, Größe, Spiegelung; R und Umschalt+R drehen, F spiegelt.
+    - Asset-Platzierungen haben dafür das optionale Feld `flip`. Gespiegelt wird auch beim Einfügen und in
+      Prefabs. Ein gesetztes Asset spiegelt F oder ein Knopf um seinen Anker.
+  - **Nebenbei behoben:** Ausschneiden, das eine ganze Liste leerte (etwa den einzigen Weg), ließ sie stehen.
+  - **Geprüft:**
+    - Tests: Kern; Kampagne für Sidecar v4, Prefabs, Stempel und Spiegeln, inkl. TV mit Ebene an und aus.
+    - Build, 35 Bildvergleiche.
+    - Echte App: Editor, Instanzen mit Maus und Tastatur, mitgelieferte Prefabs, Stempel-Strich.
+    - Vergleichsbild im Ordner Testbilder (`dc133b-prefabs`).
+  - Offen:
+    - Holzstapel noch leicht schräg (Higgsfield-Guthaben leer).
+    - Review.
+    - Test durch den DM.
+    - Bench in 4K mit Ebene.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { applyFogArea, assetSoundsOf, copySelection, fogAll, moveAssetTo, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, terrainShape, type AssetInfo } from './store';
+import { applyFogArea, beginStamp, endStamp, moveStamp, setPlacing, startPlacing, stopPlacing, undo, updatePasteCommand, assetSoundsOf, copySelection, fogAll, moveAssetTo, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, terrainShape, type AssetInfo } from './store';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -108,5 +108,49 @@ describe('placed assets with Asset-Sidecar v4 (E-96)', () => {
     expect(state.scene.map.assets).toHaveLength(0);
     expect(state.log[0]!.key).toBe('log.assetDoesNotFit');
     expect(placeAsset(FIRE, mid(5, 5), { snap: false })).not.toBeNull();
+  });
+
+  it('the Stempel: dragging places one every spacing along the stroke, places in the pond left out; one step of undo', async () => {
+    const { mid, grid } = await open();
+    startPlacing(FIRE, 'Campfire');
+    setPlacing({ spacing: 2, randomRotation: false, rotation: 0, snap: false });
+    // From cell (10, 20) to (30, 20): through the pond at cells 19–21.
+    beginStamp(mid(10, 20));
+    for (let x = 11; x <= 30; x++) moveStamp(mid(x, 20));
+    endStamp();
+    const xs = state.scene.map.assets.map((a) => Math.round((a.x - grid.originX) / grid.cellWidth - 0.5)).sort((a, b) => a - b);
+    // Every second cell, but 20 (in the pond).
+    expect(xs).toEqual([10, 12, 14, 16, 18, 22, 24, 26, 28, 30]);
+    expect(state.log.map((l) => l.key)).toContain('log.stampSkipped');
+    expect(state.log.find((l) => l.key === 'log.stamped')?.params).toMatchObject({ n: 10 });
+    undo();
+    expect(state.scene.map.assets).toHaveLength(0);
+    stopPlacing();
+  });
+
+  it('mirrored: placed mirrored at random or always, kept in the file, sent to the TV; a paste mirrored mirrors it back', async () => {
+    const { mid, grid } = await open();
+    startPlacing(FIRE, 'Campfire');
+    setPlacing({ flip: true, snap: false });
+    beginStamp(mid(5, 5));
+    endStamp();
+    stopPlacing();
+    expect(state.scene.map.assets[0]!.flip).toBe(true);
+    await saveCampaign();
+    expect(JSON.parse(files.get(MAP)!).assets[0].flip).toBe(true);
+    // Copied and pasted mirrored: as drawn before.
+    selectArea([rectPolygon(...Object.values(fromCellSpace(grid, { x: 4, y: 4 })) as [number, number], ...Object.values(fromCellSpace(grid, { x: 7, y: 7 })) as [number, number])], 'replace');
+    copySelection();
+    startPasteCommand();
+    updatePasteCommand({ flip: true });
+    pasteAt(fromCellSpace(grid, { x: 30, y: 30 }));
+    expect(state.scene.map.assets[1]!.flip).toBeUndefined();
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    fogAll(false);
+    applyFogArea(rectPolygon(grid.originX, grid.originY, grid.originX + 12 * grid.cellWidth, grid.originY + 12 * grid.cellHeight), 'reveal');
+    expect(produceFrame(1).assets[0]!.flip).toBe(true);
   });
 });

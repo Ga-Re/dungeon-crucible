@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, randomChoices, rollPlacement, sharedOf } from './assetObjects';
+import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, randomChoices, rollPlacement, stampSteps, sharedOf } from './assetObjects';
 import { ASSET_VERSION, type AssetSidecar } from './sidecar';
 
 /** Asset objects with variants (E-31, DC-112). */
@@ -94,14 +94,31 @@ describe('placing with options (E-31, DC-116)', () => {
 
   it('rolls the variant, the turn (by its step) and the size from one random source', () => {
     const r = [0.6, 0.6, 0.5].values();
-    expect(rollPlacement(opts, choices, () => r.next().value!)).toEqual({ path: 'library/b.png', rotation: 180, scale: 1 });
+    expect(rollPlacement(opts, choices, () => r.next().value!)).toEqual({ path: 'library/b.png', rotation: 180, scale: 1, flip: false });
     const low = rollPlacement(opts, choices, () => 0);
-    expect(low).toEqual({ path: 'library/a.png', rotation: 0, scale: 0.9 });
+    expect(low).toEqual({ path: 'library/a.png', rotation: 0, scale: 0.9, flip: false });
   });
 
   it('a chosen variant, a fixed turn and size 1 when not random; free turns are whole degrees', () => {
-    expect(rollPlacement({ ...opts, variant: 'library/b.png', randomRotation: false, rotation: 45, randomScale: false }, choices, () => 0.7)).toEqual({ path: 'library/b.png', rotation: 45, scale: 1 });
+    expect(rollPlacement({ ...opts, variant: 'library/b.png', randomRotation: false, rotation: 45, randomScale: false }, choices, () => 0.7)).toEqual({ path: 'library/b.png', rotation: 45, scale: 1, flip: false });
     expect(rollPlacement({ ...opts, rotationStep: 'free' }, choices, () => 0.5).rotation).toBe(180);
     expect(rollPlacement({ ...opts, rotationStep: 15 }, choices, () => 0.99).rotation).toBe(345);
+  });
+
+  it('the Stempel (E-96): mirrored at random after the size is drawn, or always when asked', () => {
+    const r = [0.6, 0.6, 0.5, 0.2].values();
+    expect(rollPlacement({ ...opts, randomFlip: true }, choices, () => r.next().value!)).toEqual({ path: 'library/b.png', rotation: 180, scale: 1, flip: true });
+    expect(rollPlacement({ ...opts, randomFlip: true }, choices, () => 0.7).flip).toBe(false);
+    expect(rollPlacement({ ...opts, flip: true }, choices, () => 0.7).flip).toBe(true);
+  });
+});
+
+describe('a Stempel stroke (E-96)', () => {
+  it('places one every `spacing` px along the way from the last one, none before the spacing is reached', () => {
+    expect(stampSteps({ x: 0, y: 0 }, { x: 25, y: 0 }, 10)).toEqual([{ x: 10, y: 0 }, { x: 20, y: 0 }]);
+    expect(stampSteps({ x: 0, y: 0 }, { x: 6, y: 8 }, 10)).toEqual([{ x: 6, y: 8 }]);
+    expect(stampSteps({ x: 0, y: 0 }, { x: 5, y: 0 }, 10)).toEqual([]);
+    // Never more than a few hundred at once, whatever the spacing.
+    expect(stampSteps({ x: 0, y: 0 }, { x: 1e6, y: 0 }, 1).length).toBeLessThanOrEqual(200);
   });
 });

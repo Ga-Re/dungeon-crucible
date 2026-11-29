@@ -15,9 +15,9 @@ import { otherEnd, stairAt } from '../core/stairs';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { InteriorTrigger } from '../core/sidecar';
-import { randomChoices, rollPlacement, type PlaceOptions } from '../core/assetObjects';
+import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
-import { anchorPoint, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
+import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
 import { assetShapes, footprintOf, hitsPlacement, nextVariant, snapPlacement, type Footprint } from '../core/placement';
 import { rollDice, type RollResult } from '../core/rules/dice';
 import type { Condition } from '../core/rules/rules2024';
@@ -57,7 +57,7 @@ import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain
 import { isInside } from '../core/poly/fog';
 import { strokeArea } from '../core/poly/shapes';
 import { clipPaths, fitPath, pathPlazas, samplePath, type PathPoint } from '../core/build/paths';
-import { combineSelection, copyRaster, pasteRaster, turnAngle, turnCells, type ClipRaster } from '../core/build/clip';
+import { combineSelection, copyRaster, pasteRaster, turnAngle, turnCells, turnPlacement, type ClipRaster } from '../core/build/clip';
 import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import { POINT_CHANNELS, type RasterBlock } from '../core/build/terrain/block';
@@ -268,7 +268,7 @@ export interface AppState {
   /** The storey the DM works on (E-40); "": the map itself. Not saved; the TV's is the scene's. */
   storey: string;
   /** The placing mode's options as last used (kept for the next time, this session). */
-  placeOptions: Omit<PlaceOptions, 'variant'> & { snap: boolean };
+  placeOptions: Omit<PlaceOptions, 'variant'> & { snap: boolean; /** Cells between two of a Stempel stroke (E-96); 0: by the size of what is placed. */ spacing: number };
   /** Houses a player character came into whose interior waits for the DM's yes (E-29; not saved). */
   interiorAsks: { id: string; name: string }[];
   /** Figures set down on stairs, waiting for the DM's yes to change storey (E-44; not saved). */
@@ -418,7 +418,7 @@ function initial(): AppState {
     leakCheck: null,
     lookCommand: null,
     storey: '',
-    placeOptions: { randomRotation: false, rotationStep: 90, rotation: 0, randomScale: false, scaleSpread: 0.1, snap: true },
+    placeOptions: { randomRotation: false, rotationStep: 90, rotation: 0, randomScale: false, scaleSpread: 0.1, randomFlip: false, flip: false, snap: true, spacing: 0 },
     tabs: [],
     activeTab: null,
     creatureTab: null,
@@ -3224,7 +3224,6 @@ export function pasteAt(p: Point): boolean {
     const r = turnCells({ x, y }, c);
     return { x: r.x * cell, y: r.y * cell };
   };
-  const turnDeg = (deg: number) => ((c.flip ? -deg : deg) + c.rotation + 360) % 360;
   if (clip.raster && terrainEditable()) {
     const { view, commit } = paintTarget(ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]));
     const pasted = pasteRaster(view, sc.map.storey ?? 'map', clip.raster, at, c, c.stepOffset, c.featherCells);
@@ -3289,7 +3288,12 @@ export function pasteAt(p: Point): boolean {
     ...listOrNone('flowHints', [...(intent.flowHints ?? []), ...anchored(clip.flowHints, 'fh').map((h) => ({ ...h, angle: turnAngle(h.angle, c) }))]),
     ...listOrNone('prefabs', [...(intent.prefabs ?? []), ...prefabs]),
   };
-  sc.map.assets = [...sc.map.assets, ...anchored(clip.assets, 'as').map((a) => ({ ...a, rotation: turnDeg(a.rotation) }))];
+  sc.map.assets = [...sc.map.assets, ...anchored(clip.assets, 'as').map((a) => {
+    // Mirrored pictures are mirrored (E-96), not only turned.
+    const { flip: _was, ...rest } = a;
+    const t = turnPlacement(a.rotation, !!a.flip, c);
+    return { ...rest, rotation: t.rotation, ...(t.flip ? { flip: true } : {}) };
+  })];
   sc.lights = [...sc.lights, ...anchored(clip.lights, 'li')];
   sc.sounds = [...sc.sounds, ...anchored(clip.sounds, 'so')];
   sc.zones = [...sc.zones, ...clip.zones.map((z) => ({ ...plain(z), ...where, id: ids('ar'), shape: z.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(place({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(place({ x, y })))) })) }))];
@@ -4509,20 +4513,20 @@ export function dissolvePrefab(id: string): boolean {
 }
 
 /** Places an instance of the prefab file `path` with its middle near `p` (map px), on the current layer and storey; one step of undo. */
-export function placePrefab(path: string, p: Point, turn: Pick<PrefabPlacement, 'rotation' | 'flip'> = { rotation: 0 }): string | null {
+export function placePrefab(path: string, p: Point, turn: Pick<PrefabPlacement, 'rotation' | 'flip'> = { rotation: 0 }, quiet = false): string | null {
   const prefab = state.prefabs[path];
   if (state.layer !== 'map' || !prefab) {
     if (!prefab) log('log.prefabMissing', { file: path.slice('library/'.length) });
     emit();
     return null;
   }
-  checkpoint('history.placePrefab');
+  if (!quiet) checkpoint('history.placePrefab');
   const id = freshId('prefab');
   const at = prefabAnchorFor(prefab, p, turn);
   const placement: PrefabPlacement = { id, prefab: path, x: at.x, y: at.y, rotation: turn.rotation, ...(turn.flip ? { flip: true } : {}), params: {}, ...onCurrentLayer() };
   const intent = state.scene.map.intent ?? {};
   state.scene.map.intent = { ...intent, prefabs: [...(intent.prefabs ?? []), placement] };
-  log('log.prefabPlaced', { name: prefab.name });
+  if (!quiet) log('log.prefabPlaced', { name: prefab.name });
   prefabsChanged();
   return id;
 }
@@ -4545,7 +4549,7 @@ export function placingPrefab(): { prefab: Prefab; placement: PrefabPlacement } 
   const pl = state.placing;
   const prefab = pl && isPrefabPath(pl.path) ? state.prefabs[pl.path] : null;
   if (!pl?.at || !prefab) return null;
-  return { prefab, placement: { id: 'placing', prefab: pl.path, x: pl.at.x, y: pl.at.y, rotation: pl.next.rotation as PrefabPlacement['rotation'], params: {} } };
+  return { prefab, placement: { id: 'placing', prefab: pl.path, x: pl.at.x, y: pl.at.y, rotation: pl.next.rotation as PrefabPlacement['rotation'], ...(pl.next.flip ? { flip: true } : {}), params: {} } };
 }
 
 /** Where a prefab's anchor goes so that its middle lies near `p` (map px): on a cell corner. */
@@ -4580,7 +4584,7 @@ export function prefabFromSelection(name: string): Prefab | null {
   const here = (el: { storey?: string; layer?: string }) => (el.storey ?? null) === (sc.map.storey ?? null) && editableInForge(el);
   const terrain = ownTerrain();
   const raster = terrain ? copyRaster(layeredTerrain(sc, terrain), terrain.biomePalette, grid, shape, anchor) : null;
-  const assets = sc.map.assets.filter((a) => here(a) && inside(a)).map((a, i) => ({ id: `a${i + 1}`, assetPath: a.assetPath, ...(a.variant ? { variant: a.variant } : {}), ...rel(a), rotation: a.rotation, scale: a.scale }));
+  const assets = sc.map.assets.filter((a) => here(a) && inside(a)).map((a, i) => ({ id: `a${i + 1}`, assetPath: a.assetPath, ...(a.variant ? { variant: a.variant } : {}), ...rel(a), rotation: a.rotation, ...(a.flip ? { flip: true } : {}), scale: a.scale }));
   const intent = sc.map.intent ?? {};
   const anyAt = (list: readonly ({ storey?: string; layer?: string } & Point)[] | undefined) => (list ?? []).some((el) => here(el) && inside(el));
   const left =
@@ -5248,7 +5252,7 @@ function setEditableAssets(list: MapAssetPlacement[]): void {
  * Places a library asset at `p` (snapped to the grid unless `snap` is off), turned and sized as
  * given, as one undoable step: on the map in the Map Forge, else in the scene.
  */
-export function placeAsset(assetPath: string, p: Point, how: { rotation?: number; scale?: number; snap?: boolean } = {}): string | null {
+export function placeAsset(assetPath: string, p: Point, how: { rotation?: number; scale?: number; snap?: boolean; flip?: boolean; quiet?: boolean } = {}): string | null {
   // A sound is placed as a sound source (E-37).
   if (isSoundRef(assetPath)) return addSound(how.snap ?? state.snap ? snapPoint(p) : p, assetPath);
   const scale = how.scale ?? 1;
@@ -5256,13 +5260,16 @@ export function placeAsset(assetPath: string, p: Point, how: { rotation?: number
   // Where it may stand and what it needs there (E-96): the place it would stand on is checked.
   const info = state.assetInfo[assetPath];
   if (info && !fitsAt(info, at)) {
-    log('log.assetDoesNotFit', { name: info.name, needs: fitNeeds(info) });
-    emit();
+    if (!how.quiet) {
+      log('log.assetDoesNotFit', { name: info.name, needs: fitNeeds(info) });
+      emit();
+    }
     return null;
   }
-  checkpoint('history.placeAsset');
+  // A Stempel stroke's further placements belong to the step its first one began.
+  if (!how.quiet) checkpoint('history.placeAsset');
   const id = freshId('asset');
-  editableAssets().push({ id, assetPath, x: at.x, y: at.y, rotation: at.rotation, scale, ...onCurrentLayer() });
+  editableAssets().push({ id, assetPath, x: at.x, y: at.y, rotation: at.rotation, scale, ...(how.flip ? { flip: true } : {}), ...onCurrentLayer() });
   state.selectedAssetId = id;
   state.selectedWallIds = [];
   state.selectedWallLine = null;
@@ -5270,7 +5277,7 @@ export function placeAsset(assetPath: string, p: Point, how: { rotation?: number
   state.selectedRoom = null;
   state.selectedZoneId = null;
   rememberRecentAsset(assetPath);
-  log(state.layer === 'map' ? 'log.assetPlaced' : 'log.assetPlacedScene', { name: state.assetInfo[assetPath]?.name ?? assetPath });
+  if (!how.quiet) log(state.layer === 'map' ? 'log.assetPlaced' : 'log.assetPlacedScene', { name: state.assetInfo[assetPath]?.name ?? assetPath });
   recomputeVision();
   emit();
   return id;
@@ -5347,14 +5354,14 @@ export interface Placing {
   random: string[];
   variant: string | 'random';
   /** What the next click places (already rolled, so the preview shows it). */
-  next: { path: string; rotation: number; scale: number };
+  next: { path: string; rotation: number; scale: number; flip: boolean };
   /** Where the preview is (snapped as it will be placed); null: the pointer is off the map. */
   at: { x: number; y: number; rotation: number } | null;
 }
 
 function placeOptions(): PlaceOptions {
   const o = state.placeOptions;
-  return { variant: state.placing?.variant ?? 'random', randomRotation: o.randomRotation, rotationStep: o.rotationStep, rotation: o.rotation, randomScale: o.randomScale, scaleSpread: o.scaleSpread };
+  return { variant: state.placing?.variant ?? 'random', randomRotation: o.randomRotation, rotationStep: o.rotationStep, rotation: o.rotation, randomScale: o.randomScale, scaleSpread: o.scaleSpread, randomFlip: !!o.randomFlip, flip: !!o.flip };
 }
 
 /** Whether a path names a prefab file (E-96): placed as an instance, turned in quarter turns. */
@@ -5374,20 +5381,23 @@ function rollNext(): void {
  */
 export function startPlacing(path: string, name: string): void {
   const o = state.vault.objects.find((x) => x.doc.variants.some((v) => `library/${v.file}` === path));
-  const variants = o ? o.doc.variants.map((v) => `library/${v.file}`).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
+  // A built-in object's group (E-94) is its variants, as a library object's are (the Stempel's random variant, E-96).
+  const group = path.startsWith(BUILTIN_OBJECT) ? objectGroupOf(path.slice(BUILTIN_OBJECT.length)) : null;
+  const builtinVariants = group ? OBJECT_GROUPS[group]!.map((id) => `${BUILTIN_OBJECT}${id}`) : null;
+  const variants = o ? o.doc.variants.map((v) => `library/${v.file}`).filter((v) => state.vault.items.some((i) => i.relPath === v)) : (builtinVariants ?? [path]);
   state.areaCommand = null;
   state.wallCommand = null;
   state.wallLineCommand = null;
   state.openingCommand = null;
   state.sourceCommand = null;
   state.terrainCommand = null;
-  state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1 }, at: null };
+  state.placing = { path, name, variants, random: builtinVariants ?? randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1, flip: false }, at: null };
   rollNext();
   emit();
 }
 
 /** Changes the placing mode's options; what is placed next is rolled anew. */
-export function setPlacing(patch: Partial<Omit<PlaceOptions, 'variant'> & { snap: boolean }> & { variant?: string }): void {
+export function setPlacing(patch: Partial<Omit<PlaceOptions, 'variant'> & { snap: boolean; spacing: number }> & { variant?: string }): void {
   if (!state.placing) return;
   const { variant, ...rest } = patch;
   state.placeOptions = { ...state.placeOptions, ...rest };
@@ -5411,15 +5421,82 @@ export function previewPlacing(p: Point | null): void {
 
 /** A click: places what the preview shows there, and rolls the next. */
 export function placeHere(p: Point): void {
+  placeNext(p, false);
+  if (state.placing) previewPlacing(p);
+}
+
+/** Places what the placing mode shows next at `p` and rolls the one after; true if it was placed. */
+function placeNext(p: Point, quiet: boolean): boolean {
   const pl = state.placing;
-  if (!pl) return;
-  if (isPrefabPath(pl.path)) placePrefab(pl.path, p, { rotation: pl.next.rotation as PrefabPlacement['rotation'] });
-  else placeAsset(pl.next.path, p, { rotation: pl.next.rotation, scale: pl.next.scale, snap: state.placeOptions.snap });
+  if (!pl) return false;
+  const placed = isPrefabPath(pl.path)
+    ? placePrefab(pl.path, p, { rotation: pl.next.rotation as PrefabPlacement['rotation'], ...(pl.next.flip ? { flip: true } : {}) }, quiet)
+    : placeAsset(pl.next.path, p, { rotation: pl.next.rotation, scale: pl.next.scale, snap: state.placeOptions.snap, flip: pl.next.flip, quiet });
   state.selectedPrefab = null;
   // Placing a row: the one just placed is not selected (no frame or handle in the way).
   state.selectedAssetId = null;
   rollNext();
+  return placed !== null;
+}
+
+/* ---------- The Stempel (E-96) ---------- */
+
+/** The stroke being stamped: where the last one went, how many were placed or did not fit, whether its step began. */
+let stamp: { last: Point; placed: number; skipped: number; begun: boolean } | null = null;
+
+/** The spacing of a stroke (map px): as set, or by the size of what is placed. */
+function stampSpacing(): number {
+  const pl = state.placing;
+  const grid = state.scene.map.grid;
+  const set = state.placeOptions.spacing;
+  if (set > 0 || !pl) return Math.max(0.25, set || 1) * grid.cellWidth;
+  const prefab = isPrefabPath(pl.path) ? state.prefabs[pl.path] : null;
+  const box = prefab ? Math.max(1, ...prefab.outline.flatMap((r) => r.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))))) : Math.max(state.assetInfo[pl.next.path]?.sizeCells?.w ?? 1, state.assetInfo[pl.next.path]?.sizeCells?.h ?? 1) * pl.next.scale;
+  return box * grid.cellWidth;
+}
+
+/**
+ * A press in the placing mode: places one there – a click is one placement – and starts a stroke:
+ * dragging places more every spacing along the way, all one step of undo.
+ */
+export function beginStamp(p: Point): void {
+  if (!state.placing) return;
+  const placed = placeNext(p, false);
+  stamp = { last: p, placed: placed ? 1 : 0, skipped: 0, begun: placed };
   previewPlacing(p);
+}
+
+/** The pointer moved while pressed: one more every spacing from the last; places that do not suit it are left out. */
+export function moveStamp(p: Point): void {
+  if (!stamp || !state.placing) return;
+  for (const q of stampSteps(stamp.last, p, stampSpacing())) {
+    stamp.last = q;
+    const pl = state.placing;
+    const info = isPrefabPath(pl.path) ? null : state.assetInfo[pl.next.path];
+    if (info && !fitsAt(info, placedAt({ assetPath: pl.next.path, scale: pl.next.scale, rotation: pl.next.rotation }, q, state.placeOptions.snap))) {
+      stamp.skipped++;
+      rollNext();
+      continue;
+    }
+    // The first one of the stroke did not fit: its step begins here.
+    if (!stamp.begun) {
+      checkpoint(isPrefabPath(pl.path) ? 'history.placePrefab' : 'history.placeAsset');
+      stamp.begun = true;
+    }
+    if (placeNext(q, true)) stamp.placed++;
+  }
+  previewPlacing(p);
+}
+
+/** Let go: the stroke ends; the log says how many it placed and how many places did not suit. */
+export function endStamp(): void {
+  const s = stamp;
+  stamp = null;
+  if (!s || !state.placing || (s.placed <= 1 && !s.skipped)) return;
+  if (s.placed > 1) log('log.stamped', { n: s.placed, name: state.placing.name });
+  const info = state.assetInfo[state.placing.next.path];
+  if (s.skipped && info) log('log.stampSkipped', { n: s.skipped, needs: fitNeeds(info) });
+  emit();
 }
 
 /** Esc, a right click or ✕: the placing mode ends. */
@@ -5470,6 +5547,20 @@ export function rotatePlacedAsset(id: string, delta: number): void {
   checkpoint();
   // About the anchor (E-29); without one about the centre.
   Object.assign(a, rotateAboutAnchor(a, state.assetInfo[a.assetPath] ?? {}, state.scene.map.grid, delta));
+  recomputeVision();
+  emit();
+}
+
+/** Mirrors a placed asset left–right about its anchor (E-96, F); one step of undo. */
+export function flipPlacedAsset(id: string): void {
+  const a = placed(id);
+  if (!a) return;
+  checkpoint();
+  const next = flipAboutAnchor(a, state.assetInfo[a.assetPath] ?? {}, state.scene.map.grid);
+  a.x = next.x;
+  a.y = next.y;
+  if (next.flip) a.flip = true;
+  else delete a.flip;
   recomputeVision();
   emit();
 }

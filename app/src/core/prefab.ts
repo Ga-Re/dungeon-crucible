@@ -11,7 +11,7 @@ import { fromCellSpace, toCellSpace, type GridConfig } from './grid';
 import type { MapAssetPlacement } from './scene';
 import type { Polygon } from './poly/types';
 import type { PrefabPlacement } from './build/intent';
-import { pasteRaster, turnAngle, turnCells, type ClipRaster, type PasteTurn } from './build/clip';
+import { pasteRaster, turnCells, turnPlacement, type ClipRaster, type PasteTurn } from './build/clip';
 import { POINT_CHANNELS, type RasterBlock } from './build/terrain/block';
 import type { TerrainState } from './build/terrain/state';
 
@@ -41,7 +41,7 @@ export const PrefabSchema = z.object({
     })
     .optional(),
   /** Its assets: positions in cells from the anchor, turn in degrees (E-96: light and sound come with them). */
-  assets: z.array(z.object({ id: idSchema, assetPath: z.string().min(1), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1) })).default([]),
+  assets: z.array(z.object({ id: idSchema, assetPath: z.string().min(1), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), flip: z.boolean().optional(), scale: z.number().positive().default(1) })).default([]),
   /** Parameters an instance may set (E-65); none yet. */
   params: z.record(z.string().min(1), z.union([z.number(), z.string(), z.boolean()])).default({}),
 });
@@ -108,7 +108,8 @@ export function instanceAssets(p: Prefab, pl: Instance, grid: GridConfig): MapAs
   const turn = instanceTurn(pl);
   return p.assets.map((a) => {
     const at = place(a);
-    return { id: `${pl.id}_${a.id}`, assetPath: a.assetPath, ...(a.variant ? { variant: a.variant } : {}), x: at.x, y: at.y, rotation: turnAngle(a.rotation, turn), scale: a.scale, ...(pl.layer ? { layer: pl.layer } : {}), ...(pl.storey ? { storey: pl.storey } : {}) };
+    const t = turnPlacement(a.rotation, !!a.flip, turn);
+    return { id: `${pl.id}_${a.id}`, assetPath: a.assetPath, ...(a.variant ? { variant: a.variant } : {}), x: at.x, y: at.y, rotation: t.rotation, ...(t.flip ? { flip: true } : {}), scale: a.scale, ...(pl.layer ? { layer: pl.layer } : {}), ...(pl.storey ? { storey: pl.storey } : {}) };
   });
 }
 

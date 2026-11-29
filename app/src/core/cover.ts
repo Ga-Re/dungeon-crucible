@@ -12,9 +12,9 @@ import type { LightSource, MapAssetPlacement } from './scene';
 /** What this needs of each asset, by path. */
 export type CoverInfo = Readonly<Record<string, Readonly<Pick<AssetSidecar, 'sizeCells' | 'cover' | 'light'>>>>;
 
-/** A point in cells of the footprint → map pixels (turned clockwise around the footprint's centre). */
-export function toMap(p: Pick<MapAssetPlacement, 'x' | 'y' | 'rotation' | 'scale'>, size: { w: number; h: number }, grid: GridConfig, [cx, cy]: readonly [number, number]): [number, number] {
-  const lx = (cx - size.w / 2) * grid.cellWidth * p.scale;
+/** A point in cells of the footprint → map pixels (mirrored left–right if the placement is, then turned clockwise around the footprint's centre). */
+export function toMap(p: Pick<MapAssetPlacement, 'x' | 'y' | 'rotation' | 'scale' | 'flip'>, size: { w: number; h: number }, grid: GridConfig, [cx, cy]: readonly [number, number]): [number, number] {
+  const lx = (cx - size.w / 2) * grid.cellWidth * p.scale * (p.flip ? -1 : 1);
   const ly = (cy - size.h / 2) * grid.cellHeight * p.scale;
   const r = (p.rotation * Math.PI) / 180;
   return [p.x + lx * Math.cos(r) - ly * Math.sin(r), p.y + lx * Math.sin(r) + ly * Math.cos(r)];

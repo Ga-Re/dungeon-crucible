@@ -61,7 +61,7 @@ import {
   type AppState, addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dismissSceneAsk, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  editableHere, shownInForge, activateAsset, placeHere, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
+  editableHere, shownInForge, activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
   roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
@@ -72,7 +72,7 @@ import {
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
   acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
-  clearSelection, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
+  clearSelection, beginStamp, moveStamp, endStamp, isPrefabPath, setPlacing, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -117,6 +117,7 @@ type Drag =
   | { kind: 'wall-ends'; ends: WallEnd[]; to: Point; moved: boolean }
   | { kind: 'asset-move'; id: string; ox: number; oy: number; moved: boolean; activate?: boolean }
   | { kind: 'prefab-move'; id: string; ox: number; oy: number; moved: boolean }
+  | { kind: 'stamp' }
   | { kind: 'asset-turn'; id: string; pivot: Point; from: number; start: number; moved: boolean }
   /** A sound source (E-37): moved, or its radius dragged at the handle on its edge. */
   | { kind: 'sound-move'; id: string; ox: number; oy: number; moved: boolean }
@@ -266,7 +267,7 @@ function DmMap() {
       const placingPf = placingPrefab();
       const ghost = placingPf
         ? instanceAssets(placingPf.prefab, placingPf.placement, sc.map.grid).map((a) => ({ ...a, id: `__placing-${a.id}`, alpha: 0.55 }))
-        : pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, alpha: 0.55 }] : [];
+        : pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, ...(pl.next.flip ? { flip: true } : {}), alpha: 0.55 }] : [];
       requestAssetUrls([...new Set([...placements.map((a) => a.assetPath), ...inner, ...ghost.map((g) => g.assetPath)])]);
       // In a scene, effects follow its state (switched off, played once); the Map Forge shows all.
       // Stairs on this storey first (E-44), then the placed assets.
@@ -462,6 +463,14 @@ function DmMap() {
         else if (e.key === '+' || e.key === '=') scalePlacedAsset(sel, 1.25);
         else if (e.key === '-') scalePlacedAsset(sel, 0.8);
         else if (k === 'v') cycleAssetVariant(sel);
+        else if (k === 'f') flipPlacedAsset(sel);
+      }
+      // The placing mode, the Stempel (E-96): R / Shift+R turn what comes next, F mirrors it.
+      if (state.placing && !e.metaKey && !e.ctrlKey && !isSoundRef(state.placing.path)) {
+        const k = e.key.toLowerCase();
+        const step = isPrefabPath(state.placing.path) ? 90 : ROTATE_STEP;
+        if (k === 'r') setPlacing({ randomRotation: false, rotation: (((state.placeOptions.rotation + (e.shiftKey ? -step : step)) % 360) + 360) % 360 });
+        else if (k === 'f') setPlacing({ randomFlip: false, flip: !state.placeOptions.flip });
       }
       // A selected prefab instance (E-96): R / Shift+R a quarter turn, F mirrors it.
       const pf = state.selectedPrefab;
@@ -677,10 +686,14 @@ function DmMap() {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = toWorld(e);
     const r = glRef.current!.getBoundingClientRect();
-    // The placing mode (DC-116): a click places, a right click ends it; the middle button still pans.
+    // The placing mode (DC-116): a click places, dragging stamps a stroke (E-96), a right click ends
+    // it; the middle button still pans.
     if (state.placing && !space.current && e.button !== 1) {
       if (e.button === 2) stopPlacing();
-      else placeHere(p);
+      else {
+        beginStamp(p);
+        drag.current = { kind: 'stamp' };
+      }
       return;
     }
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
@@ -1030,8 +1043,12 @@ function DmMap() {
     // The ground palette shows the biome under the pointer (E-88).
     if (state.tool === 'terrain' && state.terrainCommand && state.terrainCommand.tool !== 'step') hoverTerrainBiome(p);
     // The placing mode's preview follows the pointer (not while panning).
-    if (state.placing && d?.kind !== 'pan') previewPlacing(p);
+    if (state.placing && d?.kind !== 'pan' && d?.kind !== 'stamp') previewPlacing(p);
     if (!d) return;
+    if (d.kind === 'stamp') {
+      moveStamp(p);
+      return;
+    }
     if (d.kind === 'pan') {
       const r = glRef.current!.getBoundingClientRect();
       view.current = { ...view.current, x: d.vx + e.clientX - r.left - d.sx, y: d.vy + e.clientY - r.top - d.sy };
@@ -1130,6 +1147,11 @@ function DmMap() {
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    if (drag.current?.kind === 'stamp') {
+      drag.current = null;
+      endStamp();
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (!d) return;

@@ -22,6 +22,9 @@ describe('footprint and ground', () => {
     expect(p!.r).toBe(100);
     expect(placementGrounds([place('a', 500, 500)], info, grid)).toEqual([{ x: 500, y: 500, r: 150, ground: 'earth' }]);
     expect(placementFootprints([place('a', 0, 0)], { 'library/fire.png': { sizeCells: { w: 1, h: 1 } } }, grid)).toEqual([]);
+    // Mirrored (E-96): a circle right of the middle lies left of it.
+    const [m] = placementFootprints([{ ...place('a', 500, 500), flip: true }], off, grid);
+    expect(Math.round(m!.x)).toBe(400);
   });
 
   it('the ground goes into the blocks shown: full in the middle, fading out to the edge, other blocks untouched', () => {

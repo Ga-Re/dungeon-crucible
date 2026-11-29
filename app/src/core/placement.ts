@@ -98,6 +98,8 @@ export interface AssetDraw {
   shadow?: { dx: number; dy: number };
   /** Its own tint (E-96). */
   tint?: { hue: number; value: number };
+  /** Mirrored left–right before it is turned (E-96). */
+  flip?: boolean;
 }
 
 /** A scene's effect state (DC-110): looping effects switched off, play-once effects started. */
@@ -135,7 +137,7 @@ export function assetShapes(
     const fp = footprintOf(p, i.sizeCells, grid);
     const shadow = placementShadow(i, p.scale, grid, lightAngle);
     const tint = placementTint(p.id, i.tint);
-    out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }), ...(i.canopy ? { canopy: true } : {}), ...(shadow ? { shadow } : {}), ...(tint ? { tint } : {}) });
+    out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }), ...(i.canopy ? { canopy: true } : {}), ...(shadow ? { shadow } : {}), ...(tint ? { tint } : {}), ...(p.flip ? { flip: true } : {}) });
   }
   return out;
 }

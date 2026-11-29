@@ -17,7 +17,7 @@ import type { TerrainBiome } from './build/terrainKeys';
 type Effects = Pick<AssetSidecar, 'sizeCells' | 'footprint' | 'terrain' | 'sound' | 'shadow' | 'tint' | 'placeOn' | 'requires'>;
 /** What this needs of each asset, by path. */
 export type EffectInfo = Readonly<Record<string, Readonly<Partial<Effects>>>>;
-type Placement = Pick<MapAssetPlacement, 'id' | 'assetPath' | 'x' | 'y' | 'rotation' | 'scale' | 'layer' | 'storey'>;
+type Placement = Pick<MapAssetPlacement, 'id' | 'assetPath' | 'x' | 'y' | 'rotation' | 'scale' | 'flip' | 'layer' | 'storey'>;
 
 const cellOf = (grid: GridConfig) => Math.min(grid.cellWidth, grid.cellHeight);
 const sizeOf = (a: Partial<Effects>) => a.sizeCells ?? { w: 1, h: 1 };

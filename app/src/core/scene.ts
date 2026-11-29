@@ -216,6 +216,8 @@ export interface MapAssetPlacement {
   y: number;
   rotation: number;
   scale: number;
+  /** Mirrored left–right before it is turned (E-96); none: as drawn. */
+  flip?: boolean;
   layer?: string;
   /** The storey it is on (E-40); none: the map itself. */
   storey?: string;

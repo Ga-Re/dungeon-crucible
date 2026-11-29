@@ -209,7 +209,7 @@ export const StoreyFrameSchema = z.object({
   ),
   pings: z.array(z.object({ x: z.number(), y: z.number(), age: z.number().nonnegative() })),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
-  assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), canopy: z.boolean().optional(), shadow: z.object({ dx: z.number(), dy: z.number() }).optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional() })).default([]),
+  assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), canopy: z.boolean().optional(), shadow: z.object({ dx: z.number(), dy: z.number() }).optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
   /** The area this storey covers (E-40); none: everything. Outside it, the storey below shows. */
   storeyClip: z.array(polygonSchema).optional(),
   /** Stairs on this storey (E-44): where and which way up – drawn under the fog like the map. */
@@ -503,7 +503,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),
     pings: scene.pings.map((p) => ({ x: p.x, y: p.y, age: Math.max(0, o.now - p.at) })),
     ...(scene.map.stairs?.length ? { stairs: stairsOn(scene.map.stairs, scene.map.storey ?? '').map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, dir: s.dir })) } : {}),
-    assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.canopy ? { canopy: true } : {}), ...(a.shadow ? { shadow: { dx: a.shadow.dx, dy: a.shadow.dy } } : {}), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}) })),
+    assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.canopy ? { canopy: true } : {}), ...(a.shadow ? { shadow: { dx: a.shadow.dx, dy: a.shadow.dy } } : {}), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
 }
 

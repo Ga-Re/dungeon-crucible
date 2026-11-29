@@ -135,13 +135,16 @@ export interface PlaceOptions {
   randomScale: boolean;
   /** Random size within 1 ± this (e.g. 0.1: 90–110 %). */
   scaleSpread: number;
+  /** Mirrored at random, half of the time (the Stempel, E-96); else as `flip`. */
+  randomFlip?: boolean;
+  flip?: boolean;
 }
 
 /**
  * What the next click places: the variant (one of `choices` at random, or the one chosen), the
  * turn and the size – from `random` (0 ≤ x < 1), drawn in that order.
  */
-export function rollPlacement(o: PlaceOptions, choices: readonly string[], random: () => number): { path: string; rotation: number; scale: number } {
+export function rollPlacement(o: PlaceOptions, choices: readonly string[], random: () => number): { path: string; rotation: number; scale: number; flip: boolean } {
   const pick = <T,>(xs: readonly T[]) => xs[Math.min(xs.length - 1, Math.floor(random() * xs.length))];
   const path = o.variant === 'random' ? pick(choices) : o.variant;
   let rotation = o.rotation;
@@ -150,5 +153,23 @@ export function rollPlacement(o: PlaceOptions, choices: readonly string[], rando
     rotation = Math.floor(random() * (360 / step)) * step;
   }
   const scale = o.randomScale ? Math.round((1 - o.scaleSpread + random() * 2 * o.scaleSpread) * 100) / 100 : 1;
-  return { path, rotation, scale };
+  // Drawn last, so the rolls before stay as they were.
+  const flip = o.randomFlip ? random() < 0.5 : !!o.flip;
+  return { path, rotation, scale, flip };
+}
+
+/** No stroke places more than this at once (a long jump of the pointer). */
+const MAX_STAMPS = 200;
+
+/**
+ * Where a Stempel stroke (E-96) places the next ones as the pointer goes from where the last one
+ * stands (`last`) to `to`: every `spacing` px along the way; none while the spacing is not reached.
+ */
+export function stampSteps(last: { x: number; y: number }, to: { x: number; y: number }, spacing: number): { x: number; y: number }[] {
+  const d = Math.hypot(to.x - last.x, to.y - last.y);
+  if (spacing <= 0 || d < spacing) return [];
+  const n = Math.min(MAX_STAMPS, Math.floor(d / spacing));
+  const ux = (to.x - last.x) / d;
+  const uy = (to.y - last.y) / d;
+  return Array.from({ length: n }, (_, i) => ({ x: last.x + ux * spacing * (i + 1), y: last.y + uy * spacing * (i + 1) }));
 }

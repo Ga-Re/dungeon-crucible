@@ -169,6 +169,8 @@ export interface AssetShape {
   readonly shadow?: { readonly dx: number; readonly dy: number } | undefined;
   /** Its own tint (E-96): hue in degrees, value −0.5 … 0.5; pictures only. */
   readonly tint?: { readonly hue: number; readonly value: number } | undefined;
+  /** Mirrored left–right before it is turned (E-96). */
+  readonly flip?: boolean | undefined;
 }
 
 /** Dungeon Crucible: one light's glow (map pixels), clipped to the area it lights. */
@@ -357,7 +359,7 @@ export async function createRenderer(
   world.addChild(assetShadowLayer);
   const assetLayer = new Container();
   world.addChild(assetLayer);
-  type BuiltAsset = { url: string; sprite: Sprite; width: number; height: number; run: number | undefined; alpha: number; fadeIn: number | null; previous: { sprite: Sprite; key: string } | null; shadow: { sprite: Sprite; key: string } | null };
+  type BuiltAsset = { url: string; sprite: Sprite; width: number; height: number; run: number | undefined; alpha: number; fadeIn: number | null; previous: { sprite: Sprite; key: string } | null; shadow: { sprite: Sprite; key: string } | null; flip: boolean };
   const builtAssets = new Map<string, BuiltAsset>();
   // An asset whose picture changes (a house's roof and interior, E-29) crossfades: the old picture
   // fades out above the new one fading in.
@@ -444,6 +446,9 @@ export async function createRenderer(
       void loadAssetTexture(key, false).then((texture) => {
         if (destroyed || built.shadow !== target || !texture) return;
         sprite.texture = texture;
+        // The size was set for the empty sprite; the picture now fills it, mirrored as its asset.
+        sprite.setSize(built.width * SHADOW_PAD, built.height * SHADOW_PAD);
+        sprite.scale.x = Math.abs(sprite.scale.x) * (built.flip ? -1 : 1);
         requestDraw();
       });
     }
@@ -453,6 +458,7 @@ export async function createRenderer(
     sprite.angle = a.rotation;
     sprite.alpha = SHADOW_ALPHA * (a.alpha ?? 1);
     if (sprite.texture !== Texture.EMPTY) sprite.setSize(a.width * SHADOW_PAD, a.height * SHADOW_PAD);
+    sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
   };
   const drawAssets = (next: readonly AssetShape[]) => {
     const keep = new Set(next.map((a) => a.id));
@@ -494,7 +500,7 @@ export async function createRenderer(
         const sprite = new Sprite();
         sprite.anchor.set(0.5);
         if (previous) sprite.alpha = 0;
-        built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous, shadow: built?.shadow ?? null };
+        built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous, shadow: built?.shadow ?? null, flip: !!a.flip };
         builtAssets.set(a.id, built);
         const target = built;
         void loadAssetTexture(source, a.video, a.once !== undefined).then((texture) => {
@@ -507,8 +513,9 @@ export async function createRenderer(
             return;
           }
           sprite.texture = texture;
-          // The size was set for the empty sprite; the picture now fills it.
+          // The size was set for the empty sprite; the picture now fills it (mirrored if it is).
           sprite.setSize(target.width, target.height);
+          sprite.scale.x = Math.abs(sprite.scale.x) * (target.flip ? -1 : 1);
           if (target.previous) {
             const start = now();
             target.fadeIn = start;
@@ -529,6 +536,7 @@ export async function createRenderer(
       sprite.angle = a.rotation;
       built.width = a.width;
       built.height = a.height;
+      built.flip = !!a.flip;
       built.alpha = a.alpha ?? 1;
       if (built.fadeIn === null && sprite.texture !== Texture.EMPTY) sprite.alpha = built.alpha;
       // A new run of a play-once effect: from the start, shown until it ends.
@@ -546,6 +554,8 @@ export async function createRenderer(
         }
       }
       if (sprite.texture !== Texture.EMPTY) sprite.setSize(a.width, a.height);
+      // Mirrored (E-96): the picture's own x flips before it is turned.
+      sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
       placeShadow(built, a);
     });
     // Files no placement shows any more are freed (GPU memory; videos stop decoding).

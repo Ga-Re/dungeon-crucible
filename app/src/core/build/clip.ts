@@ -38,6 +38,15 @@ export function turnAngle(deg: number, t: PasteTurn): number {
   return ((a % 360) + 360) % 360;
 }
 
+/**
+ * A placed picture's turn and mirroring after a paste turned `t` (E-96): a mirror flips the picture
+ * and turns it the other way, then the quarter turns add.
+ */
+export function turnPlacement(rotation: number, flip: boolean, t: PasteTurn): { rotation: number; flip: boolean } {
+  const r = (t.flip ? -rotation : rotation) + t.rotation;
+  return { rotation: ((r % 360) + 360) % 360, flip: t.flip ? !flip : flip };
+}
+
 /** A cell relative to the anchor (the one covering x … x + 1), turned: exactly a cell again. */
 function turnCell(cx: number, cy: number, t: PasteTurn): [number, number] {
   let x = cx;

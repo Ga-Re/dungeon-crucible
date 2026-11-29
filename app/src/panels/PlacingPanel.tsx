@@ -1,7 +1,7 @@
 /**
- * The placing mode's command panel (E-31, DC-116): what is placed with each click on the map – a
- * chosen or random variant, a random or fixed turn, a random size, snapping. Esc, a right click on
- * the map or ✕ end it.
+ * The placing mode's command panel, the Stempel (E-31, DC-116, E-96): what is placed with each click
+ * on the map, or every spacing along a stroke – a chosen or random variant, a random or fixed turn,
+ * mirrored or not or at random, a random size, snapping. Esc, a right click on the map or ✕ end it.
  */
 import type { KeyboardEvent } from 'react';
 import type { MessageKey } from '../i18n/en';
@@ -21,8 +21,9 @@ export function PlacingPanel() {
   const p = useStore((s) => s.placing);
   const o = useStore((s) => s.placeOptions);
   const items = useStore((s) => s.vault.items);
+  const info = useStore((s) => s.assetInfo);
   if (!p) return null;
-  const nameOf = (path: string) => items.find((i) => i.relPath === path)?.asset.name ?? path;
+  const nameOf = (path: string) => items.find((i) => i.relPath === path)?.asset.name ?? info[path]?.name ?? path;
   // A sound source (E-37) has no turn, size or variant: where it goes is all there is.
   const sound = isSoundRef(p.path);
   // A prefab (E-96) turns in quarter turns and keeps its size; its anchor always sits on a cell corner.
@@ -76,6 +77,16 @@ export function PlacingPanel() {
             <input type="number" step={15} value={o.rotation} onChange={(e) => setPlacing({ rotation: ((Number(e.target.value) % 360) + 360) % 360 })} />
           </label>
         )}
+        <label className="cmd-check">
+          <input type="checkbox" checked={!!o.randomFlip} onChange={(e) => setPlacing({ randomFlip: e.target.checked })} />
+          {t('placing.randomFlip')}
+        </label>
+        {!o.randomFlip && (
+          <label className="cmd-check">
+            <input type="checkbox" checked={!!o.flip} onChange={(e) => setPlacing({ flip: e.target.checked })} />
+            {t('placing.flip')}
+          </label>
+        )}
         {!prefab && (
         <label className="cmd-check">
           <input type="checkbox" checked={o.randomScale} onChange={(e) => setPlacing({ randomScale: e.target.checked })} />
@@ -89,6 +100,10 @@ export function PlacingPanel() {
           </label>
         )}
         </>}
+        <label className="cmd-field">
+          <span>{t('placing.spacing')}</span>
+          <input type="number" min={0} max={20} step={0.5} value={o.spacing} onChange={(e) => setPlacing({ spacing: Math.min(20, Math.max(0, Number(e.target.value) || 0)) })} />
+        </label>
         {!prefab && (
           <label className="cmd-check">
             <input type="checkbox" checked={o.snap} onChange={(e) => setPlacing({ snap: e.target.checked })} />

@@ -3,7 +3,8 @@
  * light's colour and brightness onto everything under it (ground, water, assets) – under the
  * lights, figures and fog, so glows and figures keep their colour. Where lights shine (a dark map's
  * lit areas, given as a soft mask), the mood's darkness gives way: at night the lights carry the
- * scene. At noon in clear weather nothing is drawn. Shared by the DM window and the TV.
+ * scene. Cloud shadows drift over it with the wind (E-97), darkening lit areas too. At noon in
+ * clear weather without clouds nothing is drawn. Shared by the DM window and the TV.
  */
 import { BufferImageSource, Container, Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 import type { Size } from './camera';
@@ -19,6 +20,7 @@ export interface LitMask {
 const VERTEX = `in vec2 aPosition;
 in vec2 aUV;
 out vec2 vUV;
+out vec2 vWorld;
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
@@ -26,24 +28,51 @@ void main() {
   mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((mvp * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
   vUV = aUV;
+  vWorld = aPosition;
 }`;
 
-/** Multiplied onto what lies under it: the tint where unlit, white (nothing) where a light shines. */
+/**
+ * Multiplied onto what lies under it: the tint where unlit, white (nothing) where a light shines;
+ * cloud shadows over all, large soft patches drifting with the wind.
+ */
 const FRAGMENT = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 vUV;
+in vec2 vWorld;
 out vec4 finalColor;
 uniform sampler2D uMask;
 uniform vec3 uTint;
+uniform float uClouds;
+uniform float uCell;
+uniform float uTime;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 void main() {
   float unlit = texture(uMask, vUV).a;
-  finalColor = vec4(mix(vec3(1.0), uTint, unlit), 1.0);
+  vec3 c = mix(vec3(1.0), uTint, unlit);
+  if (uClouds > 0.0) {
+    vec2 p = vWorld / (uCell * 16.0) + vec2(uTime * 0.02, uTime * 0.008);
+    float n = 0.65 * vnoise(p) + 0.35 * vnoise(p * 2.3 + 7.3);
+    c *= 1.0 - uClouds * 0.32 * smoothstep(0.45, 0.75, n);
+  }
+  finalColor = vec4(c, 1.0);
 }`;
 
 export interface MoodLayer {
   readonly view: Container;
-  /** The mood's light (`tint`: colour × brightness, 0…1 each) over a map of `size`, giving way where `lit` shows; white or no size: nothing. */
-  set(tint: readonly [number, number, number], size: Size | null, lit: LitMask | null): void;
+  /**
+   * The mood's light (`tint`: colour × brightness, 0…1 each) over a map of `size`, giving way where
+   * `lit` shows, and cloud shadows (`clouds` 0…1, patches of about 16 × `cell`); white without
+   * clouds, or no size: nothing.
+   */
+  set(tint: readonly [number, number, number], size: Size | null, lit: LitMask | null, clouds?: { amount: number; cell: number; animated: boolean }): void;
+  /** The time (s): clouds drift; true while they move. */
+  setTime(seconds: number): boolean;
   destroy(): void;
 }
 
@@ -66,7 +95,13 @@ export function createMoodLayer(): MoodLayer {
   const view = new Container();
   let mesh: Mesh<Geometry, Shader> | null = null;
   let texture: Texture | null = null;
-  const mood = new UniformGroup({ uTint: { value: new Float32Array([1, 1, 1]), type: 'vec3<f32>' } });
+  const mood = new UniformGroup({
+    uTint: { value: new Float32Array([1, 1, 1]), type: 'vec3<f32>' },
+    uClouds: { value: 0, type: 'f32' },
+    uCell: { value: 100, type: 'f32' },
+    uTime: { value: 0, type: 'f32' },
+  });
+  let drifting = false;
   let builtFor: { size: string; lit: LitMask | null } | null = null;
   const drop = () => {
     mesh?.destroy();
@@ -77,10 +112,12 @@ export function createMoodLayer(): MoodLayer {
   };
   return {
     view,
-    set(tint, size, lit) {
+    set(tint, size, lit, clouds) {
       const white = tint.every((c) => c >= 0.999);
-      if (white || !size || size.width <= 0 || size.height <= 0) {
+      const cloudy = !!clouds && clouds.amount > 0;
+      if ((white && !cloudy) || !size || size.width <= 0 || size.height <= 0) {
         drop();
+        drifting = false;
         return;
       }
       const sizeKey = `${size.width}x${size.height}`;
@@ -107,7 +144,17 @@ export function createMoodLayer(): MoodLayer {
       u[0] = tint[0];
       u[1] = tint[1];
       u[2] = tint[2];
+      mood.uniforms.uClouds = cloudy ? clouds!.amount : 0;
+      mood.uniforms.uCell = clouds?.cell ?? 100;
+      drifting = cloudy && !!clouds!.animated;
+      if (!drifting) mood.uniforms.uTime = 0;
       mood.update();
+    },
+    setTime(seconds) {
+      if (!mesh || !drifting) return false;
+      mood.uniforms.uTime = seconds % 3600;
+      mood.update();
+      return true;
     },
     destroy() {
       drop();

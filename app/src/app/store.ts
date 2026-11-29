@@ -23,7 +23,7 @@ import { rollDice, type RollResult } from '../core/rules/dice';
 import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
 import { placementCovers, placementLights } from '../core/cover';
-import { effectiveMood, moodLook } from '../core/mood';
+import { effectiveMood, moodLook, moodTerrain } from '../core/mood';
 import { PREFAB_SUFFIX, instanceAnchor, instanceAssets, instanceOutline, instanceTurn, prefabFromClip, prefabRaster, withInstances, type Prefab } from '../core/prefab';
 import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type GroundDisc, type SiteFacts } from '../core/assetEffects';
 import { biomeSlot, siteAt } from '../core/build/rules/scatter';
@@ -3583,7 +3583,7 @@ function foundWaterOf(sc: Scene, terrain: TerrainState, blocks: ReadonlyMap<stri
     const [px, py] = supportPointAt(grid, e);
     return { px, py, ...(e.kind ? { kind: e.kind } : {}), ...(e.levelFt !== undefined ? { levelFt: e.levelFt } : {}) };
   });
-  const cold = winterAt(blocks, grid, terrain.biomePalette);
+  const cold = winterAt(blocks, grid, terrain.biomePalette, moodOf(sc).season);
   return findWater({ blocks, missingIsUnknown: false }, terrain.stepFt, flowHintsOf(sc).map((h) => flowArrow(grid, h)), { settings, ...(cold ? { cold } : {}) });
 }
 
@@ -3594,7 +3594,7 @@ function ownWater(): FoundWater | null {
   const t = ownTerrain();
   if (!t) return null;
   const blocks = shownTerrain(state.scene, t);
-  const key = JSON.stringify([t.stepFt, state.scene.map.grid, flowHintsOf(state.scene), waterSettingsOf(state.scene), t.biomePalette]);
+  const key = JSON.stringify([t.stepFt, state.scene.map.grid, flowHintsOf(state.scene), waterSettingsOf(state.scene), t.biomePalette, moodOf(state.scene).season ?? null]);
   if (bodyMemo?.blocks !== blocks || bodyMemo.key !== key) bodyMemo = { blocks, key, found: foundWaterOf(state.scene, t, blocks) };
   return bodyMemo.found;
 }
@@ -5015,7 +5015,7 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     perspective: sc.map.intent?.cliffPerspective ?? BAND_PER_10_FT,
     erosion: sc.map.intent?.erosionEdges ?? true,
     lightAngle: sc.map.lightAngle,
-    sunElevation: moodLook(moodOf(sc)).sunElevation,
+    ...moodTerrain(moodLook(moodOf(sc))),
     ...rockOf(sc),
     ...structureShapes(structuresOf(sc, terrain)),
     ...floorShapes(sc, terrain),
@@ -5125,13 +5125,14 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   const overrides = objectOverridesOf(scene);
   const crossings = crossingShapesOf(scene, terrain);
   const footprints = footprintsOf(scene);
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings, footprints]);
+  const season = moodTerrain(moodLook(moodOf(scene))).season;
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings, footprints, season ?? null]);
   const hit = scatterMemo.get(blocks);
   if (hit?.look === look) return hit;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)], footprints), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)], footprints), keyPrefix: scatterKeyPrefix(scene), ...(season ? { season } : {}), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
   const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
@@ -6799,7 +6800,7 @@ export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
   if (!terrain) return [];
   const blocks = shownTerrain(scene, terrain);
   if (!blocks.size) return [];
-  const key = JSON.stringify([terrain.stepFt, scene.map.grid, flowHintsOf(scene), waterSettingsOf(scene), terrain.biomePalette]);
+  const key = JSON.stringify([terrain.stepFt, scene.map.grid, flowHintsOf(scene), waterSettingsOf(scene), terrain.biomePalette, moodOf(scene).season ?? null]);
   const hit = waterSoundMemo.get(blocks);
   if (hit?.key === key) return hit.sounds;
   const found = foundWaterOf(scene, terrain, blocks);
@@ -7236,7 +7237,7 @@ function tvWaterOf(sc: Scene): ProjectionOptions['water'] {
   const blocks = shownTerrain(sc, terrain);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
-  const key = JSON.stringify([terrain.stepFt, sc.map.grid, hints, settings, terrain.biomePalette]);
+  const key = JSON.stringify([terrain.stepFt, sc.map.grid, hints, settings, terrain.biomePalette, moodOf(sc).season ?? null]);
   const hit = waterMemo.get(blocks);
   if (hit?.key === key) return hit.out;
   const found = foundWaterOf(sc, terrain, blocks);

@@ -128,6 +128,21 @@ describe('scattering', () => {
     expect(bushes.filter(left).length).toBeGreaterThan(0);
   });
 
+  it('the season (E-97): flowers gone in winter, more in spring; what stays stands where it stood', () => {
+    const t = emptyTerrain(['temperate']);
+    const summer = scatter(t, set([FLOWERS, TREES]));
+    const winter = scatter(t, set([FLOWERS, TREES]), 0, 0, undefined, { season: 'winter' });
+    expect(winter.filter((o) => o.rule === 'temperate.flowers')).toEqual([]);
+    // What a season does not touch stays as it was.
+    expect(winter.filter((o) => o.rule === 'temperate.tree')).toEqual(summer.filter((o) => o.rule === 'temperate.tree'));
+    const spring = scatter(t, set([FLOWERS]), 0, 0, undefined, { season: 'spring' });
+    const summerFlowers = summer.filter((o) => o.rule === 'temperate.flowers');
+    expect(spring.length).toBeGreaterThan(summerFlowers.length);
+    // Thinned, never moved: every summer flower kernel still stands in spring.
+    const at = new Set(spring.map((o) => o.key));
+    expect(summerFlowers.every((o) => at.has(o.key))).toBe(true);
+  });
+
   it('an area rolled anew changes there, the rest stays', () => {
     const t = emptyTerrain(['temperate']);
     const sq = { outer: [[0, 0], [1600, 0], [1600, 3200], [0, 3200]] as [number, number][], holes: [] };

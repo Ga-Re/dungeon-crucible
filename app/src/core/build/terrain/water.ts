@@ -454,7 +454,9 @@ export function flowField(found: Pick<FoundWater, 'flow'>, bx: number, by: numbe
 }
 
 /** Where standing water freezes on its own (E-93): where the biome Winter holds at least half. */
-export function winterAt(blocks: ReadonlyMap<string, RasterBlock>, grid: GridConfig, palette: readonly (string | null)[]): ((px: number, py: number) => boolean) | undefined {
+export function winterAt(blocks: ReadonlyMap<string, RasterBlock>, grid: GridConfig, palette: readonly (string | null)[], season?: string): ((px: number, py: number) => boolean) | undefined {
+  // The season Winter (E-97) freezes standing water everywhere, whatever the biome.
+  if (season === 'winter') return () => true;
   const slots = palette.flatMap((b, k) => (b === 'winter' ? [k] : []));
   if (!slots.length) return undefined;
   return (px, py) => {

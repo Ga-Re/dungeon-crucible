@@ -83,6 +83,8 @@ export const StoreyFrameSchema = z.object({
     showGrid: z.boolean(),
     /** The mood shown (E-97): the map's with the scene's own over it – only the look, nothing hidden. */
     mood: moodSchema.default({}),
+    /** Whether water, clouds, haze and drops move (the map's "bewegt sich", E-97). */
+    moving: z.boolean().default(true),
     /** A drawn map (E-33): where its area starts (it has no picture); null for a picture or video map. */
     drawnOrigin: z.object({ x: z.number(), y: z.number() }).nullable(),
     /**
@@ -472,6 +474,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       grid: { type: g.type, cellWidth: g.cellWidth, cellHeight: g.cellHeight, originX: g.originX, originY: g.originY, rotationDeg: g.rotationDeg, feetPerCell: g.feetPerCell },
       showGrid: o.showGrid,
       mood: { ...(o.mood ?? {}) },
+      moving: scene.map.waterAnimated,
       drawnOrigin: scene.map.drawn ? { x: scene.map.origin?.x ?? 0, y: scene.map.origin?.y ?? 0 } : null,
       ...tvStructures(scene, o),
       water: tvWater(scene, o),

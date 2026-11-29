@@ -53,6 +53,8 @@ export interface WaterInput {
   readonly settings?: readonly WaterSettingAt[];
   /** The map's biomes by palette place: standing water freezes in Winter. */
   readonly palette?: readonly (string | null)[];
+  /** The season (E-97): in winter standing water freezes everywhere. */
+  readonly season?: string;
 }
 
 /** An arrow for the flow: where (map px) and which way (degrees in map coordinates). */
@@ -70,13 +72,13 @@ export interface WaterBodies {
 }
 
 /** The bodies of `input`'s blocks with the DM's levels where given (`levels`): what both the water and the shading go by. */
-export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'levels' | 'grid' | 'flowHints' | 'settings' | 'palette'>): WaterBodies {
+export function waterBodiesOf(input: Pick<WaterInput, 'source' | 'stepFt' | 'levels' | 'grid' | 'flowHints' | 'settings' | 'palette' | 'season'>): WaterBodies {
   const arrows = (input.flowHints ?? []).map((h) => flowArrow(input.grid, h));
   const settings = (input.settings ?? []).map((st) => {
     const [px, py] = supportPointAt(input.grid, st);
     return { px, py, ...(st.kind ? { kind: st.kind } : {}), ...(st.levelFt !== undefined ? { levelFt: st.levelFt } : {}) };
   });
-  const cold = input.palette ? winterAt(input.source.blocks, input.grid, input.palette) : undefined;
+  const cold = input.palette ? winterAt(input.source.blocks, input.grid, input.palette, input.season) : undefined;
   const found = findWater(input.source, input.stepFt, arrows, { settings, ...(cold ? { cold } : {}) });
   const levels = new Map<number, { levelFt: number | null; flowing: boolean; kind: WaterKind }>();
   for (const l of input.levels ?? []) {
@@ -342,7 +344,7 @@ export function createWaterLayer(): WaterLayer {
   return {
     view,
     set(input, given, textures) {
-      const key = input ? JSON.stringify([!!textures, input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.source.missingIsUnknown]) : '';
+      const key = input ? JSON.stringify([!!textures, input.stepFt, input.grid, input.area, input.lightAngle, input.levels ?? null, input.flowHints ?? null, input.settings ?? null, input.palette ?? null, input.season ?? null, input.source.missingIsUnknown]) : '';
       if (key === shownKey && input?.source.blocks === shownBlocks) return false;
       shownKey = key;
       shownBlocks = input?.source.blocks ?? null;

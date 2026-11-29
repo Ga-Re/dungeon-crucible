@@ -49,6 +49,7 @@ import { softFogAlpha } from "./soft-mask";
 import { createVideoGate, cssTransform, sameAspect } from "./video-layer";
 import { createTerrainLayer, type TerrainShape } from "./terrain";
 import { createMoodLayer } from "./moodLayer";
+import { createAtmosphere } from "./atmosphere";
 import type { MoodLook } from "../../core/mood";
 
 /** An image the browser has loaded (or drawn), ready to become the map texture. */
@@ -271,9 +272,11 @@ export interface Renderer {
   /**
    * Dungeon Crucible addition – the mood's light (E-97): its colour and brightness multiplied onto
    * the map and its assets (not onto glows, figures or fog), giving way where lights shine; crowns
-   * over the figures take it too. `null`: noon in clear weather.
+   * over the figures take it too; cloud shadows drift over the map, haze, rain and snow over the
+   * figures, all under the fog. `null`: noon in clear weather. `cell`: the grid's cell (map px),
+   * the scale of clouds, haze and drops; `animated`: whether they move (the map's "bewegt sich").
    */
-  setMood(mood: MoodLook | null): void;
+  setMood(mood: MoodLook | null, options?: { cell: number; animated: boolean }): void;
   /**
    * Draws grid lines over the map (T-106b), under the fog – hidden areas stay covered, lines
    * included. `null` removes them.
@@ -587,6 +590,7 @@ export async function createRenderer(
   const moodLayer = createMoodLayer();
   world.addChild(moodLayer.view);
   let moodInput: MoodLook | null = null;
+  let moodOptions = { cell: 100, animated: true };
   /** The lit areas' soft mask of the last lighting: the mood gives way there. */
   let litMask: FogMask | null = null;
   // Lighting (Dungeon Crucible): above the grid, below the tokens and the fog.
@@ -602,6 +606,9 @@ export async function createRenderer(
   world.addChild(terrain.canopy);
   const canopyAssetLayer = new Container();
   world.addChild(canopyAssetLayer);
+  // Haze, rain and snow (E-97): over the figures, under memory and fog.
+  const atmosphere = createAtmosphere();
+  world.addChild(atmosphere.view);
   let canopyAssets: { built: BuiltAsset; x: number; y: number; r: number }[] = [];
   let figureSpots: { x: number; y: number; r: number }[] = [];
   /** A placed crown over a figure: see-through. */
@@ -894,7 +901,8 @@ export async function createRenderer(
     const m = moodInput;
     const tint: [number, number, number] = m ? [m.light[0] * m.brightness, m.light[1] * m.brightness, m.light[2] * m.brightness] : [1, 1, 1];
     // A video map lies under the see-through canvas: multiplying onto nothing would black it out.
-    moodLayer.set(video ? [1, 1, 1] : tint, mapSize, lightInput && lightInput.darkness > 0 ? litMask : null);
+    moodLayer.set(video ? [1, 1, 1] : tint, video ? null : mapSize, lightInput && lightInput.darkness > 0 ? litMask : null, m ? { amount: m.clouds, cell: moodOptions.cell, animated: moodOptions.animated } : undefined);
+    atmosphere.set(m && mapSize ? { area: { x: 0, y: 0, width: mapSize.width, height: mapSize.height }, cell: moodOptions.cell, haze: m.haze, rain: m.wet, snow: m.snow, night: m.night, animated: moodOptions.animated } : null);
     const hex = (Math.round(Math.min(1, tint[0]) * 255) << 16) | (Math.round(Math.min(1, tint[1]) * 255) << 8) | Math.round(Math.min(1, tint[2]) * 255);
     terrain.canopy.tint = hex;
     canopyAssetLayer.tint = hex;
@@ -1160,12 +1168,16 @@ export async function createRenderer(
         const baking = terrain.prepare(Math.abs(world.scale.x) * app.renderer.resolution);
         // Water moves (E-93): the next frame follows while there is any.
         const flowing = terrain.setTime(now() / 1000);
+        // Clouds drift, haze, rain and snow move (E-97).
+        const drifting = moodLayer.setTime(now() / 1000);
+        const falling = atmosphere.setTime(now() / 1000);
+        const weather = drifting || falling;
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
         gate.drawn();
         showVideo();
-        if (baking || flowing || playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
+        if (baking || flowing || weather || playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1269,8 +1281,9 @@ export async function createRenderer(
       drawLighting();
       requestDraw();
     },
-    setMood(next) {
+    setMood(next, options) {
       moodInput = next;
+      if (options) moodOptions = options;
       applyMood();
       requestDraw();
     },
@@ -1370,6 +1383,7 @@ export async function createRenderer(
       lightInput = null;
       drawLighting();
       moodLayer.destroy();
+      atmosphere.destroy();
       glowTexture?.destroy(true);
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });

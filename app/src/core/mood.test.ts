@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveMood, moodLook, NOON } from './mood';
+import { effectiveMood, moodLook, moodTerrain, NOON } from './mood';
 
 /** A map's mood and a scene's own (E-71, E-97): what is shown, and how it looks. */
 describe('the mood shown', () => {
@@ -26,11 +26,10 @@ describe('how a mood looks', () => {
     expect(moodLook({ timeOfDay: 'evening', sunElevation: 60 }).sunElevation).toBe(60);
   });
 
-  it('night is dark and bluish, less saturated; lights carry it (only the look, E-71)', () => {
+  it('night is dark and bluish; lights carry it (only the look, E-71)', () => {
     const night = moodLook({ timeOfDay: 'night' });
     expect(night.brightness).toBeLessThan(0.5);
     expect(night.light[2]).toBeGreaterThan(night.light[0]);
-    expect(night.saturation).toBeLessThan(1);
     expect(night.night).toBe(true);
     expect(moodLook({ timeOfDay: 'twilight' }).night).toBe(false);
   });
@@ -44,5 +43,26 @@ describe('how a mood looks', () => {
     // Winter brings snow cover without snowfall (E-97).
     expect(moodLook({ season: 'winter' }).snowCover).toBe(true);
     expect(moodLook({ season: 'summer' }).snowCover).toBe(false);
+  });
+
+  it('the season colours what grows: summer as drawn, autumn yellow-brown, winter pale, spring fresh', () => {
+    expect(moodLook({}).foliage).toEqual([1, 1, 1]);
+    const autumn = moodLook({ season: 'autumn' }).foliage;
+    // Less blue than red: yellow-brown.
+    expect(autumn[2]).toBeLessThan(autumn[0]);
+    const winter = moodLook({ season: 'winter' }).foliage;
+    expect(Math.max(...winter)).toBeLessThan(1);
+    const spring = moodLook({ season: 'spring' }).foliage;
+    expect(spring[1]).toBe(1);
+    expect(spring[0]).toBeLessThan(1);
+  });
+});
+
+describe('what the terrain draws of a mood', () => {
+  it('noon in summer: only the sun; autumn its colour; winter its colour and snow', () => {
+    expect(moodTerrain(moodLook({}))).toEqual({ sunElevation: 50 });
+    expect(moodTerrain(moodLook({ season: 'autumn' }))).toEqual({ sunElevation: 50, foliage: [1, 0.8, 0.5], season: 'autumn' });
+    expect(moodTerrain(moodLook({ season: 'winter' }))).toMatchObject({ snowCover: true });
+    expect(moodTerrain(moodLook({ weather: 'snow' }))).toMatchObject({ snowCover: true });
   });
 });

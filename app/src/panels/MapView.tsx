@@ -253,7 +253,7 @@ function DmMap() {
       r.setTerrain(terrainShape());
       // The mood (E-97): the map's in the Map Forge, the scene's own over it in a scene.
       const look = moodLook(moodOf(sc));
-      r.setMood(look);
+      r.setMood(look, { cell: sc.map.grid.cellWidth, animated: sc.map.waterAnimated });
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.

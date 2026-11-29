@@ -14,11 +14,11 @@ export interface PanelStorage {
 
 /** What each workspace offers until the DM chooses: its layout's panels and those that fit its work. */
 export const DEFAULT_PANELS: Record<WorkspaceId, PanelId[]> = {
-  forge: ['browser', 'assets', 'properties', 'fog', 'log', 'history', 'preview', 'table'],
+  forge: ['browser', 'assets', 'properties', 'fog', 'mood', 'log', 'history', 'preview', 'table'],
   vault: ['browser', 'asset', 'log'],
   creatures: ['browser', 'dice', 'log', 'party', 'encounter'],
   atlas: ['browser', 'encounter', 'party', 'log'],
-  play: ['browser', 'assets', 'fog', 'initiative', 'party', 'mapSound', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
+  play: ['browser', 'assets', 'fog', 'initiative', 'party', 'mapSound', 'mood', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
 };
 
 export const panelsKey = (ws: WorkspaceId): string => `dc.panels.${ws}`;

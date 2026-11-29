@@ -74,6 +74,8 @@ export interface TerrainShape {
   readonly snowCover?: boolean;
   /** The season when not summer (E-97): standing water freezes in winter, the rules scatter by it. */
   readonly season?: string;
+  /** Rain (E-97, 0…1): rings on the water. */
+  readonly rain?: number;
   /** Erosion edges where the fine height is steep (E-89); off per map. */
   readonly erosion: boolean;
   /** Untouched ground is rock, and how rock looks (E-92). */
@@ -330,7 +332,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 /** True if `a` and `b` show the same: the same blocks (by identity) and the same look. */
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
-  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.sunElevation !== b.sunElevation || String(a.foliage) !== String(b.foliage) || !!a.snowCover !== !!b.snowCover || a.season !== b.season || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
+  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.sunElevation !== b.sunElevation || String(a.foliage) !== String(b.foliage) || !!a.snowCover !== !!b.snowCover || a.season !== b.season || (a.rain ?? 0) !== (b.rain ?? 0) || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
   if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null, a.scatterKeyPrefix ?? null, a.paths ?? null, a.plazas ?? null, a.crossings ?? null, a.footprints ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null, b.scatterKeyPrefix ?? null, b.paths ?? null, b.plazas ?? null, b.crossings ?? null, b.footprints ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
@@ -560,6 +562,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
     const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette, ...(s.season ? { season: s.season } : {}) };
     const bodies = waterBodiesOf(waterInput);
+    water.setRain(s.rain ?? 0);
     if (water.set(waterInput, bodies, waterPictures)) wallBuilds++;
     if (pathLayer.set(s.overPicture ? [] : (s.paths ?? []), s.overPicture ? [] : (s.plazas ?? []), s.grid.cellWidth, pathPictures)) wallBuilds++;
     if (crossingLayer.set(s.overPicture ? [] : (s.crossings ?? []), s.grid.cellWidth, { own: crossingPictures, paths: pathPictures })) wallBuilds++;

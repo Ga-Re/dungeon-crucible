@@ -75,6 +75,6 @@ export function moodLook(m: Mood): MoodLook {
 }
 
 /** What the terrain draws of a mood (E-97), alike on the DM's side and the TV: the sun's height, the season's colour, snow lying. */
-export function moodTerrain(look: MoodLook): { sunElevation: number; foliage?: readonly [number, number, number]; snowCover?: true; season?: MoodLook['season'] } {
-  return { sunElevation: look.sunElevation, ...(look.season !== 'summer' ? { foliage: look.foliage, season: look.season } : {}), ...(look.snowCover ? { snowCover: true as const } : {}) };
+export function moodTerrain(look: MoodLook): { sunElevation: number; foliage?: readonly [number, number, number]; snowCover?: true; season?: MoodLook['season']; rain?: number } {
+  return { sunElevation: look.sunElevation, ...(look.season !== 'summer' ? { foliage: look.foliage, season: look.season } : {}), ...(look.snowCover ? { snowCover: true as const } : {}), ...(look.wet ? { rain: look.wet } : {}) };
 }

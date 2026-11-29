@@ -1602,7 +1602,7 @@ Branch: `feature/procedural-forge-phase-0`.
   doppeltes Wachsen; Kopieren einer Karte nimmt neu gewürfelte Bereiche mit; Frame-Grenzen werden eingehalten. 1057 Tests.
   Nachtrag (DM 2026-11-29): große Objekte nur von Hand (E-94); der automatische Wald und sein Klang entfallen, die
   Dichte-Gruppe „Bäume“ ebenso; gestreut wird nur noch Kleinkram, nichts Gestreutes blockiert die Sicht. 1054 Tests.
-  **Abgenommen vom DM (2026-11-29).** Offen: Bench am TV in 4K (läuft).
+  **Abgenommen vom DM (2026-11-29).** Bench am TV in 4K: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

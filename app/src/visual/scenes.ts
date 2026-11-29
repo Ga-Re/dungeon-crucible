@@ -35,6 +35,8 @@ export interface VisualScene {
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
   readonly openingState?: Readonly<Record<string, boolean>>;
+  /** The density brush's areas (E-94). */
+  readonly scatterAreas?: { readonly density: readonly { readonly shape: readonly { outer: [number, number][]; holes: [number, number][][] }[]; readonly group?: string; readonly factor: number }[]; readonly reseeds: readonly { readonly shape: readonly { outer: [number, number][]; holes: [number, number][][] }[]; readonly seed: number }[] };
   /** Cave mouths (E-94): entrances at cliffs, map px. */
   readonly caveMouths?: readonly { readonly x: number; readonly y: number; readonly width: number }[];
   /** Kinds of water bodies set by hand (E-93): map px. */
@@ -206,6 +208,8 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'cliff-plants': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 7 * CELL, zoom: 512 / (5 * CELL), rotation: 0 } }),
   // A cave mouth (E-94) where an entrance meets the 40 ft plateau's southern cliff.
   'cave-mouth': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 6 * CELL, centerY: 12 * CELL, zoom: 512 / (5 * CELL), rotation: 0 }, caveMouths: [{ x: 6 * CELL, y: 11.9 * CELL, width: 1.6 * CELL }] }),
+  // A forest (E-94): trees painted four times as dense grow to a closed canopy.
+  'forest': () => ({ ...small(emptyTerrain(['temperate'])), scatterAreas: { density: [{ shape: [{ outer: [[1 * CELL, 1 * CELL], [9 * CELL, 1 * CELL], [9 * CELL, 9 * CELL], [1 * CELL, 9 * CELL]] as [number, number][], holes: [] }], group: 'trees', factor: 4 }], reseeds: [] } }),
   'meadow': () => small(waters()),
   'meadow-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 7 * CELL, centerY: 9 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
   // Wall lines (E-92): every style, a castle wall with towers.

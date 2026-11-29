@@ -45,6 +45,7 @@ async function main() {
     ...(scene.flowHints ? { flowHints: scene.flowHints } : {}),
     ...(scene.waterSettings ? { waterSettings: scene.waterSettings } : {}),
     ...(scene.caveMouths ? { caveMouths: scene.caveMouths } : {}),
+    ...(scene.scatterAreas ? { scatterAreas: scene.scatterAreas } : {}),
     ...structures(scene),
     lightAngle: 45,
     area: { x: 0, y: 0, ...scene.map },

@@ -63,7 +63,8 @@ import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type
 import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { explainRule, keepOffOf, objectsOver, RuleCache, scatterSightWalls, type RuleExplained } from '../core/build/rules/derive';
-import { applyOverrides, hasOverrides, type ObjectOverrides } from '../core/build/rules/overrides';
+import { applyOverrides, hasOverrides, orphanedOverrides, type ObjectOverrides } from '../core/build/rules/overrides';
+import { forestSounds, withForests } from '../core/build/rules/forest';
 import { builtinObjectInfo } from './builtinObjects';
 import { BUILTIN_OBJECT, builtinObjectOf, objectGroupOf, OBJECT_GROUPS, SCATTER_ASSETS } from '../core/build/rules/assets';
 import type { Placed } from '../core/build/rules/scatter';
@@ -2404,6 +2405,29 @@ export function resetSelectedScatter(): void {
   });
 }
 
+/**
+ * Overrides whose object the rules no longer put anywhere (E-51): they stay in the file and are
+ * not applied – how many there are, for the DM to see.
+ */
+export function orphanedScatterOverrides(): string[] {
+  const s = scatterOf(state.scene, ownTerrain());
+  return s ? orphanedOverrides(s.raw, objectOverridesOf(state.scene) ?? undefined) : [];
+}
+
+/** Removes the orphaned overrides (the DM's choice; they otherwise stay) – one step of undo. */
+export function dropOrphanedScatterOverrides(): void {
+  const keys = orphanedScatterOverrides();
+  if (!keys.length) return;
+  checkpoint();
+  const d: DerivedOverrides = structuredClone({ pinned: {}, suppressed: {}, moved: {}, variant: {}, regions: [], reseeds: [], ...(state.scene.map.intent?.derived ?? {}) });
+  for (const k of keys) {
+    delete d.suppressed[k];
+    delete d.moved[k];
+    delete d.variant[k];
+  }
+  setScatterAreas(d);
+}
+
 /** The selected scattered object for the overlay: where and how large. */
 export function selectedScatterMark(): { x: number; y: number; r: number } | null {
   const key = state.selectedScatter;
@@ -3579,7 +3603,7 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
   const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
-  const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
+  const shown = withForests(applyOverrides(raw, overrides ?? undefined, scene.map.grid), scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
   scatterMemo.set(blocks, out);
   return out;
@@ -5065,6 +5089,20 @@ export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
 
 const waterSoundMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; sounds: SoundSource[] }>();
 const soundCliffCache = new CliffCache();
+
+/** The sounds the rules bring in `scene` (E-72, E-94): each forest's, from its middle. */
+export function ruleSoundsOf(scene: Scene): readonly SoundSource[] {
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  const s = scatterOf(scene, terrain);
+  if (!s) return [];
+  const hit = forestSoundMemo.get(s.shown);
+  if (hit) return hit;
+  const sounds = forestSounds(s.shown, scene.map.grid).map((x) => (scene.map.storey ? { ...x, storey: scene.map.storey } : x));
+  forestSoundMemo.set(s.shown, sounds);
+  return sounds;
+}
+
+const forestSoundMemo = new WeakMap<ReadonlyMap<string, readonly Placed[]>, readonly SoundSource[]>();
 
 export function soundView(): Scene | null {
   const tv = tvView();

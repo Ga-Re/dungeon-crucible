@@ -1587,7 +1587,13 @@ Branch: `feature/procedural-forge-phase-0`.
   Schlüssel in `derived` (`suppressed`, `moved`, `variant`, `pinned`). **Regel-Debugger** in den Eigenschaften: die
   Regel und jede ihrer Bedingungen mit dem Wert am Ort (✓, ~, ✗). Sichtwände folgen. TV: die Overrides von Objekten, die
   im Erkundeten stehen oder dorthin gesetzt wurden (Frame `scatterOverrides`, Projektionstest). Geprüft: 1050 Tests,
-  Build, Bildvergleiche, echte App. Offen in c: Wald mit Kronendach, Emitter, Bench; verwaiste Overrides melden.
+  Build, Bildvergleiche, echte App.
+  Teil 3 – **Wald** (S8): stehen Kronen dicht (mindestens drei im Umkreis von 3,5 Feldern), wachsen sie zu einem
+  geschlossenen Kronendach, darunter liegt ein dunkler Schatten; Bäume haben dafür ein feineres Raster (2,5 Felder) bei
+  gleicher Grunddichte, „Dichte“ Bäume ×4 ergibt Wald. **Emitter**: jeder Wald klingt aus seiner Mitte (`builtin:forest`,
+  Schlüssel `scatter~forest~<x>_<y>`, E-72). **Verwaiste Overrides** (Objekt wächst dort nicht mehr) bleiben in der
+  Datei, wirken nicht und werden im Panel „Objekt“ gezählt; „Entfernen“ räumt sie weg. Geprüft: 1052 Tests, Build,
+  32 Bildvergleiche (neu: Wald). Offen in c: Bench am TV, Abnahme durch den DM.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

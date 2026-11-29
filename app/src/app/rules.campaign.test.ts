@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, cycleScatterVariant, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
+import { orphanedScatterOverrides, dropOrphanedScatterOverrides, selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, cycleScatterVariant, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
 import { newSceneOnMap, saveCampaign } from './campaign';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
@@ -125,5 +125,10 @@ describe('scattered objects (E-94)', () => {
     state.selectedScatter = key;
     resetSelectedScatter();
     expect(state.scene.map.intent?.derived).toBeUndefined();
+    // An override of an object the rules no longer put: kept, told, removable.
+    state.scene.map.intent = { ...state.scene.map.intent, derived: { pinned: {}, suppressed: { 'scatter:temperate.tree:999_999:0': true }, moved: {}, variant: {}, regions: [], reseeds: [] } };
+    expect(orphanedScatterOverrides()).toEqual(['scatter:temperate.tree:999_999:0']);
+    dropOrphanedScatterOverrides();
+    expect(orphanedScatterOverrides()).toEqual([]);
   });
 });

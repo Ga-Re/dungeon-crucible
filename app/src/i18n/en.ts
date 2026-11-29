@@ -515,6 +515,8 @@ export const en = {
   'scatter.unpin': 'Unpin',
   'scatter.reset': 'As the rules put it',
   'scatter.delete': 'Delete',
+  'scatter.orphans': '{n} changes to objects that no longer grow here (kept, not applied).',
+  'scatter.dropOrphans': 'Remove them',
   'detail.cmd.object': 'Object',
   'detail.cmd.hintObject': 'Click an object the rules scattered: its rule and why, delete (Del), drag to move, V for its next variant, pin it.',
   'detail.cmd.density': 'Density',

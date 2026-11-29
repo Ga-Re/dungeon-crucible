@@ -41,6 +41,7 @@ import { createScatterLayer } from './scatterLayer';
 import { autoGetter, cliffRuleObjects, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
 import type { Placed } from '../../core/build/rules/scatter';
 import { applyOverrides, type ObjectOverrides } from '../../core/build/rules/overrides';
+import { withForests } from '../../core/build/rules/forest';
 import { SUBDIVISIONS } from '../../core/build/terrain/block';
 import { fromCellSpace } from '../../core/grid';
 import { waterfalls } from '../../core/build/terrain/water';
@@ -541,7 +542,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
     // After the cliff lines are known: some rules go along them.
-    const setScatter = () => scatter.set(rules ? applyOverrides(withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)), s.scatterOverrides, s.grid) : null, scatterPictures, s.grid.cellWidth);
+    const setScatter = () => scatter.set(rules ? withForests(applyOverrides(withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)), s.scatterOverrides, s.grid), s.grid) : null, scatterPictures, s.grid.cellWidth);
     // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
     const levelAt = (px: number, py: number) => {
       const b = bodies.at(px, py);

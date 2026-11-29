@@ -515,6 +515,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'scatter.unpin': 'Lösen',
   'scatter.reset': 'Wie die Regeln es setzen',
   'scatter.delete': 'Löschen',
+  'scatter.orphans': '{n} Änderungen an Objekten, die hier nicht mehr wachsen (bleiben, wirken nicht).',
+  'scatter.dropOrphans': 'Entfernen',
   'detail.cmd.object': 'Objekt',
   'detail.cmd.hintObject': 'Ein gestreutes Objekt anklicken: seine Regel und warum, löschen (Entf), ziehen zum Verschieben, V für die nächste Variante, fixieren.',
   'detail.cmd.density': 'Dichte',

@@ -8,12 +8,14 @@ import { DENSITY_GROUPS } from '../core/build/intent';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
-import { endDetailCommand, updateDetailCommand, useStore, type DensityGroup } from '../app/store';
+import { dropOrphanedScatterOverrides, endDetailCommand, orphanedScatterOverrides, updateDetailCommand, useStore, type DensityGroup } from '../app/store';
 
 export function DetailCommandPanel() {
   const { t } = useI18n();
   const c = useStore((s) => s.detailCommand);
+  useStore((s) => s.scene.map.intent);
   if (!c) return null;
+  const orphans = c.tool === 'object' ? orphanedScatterOverrides().length : 0;
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -48,6 +50,12 @@ export function DetailCommandPanel() {
           </>
         )}
         <p className="hint">{t(density ? 'detail.cmd.hintDensity' : c.tool === 'object' ? 'detail.cmd.hintObject' : 'detail.cmd.hintReroll')}</p>
+        {orphans > 0 && (
+          <div className="row">
+            <span className="hint">{t('scatter.orphans', { n: orphans })}</span>
+            <button type="button" className="btn sm" onClick={dropOrphanedScatterOverrides}><Icon name="trash" />{t('scatter.dropOrphans')}</button>
+          </div>
+        )}
       </div>
       <div className="cmd-buttons">
         <button type="submit" className="btn pri">{t('area.cmd.ok')}</button>

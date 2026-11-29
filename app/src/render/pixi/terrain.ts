@@ -76,6 +76,8 @@ export interface TerrainShape {
   readonly waterLevels?: readonly WaterLevel[];
   /** Arrows for the flow on flat ground (E-93): the DM's of the storey, the TV's those it may know. */
   readonly flowHints?: readonly FlowHintAt[];
+  /** The density brush's areas and the areas rolled anew (E-94; map px): the DM's of the storey, the TV's cut to what it may know. */
+  readonly scatterAreas?: { readonly density: NonNullable<RuleInput['regions']>; readonly reseeds: NonNullable<RuleInput['reseeds']> };
   /** Cave mouths on cliffs (E-94): entrances to undergrounds the viewer may know (map px, width). */
   readonly caveMouths?: readonly { readonly x: number; readonly y: number; readonly width: number }[];
   /** Kinds and levels of water bodies set by hand (E-93): the DM's; the TV has them in `waterLevels`. */
@@ -303,7 +305,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -447,7 +449,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
   /** Builds the last shape again (once the details settle). */
   let rebuild: (() => void) | null = null;
-  const lookOfRules = (r: RuleInput) => JSON.stringify([r.grid, r.palette, r.stepFt, r.rockGround, r.seed, r.keepOff ?? []]);
+  const lookOfRules = (r: RuleInput) => JSON.stringify([r.grid, r.palette, r.stepFt, r.rockGround, r.seed, r.keepOff ?? [], r.regions ?? [], r.reseeds ?? []]);
   /** The rules' input to draw `s`'s details from now: a new look at once, new blocks after a moment. */
   const settle = (s: TerrainShape): RuleInput | null => {
     const now = ruleInput(s);
@@ -499,7 +501,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   /** What the rules read of `s` (none over a picture: only what is painted shows there). */
   const ruleInput = (s: TerrainShape): RuleInput | null =>
-    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls) };
+    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls), ...(s.scatterAreas ? { regions: s.scatterAreas.density, reseeds: s.scatterAreas.reseeds } : {}) };
 
   /** The waterfalls where water lies at the top of the cliffs shown (E-93); true if that changed what is drawn. */
   const buildFalls = (s: TerrainShape, bodies: WaterBodies): boolean => {

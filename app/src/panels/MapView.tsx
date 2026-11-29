@@ -15,6 +15,7 @@ import { TerrainCommandPanel } from './TerrainCommandPanel';
 import { WallLineCommandPanel } from './WallLineCommandPanel';
 import { OpeningCommandPanel } from './OpeningCommandPanel';
 import { SourceCommandPanel } from './SourceCommandPanel';
+import { DetailCommandPanel } from './DetailCommandPanel';
 import { supportPointPx } from '../core/build/terrain/groundTool';
 import type { River } from '../core/build/terrain/river';
 import type { GridConfig } from '../core/grid';
@@ -63,6 +64,7 @@ import {
   placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
   addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
   acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand, selectWaterAt, selectedWaterNow,
+  addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
 
@@ -78,7 +80,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail',
 };
 
 type Drag =
@@ -89,6 +91,9 @@ type Drag =
   | { kind: 'wall-line-point'; id: string; index: number; moved: boolean }
   | { kind: 'opening-move'; id: string; moved: boolean }
   /** "Fließrichtung" (E-93): a new arrow from where the drag started (`id` once put), or one being turned. */
+  /** "Dichte" (E-94): a stroke being painted; "Neu würfeln": an area being dragged. */
+  | { kind: 'detail-path'; path: Point[]; invert: boolean }
+  | { kind: 'detail-rect'; a: Point; b: Point }
   | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
@@ -356,6 +361,9 @@ function DmMap() {
           // "Quelle" (E-93): the ghost goes first, then the tool.
           cancelSource();
           return;
+        } else if (state.detailCommand && !drag.current) {
+          endDetailCommand();
+          return;
         }
         drag.current = null;
         polygonDraft.current = [];
@@ -456,11 +464,13 @@ function DmMap() {
       openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
       heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
-      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : null,
+      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.detailCommand?.tool === 'density' ? { p: mouse.current, r: (state.detailCommand.sizeCells / 2) * cell } : null,
+      scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
+      detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
       // Stairs or a cut being dragged (DC-022): a dashed frame.
-      frameRect: d?.kind === 'stair-rect' || d?.kind === 'entrance-rect' ? cellRect(d.a, d.b) : d?.kind === 'crop'
+      frameRect: d?.kind === 'stair-rect' || d?.kind === 'entrance-rect' ? cellRect(d.a, d.b) : d?.kind === 'detail-rect' || d?.kind === 'crop'
         ? { x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }
         : null,
       fogDraft,
@@ -609,7 +619,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow' && state.tool !== 'detail') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -626,6 +636,14 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'detail': {
+        // "Dichte" / "Neu würfeln" (E-94): Alt+click removes an area; else a stroke or an area.
+        const dc = state.detailCommand;
+        if (!dc) return;
+        if (e.altKey && removeScatterAreaAt(p)) return;
+        drag.current = dc.tool === 'density' ? { kind: 'detail-path', path: [p], invert: e.altKey } : { kind: 'detail-rect', a: p, b: p };
+        return;
+      }
       case 'water-body':
         // "Wasserkörper" (E-93): the body clicked is selected.
         selectWaterAt(p);
@@ -929,6 +947,9 @@ function DmMap() {
       d.moved = true;
       d.to = wallTarget(p, e.altKey, new Set(d.ends.map((x) => x.id)));
       moveWallEnds(d.ends, d.to, false);
+    } else if (d.kind === 'detail-path') {
+      const last = d.path[d.path.length - 1]!;
+      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'fog-path' || d.kind === 'area-path') {
       const last = d.path[d.path.length - 1];
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
@@ -990,6 +1011,10 @@ function DmMap() {
     } else if (d.kind === 'asset-turn') {
       const q = toWorld(e);
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
+    } else if (d.kind === 'detail-path') {
+      addDensityStroke(d.path, d.invert);
+    } else if (d.kind === 'detail-rect') {
+      addReseed(d.a, toWorld(e));
     } else if (d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
       // Whole cells: from the cell pressed to the cell let go (a click: one cell).
       const r = cellRect(d.a, d.b);
@@ -1108,6 +1133,7 @@ function DmMap() {
       {ws === 'forge' && <WallLineCommandPanel />}
       {ws === 'forge' && <OpeningCommandPanel />}
       {ws === 'forge' && <SourceCommandPanel />}
+      {ws === 'forge' && <DetailCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

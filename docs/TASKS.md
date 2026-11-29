@@ -1563,7 +1563,7 @@ Branch: `feature/procedural-forge-phase-0`.
   (`builtin:object/<id>`, Assets-Panel „Eingebaute Objekte“), von Hand gesetzt wirken sie wie gestreute (Sicht am
   Stamm, Krone über den Figuren, auch am TV). Geprüft: 1036 Tests, Build, 29 Bildvergleiche, echte App. Offen: Test
   mit echten TV-Blöcken, Bench am TV (Streuung kostet etwa 17 ms je Block beim Neuberechnen).
-  ◐ **b)** Regeln an Klippen und Ufern: neue Regeltypen `hanging` (Efeu, Farn, Wurzeln von der Kante über die Klippenfläche,
+  ✓ **b)** Regeln an Klippen und Ufern: neue Regeltypen `hanging` (Efeu, Farn, Wurzeln von der Kante über die Klippenfläche,
   so weit wie die Regel vom Anteil der Höhe sagt) und `talus` (Steine jenseits des Fußes, weiter draußen kleiner) entlang
   der gezeichneten Klippenlinien, je Stützpunkt verschlüsselt; Decal-Ebene (Moosflecken, Laub in Mulden, Pfützen) flach
   unter allem; Schilf und Rohrkolben am Ufer. Gestreutes steht nicht auf dem Klippenband und nicht auf der Kante (aus
@@ -1572,7 +1572,16 @@ Branch: `feature/procedural-forge-phase-0`.
   Untergrund-Eingang nahe einer Klippe zeigt das Band eine Höhlenöffnung (Fels oder Erde nach Material) – ein geheimer
   erst, wenn gefunden; der TV bekommt nur Öffnungen erkundeter, nicht geheimer oder gefundener Eingänge (Frame
   `caveMouths`, Projektionstest) –, und als eingebautes Objekt von Hand. 10 Bilder mit Higgsfield. Geprüft: 1039 Tests,
-  Build, 31 Bildvergleiche, echte App. Offen: Abnahme durch den DM.
+  Build, 31 Bildvergleiche, echte App. DM 2026-11-29: passt; Efeu unten und an den Seiten ausgefranst. Nachtrag
+  (DM 2026-11-29): **zusammengehörige eingebaute Objekte sind Varianten eines Objekts** (Laubbaum, Totbaum, Strauch,
+  Findling, Gras, Blumen, Schilf, Hängende Pflanzen, Höhleneingang, Bodenfleck): eine Kachel im Assets-Panel, V wechselt.
+  ◐ **c)** Teil 1 – Karte v18 (ältere Karten ohne Änderung hochgestuft): `derived.regions` nennen eine Regel oder eine
+  **Gruppe** (Alles, Bäume, Büsche, Totholz, Steine, Blumen, Bodendeko) mit Faktor 0 bis ×4; `derived.reseeds` sind
+  neu gewürfelte Bereiche mit eigenem Seed. Tab DETAILS mit „Dichte“ (Pinsel; Alt malt umgekehrt) und „Neu würfeln“
+  (Bereich aufziehen), Alt+Klick entfernt einen Bereich, je ein Undo-Schritt; die Bereiche sind beim Werkzeug umrandet und
+  beschriftet. Sichtwände folgen. TV: die Bereiche auf Erkundetes zugeschnitten (Frame `scatterAreas`, Projektionstest).
+  Geprüft: 1045 Tests, Build, Bildvergleiche, echte App. Offen in c: Overrides einzelner Objekte, Debugger, Wald,
+  Emitter, Bench.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

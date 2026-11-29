@@ -207,8 +207,21 @@ const transformSchema = z.object({ x: z.number(), y: z.number(), rotation: z.num
 /** A derived object frozen as it is, the rules no longer touch it. */
 const pinSchema = transformSchema.extend({ assetPath: z.string().min(1), variant: z.string().optional() });
 
-/** A rule weakened or strengthened inside an area (e.g. ivy × 0.3). */
-export const ruleRegionSchema = z.object({ id, shape: z.array(polygonSchema).min(1), rule: ruleId, factor: z.number().min(0).max(4), layer: layerRef, storey: storeyRef });
+/** The groups the density brush steers (E-94): as `core/build/rules/schema.ts` names them, and all at once. */
+export const DENSITY_GROUPS = ['all', 'trees', 'bushes', 'deadwood', 'stones', 'flowers', 'ground'] as const;
+
+/**
+ * A rule – or (version 18, E-94) a group of rules – weakened or strengthened inside an area (e.g.
+ * ivy × 0.3, "more deadwood" × 2): the density brush paints these.
+ */
+export const ruleRegionSchema = z
+  .object({ id, shape: z.array(polygonSchema).min(1), rule: ruleId.optional(), group: z.enum(DENSITY_GROUPS).optional(), factor: z.number().min(0).max(4), layer: layerRef, storey: storeyRef })
+  .refine((r) => !!r.rule !== !!r.group, { message: 'a region names a rule or a group', path: ['group'] });
+export type RuleRegion = z.infer<typeof ruleRegionSchema>;
+
+/** An area whose scattering was rolled anew (version 18, E-94): its own seed there; the rest stays. */
+export const reseedSchema = z.object({ id, shape: z.array(polygonSchema).min(1), seed: z.number().int(), layer: layerRef, storey: storeyRef });
+export type Reseed = z.infer<typeof reseedSchema>;
 
 /** Overrides refer to derived objects by stable key; an orphaned one stays in the file and is reported (E-51). */
 export const derivedSchema = z.object({
@@ -218,6 +231,8 @@ export const derivedSchema = z.object({
   moved: z.record(derivedKeySchema, transformSchema).default({}),
   variant: z.record(derivedKeySchema, z.string().min(1)).default({}),
   regions: z.array(ruleRegionSchema).default([]),
+  /** Areas rolled anew (version 18, E-94). */
+  reseeds: z.array(reseedSchema).default([]),
 });
 export type DerivedOverrides = z.infer<typeof derivedSchema>;
 
@@ -301,7 +316,7 @@ const INTENT_FIELDS = Object.keys(mapIntentSchema.shape) as (keyof MapIntent)[];
 
 /** Every id the intent uses (for new ids that are never one already in the file). */
 export function intentIds(m: MapIntent): string[] {
-  const lists = [m.wallLines, m.openings, m.rooms, m.paths, m.crossings, m.waterSources, m.flowHints, m.waterBodies, m.prefabs, m.derived?.regions, m.undergrounds, m.undergrounds?.flatMap((u) => u.entrances)];
+  const lists = [m.wallLines, m.openings, m.rooms, m.paths, m.crossings, m.waterSources, m.flowHints, m.waterBodies, m.prefabs, m.derived?.regions, m.derived?.reseeds, m.undergrounds, m.undergrounds?.flatMap((u) => u.entrances)];
   return lists.flatMap((xs) => (xs ?? []).map((x) => x.id));
 }
 

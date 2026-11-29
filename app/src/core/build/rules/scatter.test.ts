@@ -21,7 +21,7 @@ const TREES = { id: 'temperate.tree', type: 'point', layer: 'large', group: 'tre
 const REEDS = { id: 'temperate.reed', type: 'point', layer: 'medium', group: 'bushes', density: 1, spacing: 0.5, assets: { tags: ['reed'] }, when: { fields: { distWater: { max: 1 } } } };
 const FLOWERS = { id: 'temperate.flowers', type: 'cluster', layer: 'small', group: 'flowers', density: 0.3, spacing: 4, cluster: { count: [3, 6], radius: 1 }, assets: { tags: ['flower'] } };
 
-function scatter(t: TerrainState, rules: RuleSet, bx = 0, by = 0, blocks?: ReadonlyMap<string, RasterBlock>) {
+function scatter(t: TerrainState, rules: RuleSet, bx = 0, by = 0, blocks?: ReadonlyMap<string, RasterBlock>, extra: Partial<Parameters<typeof scatterBlock>[0]> = {}) {
   const bs = blocks ?? shownStack(t, S, []);
   const kept = new Map<string, BlockFields>();
   return scatterBlock({
@@ -37,6 +37,7 @@ function scatter(t: TerrainState, rules: RuleSet, bx = 0, by = 0, blocks?: Reado
       if (!f) kept.set(k, (f = blockFields(x, y, bs, { stepFt: 10, feetPerCell: 5 })));
       return f;
     },
+    ...extra,
   }, bx, by);
 }
 const points = (x0: number, x1: number, y0: number, y1: number, v: number) => {
@@ -113,5 +114,26 @@ describe('scattering', () => {
     const inKnown = (o: { x: number }) => o.x / 25 < 62;
     expect(seen.filter((o) => o.sight && inKnown(o))).toEqual(dm.filter((o) => o.sight && inKnown(o)));
     expect(seen.some((o) => o.x / 25 > 64)).toBe(false);
+  });
+
+  it('the density brush: a group thinned to nothing in an area, doubled elsewhere; other groups untouched', () => {
+    const t = emptyTerrain(['temperate']);
+    const sq = (x0: number, y0: number, x1: number, y1: number) => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][], holes: [] });
+    const left = (o: { x: number }) => o.x < 1500;
+    const before = scatter(t, set([TREES, REEDS]));
+    const none = scatter(t, set([TREES]), 0, 0, undefined, { regions: [{ shape: [sq(0, 0, 1600, 3200)], group: 'trees', factor: 0 }] });
+    expect(none.filter(left)).toEqual([]);
+    expect(none.filter((o) => o.x > 1700)).toEqual(before.filter((o) => o.rule === 'temperate.tree' && o.x > 1700));
+    const bushes = scatter(t, set([{ ...TREES, group: 'bushes', id: 'temperate.bushes' }]), 0, 0, undefined, { regions: [{ shape: [sq(0, 0, 1600, 3200)], group: 'trees', factor: 0 }] });
+    expect(bushes.filter(left).length).toBeGreaterThan(0);
+  });
+
+  it('an area rolled anew changes there, the rest stays', () => {
+    const t = emptyTerrain(['temperate']);
+    const sq = { outer: [[0, 0], [1600, 0], [1600, 3200], [0, 3200]] as [number, number][], holes: [] };
+    const before = scatter(t, set([TREES]));
+    const after = scatter(t, set([TREES]), 0, 0, undefined, { reseeds: [{ shape: [sq], seed: 99 }] });
+    expect(after.filter((o) => o.x > 1800)).toEqual(before.filter((o) => o.x > 1800));
+    expect(after.filter((o) => o.x < 1500)).not.toEqual(before.filter((o) => o.x < 1500));
   });
 });

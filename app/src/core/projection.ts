@@ -125,6 +125,16 @@ export const StoreyFrameSchema = z.object({
     water: z
       .array(z.object({ x: z.number(), y: z.number(), levelFt: z.number().nullable(), flowing: z.boolean(), kind: z.enum(WATER_KINDS), flow: z.array(z.object({ x: z.number(), y: z.number(), angle: z.number() })).max(200) }))
       .max(2000),
+    /**
+     * What steers the scattering there (E-94): the density brush's areas and the areas rolled anew,
+     * cut to what was explored, outside undiscovered secret areas; no ids.
+     */
+    scatterAreas: z
+      .object({
+        density: z.array(z.object({ shape: z.array(polygonSchema).max(500), group: z.string().max(40).optional(), rule: z.string().max(100).optional(), factor: z.number().min(0).max(4) })).max(500),
+        reseeds: z.array(z.object({ shape: z.array(polygonSchema).max(500), seed: z.number().int() })).max(500),
+      })
+      .default({ density: [], reseeds: [] }),
     /** Cave mouths on cliffs (E-94): entrances to an underground that the players may know – not secret or found, explored, outside undiscovered secret areas; no ids. */
     caveMouths: z.array(z.object({ x: z.number(), y: z.number(), width: z.number().positive() })).max(200).default([]),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
@@ -222,6 +232,8 @@ export interface ProjectionOptions {
   /** The terrain the TV may know (`tvRaster`): its checksums by block; none: no terrain. */
   /** Wall lines (cut at their openings, a secret door not found left whole) and openings as the DM's side worked them out (E-92); the TV gets what it may know of them. */
   structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[]; floors: readonly FloorChoice[] } | null;
+  /** The density brush's areas and the areas rolled anew on the storey shown (E-94; map px). */
+  scatterAreas?: { density: readonly { shape: readonly Polygon[]; group?: string; rule?: string; factor: number }[]; reseeds: readonly { shape: readonly Polygon[]; seed: number }[] } | null;
   /** Entrances to undergrounds on the map itself (E-94): where a cave mouth would show, whether secret and found. */
   entrances?: readonly { x: number; y: number; width: number; secret: boolean; found: boolean }[] | null;
   /** The water bodies as the DM worked them out (E-93): points spread over each (map px), its level (none: flowing), the arrows for the flow in it. */
@@ -258,6 +270,29 @@ function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map
   const lines = clipWallLines(s.lines, open, locked);
   const towers = s.towers.filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y])).map((p) => ({ x: p.x, y: p.y }));
   return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked), floors: tvFloors(s.floors, scene.fog, o.visible, open, locked) };
+}
+
+/** The scattering's areas as the TV may know them (E-94): cut to what was explored, outside undiscovered secret areas. */
+function tvScatterAreas(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['scatterAreas'] {
+  const a = o.scatterAreas;
+  if (!a || (!a.density.length && !a.reseeds.length)) return { density: [], reseeds: [] };
+  const open = openArea(scene.fog, o.visible);
+  if (!open.length) return { density: [], reseeds: [] };
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const cut = (ps: readonly Polygon[]) => {
+    const shown = intersection(asGeom(ps), asGeom(open));
+    return fromClip(locked.length ? difference(shown, asGeom(locked)) : shown);
+  };
+  return {
+    density: a.density.flatMap((d) => {
+      const shape = cut(d.shape);
+      return shape.length ? [{ shape, ...(d.group ? { group: d.group } : {}), ...(d.rule ? { rule: d.rule } : {}), factor: d.factor }] : [];
+    }),
+    reseeds: a.reseeds.flatMap((r) => {
+      const shape = cut(r.shape);
+      return shape.length ? [{ shape, seed: r.seed }] : [];
+    }),
+  };
 }
 
 /** Cave mouths the TV may know (E-94): of entrances not secret or found, whose middle was explored, outside undiscovered secret areas. */
@@ -342,6 +377,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       ...tvStructures(scene, o),
       water: tvWater(scene, o),
       caveMouths: tvCaveMouths(scene, o),
+      scatterAreas: tvScatterAreas(scene, o),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockVoid: o.raster.rockVoid, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
       ...(scene.map.look?.crop || scene.map.look?.adjust ? { look: { ...(scene.map.look.crop ? { crop: { ...scene.map.look.crop } } : {}), ...(scene.map.look.adjust ? { adjust: { ...scene.map.look.adjust } } : {}) } } : {}),
     },

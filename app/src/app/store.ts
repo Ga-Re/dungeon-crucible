@@ -51,9 +51,10 @@ import { materialCliffOptions } from '../core/build/terrain/cliffMaterial';
 import type { TerrainShape } from '../render/pixi/terrain';
 import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
 import { isInside } from '../core/poly/fog';
+import { strokeArea } from '../core/poly/shapes';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type FlowHint, type Opening, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type FlowHint, type Opening, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -83,7 +84,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail';
 
 export interface LogEntry {
   at: number;
@@ -144,6 +145,8 @@ export interface AppState {
   openingCommand: OpeningCommand | null;
   /** "Quelle" (E-93): where the river proposed starts, how wide, its meander. */
   sourceCommand: SourceCommand | null;
+  /** "Dichte" and "Neu würfeln" (E-94): the tool, the group and how much, the brush's size. */
+  detailCommand: DetailCommand | null;
   /** A water body selected in the Map Forge (E-93): the point it was clicked at (bodies are found by point). */
   selectedWater: Point | null;
   /** An opening selected in the Map Forge (E-92). */
@@ -311,6 +314,7 @@ function initial(): AppState {
     selectedWallLine: null,
     openingCommand: null,
     sourceCommand: null,
+    detailCommand: null,
     selectedWater: null,
     selectedOpening: null,
     selectedRoom: null,
@@ -1086,6 +1090,7 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'opening') state.openingCommand = null;
   if (tool !== 'source') state.sourceCommand = null;
   if (tool !== 'water-body') state.selectedWater = null;
+  if (tool !== 'detail') state.detailCommand = null;
   if (tool !== 'terrain') endTerrainCommand();
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
@@ -2176,6 +2181,112 @@ export function placeOpening(p: Point): void {
   setOpenings([...openingsNow(), { ...draft, id }]);
   state.selectedOpening = id;
   emit();
+}
+
+/* ---------------------------------------------------------------- details: density and rolling anew (E-94) */
+
+export type DetailTool = 'density' | 'reroll';
+export type DensityGroup = (typeof DENSITY_GROUPS)[number];
+
+export interface DetailCommand {
+  tool: DetailTool;
+  /** Which group the density brush steers. */
+  group: DensityGroup;
+  /** How much denser (0: none … 4); Alt paints the inverse. */
+  factor: number;
+  /** The brush's size (cells). */
+  sizeCells: number;
+}
+
+let lastDetail: Omit<DetailCommand, 'tool'> = { group: 'all', factor: 2, sizeCells: 3 };
+
+/** Starts "Dichte" or "Neu würfeln" in the Map Forge (E-94). */
+export function startDetailCommand(tool: DetailTool): void {
+  if (state.layer !== 'map') return;
+  setTool('detail');
+  state.detailCommand = { tool, ...lastDetail };
+  emit();
+}
+
+export function updateDetailCommand(patch: Partial<DetailCommand>): void {
+  const c = state.detailCommand;
+  if (!c) return;
+  const next = { ...c, ...patch };
+  next.factor = Math.max(0, Math.min(4, next.factor));
+  next.sizeCells = Math.max(0.5, Math.min(20, next.sizeCells));
+  state.detailCommand = next;
+  const { tool: _t, ...rest } = next;
+  lastDetail = rest;
+  emit();
+}
+
+export function endDetailCommand(): void {
+  state.detailCommand = null;
+  if (state.tool === 'detail') state.tool = 'select';
+  emit();
+}
+
+/** Sets the derived overrides' areas: unsaved. Take a step of undo before. */
+function setScatterAreas(patch: Partial<Pick<DerivedOverrides, 'regions' | 'reseeds'>>): void {
+  const m = state.scene.map;
+  const d: DerivedOverrides = { pinned: {}, suppressed: {}, moved: {}, variant: {}, regions: [], reseeds: [], ...(m.intent?.derived ?? {}), ...patch };
+  const empty = !Object.keys(d.pinned).length && !Object.keys(d.suppressed).length && !Object.keys(d.moved).length && !Object.keys(d.variant).length && !d.regions.length && !d.reseeds.length;
+  const { derived: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(empty ? {} : { derived: d }) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** A stroke of "Dichte" along `path` (map px): the group that much denser there (Alt: the inverse) – one step of undo. */
+export function addDensityStroke(path: readonly Point[], invert: boolean): string | null {
+  const c = state.detailCommand;
+  if (!c || c.tool !== 'density' || !path.length) return null;
+  const shape = strokeArea(path.map((p) => [p.x, p.y] as [number, number]), (c.sizeCells / 2) * state.scene.map.grid.cellWidth);
+  if (!shape) return null;
+  checkpoint();
+  const id = freshId('rg');
+  const factor = invert ? (c.factor > 0 ? Math.min(4, 1 / c.factor) : 4) : c.factor;
+  const storey = state.scene.map.storey;
+  setScatterAreas({ regions: [...(state.scene.map.intent?.derived?.regions ?? []), { id, shape: [shape], group: c.group, factor: Math.round(factor * 100) / 100, ...(storey ? { storey } : {}) }] });
+  return id;
+}
+
+/** "Neu würfeln" over the rectangle from `a` to `b` (map px): its scattering mixed anew – one step of undo. */
+export function addReseed(a: Point, b: Point): string | null {
+  const c = state.detailCommand;
+  if (!c || c.tool !== 'reroll' || Math.abs(a.x - b.x) < 2 || Math.abs(a.y - b.y) < 2) return null;
+  checkpoint();
+  const id = freshId('rs');
+  const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+  const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  const storey = state.scene.map.storey;
+  const shape = { outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][], holes: [] };
+  setScatterAreas({ reseeds: [...(state.scene.map.intent?.derived?.reseeds ?? []), { id, shape: [shape], seed: Math.floor(Math.random() * 2 ** 31), ...(storey ? { storey } : {}) }] });
+  return id;
+}
+
+/** Alt+click with a detail tool: the last of its areas at `p` goes – one step of undo. */
+export function removeScatterAreaAt(p: Point): boolean {
+  const c = state.detailCommand;
+  if (!c) return false;
+  const a = scatterAreasOf(state.scene);
+  const list = c.tool === 'density' ? a.density : a.reseeds;
+  const hit = [...list].reverse().find((r) => isInside(r.shape, [p.x, p.y]));
+  if (!hit) return false;
+  checkpoint();
+  const d = state.scene.map.intent?.derived;
+  if (c.tool === 'density') setScatterAreas({ regions: (d?.regions ?? []).filter((r) => r.id !== hit.id) });
+  else setScatterAreas({ reseeds: (d?.reseeds ?? []).filter((r) => r.id !== hit.id) });
+  return true;
+}
+
+/** What the DM's overlay outlines of the detail tool's areas on the storey shown. */
+export function scatterAreaMarks(): { shape: readonly Polygon[]; group?: DensityGroup; rule?: string; factor?: number }[] {
+  const c = state.detailCommand;
+  if (!c) return [];
+  const a = scatterAreasOf(state.scene);
+  return c.tool === 'density' ? a.density.map((r) => ({ shape: r.shape, factor: r.factor, ...(r.group ? { group: r.group } : {}), ...(r.rule ? { rule: r.rule } : {}) })) : a.reseeds.map((r) => ({ shape: r.shape }));
 }
 
 /* ---------------------------------------------------------------- water bodies by hand (E-93) */
@@ -3273,13 +3384,29 @@ function caveEntrancesOf(sc: Scene): NonNullable<ProjectionOptions['entrances']>
     });
 }
 
+/** The density brush's areas and the areas rolled anew on the storey `sc` shows (E-94). */
+function scatterAreasOf(sc: Scene): { density: RuleRegion[]; reseeds: Reseed[] } {
+  const here = (x: { storey?: string | undefined }) => (x.storey ?? null) === (sc.map.storey ?? null);
+  const d = sc.map.intent?.derived;
+  return { density: (d?.regions ?? []).filter(here), reseeds: (d?.reseeds ?? []).filter(here) };
+}
+
+/** As the rules read them. */
+function scatterAreaShapes(sc: Scene): NonNullable<TerrainShape['scatterAreas']> | null {
+  const a = scatterAreasOf(sc);
+  if (!a.density.length && !a.reseeds.length) return null;
+  return { density: a.density.map((r) => ({ shape: r.shape, factor: r.factor, ...(r.group ? { group: r.group } : {}), ...(r.rule ? { rule: r.rule } : {}) })), reseeds: a.reseeds.map((r) => ({ shape: r.shape, seed: r.seed })) };
+}
+
 /** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
-function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths'> {
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas'> {
+  const areas = scatterAreaShapes(sc);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
   // A secret entrance not found shows no mouth, as a secret door shows none.
   const mouths = caveEntrancesOf(sc).filter((e) => !e.secret || e.found);
   return {
+    ...(areas ? { scatterAreas: areas } : {}),
     ...(mouths.length ? { caveMouths: mouths.map((e) => ({ x: e.x, y: e.y, width: e.width })) } : {}),
     ...(hints.length ? { flowHints: hints.map((h) => ({ x: h.x, y: h.y, angle: h.angle })) } : {}),
     ...(settings.length ? { waterSettings: settings.map((e) => ({ x: e.x, y: e.y, ...(e.kind ? { kind: e.kind } : {}), ...(e.levelFt !== undefined ? { levelFt: e.levelFt } : {}) })) } : {}),
@@ -3300,13 +3427,14 @@ function scatterWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wa
   const area = mapArea(scene);
   const rock = rockOf(scene).rockGround;
   const lines = structureShapes(structuresOf(scene, terrain)).walls;
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null]);
+  const areas = scatterAreaShapes(scene);
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas]);
   const hit = scatterMemo.get(blocks);
   if (hit?.look === look) return hit.walls;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const walls = scatterSightWalls(objectsOver(input, cache, area, false));
   scatterMemo.set(blocks, { look, walls });
   return walls;
@@ -5155,6 +5283,7 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     structures: tvStructuresOf(tv.scene),
     water: tvWaterOf(tv.scene),
     entrances: caveEntrancesOf(tv.scene),
+    scatterAreas: scatterAreaShapes(tv.scene),
   });
 }
 

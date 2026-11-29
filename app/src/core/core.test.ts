@@ -304,6 +304,18 @@ describe('player projection (fail-closed)', () => {
     expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances }).map.caveMouths).toEqual([{ x: 300, y: 300, width: 140 }]);
   });
 
+  it('scatter areas (E-94): cut to what was explored, outside undiscovered secret areas', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
+    const scatterAreas = { density: [{ shape: [rectPolygon(500, 0, 1500, 700)], group: 'trees', factor: 0 }, { shape: [rectPolygon(900, 900, 1000, 1000)], group: 'all', factor: 2 }], reseeds: [{ shape: [rectPolygon(0, 0, 100, 100)], seed: 7 }] };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterAreas });
+    expect(frame.map.scatterAreas.density).toHaveLength(1);
+    const xs = frame.map.scatterAreas.density[0]!.shape[0]!.outer.map(([x]) => x);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(700);
+    expect(frame.map.scatterAreas.reseeds).toEqual([{ shape: [expect.anything()], seed: 7 }]);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

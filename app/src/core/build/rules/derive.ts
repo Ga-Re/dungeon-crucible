@@ -12,7 +12,7 @@ import { autoGroundAt } from './autoGround';
 import { SCATTER_ASSETS } from './assets';
 import { blockFields, type BlockFields } from './fields';
 import { RULE_SETS } from './index';
-import { scatterBlock, type KeepOff, type Placed } from './scatter';
+import { scatterBlock, type KeepOff, type Placed, type ScatterContext } from './scatter';
 import { cliffObjects, type CliffRun } from './cliffRules';
 import { FORTIFIED_THICKNESS } from '../wallLines';
 
@@ -26,6 +26,9 @@ export interface RuleInput {
   readonly seed: number;
   /** Where nothing stands: round wall lines and towers (cells). */
   readonly keepOff?: readonly KeepOff[];
+  /** The density brush's areas and the areas rolled anew (E-94; map px). */
+  readonly regions?: ScatterContext['regions'];
+  readonly reseeds?: ScatterContext['reseeds'];
 }
 
 /** What nothing stands on (cells): wall lines (`thickness` in cells) with half a cell to spare, towers. */
@@ -98,10 +101,10 @@ export function fieldsGetter(input: RuleInput, cache: RuleCache): (bx: number, b
 export function blockObjects(input: RuleInput, cache: RuleCache, bx: number, by: number): readonly Placed[] {
   const key = `${bx}_${by}`;
   const refs = around(bx, by, 1).map((k) => input.blocks.get(k));
-  const look = JSON.stringify([input.grid, input.palette, input.stepFt, input.rockGround, input.seed, input.keepOff ?? []]);
+  const look = JSON.stringify([input.grid, input.palette, input.stepFt, input.rockGround, input.seed, input.keepOff ?? [], input.regions ?? [], input.reseeds ?? []]);
   const kept = cache.objects.get(key);
   if (kept && kept.look === look && same(kept.refs, refs)) return kept.objects;
-  const objects = scatterBlock({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.keepOff?.length ? { keepOff: input.keepOff } : {}) }, bx, by);
+  const objects = scatterBlock({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.keepOff?.length ? { keepOff: input.keepOff } : {}), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}) }, bx, by);
   cache.objects.set(key, { refs, look, objects });
   return objects;
 }
@@ -176,5 +179,5 @@ export function scatterSightWalls(byBlock: ReadonlyMap<string, readonly Placed[]
 
 /** The objects along `runs` (cliffs as drawn) by the rules of `input` (E-94): hanging over faces, talus at feet. */
 export function cliffRuleObjects(input: RuleInput, cache: RuleCache, runs: readonly CliffRun[]): Placed[] {
-  return cliffObjects({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache) }, runs);
+  return cliffObjects({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}) }, runs);
 }

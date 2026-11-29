@@ -13,6 +13,8 @@ import { BLOCK_CELLS, BLOCK_POINTS, SUBDIVISIONS, type RasterBlock } from '../te
 import { GROUND_CLASSES } from '../terrain/groundTool';
 import { WATER_ON } from '../terrain/water';
 import { hashNoise } from '../variance';
+import { isInside } from '../../poly/fog';
+import type { Polygon } from '../../poly/types';
 import type { TerrainBiome } from '../terrainKeys';
 import type { BlockFields } from './fields';
 import { SCATTER_LAYERS, type Range, type Rule, type RuleSet, type ScatterGroup } from './schema';
@@ -66,6 +68,34 @@ export interface ScatterContext {
   readonly seed: number;
   /** Where nothing stands (cells, grid space): round wall lines and towers – segments with a radius. */
   readonly keepOff?: readonly KeepOff[];
+  /** The density brush's areas (E-94): inside, a group's (or a rule's) density times `factor`. Map px. */
+  readonly regions?: readonly DensityRegion[];
+  /** Areas rolled anew (E-94): inside, the scattering takes their seed; the last one painted wins. Map px. */
+  readonly reseeds?: readonly { readonly shape: readonly Polygon[]; readonly seed: number }[];
+}
+
+export interface DensityRegion {
+  readonly shape: readonly Polygon[];
+  readonly group?: string;
+  readonly rule?: string;
+  readonly factor: number;
+}
+
+/** How much denser `rule` is at map point `p` by the brush's areas there. */
+export function densityAt(regions: readonly DensityRegion[] | undefined, rule: Pick<Rule, 'id' | 'group'>, p: { x: number; y: number }): number {
+  let f = 1;
+  for (const r of regions ?? []) {
+    if (r.rule ? r.rule !== rule.id : r.group !== 'all' && r.group !== rule.group) continue;
+    if (isInside(r.shape, [p.x, p.y])) f *= r.factor;
+  }
+  return f;
+}
+
+/** The seed at map point `p`: the map's, or that of the last area rolled anew there. */
+export function seedAt(base: number, reseeds: ScatterContext['reseeds'], p: { x: number; y: number }): number {
+  let seed = base;
+  for (const r of reseeds ?? []) if (isInside(r.shape, [p.x, p.y])) seed = (base ^ Math.imul(r.seed | 0, 2654435761)) | 0;
+  return seed;
 }
 
 /** A segment from a to b (cells) and how far round it nothing stands; a point when a = b. */
@@ -194,18 +224,23 @@ function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y
   const pad = (rule.cluster?.radius ?? 0) + 4;
   const keepOff = (ctx.keepOff ?? []).filter((k) => Math.max(k.ax, k.bx) + k.r >= x0 - pad && Math.min(k.ax, k.bx) - k.r <= x1 + pad && Math.max(k.ay, k.by) + k.r >= y0 - pad && Math.min(k.ay, k.by) - k.r <= y1 + pad);
   const clear = (x: number, y: number) => keepOff.every((k) => segmentDistance(k, x, y) >= k.r + rule.footprint * 0.5);
-  const seed = (ctx.seed ^ idHash(rule.id)) | 0;
+  const ruleSeed = idHash(rule.id);
   const sp = rule.spacing;
   const reach = rule.cluster?.radius ?? 0;
   for (let j = Math.floor((y0 - reach) / sp); j <= Math.floor((y1 + reach) / sp); j++)
     for (let i = Math.floor((x0 - reach) / sp); i <= Math.floor((x1 + reach) / sp); i++) {
+      // Rolled anew where an area says so; denser or sparser where the brush painted.
+      const centre = fromCellSpace(ctx.grid, { x: (i + 0.5) * sp, y: (j + 0.5) * sp });
+      const seed = (seedAt(ctx.seed, ctx.reseeds, centre) ^ ruleSeed) | 0;
+      const factor = densityAt(ctx.regions, rule, centre);
+      if (factor <= 0) continue;
       const kx = (i + 0.2 + 0.6 * hashNoise(i, j, seed)) * sp;
       const ky = (j + 0.2 + 0.6 * hashNoise(i, j, seed + 1)) * sp;
       const stands = (x: number, y: number, salt: number) => {
         if (!clear(x, y)) return false;
         const s = siteAt(ctx, x, y);
         if (biomeSlot(s) !== slot) return false;
-        return hashNoise(i * 31 + salt, j, seed + 2) < rule.density * weight(rule, s);
+        return hashNoise(i * 31 + salt, j, seed + 2) < Math.min(1, rule.density * factor) * weight(rule, s);
       };
       const key = `scatter:${rule.id}:${i}_${j}`;
       if (rule.type === 'point') {
@@ -254,7 +289,7 @@ export function scatterBlock(ctx: ScatterContext, bx: number, by: number): Place
           if (c.x < x0 || c.x >= x1 || c.y < y0 || c.y >= y1) continue;
           // What blocks sight keeps clear only of what blocks sight: so it depends on local data alone.
           if (earlier.some((e) => (e.local || !rule.sight) && Math.hypot(e.x - c.x, e.y - c.y) < e.r + rule.footprint * 0.5)) continue;
-          const seed = (ctx.seed ^ idHash(c.key)) | 0;
+          const seed = (seedAt(ctx.seed, ctx.reseeds, fromCellSpace(ctx.grid, { x: c.x, y: c.y })) ^ idHash(c.key)) | 0;
           const asset = assets[Math.floor(hashNoise(1, 2, seed) * assets.length)]!;
           const scale = rule.scale[0] + (rule.scale[1] - rule.scale[0]) * hashNoise(3, 4, seed);
           const at = fromCellSpace(ctx.grid, { x: c.x, y: c.y });

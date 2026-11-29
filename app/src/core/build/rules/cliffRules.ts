@@ -14,7 +14,7 @@ import type { TerrainBiome } from '../terrainKeys';
 import { hashNoise } from '../variance';
 import type { BlockFields } from './fields';
 import type { Range, Rule, RuleSet } from './schema';
-import { biomeSlot, idHash, inRange, siteAt, weight, type Placed, type ScatterAsset } from './scatter';
+import { biomeSlot, densityAt, idHash, inRange, seedAt, siteAt, weight, type Placed, type ScatterAsset, type ScatterContext } from './scatter';
 
 /** A cliff line as drawn: its top edge (map px, higher ground on the left), its drop and its band's width (map px). */
 export interface CliffRun {
@@ -32,6 +32,8 @@ export interface CliffRuleContext {
   readonly assets: readonly ScatterAsset[];
   fieldsOf(bx: number, by: number): BlockFields;
   readonly seed: number;
+  readonly regions?: ScatterContext['regions'];
+  readonly reseeds?: ScatterContext['reseeds'];
 }
 
 /** How far (cells) into a side its conditions are read. */
@@ -64,8 +66,8 @@ export function cliffObjects(ctx: CliffRuleContext, runs: readonly CliffRun[]): 
           const side = rule.type === 'hanging' ? upper : lower;
           const site = siteAt(ctx, side.x, side.y);
           if (biomeSlot(site) !== slot) continue;
-          const seed = (ctx.seed ^ idHash(rule.id)) | 0;
-          const chance = rule.density * (len / (rule.spacing * cell)) * weight(rule, site);
+          const seed = (seedAt(ctx.seed, ctx.reseeds, mid) ^ idHash(rule.id)) | 0;
+          const chance = rule.density * densityAt(ctx.regions, rule, mid) * (len / (rule.spacing * cell)) * weight(rule, site);
           if (hashNoise(qx, qy, seed) >= chance) continue;
           const assets = ctx.assets.filter((x) => rule.assets.tags.every((t) => x.tags.includes(t)));
           if (!assets.length) continue;

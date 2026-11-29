@@ -167,6 +167,19 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         ],
       },
       {
+        // Details the rules scatter (E-94).
+        label: 'tab.details',
+        groups: [
+          {
+            label: 'group.scatter',
+            buttons: [
+              { id: 'detail:density', icon: 'brush', label: 'tool.density' },
+              { id: 'detail:reroll', icon: 'dice', label: 'tool.reroll' },
+            ],
+          },
+        ],
+      },
+      {
         // Rock, dungeons and wall lines (E-48, E-92).
         label: 'tab.build',
         groups: [

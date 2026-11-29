@@ -31,6 +31,7 @@ const intent = {
     moved: {},
     variant: { 'scatter:temperate.bush:-1_0:2': 'autumn' },
     regions: [{ id: 'rg-a', shape: [sq], rule: 'temperate.cliff-ivy', factor: 0.3 }],
+    reseeds: [],
   },
   mood: { sunElevation: 30, timeOfDay: 'evening' as const, season: 'autumn' as const, weather: 'rain' as const, haze: 0.4, clouds: 0.5 },
   undergrounds: [{ id: 'ug-a', storey: 'storey-cave', entrances: [{ id: 'en-a', x: 35, y: 35, area: sq, secret: true }], fade: 35, confirm: true, leaveOff: false }],
@@ -101,7 +102,7 @@ describe('map file version 17: flow hints (E-93)', () => {
     const r = readDocument('map', MapSidecarSchema, JSON.stringify(v16()));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.schemaVersion).toBe(17);
+    expect(r.value.schemaVersion).toBe(MAP_VERSION);
     expect(r.value.flowHints).toBeUndefined();
     expect({ ...r.raw, schemaVersion: 16 }).toEqual(v16());
   });
@@ -124,11 +125,34 @@ describe('map file version 17: flow hints (E-93)', () => {
   });
 });
 
+describe('map file version 18: density by group, areas rolled anew (E-94)', () => {
+  const v17 = () => ({ ...mapSidecarFromScene(createSampleScene(), 'builtin:crypt', 'map'), schemaVersion: 17 });
+  const sq = { outer: [[0, 0], [100, 0], [100, 100], [0, 100]] as [number, number][], holes: [] };
+
+  it('a version 17 map reads as the current version, nothing else changed', () => {
+    const r = readDocument('map', MapSidecarSchema, JSON.stringify(v17()));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.schemaVersion).toBe(MAP_VERSION);
+    expect({ ...r.raw, schemaVersion: 17 }).toEqual(v17());
+  });
+
+  it('a region names a rule or a group of them; an area rolled anew has its seed; both ids count as used', () => {
+    const doc = (derived: object) => JSON.stringify({ ...v17(), schemaVersion: 18, derived });
+    const ok = readDocument('map', MapSidecarSchema, doc({ regions: [{ id: 'rg-a', shape: [sq], group: 'deadwood', factor: 2 }], reseeds: [{ id: 'rs-a', shape: [sq], seed: 42 }] }));
+    expect(ok.ok).toBe(true);
+    expect(readDocument('map', MapSidecarSchema, doc({ regions: [{ id: 'rg-a', shape: [sq], factor: 2 }] })).ok).toBe(false);
+    expect(readDocument('map', MapSidecarSchema, doc({ regions: [{ id: 'rg-a', shape: [sq], group: 'deadwood', rule: 'temperate.tree', factor: 2 }] })).ok).toBe(false);
+    expect(readDocument('map', MapSidecarSchema, doc({ regions: [{ id: 'rg-a', shape: [sq], group: 'lava', factor: 2 }] })).ok).toBe(false);
+    expect(intentIds({ derived: { pinned: {}, suppressed: {}, moved: {}, variant: {}, regions: [], reseeds: [{ id: 'rs-a', shape: [sq], seed: 1 }] } })).toEqual(['rs-a']);
+  });
+});
+
 describe('map file version 14 (E-46 – E-77, DC-121)', () => {
-  it('map version 17, scene version 14, the same in the file rules', async () => {
+  it('map version 18, scene version 14, the same in the file rules', async () => {
     const { DOCUMENT_VERSIONS } = await import('../documents');
     const { SCENE_VERSION } = await import('../sidecar');
-    expect(MAP_VERSION).toBe(17);
+    expect(MAP_VERSION).toBe(18);
     expect(SCENE_VERSION).toBe(14);
     expect(DOCUMENT_VERSIONS.map).toBe(MAP_VERSION);
     expect(DOCUMENT_VERSIONS.scene).toBe(SCENE_VERSION);

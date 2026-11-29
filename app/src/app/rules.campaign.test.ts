@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
+import { addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
 import { newSceneOnMap, saveCampaign } from './campaign';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
@@ -70,5 +70,29 @@ describe('scattered objects (E-94)', () => {
     const assets = produceFrame(1).assets;
     expect(assets.filter((a) => a.canopy)).toHaveLength(1);
     expect(assets).toHaveLength(2);
+  });
+
+  it('"Dichte": a stroke makes trees go there – their walls of sight go with them; Alt+click removes it; "Neu würfeln" an area; one step of undo each', async () => {
+    const scene = createSampleScene();
+    files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    const trees = () => sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith('scatter:temperate.tree:')).length;
+    const before = trees();
+    expect(before).toBeGreaterThan(0);
+    startDetailCommand('density');
+    updateDetailCommand({ group: 'trees', factor: 0, sizeCells: 40 });
+    const cell = state.scene.map.grid.cellWidth;
+    const id = addDensityStroke([{ x: 0, y: 10 * cell }, { x: 40 * cell, y: 10 * cell }], false)!;
+    expect(state.scene.map.intent?.derived?.regions).toEqual([expect.objectContaining({ id, group: 'trees', factor: 0 })]);
+    expect(trees()).toBeLessThan(before);
+    expect(removeScatterAreaAt({ x: 10 * cell, y: 10 * cell })).toBe(true);
+    expect(state.scene.map.intent?.derived).toBeUndefined();
+    expect(trees()).toBe(before);
+    undo();
+    expect(state.scene.map.intent?.derived?.regions).toHaveLength(1);
+    startDetailCommand('reroll');
+    expect(addReseed({ x: 0, y: 0 }, { x: 10 * cell, y: 10 * cell })).not.toBeNull();
+    expect(state.scene.map.intent?.derived?.reseeds).toHaveLength(1);
   });
 });

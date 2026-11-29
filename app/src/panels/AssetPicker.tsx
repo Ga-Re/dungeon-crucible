@@ -4,6 +4,7 @@
  * become sound sources (E-37); the built-in ones are offered too, so it works without files, and
  * so are the built-in objects the rules scatter (E-94).
  */
+import { BUILTIN_PREFABS } from '../core/builtinPrefabs';
 import { useEffect, useMemo, useState } from 'react';
 import { filterAssets } from '../core/assets';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
@@ -14,7 +15,7 @@ import { Icon } from '../ui/Icon';
 import { placeAsset, recentAssets, startPlacing, useStore } from '../app/store';
 import { mapCommands } from './MapView';
 import { thumbnailUrl } from '../app/thumbs';
-import { importVaultAssets, refreshVault, type VaultItem } from '../app/vault';
+import { builtinPrefabFile, importVaultAssets, placeBuiltinPrefab, refreshVault, type VaultItem } from '../app/vault';
 import { ASSET_DRAG, KIND_ICONS } from './VaultPanels';
 import { useSoundName } from './SoundPanels';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS } from '../core/sound';
@@ -50,6 +51,8 @@ export function AssetPicker() {
   // The library's prefabs (E-96), found by name.
   const prefabs = useStore((s) => s.prefabs);
   const prefabList = kind ? [] : Object.entries(prefabs).flatMap(([path, doc]) => (doc && (!q || doc.name.toLowerCase().includes(q)) ? [{ path, name: doc.name }] : [])).sort((a, b) => a.name.localeCompare(b.name));
+  // The shipped prefabs (E-96) not yet in the library: placing one copies it there.
+  const shippedPrefabs = kind ? [] : BUILTIN_PREFABS.filter((b) => !(builtinPrefabFile(b) in prefabs)).map((b) => ({ which: b, name: t(`builtinPrefab.${b}` as MessageKey) })).filter((b) => !q || b.name.toLowerCase().includes(q));
   const builtins = kind && kind !== 'sound' ? [] : BUILTIN_SOUNDS.map((k) => `${BUILTIN_SOUND}${k}`).filter((ref) => !q || soundName(ref).toLowerCase().includes(q));
   const recent = useMemo(() => {
     const byPath = new Map(entries.flatMap((e) => e.variants.map((v) => [v.relPath, e] as const)));
@@ -80,10 +83,13 @@ export function AssetPicker() {
       ) : (
         <ul className="picker-grid">{shown.map((e) => <PickerTile key={e.key} entry={e} />)}</ul>
       )}
-      {prefabList.length > 0 && (
+      {prefabList.length + shippedPrefabs.length > 0 && (
         <>
           <div className="sec">{t('picker.prefabs')}</div>
-          <ul className="picker-grid">{prefabList.map((p) => <PrefabTile key={p.path} path={p.path} name={p.name} />)}</ul>
+          <ul className="picker-grid">
+            {prefabList.map((p) => <PrefabTile key={p.path} name={p.name} onPick={() => startPlacing(p.path, p.name)} />)}
+            {shippedPrefabs.map((b) => <PrefabTile key={b.which} name={b.name} shipped onPick={() => void placeBuiltinPrefab(b.which)} />)}
+          </ul>
         </>
       )}
       {builtinObjects.length > 0 && (
@@ -178,8 +184,8 @@ function SoundTile({ sound, name }: { sound: string; name: string }) {
   );
 }
 
-/** A prefab of the library (E-96): a click starts placing linked instances of it. */
-function PrefabTile({ path, name }: { path: string; name: string }) {
+/** A prefab (E-96): a click starts placing linked instances of it; a shipped one is copied into the library first. */
+function PrefabTile({ name, shipped, onPick }: { name: string; shipped?: boolean; onPick: () => void }) {
   const { t } = useI18n();
   return (
     <li
@@ -187,12 +193,12 @@ function PrefabTile({ path, name }: { path: string; name: string }) {
       tabIndex={0}
       role="button"
       aria-label={`${name}: ${t('picker.placeKey')}`}
-      title={name}
-      onClick={() => startPlacing(path, name)}
+      title={shipped ? `${name} · ${t('picker.shippedPrefab')}` : name}
+      onClick={onPick}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          startPlacing(path, name);
+          onPick();
         }
       }}
     >

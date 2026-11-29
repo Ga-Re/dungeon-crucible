@@ -50,6 +50,12 @@ export const SCATTER_ASSETS: readonly (ScatterAsset & { readonly sight?: number 
   // A cave mouth (E-94): on cliffs at entrances to undergrounds, and placeable by hand.
   { id: 'cave-mouth', tags: ['cave-mouth'], cells: 2 },
   { id: 'cave-mouth-earth', tags: ['cave-mouth', 'earth'], cells: 1.6 },
+  // Placed by hand only (no rule asks for their tags), for the shipped prefabs (E-96).
+  { id: 'campfire', tags: ['campfire'], cells: 1.2 },
+  { id: 'well', tags: ['well'], cells: 2 },
+  { id: 'woodpile', tags: ['woodpile'], cells: 1.6 },
+  { id: 'standing-stone', tags: ['standing-stone'], cells: 1, sight: 0.4 },
+  { id: 'bedroll', tags: ['bedroll'], cells: 1.4 },
 ];
 
 /**

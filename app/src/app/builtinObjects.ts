@@ -38,13 +38,26 @@ export function builtinObjectName(ref: string): MessageKey {
   return `object.${ref.slice(BUILTIN_OBJECT.length)}` as MessageKey;
 }
 
+/**
+ * What the built-in objects for the shipped prefabs bring (E-96, Asset-Sidecar v4), in cells of
+ * their footprint: the fire its light, sound and trampled earth, the others where the scatter keeps
+ * off and how high they stand.
+ */
+const SMART: Readonly<Record<string, Partial<AssetInfo>>> = {
+  campfire: { light: { x: 0.6, y: 0.6, brightFt: 20, dimFt: 40, color: '#ffb14a', flicker: 0.45 }, sound: { sound: 'builtin:campfire', radiusFt: 30, volume: 0.6, fade: true }, footprint: { x: 0.6, y: 0.6, r: 0.7 }, terrain: { ground: 'earth', x: 0.6, y: 0.6, r: 1.1 }, placeOn: ['ground'] },
+  well: { footprint: { x: 1, y: 1, r: 1.1 }, shadow: { heightFt: 3 }, placeOn: ['ground'] },
+  woodpile: { footprint: { x: 0.8, y: 0.8, r: 0.8 }, shadow: { heightFt: 3 }, placeOn: ['ground'] },
+  'standing-stone': { footprint: { x: 0.5, y: 0.5, r: 0.6 }, shadow: { heightFt: 8 }, tint: { hue: [-4, 4], value: [-0.08, 0.06] }, placeOn: ['ground'] },
+  bedroll: { footprint: { x: 0.7, y: 0.7, r: 0.6 }, placeOn: ['ground'] },
+};
+
 /** What placements need of every built-in object. */
 export function builtinObjectInfo(): Record<string, AssetInfo> {
   const locale = resolveLocale('system');
   return Object.fromEntries(
     SCATTER_ASSETS.map((a) => {
       const ref = `${BUILTIN_OBJECT}${a.id}`;
-      return [ref, { name: translate(locale, builtinObjectName(ref)), kind: 'prop', video: false, url: builtinObjectUrl(a.id), sizeCells: { w: a.cells, h: a.cells }, ...(a.canopy ? { canopy: true } : {}), ...(objectGroupOf(a.id) ? { group: `builtin:group/${objectGroupOf(a.id)}` } : {}) } satisfies AssetInfo];
+      return [ref, { name: translate(locale, builtinObjectName(ref)), kind: 'prop', video: false, url: builtinObjectUrl(a.id), sizeCells: { w: a.cells, h: a.cells }, ...(a.canopy ? { canopy: true } : {}), ...(objectGroupOf(a.id) ? { group: `builtin:group/${objectGroupOf(a.id)}` } : {}), ...SMART[a.id] } satisfies AssetInfo];
     }),
   );
 }

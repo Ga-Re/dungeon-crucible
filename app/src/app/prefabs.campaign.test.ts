@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { applyFogArea, createLayer, deletePrefab, dissolvePrefab, fogAll, placePrefab, prefabAt, produceFrame, selectArea, setAssetInfo, setLayerActive, setTvScene, setWorkspace, shownPlacements, state, terrainShape, turnPrefab, undo, type AssetInfo } from './store';
-import { refreshVault, savePrefab } from './vault';
+import { applyFogArea, assetExtras, assetSoundsOf, placeHere, createLayer, deletePrefab, dissolvePrefab, fogAll, placePrefab, prefabAt, produceFrame, selectArea, setAssetInfo, setLayerActive, setTvScene, setWorkspace, shownPlacements, state, terrainShape, turnPrefab, undo, type AssetInfo } from './store';
+import { builtinPrefabFile, placeBuiltinPrefab, refreshVault, savePrefab } from './vault';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -122,6 +122,25 @@ describe('prefabs (E-96)', () => {
     expect(state.scene.map.intent!.prefabs).toHaveLength(1);
     expect(pointOf(terrainOf(MAP)!, 'map', 'step', 86, 86)).toBe(0);
     expect(state.scene.map.assets).toHaveLength(1);
+  });
+
+  it('a shipped prefab is copied into the library when first placed, then used as the DM\'s own file; its fire brings light and sound', async () => {
+    const { at } = await open();
+    const path = builtinPrefabFile('camp');
+    await placeBuiltinPrefab('camp');
+    expect(files.has(path)).toBe(true);
+    expect(state.placing?.path).toBe(path);
+    placeHere(at(10, 10));
+    const id = state.scene.map.intent!.prefabs![0]!.id;
+    expect(shownPlacements(state.scene).filter((a) => a.id.startsWith(`${id}_`)).map((a) => a.assetPath)).toContain('builtin:object/campfire');
+    expect(assetExtras(state.scene).lights?.some((l) => l.id.startsWith(`${id}_`))).toBe(true);
+    expect(assetSoundsOf(state.scene).map((s) => s.sound)).toEqual(['builtin:campfire']);
+    // The DM changed the file: placing it again takes it as it is.
+    const doc = JSON.parse(files.get(path)!);
+    doc.assets = doc.assets.slice(0, 1);
+    files.set(path, JSON.stringify(doc));
+    await placeBuiltinPrefab('camp');
+    expect(JSON.parse(files.get(path)!).assets).toHaveLength(1);
   });
 
   it('the TV shows an instance on a layer only while the layer is on', async () => {

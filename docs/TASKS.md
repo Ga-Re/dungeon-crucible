@@ -1712,9 +1712,8 @@ Branch: `feature/procedural-forge-phase-0`.
     - Prefab-Dateien werden auf Größe und Reichweite geprüft.
     - „Steht auf: Wand“ zählt nur Wandlinien gezeigter Ebenen.
   - **Abgenommen vom DM (2026-11-29).**
-  - Offen:
-    - Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
-    - Bench in 4K mit Ebene: läuft beim DM.
+  - Bench am TV in 4K mit Ebene: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
+  - Offen: Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).

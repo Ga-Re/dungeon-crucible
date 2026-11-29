@@ -35,8 +35,11 @@ export function neighbourKeys(bx: number, by: number): string[] {
   return out;
 }
 
-/** The ground of block (bx, by) of `blocks` for drawing. */
-export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, RasterBlock>): BlockGround {
+/**
+ * The ground of block (bx, by) of `blocks` for drawing; `auto` (E-94): the classes Auto turns into
+ * at a support point (class number → share of the Auto), taken like painted ones.
+ */
+export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, RasterBlock>, auto?: (px: number, py: number) => ReadonlyMap<number, number>): BlockGround {
   const at = (dx: number, dy: number) => blocks.get(`${bx + dx}_${by + dy}`);
   // Points: its own and the right and lower neighbours' first.
   const pointWeights: Map<number, number>[] = [];
@@ -54,6 +57,18 @@ export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, 
           m.set(c, Math.min(255, (m.get(c) ?? 0) + w));
           present.add(c);
         }
+      }
+      if (auto) {
+        let painted = 0;
+        for (const v of m.values()) painted += v;
+        const left = 255 - Math.min(255, painted);
+        if (left > 0)
+          for (const [c, share] of auto(bx * BLOCK_POINTS + x, by * BLOCK_POINTS + y)) {
+            const w = Math.round(left * Math.min(1, share));
+            if (!w) continue;
+            m.set(c, Math.min(255, (m.get(c) ?? 0) + w));
+            present.add(c);
+          }
       }
       pointWeights.push(m);
     }
@@ -73,7 +88,13 @@ export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, 
       plane[p * 4 + 3] = 255;
     }
   });
-  // Cells: its own and a ring of its neighbours'.
+  const { biomes, slots } = blockBiomeWeights(bx, by, blocks);
+  return { classes, biomes, slots };
+}
+
+/** The biome weights of block (bx, by)'s cells with a ring of its neighbours' (RGBA per cell, CELL_SIDE²), and the places other than the first with weight. */
+export function blockBiomeWeights(bx: number, by: number, blocks: ReadonlyMap<string, RasterBlock>): { biomes: Uint8Array; slots: Set<number> } {
+  const at = (dx: number, dy: number) => blocks.get(`${bx + dx}_${by + dy}`);
   const biomes = new Uint8Array(CELL_SIDE * CELL_SIDE * 4);
   const slots = new Set<number>();
   for (let y = 0; y < CELL_SIDE; y++)
@@ -89,7 +110,7 @@ export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, 
         if (k > 0 && v > 0) slots.add(k);
       });
     }
-  return { classes, biomes, slots };
+  return { biomes, slots };
 }
 
 /** The biome weights (0…1, four palette places) of the cell at map point `p`; a block not there: the first biome. */

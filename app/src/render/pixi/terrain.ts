@@ -36,6 +36,13 @@ import { createWaterLayer, waterBodiesOf, type FlowHintAt, type WaterBodies, typ
 import { supportPointAt } from '../../core/build/terrain/groundTool';
 import { createWaterfallLayer, WET_CELLS, type FallShape } from './waterfallLayer';
 import { waterTextures, type WaterTextures } from '../build/waterTextures';
+import { scatterTextures, type ScatterTextures } from '../build/scatterTextures';
+import { createScatterLayer } from './scatterLayer';
+import { autoGetter, cliffRuleObjects, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
+import type { Placed } from '../../core/build/rules/scatter';
+import { applyOverrides, type ObjectOverrides } from '../../core/build/rules/overrides';
+import { SUBDIVISIONS } from '../../core/build/terrain/block';
+import { fromCellSpace } from '../../core/grid';
 import { waterfalls } from '../../core/build/terrain/water';
 import { createFloorLayer, floorTextures, type FloorTextures } from './floorLayer';
 import type { Point } from '../../core/geometry';
@@ -70,6 +77,14 @@ export interface TerrainShape {
   readonly waterLevels?: readonly WaterLevel[];
   /** Arrows for the flow on flat ground (E-93): the DM's of the storey, the TV's those it may know. */
   readonly flowHints?: readonly FlowHintAt[];
+  /** The density brush's areas and the areas rolled anew (E-94; map px): the DM's of the storey, the TV's cut to what it may know. */
+  readonly scatterAreas?: { readonly density: NonNullable<RuleInput['regions']>; readonly reseeds: NonNullable<RuleInput['reseeds']> };
+  /** How scattered objects' keys begin (E-94): on a storey the DM's carry it; the TV's never do. */
+  readonly scatterKeyPrefix?: string;
+  /** The DM's overrides of single scattered objects (E-51, E-94): the DM's all, the TV's those it may know. */
+  readonly scatterOverrides?: ObjectOverrides;
+  /** Cave mouths on cliffs (E-94): entrances to undergrounds the viewer may know (map px, width). */
+  readonly caveMouths?: readonly { readonly x: number; readonly y: number; readonly width: number }[];
   /** Kinds and levels of water bodies set by hand (E-93): the DM's; the TV has them in `waterLevels`. */
   readonly waterSettings?: readonly WaterSettingAt[];
   /** The ground's area (map px): the map's. */
@@ -80,6 +95,10 @@ export interface TerrainShape {
 
 export interface TerrainLayer {
   readonly view: Container;
+  /** Crowns of trees (E-94): drawn by the renderer over the figures. */
+  readonly canopy: Container;
+  /** Where figures stand (map px, radius): crowns over them turn see-through. */
+  setFigures(figures: readonly { x: number; y: number; r: number }[]): void;
   /** Shows the terrain (`null`: none); the same blocks and look again change nothing. */
   set(shape: TerrainShape | null): void;
   /** Settles once the last shape set is built (its textures loaded) or could not be. */
@@ -98,6 +117,8 @@ const LIPS: Record<TerrainBiome, boolean> = { temperate: true, dungeon: false, s
 /** How much a band's width wanders: protrusions and niches (DC-127). */
 const WIDTH_WANDER = 0.35;
 const MAX_BAND_CELLS = 2.5;
+/** How long (ms) after the last change the details by the rules follow. */
+const SETTLE_MS = 200;
 
 /**
  * The ground hanging over the edge, opaque, only its ragged lower rim fading into the face; towards
@@ -232,6 +253,40 @@ function biomeSlots(biomes: readonly number[][], palette: readonly (TerrainBiome
   return [0, 1, 2, 3].filter((k) => totals[k]! > 0 && palette[k] && textures.has(palette[k]!)).sort((a, b) => totals[b]! - totals[a]!);
 }
 
+/** Cliff materials whose cave mouth is dug in earth. */
+const EARTHY: ReadonlySet<CliffMaterial> = new Set(['earth', 'clay', 'peat']);
+
+/** How far (cells) from an entrance's middle a cliff's top edge may lie for its cave mouth. */
+const MOUTH_REACH = 2;
+
+/**
+ * Cave mouths (E-94, Teil B §11.5 „Höhleneingang“): at the cliff top edge nearest to each entrance
+ * (within `MOUTH_REACH`), a cave opening down the face, as wide as the entrance, as high as the face.
+ */
+function caveMouthObjects(mouths: readonly { x: number; y: number; width: number }[], runs: readonly { points: readonly Pt[]; closed: boolean; width: number; earthy: boolean }[], cell: number): Placed[] {
+  const out: Placed[] = [];
+  for (const m of mouths) {
+    let best: { p: Pt; down: Pt; band: number; d: number; earthy: boolean } | null = null;
+    for (const r of runs) {
+      const pts = r.closed ? [...r.points, r.points[0]!] : r.points;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (!len) continue;
+        const t = Math.max(0, Math.min(1, ((m.x - a.x) * (b.x - a.x) + (m.y - a.y) * (b.y - a.y)) / (len * len)));
+        const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        const d = Math.hypot(p.x - m.x, p.y - m.y);
+        if (d <= MOUTH_REACH * cell && (!best || d < best.d)) best = { p, down: { x: -(b.y - a.y) / len, y: (b.x - a.x) / len }, band: r.width, d, earthy: r.earthy };
+      }
+    }
+    if (!best) continue;
+    const rotation = (Math.atan2(best.down.y, best.down.x) * 180) / Math.PI - 90;
+    out.push({ key: `cave:${Math.round(m.x)}_${Math.round(m.y)}`, rule: 'cave-mouth', group: 'stones', layer: 'small', asset: best.earthy ? 'cave-mouth-earth' : 'cave-mouth', x: best.p.x, y: best.p.y, size: Math.max(cell, m.width), rotation, canopy: false, hang: { length: best.band } });
+  }
+  return out;
+}
+
 /** How a natural face juts out and recedes along its line. */
 function wanderOf(cell: number): (p: Pt) => number {
   return (p) => 1 + WIDTH_WANDER * noise2(p.x / (cell * 0.9), p.y / (cell * 0.9), 17);
@@ -255,7 +310,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null, a.scatterKeyPrefix ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null, b.scatterKeyPrefix ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -284,7 +339,10 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   const water = createWaterLayer();
   // Waterfalls over the cliffs and the ground hanging over their edge (E-93).
   const falls = createWaterfallLayer();
-  live.addChild(ground.view, floors.view, water.view, cliffs, shade.view, above, falls.view, rock.view, wallLines.view, openings.view);
+  // What the rules scatter (E-94): on the ground with the terrain; crowns go over the figures.
+  const scatter = createScatterLayer();
+  const ruleCache = new RuleCache();
+  live.addChild(ground.view, floors.view, water.view, cliffs, shade.view, above, falls.view, scatter.view, rock.view, wallLines.view, openings.view);
   /** The foam's picture, for the spray at waterfalls. */
   let waterFoam: Texture | null = null;
   /** The cliff lines shown, as planned: where water falls over them. */
@@ -391,6 +449,65 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     rock.set(input, rock.lines(input), textures, cave, patches);
   };
 
+  /** The rules' input the details are drawn from: settled, it lags behind painting by `SETTLE_MS`. */
+  let settled: RuleInput | null = null;
+  let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Builds the last shape again (once the details settle). */
+  let rebuild: (() => void) | null = null;
+  const lookOfRules = (r: RuleInput) => JSON.stringify([r.grid, r.palette, r.stepFt, r.rockGround, r.seed, r.keepOff ?? [], r.regions ?? [], r.reseeds ?? [], r.keyPrefix ?? '']);
+  /** The rules' input to draw `s`'s details from now: a new look at once, new blocks after a moment. */
+  const settle = (s: TerrainShape): RuleInput | null => {
+    const now = ruleInput(s);
+    if (!now) {
+      settled = null;
+      return null;
+    }
+    if (!settled || lookOfRules(settled) !== lookOfRules(now)) settled = now;
+    else if (settled.blocks !== now.blocks) {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        if (destroyed || wanted !== s || shown !== s) return;
+        settled = now;
+        rebuild?.();
+      }, SETTLE_MS);
+    }
+    return settled;
+  };
+
+  /** `at` within the map's area only: the blocks reach beyond it, and nothing grows there. */
+  const insideArea = (s: TerrainShape, at: (px: number, py: number) => ReadonlyMap<number, number>) => {
+    const NONE: ReadonlyMap<number, number> = new Map();
+    const a = s.area;
+    return (px: number, py: number) => {
+      const p = fromCellSpace(s.grid, { x: px / SUBDIVISIONS, y: py / SUBDIVISIONS });
+      return p.x < a.x || p.y < a.y || p.x > a.x + a.width || p.y > a.y + a.height ? NONE : at(px, py);
+    };
+  };
+
+  /** The objects along the cliffs shown (E-94), kept while the lines and the rules' blocks stay. */
+  let cliffObjectsKept: { lines: readonly PlannedLine[]; blocks: unknown; look: string; objects: readonly Placed[] } | null = null;
+  const withCliffObjects = (s: TerrainShape, rules: RuleInput, byBlock: Map<string, readonly Placed[]>): Map<string, readonly Placed[]> => {
+    const look = JSON.stringify([s.perspective, s.stepFt, s.grid, lookOfRules(rules), s.caveMouths ?? null]);
+    if (!cliffObjectsKept || cliffObjectsKept.lines !== shownLines || cliffObjectsKept.blocks !== rules.blocks || cliffObjectsKept.look !== look) {
+      const cell = s.grid.cellWidth;
+      const runs = shownLines.flatMap((l) => {
+        const main = l.order[0];
+        if (!main) return [];
+        return [{ points: l.line.points, closed: l.line.closed, dropFt: l.dropFt, width: faceOf(l.dropFt, main, s.perspective, cell).width, earthy: EARTHY.has(main) }];
+      });
+      const a = s.area;
+      const objects = [...cliffRuleObjects(rules, ruleCache, runs), ...caveMouthObjects(s.caveMouths ?? [], runs, cell)].filter((o) => o.x >= a.x && o.y >= a.y && o.x <= a.x + a.width && o.y <= a.y + a.height);
+      cliffObjectsKept = { lines: shownLines, blocks: rules.blocks, look, objects };
+    }
+    byBlock.set('cliffs', cliffObjectsKept.objects);
+    return byBlock;
+  };
+
+  /** What the rules read of `s` (none over a picture: only what is painted shows there). */
+  const ruleInput = (s: TerrainShape): RuleInput | null =>
+    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls), ...(s.scatterAreas ? { regions: s.scatterAreas.density, reseeds: s.scatterAreas.reseeds } : {}), ...(s.scatterKeyPrefix ? { keyPrefix: s.scatterKeyPrefix } : {}) };
+
   /** The waterfalls where water lies at the top of the cliffs shown (E-93); true if that changed what is drawn. */
   const buildFalls = (s: TerrainShape, bodies: WaterBodies): boolean => {
     const cell = s.grid.cellWidth;
@@ -412,7 +529,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     return falls.set(shapes, cell, s.lightAngle, waterFoam);
   };
 
-  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures) => {
+  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures, scatterPictures: ScatterTextures) => {
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
     const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette };
     const bodies = waterBodiesOf(waterInput);
@@ -421,7 +538,12 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
     if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
-    ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture });
+    // The details by the rules follow a moment after the last change (Teil B §4.9): painting stays fluid.
+    const rules = settle(s);
+    rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
+    ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
+    // After the cliff lines are known: some rules go along them.
+    const setScatter = () => scatter.set(rules ? applyOverrides(withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)), s.scatterOverrides, s.grid) : null, scatterPictures, s.grid.cellWidth);
     // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
     const levelAt = (px: number, py: number) => {
       const b = bodies.at(px, py);
@@ -438,6 +560,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         shownLines = cliffPlan.lines;
       }
       if (buildFalls(s, bodies)) wallBuilds++;
+      if (setScatter()) wallBuilds++;
       toBake();
       redraw();
       return;
@@ -448,6 +571,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     cliffBuilds++;
     clearCliffs();
     buildFalls(s, bodies);
+    setScatter();
     const cell = s.grid.cellWidth;
     const soilLayer = new Container();
     const aoLayer = new Container();
@@ -534,11 +658,20 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   return {
     view,
+    canopy: scatter.canopy,
+    setFigures(figures) {
+      if (scatter.setFigures(figures)) redraw();
+    },
     set(next) {
       if (same(next, wanted)) return;
       wanted = next;
       if (!next) {
         shown = null;
+        // A pending settle must not bring the old shape back.
+        if (settleTimer) clearTimeout(settleTimer);
+        settleTimer = null;
+        settled = null;
+        rebuild = null;
         cliffsFrom = null;
         cliffsShow = null;
         rockFrom = null;
@@ -550,6 +683,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         shade.set(null);
         water.set(null);
         falls.set([], 0, 0, null);
+        scatter.set(null, null, 0);
         shownLines = [];
         bake.update(null);
         clearCliffs();
@@ -559,13 +693,14 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures] = await Promise.all([
+        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures] = await Promise.all([
           Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
           Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
           wallLineTextures(),
           openingTextures(),
           floorTextures(),
           waterTextures(),
+          scatterTextures(),
         ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
@@ -578,7 +713,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         );
         if (stale()) return;
         shown = next;
-        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures);
+        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,
@@ -589,8 +724,10 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     },
     destroy() {
       destroyed = true;
+      if (settleTimer) clearTimeout(settleTimer);
       water.destroy();
       falls.destroy();
+      scatter.destroy();
       clearCliffs();
       rock.destroy();
       wallLines.destroy();

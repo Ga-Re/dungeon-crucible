@@ -197,7 +197,11 @@ describe('entrances to an underground (A.8)', () => {
     const t = pcs()[0]!;
     moveToken(t.id, at, true);
     expect(state.stairAsks).toEqual([]);
+    // Its cave mouth (E-94) neither, until found – then where explored.
+    applyFogArea(rectPolygon(at.x - 200, at.y - 200, at.x + 200, at.y + 200), 'reveal');
+    expect(produceFrame(10).map.caveMouths).toEqual([]);
     setEntranceFound(id, true);
+    expect(produceFrame(11).map.caveMouths).toHaveLength(1);
     moveToken(t.id, { x: at.x + 1, y: at.y }, true);
     expect(state.stairAsks.find((a) => a.tokenId === t.id)?.to).toBe('cave');
     await saveCampaign();

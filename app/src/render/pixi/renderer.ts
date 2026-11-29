@@ -163,6 +163,8 @@ export interface AssetShape {
   readonly once?: number | undefined;
   /** Opacity 0–1 (a roof the DM sees through, E-29); none: opaque. */
   readonly alpha?: number | undefined;
+  /** A tree's crown (E-94): drawn over the figures, see-through over one. */
+  readonly canopy?: boolean | undefined;
 }
 
 /** Dungeon Crucible: one light's glow (map pixels), clipped to the area it lights. */
@@ -376,7 +378,7 @@ export async function createRenderer(
   };
   const assetsFading = () => fadingOut.length > 0 || fadingIn.size > 0;
   const dropSprite = (sprite: Sprite) => {
-    assetLayer.removeChild(sprite);
+    sprite.removeFromParent();
     sprite.destroy();
   };
   // One texture per file (and one looping video element per video file), kept until teardown.
@@ -429,8 +431,12 @@ export async function createRenderer(
       return false;
     });
     // Children in drawing order: each placement's picture, its old one (fading out) right above.
+    // Crowns (E-94) go into their own layer over the figures.
     let pos = 0;
+    let crownPos = 0;
+    canopyAssets = [];
     next.forEach((a) => {
+      const layer = a.canopy ? canopyAssetLayer : assetLayer;
       // A play-once effect has its own video (it restarts on its own); loops share one per file.
       const source = a.once === undefined ? a.url : `${a.url}#once:${a.id}`;
       let built = builtAssets.get(a.id);
@@ -474,9 +480,11 @@ export async function createRenderer(
         });
       }
       const sprite = built.sprite;
-      assetLayer.addChildAt(sprite, Math.min(pos++, assetLayer.children.length));
+      const at = () => (a.canopy ? crownPos++ : pos++);
+      layer.addChildAt(sprite, Math.min(at(), layer.children.length));
       const old = [...(built.previous ? [built.previous.sprite] : []), ...fadingOut.filter((f) => f.id === a.id).map((f) => f.sprite)];
-      for (const o of old) assetLayer.addChildAt(o, Math.min(pos++, assetLayer.children.length));
+      for (const o of old) layer.addChildAt(o, Math.min(at(), layer.children.length));
+      if (a.canopy) canopyAssets.push({ built, x: a.x, y: a.y, r: Math.max(a.width, a.height) / 2 });
       sprite.position.set(a.x, a.y);
       sprite.angle = a.rotation;
       built.width = a.width;
@@ -524,6 +532,19 @@ export async function createRenderer(
   // Tokens (T-107a): above the grid, below the fog.
   const tokenLayer = new Container();
   world.addChild(tokenLayer);
+  // Crowns of trees over the figures, see-through over one (E-94): scattered ones and placed ones.
+  world.addChild(terrain.canopy);
+  const canopyAssetLayer = new Container();
+  world.addChild(canopyAssetLayer);
+  let canopyAssets: { built: BuiltAsset; x: number; y: number; r: number }[] = [];
+  let figureSpots: { x: number; y: number; r: number }[] = [];
+  /** A placed crown over a figure: see-through. */
+  const fadeCrowns = () => {
+    for (const c of canopyAssets) {
+      const over = figureSpots.some((f) => Math.hypot(f.x - c.x, f.y - c.y) < c.r * 0.75 + f.r);
+      if (c.built.fadeIn === null && c.built.sprite.texture !== Texture.EMPTY) c.built.sprite.alpha = c.built.alpha * (over ? 0.3 : 1);
+    }
+  };
   // Memory fog (Dungeon Crucible): above the tokens, below the fog (added last).
   const memoryLayer = new Container();
   world.addChild(memoryLayer);
@@ -1175,6 +1196,7 @@ export async function createRenderer(
     },
     setAssets(next) {
       drawAssets(next);
+      fadeCrowns();
       requestDraw();
     },
     setTerrain(next) {
@@ -1182,6 +1204,9 @@ export async function createRenderer(
     },
     setTokens(next, tokenOptions) {
       drawTokens(next, tokenOptions?.glide ?? 0);
+      figureSpots = next.map((t) => ({ x: t.x + t.width / 2, y: t.y + t.height / 2, r: Math.max(t.width, t.height) / 2 }));
+      terrain.setFigures(figureSpots);
+      fadeCrowns();
       requestDraw();
     },
     setGrid(next) {

@@ -90,6 +90,8 @@ export interface AssetDraw {
   once?: number;
   /** Opacity (a roof the DM sees through, E-29; never on the TV); none: opaque. */
   alpha?: number;
+  /** A tree's crown (E-94): over the figures, see-through over one. */
+  canopy?: boolean;
 }
 
 /** A scene's effect state (DC-110): looping effects switched off, play-once effects started. */
@@ -105,7 +107,7 @@ export interface EffectState {
  */
 export function assetShapes(
   placements: readonly (MapAssetPlacement & { alpha?: number })[],
-  info: Readonly<Record<string, { url: string | null; video: boolean; sizeCells?: { w: number; h: number }; effect?: { loop: boolean; trigger: boolean } }>>,
+  info: Readonly<Record<string, { url: string | null; video: boolean; sizeCells?: { w: number; h: number }; effect?: { loop: boolean; trigger: boolean }; canopy?: boolean }>>,
   grid: GridConfig,
   play?: EffectState,
 ): AssetDraw[] {
@@ -123,7 +125,7 @@ export function assetShapes(
       }
     }
     const fp = footprintOf(p, i.sizeCells, grid);
-    out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }) });
+    out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }), ...(i.canopy ? { canopy: true } : {}) });
   }
   return out;
 }

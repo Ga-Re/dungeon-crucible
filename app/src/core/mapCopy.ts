@@ -72,7 +72,7 @@ export function duplicateMap(map: MapSidecar, name: string, withContent: boolean
     openings: renewOn(copy.openings, 'opening')?.map((o) => (o.wall ? { ...o, wall: ref(o.wall) } : o)),
     crossings: renewOn(copy.crossings, 'crossing')?.map((c) => (c.path ? { ...c, path: ref(c.path) } : c)),
     undergrounds: copy.undergrounds && renew(copy.undergrounds, 'underground').map((u) => ({ ...u, storey: ref(u.storey)!, entrances: u.entrances.map((e) => ({ ...e, id: fresh('entrance') })) })),
-    derived: copy.derived && { ...copy.derived, regions: renewOn(copy.derived.regions, 'region')! },
+    derived: copy.derived && { ...copy.derived, regions: renewOn(copy.derived.regions, 'region')!, reseeds: renewOn(copy.derived.reseeds, 'reseed')! },
     // A storey's rasters and a layer's patches are keyed by its id.
     terrain: copy.terrain && {
       ...copy.terrain,
@@ -95,7 +95,7 @@ function intentOfMapItself(map: MapSidecar): MapIntent {
     crossings: own(map.crossings),
     waterSources: own(map.waterSources),
     prefabs: own(map.prefabs),
-    derived: map.derived && { ...map.derived, regions: own(map.derived.regions)! },
+    derived: map.derived && { ...map.derived, regions: own(map.derived.regions)!, reseeds: own(map.derived.reseeds)! },
     mood: map.mood,
   });
 }

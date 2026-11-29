@@ -84,6 +84,11 @@ export interface OverlayState {
   /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
   openingGhost?: { a: Point; b: Point } | null;
   openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: readonly Point[] }[];
+  /** The scattered object selected (E-94): a ring round it. */
+  scatterMark?: { x: number; y: number; r: number } | null;
+  /** The detail tools' areas (E-94): outlined with their group and amount; a stroke being painted. */
+  scatterAreas?: readonly { shape: readonly Polygon[]; label: string }[];
+  detailPath?: readonly Point[] | null;
   /** "Quelle" (E-93): the river proposed – its course with its widths (map px), its lakes as points, the cell. */
   riverGhost?: { path: readonly Point[]; widths: readonly number[]; lakes: readonly Point[]; cell: number } | null;
   /** Arrows for the flow of water (E-93), with "Fließrichtung" or "Wasser malen". */
@@ -481,6 +486,27 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
     g.restore();
   }
+  if (o.scatterAreas?.length) drawScatterAreas(g, o.scatterAreas, px);
+  if (o.scatterMark) {
+    g.save();
+    g.strokeStyle = 'rgba(90,160,255,.95)';
+    g.lineWidth = 2 * px;
+    g.setLineDash([5 * px, 3 * px]);
+    g.beginPath();
+    g.arc(o.scatterMark.x, o.scatterMark.y, o.scatterMark.r, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
+  if (o.detailPath && o.detailPath.length) {
+    g.save();
+    g.strokeStyle = 'rgba(140,220,120,.9)';
+    g.lineWidth = 2 * px;
+    g.setLineDash([5 * px, 4 * px]);
+    g.beginPath();
+    o.detailPath.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.stroke();
+    g.restore();
+  }
   if (o.riverGhost) drawRiverGhost(g, o.riverGhost, px);
   if (o.flowArrows?.length) drawFlowArrows(g, o.flowArrows, px);
   if (o.openingGhost) {
@@ -743,6 +769,35 @@ function drawStairMarks(g: CanvasRenderingContext2D, st: NonNullable<OverlayStat
     g.fillStyle = '#ffd79a';
     g.font = `600 ${12 * px}px 'JetBrains Mono', monospace`;
     uprightText(g, `${s.toName} ${({ n: '↑', e: '→', s: '↓', w: '←' } as const)[s.dir]}`, s.x + 4 * px, s.y + 14 * px);
+  }
+  g.restore();
+}
+
+/** The detail tools' areas (E-94): a green tint and outline, the group and amount at their middle. */
+function drawScatterAreas(g: CanvasRenderingContext2D, list: NonNullable<OverlayState['scatterAreas']>, px: number): void {
+  g.save();
+  for (const a of list) {
+    g.beginPath();
+    for (const poly of a.shape)
+      for (const ring of [poly.outer, ...poly.holes]) ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.fillStyle = 'rgba(120,200,100,.12)';
+    g.fill('evenodd');
+    g.strokeStyle = 'rgba(140,220,120,.85)';
+    g.lineWidth = 1.5 * px;
+    g.setLineDash([6 * px, 4 * px]);
+    g.stroke();
+    g.setLineDash([]);
+    if (a.label) {
+      const ring = a.shape[0]?.outer ?? [];
+      const cx = ring.reduce((s2, [x]) => s2 + x, 0) / Math.max(1, ring.length);
+      const cy = ring.reduce((s2, [, y]) => s2 + y, 0) / Math.max(1, ring.length);
+      g.font = `${12 * px}px sans-serif`;
+      g.textAlign = 'center';
+      g.fillStyle = 'rgba(10,20,10,.75)';
+      g.fillText(a.label, cx + px, cy + px);
+      g.fillStyle = 'rgba(220,255,210,.95)';
+      g.fillText(a.label, cx, cy);
+    }
   }
   g.restore();
 }

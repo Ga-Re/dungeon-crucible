@@ -93,6 +93,7 @@ describe('overrides of derived objects', () => {
       moved: { 'scatter:temperate.bush:-1_0:2': { x: 10, y: 20, rotation: 0, scale: 1 } },
       variant: {},
       regions: [{ id: 'rg-a', shape: [square], rule: 'temperate.cliff-ivy', factor: 0.3 }],
+      reseeds: [],
     });
   });
 

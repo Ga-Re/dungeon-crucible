@@ -25,6 +25,19 @@ export interface GroundInput {
   readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   /** Over a picture map (E-60): only painted classes show, the biomes' own ground (Auto) is clear. */
   readonly overPicture: boolean;
+  /**
+   * Auto ground by the fields (E-94): the classes Auto turns into at a support point, worked out
+   * from `blocks` – a settled state, which may lag behind while painting. Its fields read two
+   * blocks around: a block is built again when any of those changes there.
+   */
+  readonly auto?: { readonly at: (px: number, py: number) => ReadonlyMap<number, number>; readonly blocks: ReadonlyMap<string, RasterBlock> };
+}
+
+/** The blocks a block's ground reads with Auto by the fields: two around it. */
+function wideKeys(bx: number, by: number): string[] {
+  const out: string[] = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) out.push(`${bx + dx}_${by + dy}`);
+  return out;
 }
 
 
@@ -192,7 +205,7 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
       [1, 1],
       [0, 1],
     ].map(([u, v]) => fromCellSpace(input.grid, { x: (bx + u!) * BLOCK_CELLS, y: (by + v!) * BLOCK_CELLS }));
-    const g = blockGround(bx, by, input.blocks);
+    const g = blockGround(bx, by, input.blocks, input.overPicture ? undefined : input.auto?.at);
     const out = new Container();
     const data: Texture[] = [];
     const biomes = g.slots.size ? dataTexture(g.biomes, CELL_SIDE) : undefined;
@@ -228,7 +241,7 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
         lookKey = '';
         return;
       }
-      const key = JSON.stringify([input.grid, input.palette, input.area, input.overPicture]);
+      const key = JSON.stringify([input.grid, input.palette, input.area, input.overPicture, !!input.auto]);
       if (key !== lookKey) {
         clearAll();
         lookKey = key;
@@ -258,7 +271,9 @@ export function createGroundLayer(): { readonly view: Container; set(input: Grou
       }
       for (const k of keys) {
         const [bx, by] = k.split('_').map(Number) as [number, number];
-        const refs = neighbourKeys(bx, by).map((r) => input.blocks.get(r));
+        const own = neighbourKeys(bx, by).map((r) => input.blocks.get(r));
+        const auto = input.auto;
+        const refs = auto ? [...own, ...wideKeys(bx, by).map((r) => auto.blocks.get(r))] : own;
         const had = built.get(k);
         if (had && had.refs.every((r, i) => r === refs[i])) continue;
         if (had) drop(had);

@@ -125,6 +125,27 @@ export const StoreyFrameSchema = z.object({
     water: z
       .array(z.object({ x: z.number(), y: z.number(), levelFt: z.number().nullable(), flowing: z.boolean(), kind: z.enum(WATER_KINDS), flow: z.array(z.object({ x: z.number(), y: z.number(), angle: z.number() })).max(200) }))
       .max(2000),
+    /**
+     * What steers the scattering there (E-94): the density brush's areas and the areas rolled anew,
+     * cut to what was explored, outside undiscovered secret areas; no ids.
+     */
+    scatterAreas: z
+      .object({
+        density: z.array(z.object({ shape: z.array(polygonSchema).max(500), group: z.string().max(40).optional(), rule: z.string().max(100).optional(), factor: z.number().min(0).max(4) })).max(500),
+        reseeds: z.array(z.object({ shape: z.array(polygonSchema).max(500), seed: z.number().int() })).max(500),
+      })
+      .default({ density: [], reseeds: [] }),
+    /** Overrides of single scattered objects (E-51, E-94): those of objects standing (or put) where it was explored; keys, no ids. */
+    scatterOverrides: z
+      .object({
+        suppressed: z.array(z.string().max(200)).max(5000),
+        moved: z.array(z.object({ key: z.string().max(200), x: z.number(), y: z.number(), rotation: z.number(), scale: z.number().positive() })).max(5000),
+        variant: z.array(z.object({ key: z.string().max(200), asset: z.string().max(60) })).max(5000),
+        pinned: z.array(z.object({ key: z.string().max(200), x: z.number(), y: z.number(), rotation: z.number(), scale: z.number().positive(), asset: z.string().max(60) })).max(5000),
+      })
+      .default({ suppressed: [], moved: [], variant: [], pinned: [] }),
+    /** Cave mouths on cliffs (E-94): entrances to an underground that the players may know – not secret or found, explored, outside undiscovered secret areas; no ids. */
+    caveMouths: z.array(z.object({ x: z.number(), y: z.number(), width: z.number().positive() })).max(200).default([]),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
     openings: z
       .array(
@@ -179,7 +200,7 @@ export const StoreyFrameSchema = z.object({
   ),
   pings: z.array(z.object({ x: z.number(), y: z.number(), age: z.number().nonnegative() })),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
-  assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional() })).default([]),
+  assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), canopy: z.boolean().optional() })).default([]),
   /** The area this storey covers (E-40); none: everything. Outside it, the storey below shows. */
   storeyClip: z.array(polygonSchema).optional(),
   /** Stairs on this storey (E-44): where and which way up – drawn under the fog like the map. */
@@ -220,6 +241,17 @@ export interface ProjectionOptions {
   /** The terrain the TV may know (`tvRaster`): its checksums by block; none: no terrain. */
   /** Wall lines (cut at their openings, a secret door not found left whole) and openings as the DM's side worked them out (E-92); the TV gets what it may know of them. */
   structures?: { lines: readonly TvWallLine[]; towers: readonly Point[]; openings: readonly PlacedOpening[]; floors: readonly FloorChoice[] } | null;
+  /** The density brush's areas and the areas rolled anew on the storey shown (E-94; map px). */
+  scatterAreas?: { density: readonly { shape: readonly Polygon[]; group?: string; rule?: string; factor: number }[]; reseeds: readonly { shape: readonly Polygon[]; seed: number }[] } | null;
+  /** The DM's overrides of scattered objects (E-94), each with where its object stands (and is put). */
+  scatterOverrides?: {
+    suppressed: readonly { key: string; at: readonly Point[] }[];
+    moved: readonly { key: string; x: number; y: number; rotation: number; scale: number; at: readonly Point[] }[];
+    variant: readonly { key: string; asset: string; at: readonly Point[] }[];
+    pinned: readonly { key: string; x: number; y: number; rotation: number; scale: number; asset: string; at: readonly Point[] }[];
+  } | null;
+  /** Entrances to undergrounds on the map itself (E-94): where a cave mouth would show, whether secret and found. */
+  entrances?: readonly { x: number; y: number; width: number; secret: boolean; found: boolean }[] | null;
   /** The water bodies as the DM worked them out (E-93): points spread over each (map px), its level (none: flowing), the arrows for the flow in it. */
   water?: readonly { samples: readonly Point[]; levelFt: number | null; flowing: boolean; kind: WaterKind; hints: readonly { x: number; y: number; angle: number }[] }[] | null;
   raster?: { stepFt: 5 | 10 | 15 | 20; palette: readonly (TerrainBiome | null)[]; perspective: number; erosion: boolean; lightAngle: number; rockGround: boolean; rockVoid: boolean; rockLook: RockLook; blocks: Readonly<Record<string, string>> } | null;
@@ -254,6 +286,55 @@ function tvStructures(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map
   const lines = clipWallLines(s.lines, open, locked);
   const towers = s.towers.filter((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y])).map((p) => ({ x: p.x, y: p.y }));
   return { wallLines: lines.length || towers.length ? { lines, towers } : null, openings: tvOpenings(s.openings, open, locked), floors: tvFloors(s.floors, scene.fog, o.visible, open, locked) };
+}
+
+/** The scattering's areas as the TV may know them (E-94): cut to what was explored, outside undiscovered secret areas. */
+function tvScatterAreas(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['scatterAreas'] {
+  const a = o.scatterAreas;
+  if (!a || (!a.density.length && !a.reseeds.length)) return { density: [], reseeds: [] };
+  const open = openArea(scene.fog, o.visible);
+  if (!open.length) return { density: [], reseeds: [] };
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const cut = (ps: readonly Polygon[]) => {
+    const shown = intersection(asGeom(ps), asGeom(open));
+    return fromClip(locked.length ? difference(shown, asGeom(locked)) : shown);
+  };
+  return {
+    // Within the frame's limits, the newest first kept: a TV beyond them would go black.
+    density: a.density.slice(-500).flatMap((d) => {
+      const shape = cut(d.shape);
+      return shape.length ? [{ shape, ...(d.group ? { group: d.group } : {}), ...(d.rule ? { rule: d.rule } : {}), factor: d.factor }] : [];
+    }),
+    reseeds: a.reseeds.slice(-500).flatMap((r) => {
+      const shape = cut(r.shape);
+      return shape.length ? [{ shape, seed: r.seed }] : [];
+    }),
+  };
+}
+
+/** Overrides of scattered objects the TV may know (E-94): of those standing or put where it was explored, outside undiscovered secret areas. */
+function tvScatterOverrides(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['scatterOverrides'] {
+  const v = o.scatterOverrides;
+  const none = { suppressed: [], moved: [], variant: [], pinned: [] };
+  if (!v) return none;
+  const open = openArea(scene.fog, o.visible);
+  if (!open.length) return none;
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const known = (at: readonly Point[]) => at.some((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]));
+  return {
+    suppressed: v.suppressed.filter((x) => known(x.at)).slice(0, 5000).map((x) => x.key),
+    moved: v.moved.filter((x) => known(x.at)).slice(0, 5000).map(({ key, x, y, rotation, scale }) => ({ key, x, y, rotation, scale })),
+    variant: v.variant.filter((x) => known(x.at)).slice(0, 5000).map(({ key, asset }) => ({ key, asset })),
+    pinned: v.pinned.filter((x) => known(x.at)).slice(0, 5000).map(({ key, x, y, rotation, scale, asset }) => ({ key, x, y, rotation, scale, asset })),
+  };
+}
+
+/** Cave mouths the TV may know (E-94): of entrances not secret or found, whose middle was explored, outside undiscovered secret areas. */
+function tvCaveMouths(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['caveMouths'] {
+  if (!o.entrances?.length) return [];
+  const open = openArea(scene.fog, o.visible);
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  return o.entrances.filter((e) => (!e.secret || e.found) && isInside(open, [e.x, e.y]) && !isInside(locked, [e.x, e.y])).slice(0, 200).map((e) => ({ x: e.x, y: e.y, width: e.width }));
 }
 
 /**
@@ -329,6 +410,9 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       drawnOrigin: scene.map.drawn ? { x: scene.map.origin?.x ?? 0, y: scene.map.origin?.y ?? 0 } : null,
       ...tvStructures(scene, o),
       water: tvWater(scene, o),
+      caveMouths: tvCaveMouths(scene, o),
+      scatterAreas: tvScatterAreas(scene, o),
+      scatterOverrides: tvScatterOverrides(scene, o),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockVoid: o.raster.rockVoid, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,
       ...(scene.map.look?.crop || scene.map.look?.adjust ? { look: { ...(scene.map.look.crop ? { crop: { ...scene.map.look.crop } } : {}), ...(scene.map.look.adjust ? { adjust: { ...scene.map.look.adjust } } : {}) } } : {}),
     },
@@ -356,7 +440,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),
     pings: scene.pings.map((p) => ({ x: p.x, y: p.y, age: Math.max(0, o.now - p.at) })),
     ...(scene.map.stairs?.length ? { stairs: stairsOn(scene.map.stairs, scene.map.storey ?? '').map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, dir: s.dir })) } : {}),
-    assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }) })),
+    assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.canopy ? { canopy: true } : {}) })),
   };
 }
 

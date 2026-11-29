@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame, type StoreyFrame } from '../core/projection';
+import type { ObjectOverrides } from '../core/build/rules/overrides';
 import type { RasterCache } from '../core/build/terrain/tvRaster';
 import { applyMask, createSoftMask } from './softMask';
 import { transitionLook, type TransitionPlay } from '../core/transition';
@@ -175,7 +176,7 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
         const origin = f.map.drawnOrigin ?? { x: 0, y: 0 };
         r.setTerrain(
           ras
-            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), ...(f.map.water.length ? { waterLevels: f.map.water, flowHints: f.map.water.flatMap((w) => w.flow) } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
+            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), ...(f.map.water.length ? { waterLevels: f.map.water, flowHints: f.map.water.flatMap((w) => w.flow) } : {}), ...(f.map.caveMouths.length ? { caveMouths: f.map.caveMouths } : {}), ...(f.map.scatterAreas.density.length || f.map.scatterAreas.reseeds.length ? { scatterAreas: f.map.scatterAreas } : {}), ...(scatterOverridesOfFrame(f.map.scatterOverrides) ? { scatterOverrides: scatterOverridesOfFrame(f.map.scatterOverrides)! } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
             : null,
         );
         // Stairs (E-44) as pictures drawn here from their place – under the fog like the assets.
@@ -319,4 +320,15 @@ function drawOverlay(c: HTMLCanvasElement, f: PlayerFrame, cam: { centerX: numbe
 function withAlpha(hex: string, a: number): string {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : `rgba(255,255,255,${a})`;
+}
+
+/** The frame's overrides of scattered objects (E-94) as the terrain reads them; none: null. */
+function scatterOverridesOfFrame(o: PlayerFrame['map']['scatterOverrides']): ObjectOverrides | null {
+  if (!o.suppressed.length && !o.moved.length && !o.variant.length && !o.pinned.length) return null;
+  return {
+    suppressed: Object.fromEntries(o.suppressed.map((k) => [k, true as const])),
+    moved: Object.fromEntries(o.moved.map(({ key, ...m }) => [key, m])),
+    variant: Object.fromEntries(o.variant.map(({ key, asset }) => [key, asset])),
+    pinned: Object.fromEntries(o.pinned.map(({ key, asset, ...m }) => [key, { ...m, assetPath: `builtin:object/${asset}` }])),
+  };
 }

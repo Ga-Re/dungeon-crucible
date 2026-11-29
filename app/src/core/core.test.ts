@@ -288,6 +288,58 @@ describe('player projection (fail-closed)', () => {
     expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), water: [lake] }).map.water).toEqual([]);
   });
 
+  it('cave mouths (E-94): only of entrances not secret or found, explored, outside undiscovered secret areas, without ids', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
+    const entrances = [
+      { x: 100, y: 100, width: 140, secret: false, found: false },
+      { x: 200, y: 200, width: 140, secret: true, found: false },
+      { x: 300, y: 300, width: 140, secret: true, found: true },
+      { x: 900, y: 900, width: 140, secret: false, found: false },
+    ];
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances });
+    expect(frame.map.caveMouths).toEqual([{ x: 100, y: 100, width: 140 }, { x: 300, y: 300, width: 140 }]);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+    scene.zones = [...scene.zones, { id: 'z-secret', name: 'S', shape: [rectPolygon(50, 50, 150, 150)], secret: true, discovered: false } as (typeof scene.zones)[number]];
+    expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances }).map.caveMouths).toEqual([{ x: 300, y: 300, width: 140 }]);
+  });
+
+  it('scatter areas (E-94): cut to what was explored, outside undiscovered secret areas', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
+    const scatterAreas = { density: [{ shape: [rectPolygon(500, 0, 1500, 700)], group: 'trees', factor: 0 }, { shape: [rectPolygon(900, 900, 1000, 1000)], group: 'all', factor: 2 }], reseeds: [{ shape: [rectPolygon(0, 0, 100, 100)], seed: 7 }] };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterAreas });
+    expect(frame.map.scatterAreas.density).toHaveLength(1);
+    const xs = frame.map.scatterAreas.density[0]!.shape[0]!.outer.map(([x]) => x);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(700);
+    expect(frame.map.scatterAreas.reseeds).toEqual([{ shape: [expect.anything()], seed: 7 }]);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
+  it('overrides of scattered objects (E-94): only of objects standing or put where explored', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
+    const scatterOverrides = {
+      suppressed: [{ key: 'scatter:a:0_0:0', at: [{ x: 100, y: 100 }] }, { key: 'scatter:a:9_9:0', at: [{ x: 900, y: 900 }] }],
+      moved: [{ key: 'scatter:a:1_1:0', x: 900, y: 900, rotation: 0, scale: 1, at: [{ x: 200, y: 200 }, { x: 900, y: 900 }] }],
+      variant: [{ key: 'scatter:a:8_8:0', asset: 'tree-b', at: [{ x: 1000, y: 1000 }] }],
+      pinned: [{ key: 'scatter:a:2_2:0', x: 300, y: 300, rotation: 0, scale: 1, asset: 'tree-a', at: [{ x: 300, y: 300 }] }],
+    };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterOverrides });
+    expect(frame.map.scatterOverrides).toEqual({ suppressed: ['scatter:a:0_0:0'], moved: [{ key: 'scatter:a:1_1:0', x: 900, y: 900, rotation: 0, scale: 1 }], variant: [], pinned: [{ key: 'scatter:a:2_2:0', x: 300, y: 300, rotation: 0, scale: 1, asset: 'tree-a' }] });
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
+  it('an override of a trunk reaches the TV though its middle, inside its own walls, was never seen (E-94)', () => {
+    const scene = createSampleScene();
+    // Explored round the tree, not its middle (a hole of 30 px round 400, 400).
+    const hole = [[370, 370], [430, 370], [430, 430], [370, 430]] as [number, number][];
+    scene.fog = { revealed: [{ outer: [[0, 0], [700, 0], [700, 700], [0, 700]], holes: [hole] }], remembered: [] };
+    const ring = [{ x: 400, y: 400 }, ...[0, 1, 2, 3].map((i) => ({ x: 400 + Math.cos((i * Math.PI) / 2) * 62, y: 400 + Math.sin((i * Math.PI) / 2) * 62 }))];
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterOverrides: { suppressed: [{ key: 'scatter:t:1_1:0', at: ring }], moved: [], variant: [], pinned: [] } });
+    expect(frame.map.scatterOverrides.suppressed).toEqual(['scatter:t:1_1:0']);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

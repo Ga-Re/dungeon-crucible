@@ -1667,7 +1667,7 @@ Branch: `feature/procedural-forge-phase-0`.
     - Kopieren mit großem Lasso bleibt schnell.
     - Ohne Auswahl oder Zwischenablage meldet das Protokoll den Grund.
   - **Abgenommen vom DM (2026-11-29).**
-  ◐ b) **Prefabs, Stempel, Asset-Sidecar v4**:
+  ✓ b) **Prefabs, Stempel, Asset-Sidecar v4**:
   - **Asset-Sidecar v4** (Migration 3 → 4 Identität), im Asset-Editor unter „Smart Asset“:
     - Grundfläche: hält Kleinkram fern, DM und TV.
     - Boden darunter: eine Bodenklasse im Kreis, abgeleitet; wandert mit dem Asset, Kopieren nimmt sie nicht mit.
@@ -1711,10 +1711,10 @@ Branch: `feature/procedural-forge-phase-0`.
       Palette, solange Platz ist.
     - Prefab-Dateien werden auf Größe und Reichweite geprüft.
     - „Steht auf: Wand“ zählt nur Wandlinien gezeigter Ebenen.
+  - **Abgenommen vom DM (2026-11-29).**
   - Offen:
-    - Holzstapel noch leicht schräg (Higgsfield-Guthaben leer).
-    - Test durch den DM.
-    - Bench in 4K mit Ebene.
+    - Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
+    - Bench in 4K mit Ebene: läuft beim DM.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).

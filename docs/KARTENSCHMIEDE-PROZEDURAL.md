@@ -333,8 +333,8 @@ Reihenfolge angepasst: Weil die Bauwerkzeuge sofort wegfallen (E-57), kommen **F
 | O-A1 | Grenzwert für die Rastergröße in der `.map.json`; ab wann Binärdatei (E-55) | entschieden: E-83 |
 | O-A2 | Sichtmodell für Fallgitter (offen/zu) und Schießscharte („eingeschränkt“): neue Wandart, ändert Projektion und Frame | entschieden: E-92 |
 | O-A3 | Untergrund: eigener Nebel vs. Kartennebel, Dauer der Überblendung, Verweis auf tiefere Karten (Szene) | entschieden: E-92 |
-| O-A4 | Druckauflösung: 256 dpi (Master) oder Hochskalieren auf 300 dpi | Phase 8 |
-| O-A5 | Foundry-Zielversion (v12 oder v13) | Phase 8 |
+| O-A4 | Druckauflösung: 256 dpi (Master) oder Hochskalieren auf 300 dpi | entschieden: E-98 (256 dpi) |
+| O-A5 | Foundry-Zielversion (v12 oder v13) | entschieden: E-98 (nur v14) |
 | O-A6 | Bildverarbeitung der Entwickler-Pipeline: ohne neue Abhängigkeit über Chromium (Playwright) oder mit `sharp` (Steckbrief) | vor der Asset-Produktion |
 | O-A7 | Zuordnung `fogBiome` → Standard-Geländebiom neuer Karten | entschieden: E-78 |
 | O-A8 | Lizenz: Nutzungsbedingungen von Higgsfield für Auslieferung und späteren Verkauf; Rechte an einem Stil-LoRA | vor Phase 10 |
@@ -1488,7 +1488,7 @@ Komposition:
 
 **Zwei Exportwege:**
 
-1. **Foundry-Szene (JSON)** für Foundry v12/v13: Hintergrundbild, Raster, Wände, Türen, Lichter, Ambient-Sounds, Regionen.
+1. **Foundry-Szene (JSON)** für Foundry v14 (E-98): Hintergrundbild, Raster, Wände, Türen, Lichter, Ambient-Sounds, Regionen.
 2. **Universal VTT (`.dd2vtt`/`.uvtt`)**: Bild (Base64), `line_of_sight`, `portals`, `lights`, Raster-Metadaten. Funktioniert mit anderen VTTs und dem Foundry-Importmodul.
 
 **Wand-Abbildung (Export-Profil, anpassbar):**

@@ -51,3 +51,25 @@ export const SCATTER_ASSETS: readonly (ScatterAsset & { readonly sight?: number 
   { id: 'cave-mouth', tags: ['cave-mouth'], cells: 2 },
   { id: 'cave-mouth-earth', tags: ['cave-mouth', 'earth'], cells: 1.6 },
 ];
+
+/**
+ * Objects that belong together, as variants of one (DM 2026-11-29): placed as the first, V or
+ * "Variante" goes through the others – as with the library's objects (E-31). The rest stand alone.
+ */
+export const OBJECT_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  'leafy-tree': ['tree-a', 'tree-b', 'tree-c'],
+  'dead-tree': ['dead-a', 'dead-b'],
+  bush: ['bush-green', 'bush-berry', 'bush-blossom', 'bush-yellow'],
+  boulder: ['boulder-a', 'boulder-b', 'rock-moss'],
+  grass: ['grass-a', 'grass-b'],
+  flowers: ['flowers-red', 'flowers-yellow'],
+  reeds: ['reeds', 'cattails'],
+  hanging: ['ivy', 'fern-hanging', 'roots'],
+  'cave-mouth': ['cave-mouth', 'cave-mouth-earth'],
+  'ground-patch': ['decal-moss', 'decal-leaves', 'decal-puddle'],
+};
+
+/** The group built-in object `id` belongs to; none: it stands alone. */
+export function objectGroupOf(id: string): string | null {
+  return Object.entries(OBJECT_GROUPS).find(([, ids]) => ids.includes(id))?.[0] ?? null;
+}

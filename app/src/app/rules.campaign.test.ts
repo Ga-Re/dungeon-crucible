@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
+import { cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
 import { newSceneOnMap, saveCampaign } from './campaign';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
@@ -54,10 +54,15 @@ describe('scattered objects (E-94)', () => {
     await openMapTab(MAP);
     expect(state.assetInfo['builtin:object/tree-a']).toMatchObject({ kind: 'prop', canopy: true, sizeCells: { w: 3.2, h: 3.2 } });
     const tree = placeAsset('builtin:object/tree-a', { x: 700, y: 700 }, { snap: false })!;
+    // Trees are variants of one (DM 2026-11-29): V goes to the next.
+    expect(state.assetInfo['builtin:object/tree-b']!.group).toBe(state.assetInfo['builtin:object/tree-a']!.group);
+    cycleAssetVariant(tree);
+    expect(state.scene.map.assets.find((a) => a.id === tree)?.assetPath).toBe('builtin:object/tree-b');
     placeAsset('builtin:object/fern', { x: 1000, y: 700 }, { snap: false });
     const own = sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith(`${tree}~`));
     expect(own).toHaveLength(6);
     for (const w of own) expect(Math.hypot(w.x1 - 700, w.y1 - 700)).toBeCloseTo(0.2 * state.scene.map.grid.cellWidth, 5);
+    expect(state.assetInfo['builtin:object/log']!.group).toBeUndefined();
     await saveCampaign();
     await newSceneOnMap(MAP);
     setWorkspace('play');

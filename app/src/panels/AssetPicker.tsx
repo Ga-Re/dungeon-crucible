@@ -18,7 +18,7 @@ import { importVaultAssets, refreshVault, type VaultItem } from '../app/vault';
 import { ASSET_DRAG, KIND_ICONS } from './VaultPanels';
 import { useSoundName } from './SoundPanels';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS } from '../core/sound';
-import { BUILTIN_OBJECTS, builtinObjectName, builtinObjectUrl } from '../app/builtinObjects';
+import { BUILTIN_OBJECT_ENTRIES, builtinObjectName, builtinObjectUrl } from '../app/builtinObjects';
 import { BUILTIN_OBJECT } from '../core/build/rules/assets';
 
 /** What can stand on a map (a sound as a sound source, E-37); handouts cannot. */
@@ -45,7 +45,8 @@ export function AssetPicker() {
   const soundName = useSoundName();
   // The built-in sounds, found by their name like the library's.
   const q = query.trim().toLowerCase();
-  const builtinObjects = kind && kind !== 'prop' ? [] : BUILTIN_OBJECTS.filter((ref) => !q || t(builtinObjectName(ref)).toLowerCase().includes(q));
+  // One tile per group of variants (found by any variant's name too).
+  const builtinObjects = kind && kind !== 'prop' ? [] : BUILTIN_OBJECT_ENTRIES.filter((e) => !q || [t(e.name), ...e.variants.map((v) => t(builtinObjectName(v)))].some((n) => n.toLowerCase().includes(q)));
   const builtins = kind && kind !== 'sound' ? [] : BUILTIN_SOUNDS.map((k) => `${BUILTIN_SOUND}${k}`).filter((ref) => !q || soundName(ref).toLowerCase().includes(q));
   const recent = useMemo(() => {
     const byPath = new Map(entries.flatMap((e) => e.variants.map((v) => [v.relPath, e] as const)));
@@ -79,7 +80,7 @@ export function AssetPicker() {
       {builtinObjects.length > 0 && (
         <>
           <div className="sec">{t('picker.builtinObjects')}</div>
-          <ul className="picker-grid">{builtinObjects.map((ref) => <ObjectTile key={ref} object={ref} name={t(builtinObjectName(ref))} />)}</ul>
+          <ul className="picker-grid">{builtinObjects.map((e) => <ObjectTile key={e.key} object={e.variants[0]!} name={t(e.name)} variants={e.variants.length} />)}</ul>
         </>
       )}
       {builtins.length > 0 && (
@@ -169,7 +170,7 @@ function SoundTile({ sound, name }: { sound: string; name: string }) {
 }
 
 /** A built-in object (E-94): placed like a library asset, with its shipped picture. */
-function ObjectTile({ object, name }: { object: string; name: string }) {
+function ObjectTile({ object, name, variants }: { object: string; name: string; variants: number }) {
   const { t } = useI18n();
   const url = builtinObjectUrl(object.slice(BUILTIN_OBJECT.length));
   return (
@@ -178,7 +179,7 @@ function ObjectTile({ object, name }: { object: string; name: string }) {
       tabIndex={0}
       role="button"
       aria-label={`${name}: ${t('picker.placeKey')}`}
-      title={name}
+      title={variants > 1 ? `${name} · ${t('picker.variants', { n: variants })}` : name}
       draggable
       onClick={() => startPlacing(object, name)}
       onKeyDown={(e) => {

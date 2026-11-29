@@ -105,9 +105,10 @@ export function createScatterLayer(): ScatterLayer {
             // Flat on the ground, or hanging from a cliff's edge down its face: no shadow.
             const s = new Sprite(tex);
             if (o.hang) {
+              // As long as it hangs, as wide as its picture is for that (no squashing), at most its size.
               s.anchor.set(0.5, 0);
-              s.width = o.size;
               s.height = o.hang.length;
+              s.width = Math.min(o.size * 1.6, o.hang.length * (tex.width / tex.height));
             } else {
               s.anchor.set(0.5);
               s.width = s.height = o.size;

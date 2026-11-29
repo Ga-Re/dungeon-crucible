@@ -22,7 +22,7 @@ export interface RibbonTab {
 
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
-  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound';
+  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -117,6 +117,17 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         groups: [
           { label: 'group.create', buttons: [{ id: 'map:import', icon: 'import', label: 'tool.importMap' }] },
           { label: 'group.mapData', buttons: [{ id: 'map:settings', icon: 'sliders', label: 'tool.mapSettings' }, { id: 'map:look', icon: 'rotate', label: 'tool.adjustPicture' }] },
+          {
+            // E-96: select an area, copy, cut and paste the intent.
+            label: 'group.edit',
+            buttons: [
+              { id: 'selection:rect', icon: 'selection', label: 'tool.selectRect' },
+              { id: 'selection:lasso', icon: 'lasso', label: 'tool.selectLasso' },
+              { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
+              { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
+              { id: 'edit:paste', icon: 'paste', label: 'tool.paste' },
+            ],
+          },
           {
             label: 'group.grid',
             buttons: [
@@ -225,7 +236,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
       },
       fogTools,
     ],
-    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog'], bottom: ['log'] },
+    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog'], bottom: ['log', 'history'] },
   },
   vault: {
     id: 'vault',
@@ -356,4 +367,5 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   sound: 'panel.sound',
   party: 'panel.party',
   mapSound: 'panel.mapSound',
+  history: 'panel.history',
 };

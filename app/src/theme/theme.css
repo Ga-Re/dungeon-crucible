@@ -284,6 +284,13 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .roll span { color: var(--fg-dim); font-size: 11px; }
 .log div { display: flex; gap: 8px; padding: 2px 4px; font-size: 11.5px; }
 .log time { font-family: var(--font-mono); color: var(--fg-faint); }
+/* Verlauf (E-96): the steps; the current one marked, those undone dimmed. */
+.history-list { list-style: none; margin: 0; padding: 0; }
+.history-step { display: block; width: 100%; text-align: left; padding: 3px 6px; border: 0; border-left: 2px solid transparent; background: none; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.history-step:hover:not(:disabled) { background: var(--panel-2); }
+.history-step:focus-visible { outline: 1px solid var(--sel); }
+.history-step.now { border-left-color: var(--accent); color: var(--accent); cursor: default; }
+.history-step.undone { color: var(--fg-faint); }
 
 /* Fog biome swatches */
 .biomes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -371,6 +378,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .cmd-body .hint { margin: 0; }
 /* Painting into a drawing layer (E-96): the accent tells it at a glance. */
 .cmd-body .cmd-layer { color: var(--accent); border-left: 2px solid var(--accent); padding-left: 6px; }
+/* A switch in a command panel that is on (mirror when pasting, E-96). */
+.cmd-body .btn.on { border-color: var(--accent); color: var(--accent); }
 .cmd-row { display: flex; gap: 4px; }
 .cmd-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cmd-icon { width: 32px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 3px; color: var(--fg-dim); background: var(--panel-2); }

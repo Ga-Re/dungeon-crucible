@@ -5,9 +5,9 @@
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
-import { gridFromBox, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig } from '../core/grid';
+import { fromCellSpace, gridFromBox, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig } from '../core/grid';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions, type StoreyFrame } from '../core/projection';
-import type { AreaTemplate, FogBiome, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind } from '../core/scene';
+import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { isSoundRef } from '../core/sound';
 import { findLeaks, type Leak } from '../core/leaks';
 import { storeyFootprint, storeysShown, undergroundOf, UNDERGROUND_FADE_S } from '../core/storeyShape';
@@ -52,10 +52,13 @@ import type { TerrainShape } from '../render/pixi/terrain';
 import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
 import { isInside } from '../core/poly/fog';
 import { strokeArea } from '../core/poly/shapes';
-import { fitPath, pathPlazas, samplePath, type PathPoint } from '../core/build/paths';
-import type { RasterBlock } from '../core/build/terrain/block';
+import { clipPaths, fitPath, pathPlazas, samplePath, type PathPoint } from '../core/build/paths';
+import { combineSelection, copyRaster, pasteRaster, turnAngle, turnCells, type ClipRaster } from '../core/build/clip';
+import { difference, intersection } from 'polyclip-ts';
+import { asGeom, fromClip } from '../core/poly/polygon-clip';
+import { POINT_CHANNELS, type RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -88,7 +91,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail' | 'path' | 'crossing';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail' | 'path' | 'crossing' | 'selection' | 'paste';
 
 export interface LogEntry {
   at: number;
@@ -157,6 +160,11 @@ export interface AppState {
   crossingCommand: CrossingCommand | null;
   /** A crossing selected (E-95). */
   selectedCrossing: string | null;
+  /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
+  selectionCommand: { shape: 'rect' | 'lasso' } | null;
+  selection: { mapFile: string | null; storey: string | null; shape: Polygon[] } | null;
+  /** "Einfügen" (E-96): how the clipboard goes in – turned, mirrored, steps up or down, a feather (cells). */
+  pasteCommand: PasteCommand | null;
   /** "Dichte" and "Neu würfeln" (E-94): the tool, the group and how much, the brush's size. */
   detailCommand: DetailCommand | null;
   /** A scattered object selected with "Objekt" (E-94): its stable key. */
@@ -332,6 +340,9 @@ function initial(): AppState {
     selectedPath: null,
     crossingCommand: null,
     selectedCrossing: null,
+    selectionCommand: null,
+    selection: null,
+    pasteCommand: null,
     detailCommand: null,
     selectedScatter: null,
     selectedWater: null,
@@ -493,6 +504,8 @@ function previousLayer(doc: SceneOverride | null) {
 interface Snapshot {
   docs: string;
   terrain?: TerrainState | null;
+  /** What the step after it did (Verlauf, E-96). */
+  label?: MessageKey;
 }
 
 function snapshot(): Snapshot {
@@ -500,9 +513,23 @@ function snapshot(): Snapshot {
   return state.layer === 'map' && state.mapFile ? { docs, terrain: terrainOf(state.mapFile) } : { docs };
 }
 
-/** Call before every undoable change. */
-export function checkpoint(): void {
-  history.push(snapshot());
+/** What a step does, by the tool it is made with (Verlauf, E-96). */
+const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', stair: 'tool.stair', entrance: 'tool.entrance', 'wall-line': 'tool.wallLine', opening: 'tool.opening',
+  flow: 'tool.flow', source: 'tool.source', 'water-body': 'tool.waterBody', path: 'tool.path', crossing: 'tool.crossing', paste: 'tool.paste', calibrate: 'tool.calibrate',
+};
+const TERRAIN_LABELS: Record<TerrainTool, MessageKey> = { step: 'tool.terrainStep', ground: 'tool.terrainGround', biome: 'tool.terrainBiome', fill: 'tool.terrainFill', relief: 'tool.terrainRelief', slope: 'tool.terrainSlope', carve: 'tool.rockCarve', rockFill: 'tool.rockFill', room: 'tool.rockRoom', water: 'tool.water' };
+const DETAIL_LABELS: Record<DetailTool, MessageKey> = { density: 'tool.density', reroll: 'tool.reroll', object: 'tool.scatterObject' };
+
+function stepLabel(): MessageKey {
+  if (state.tool === 'terrain' && state.terrainCommand) return TERRAIN_LABELS[state.terrainCommand.tool];
+  if (state.tool === 'detail' && state.detailCommand) return DETAIL_LABELS[state.detailCommand.tool];
+  return STEP_LABELS[state.tool] ?? 'history.change';
+}
+
+/** Call before every undoable change; `label` names the step (none: by the tool in use). */
+export function checkpoint(label: MessageKey = stepLabel()): void {
+  history.push({ ...snapshot(), label });
   state.canUndo = history.canUndo;
   state.canRedo = history.canRedo;
   markDirty();
@@ -542,14 +569,30 @@ function restore(snap: Snapshot): void {
   emit();
 }
 
+/** A step undone or redone keeps its name the other way (Verlauf, E-96). */
+const carryLabel = (current: Snapshot, restored: Snapshot): Snapshot => ({ ...current, ...(restored.label ? { label: restored.label } : {}) });
+
 export function undo(): void {
-  const prev = history.undo(snapshot());
+  const prev = history.undo(snapshot(), carryLabel);
   if (prev) restore(prev);
 }
 
 export function redo(): void {
-  const next = history.redo(snapshot());
+  const next = history.redo(snapshot(), carryLabel);
   if (next) restore(next);
+}
+
+/** The steps of the tab shown (Verlauf, E-96): those done, oldest first, and those undone that can be redone, next first. */
+export function historySteps(): { done: MessageKey[]; undone: MessageKey[] } {
+  const s = history.steps;
+  return { done: s.undo.map((x) => x.label ?? 'history.change'), undone: s.redo.map((x) => x.label ?? 'history.change') };
+}
+
+/** Back (negative) or forward by `n` steps at once – as often undo or redo. */
+export function jumpHistory(n: number): void {
+  // Each step restored in turn: the next one is taken from the state it left.
+  const step = n < 0 ? undo : redo;
+  for (let i = 0; i < Math.abs(n); i++) step();
 }
 
 export function clearHistory(): void {
@@ -1123,6 +1166,8 @@ export function setTool(tool: ToolId): void {
     state.crossingCommand = null;
     state.selectedCrossing = null;
   }
+  if (tool !== 'selection') state.selectionCommand = null;
+  if (tool !== 'paste') state.pasteCommand = null;
   if (tool !== 'detail') {
     state.detailCommand = null;
     state.selectedScatter = null;
@@ -1709,7 +1754,8 @@ let stroke: {
 /** The layer the terrain tools paint in (E-58, E-96): the drawing layer chosen while the map is edited; none: the base. */
 function paintLayer(): string | null {
   const id = state.currentLayer;
-  return state.layer === 'map' && id !== BASE_LAYER && state.scene.map.layers.some((l) => l.id === id) ? id : null;
+  // Only with a map file open: without one the TV may be shown the very same scene, and must not get the layer.
+  return state.layer === 'map' && !!state.mapFile && id !== BASE_LAYER && state.scene.map.layers.some((l) => l.id === id) ? id : null;
 }
 
 /** The name of the layer the terrain tools paint in (E-96); none: they paint the base. */
@@ -2748,6 +2794,478 @@ export function crossingMarks(): { ghosts: { quad: Point[]; kind: CrossingKind }
   if (state.ws !== 'forge' || (state.tool !== 'path' && state.tool !== 'crossing')) return null;
   const sel = selectedCrossingNow();
   return { ghosts: crossingProposals().map((x) => ({ quad: crossingQuad(x.fit), kind: x.fit.kind })), selected: sel ? crossingQuad(sel.fit, state.scene.map.grid.cellWidth * 0.08) : null };
+}
+
+/* ---------------------------------------------------------------- selection, copy and paste (E-96) */
+
+export interface PasteCommand {
+  rotation: 0 | 90 | 180 | 270;
+  flip: boolean;
+  /** Steps the paste goes up (+) or down (−) against where it lands. */
+  stepOffset: number;
+  /** Cells over which soft things blend in at the edge; 0: hard. */
+  featherCells: number;
+}
+
+/** A thing copied: positions and lengths in cells relative to the anchor (a cell corner), ids kept only to link copies. */
+interface Clip {
+  readonly raster: ClipRaster | null;
+  /** The selection's outline (cells relative to the anchor), for the ghost. */
+  readonly outline: readonly Point[][];
+  readonly wallLines: readonly WallLine[];
+  readonly openings: readonly Opening[];
+  readonly paths: readonly MapPath[];
+  readonly crossings: readonly Crossing[];
+  readonly rooms: readonly RoomEntry[];
+  readonly waterBodies: readonly WaterBodyEntry[];
+  readonly flowHints: readonly FlowHint[];
+  readonly prefabs: readonly PrefabPlacement[];
+  readonly assets: readonly MapAssetPlacement[];
+  readonly lights: readonly LightSource[];
+  readonly sounds: readonly SoundSource[];
+  readonly zones: readonly Zone[];
+  readonly walls: readonly Wall[];
+}
+
+/** The clipboard (E-96): in memory only, for every map tab. */
+let clipboard: Clip | null = null;
+
+/** Starts "Auswahl" (rectangle or lasso) in the Map Forge. */
+export function startSelectionCommand(shape: 'rect' | 'lasso'): void {
+  if (state.layer !== 'map') return;
+  setTool('selection');
+  state.selectionCommand = { shape };
+  emit();
+}
+
+/** The area selected on the map and storey shown (map px); none: nothing selected. */
+export function selectionNow(): readonly Polygon[] | null {
+  const s = state.selection;
+  return s && s.mapFile === state.mapFile && s.storey === (state.scene.map.storey ?? null) && s.shape.length ? s.shape : null;
+}
+
+/** An area drawn with "Auswahl" (map px): it takes the selection's place, or is added (Shift) or taken away (Alt). */
+export function selectArea(shape: readonly Polygon[], mode: 'replace' | 'add' | 'subtract'): void {
+  const next = combineSelection(selectionNow() ?? [], shape, mode);
+  state.selection = next.length ? { mapFile: state.mapFile, storey: state.scene.map.storey ?? null, shape: next } : null;
+  emit();
+}
+
+export function clearSelection(): void {
+  state.selection = null;
+  emit();
+}
+
+/** Whether there is something to paste. */
+export function canPaste(): boolean {
+  return !!clipboard;
+}
+
+/** The anchor of a selection: the cell corner at its top left (cells). */
+function anchorOf(shape: readonly Polygon[], grid: GridConfig): Point {
+  const cs = shape.flatMap((p) => p.outer.map(([x, y]) => toCellSpace(grid, { x, y })));
+  return { x: Math.floor(Math.min(...cs.map((c) => c.x))), y: Math.floor(Math.min(...cs.map((c) => c.y))) };
+}
+
+/**
+ * Copies what lies in the selection (E-96, Teil B §19.3): the raster as shown (with the layers on),
+ * and of the storey shown what can be edited – wall lines, paths and areas cut at its edge, the
+ * rest by its anchor; an opening only with its wall. True if something was selected.
+ */
+export function copySelection(): boolean {
+  const shape = selectionNow();
+  if (!shape) {
+    log('log.noSelection');
+    emit();
+    return false;
+  }
+  const sc = state.scene;
+  const grid = sc.map.grid;
+  const cell = grid.cellWidth;
+  const anchor = anchorOf(shape, grid);
+  const rel = (p: Point): Point => {
+    const c = toCellSpace(grid, p);
+    return { x: c.x - anchor.x, y: c.y - anchor.y };
+  };
+  const inside = (p: Point) => isInside(shape, [p.x, p.y]);
+  const here = (el: { storey?: string; layer?: string }) => (el.storey ?? null) === (sc.map.storey ?? null) && editableInForge(el);
+  const terrain = ownTerrain();
+  const raster = terrain ? copyRaster(shownTerrain(sc, terrain), terrain.biomePalette, grid, shape, anchor) : null;
+  const intent = sc.map.intent ?? {};
+  // Lines cut at the selection's edge: each piece its own line; a closed line wholly inside stays whole.
+  const wallLines: WallLine[] = [];
+  const pieceOf = new Map<string, Piece[]>();
+  for (const l of (intent.wallLines ?? []).filter(here)) {
+    const whole = l.points.every(inside);
+    const pieces = whole ? [{ id: `${l.id}~0`, points: [...l.points] }] : piecesIn(lineRing(l.points, l.closed), shape).map((points, i) => ({ id: `${l.id}~${i}`, points }));
+    pieceOf.set(l.id, pieces);
+    for (const piece of pieces) wallLines.push({ ...l, id: piece.id, closed: whole && l.closed, points: piece.points.map(rel) });
+  }
+  const openings = (intent.openings ?? []).filter(here).flatMap((o) => {
+    if (!inside(o)) return [];
+    // A door only with its wall (none: the rock's edge, which comes with the raster).
+    const line = o.wall ? intent.wallLines?.find((l) => l.id === o.wall) : undefined;
+    const wall = line ? nearestPiece(o, pieceOf.get(line.id) ?? [], doorReach(line, cell)) : undefined;
+    if (o.wall && !wall) return [];
+    return [{ ...o, ...rel(o), width: o.width / cell, ...(wall ? { wall: wall.id } : {}) }];
+  });
+  const paths: MapPath[] = [];
+  const pathPieces = new Map<string, Piece[]>();
+  for (const p of (intent.paths ?? []).filter(here)) {
+    const pieces = clipPaths([{ points: samplePath(p, cell * PATH_STEP_CELLS) }], shape, []).map((piece, i) => ({ id: `${p.id}~${i}`, points: piece.points }));
+    pathPieces.set(p.id, pieces);
+    for (const piece of pieces) {
+      const nodes = refit(piece.points, p.width, cell);
+      if (nodes.length < 2) continue;
+      paths.push({ ...p, id: piece.id, width: p.width / cell, nodes: nodes.map((n) => ({ ...n, ...rel(n), inX: n.inX / cell, inY: n.inY / cell, outX: n.outX / cell, outY: n.outY / cell, ...(n.w ? { w: n.w / cell } : {}) })) });
+    }
+  }
+  const crossings = (intent.crossings ?? []).filter(here).flatMap((c) => {
+    const mid = { x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2 };
+    if (!inside(mid)) return [];
+    // It follows the piece of its path it lies on; without one it stays where it is.
+    const piece = c.path ? nearestPiece(mid, pathPieces.get(c.path) ?? [], cell) : undefined;
+    const { path: _path, ...rest } = c;
+    return [{ ...rest, a: rel(c.a), b: rel(c.b), width: c.width / cell, ...(piece ? { path: piece.id } : {}) }];
+  });
+  const anchored = <T extends { x: number; y: number; storey?: string; layer?: string }>(list: readonly T[] | undefined) => (list ?? []).filter((x) => here(x) && inside(x)).map((x) => ({ ...x, ...rel(x) }));
+  const zones = sc.zones.filter(here).flatMap((z) => {
+    const part = fromClip(intersection(asGeom(z.shape), asGeom(shape)));
+    return part.length ? [{ ...z, shape: part.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(rel({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(rel({ x, y })))) })) }] : [];
+  });
+  const walls = sc.walls.filter(here).flatMap((w) => piecesIn([{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }], shape).map((pts, i) => {
+    const a = rel(pts[0]!);
+    const b = rel(pts[pts.length - 1]!);
+    return { ...w, id: `${w.id}~${i}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+  }));
+  clipboard = {
+    raster,
+    outline: shape.map((poly) => poly.outer.map(([x, y]) => rel({ x, y }))),
+    wallLines,
+    openings,
+    paths,
+    crossings,
+    rooms: anchored(intent.rooms),
+    waterBodies: anchored(intent.waterBodies),
+    flowHints: anchored(intent.flowHints),
+    prefabs: anchored(intent.prefabs),
+    assets: anchored(sc.map.assets),
+    lights: anchored(sc.lights),
+    sounds: anchored(sc.sounds),
+    zones,
+    walls,
+  };
+  emit();
+  return true;
+}
+
+/** A piece of a line cut at a selection's edge. */
+type Piece = { readonly id: string; readonly points: readonly Point[] };
+
+const toXY = (p: Point): [number, number] => [p.x, p.y];
+
+/** A line's points as a run (a closed one back to its start). */
+const lineRing = (points: readonly Point[], closed: boolean): Point[] => (closed ? [...points, points[0]!] : [...points]);
+
+/** The pieces of the run `points` inside `inside` and outside `outside` (map px). */
+function piecesIn(points: readonly Point[], inside: readonly Polygon[], outside: readonly Polygon[] = []): Point[][] {
+  return clipPaths([{ points: points.map((p) => ({ x: p.x, y: p.y, w: 1, d: 0 })) }], inside, outside).map((piece) => piece.points.map((p) => ({ x: p.x, y: p.y })));
+}
+
+/** How far from its wall line's middle a door may lie (as one is placed: a little beyond the wall's half thickness). */
+const doorReach = (line: Pick<WallLine, 'thickness' | 'fortified'>, cell: number) => cell * 0.4 + ((line.fortified ? 1 : line.thickness) * cell) / 2;
+
+/** The piece whose line passes nearest `p`, within `reach` px; none: no piece so near. */
+function nearestPiece<T extends Piece>(p: Point, pieces: readonly T[], reach: number): T | undefined {
+  let best: { piece: T; d: number } | undefined;
+  for (const piece of pieces) {
+    for (let i = 1; i < piece.points.length; i++) {
+      const d = segmentDistance(p, piece.points[i - 1]!, piece.points[i]!);
+      if (d <= reach && (!best || d < best.d)) best = { piece, d };
+    }
+  }
+  return best?.piece;
+}
+
+/** A sampled piece of a path as nodes again, each with the width sampled there where it differs from the path's. */
+function refit(points: readonly PathPoint[], width: number, cell: number): MapPath['nodes'] {
+  return fitPath(points, cell * 0.15).map((n) => {
+    const at = points.reduce((b, q) => (Math.hypot(q.x - n.x, q.y - n.y) < Math.hypot(b.x - n.x, b.y - n.y) ? q : b), points[0]!);
+    return Math.abs(at.w - width) > 0.5 ? { ...n, w: at.w } : n;
+  });
+}
+
+/** How far `p` lies from segment a–b. */
+function segmentDistance(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+}
+
+/**
+ * Cuts the selection (E-96): copies it, then takes it away – one step of undo. The raster there
+ * goes back to plain ground (in the layer painted in, if one is chosen); lines and areas lose the
+ * piece inside – a door or crossing outside then goes with the piece it lies on – and the rest
+ * copied goes. What the selection does not touch stays as it is.
+ */
+export function cutSelection(): boolean {
+  const shape = selectionNow();
+  if (!copySelection() || !shape || !state.mapFile) return false;
+  checkpoint('tool.cut');
+  const sc = state.scene;
+  const grid = sc.map.grid;
+  const cell = grid.cellWidth;
+  const inside = (p: Point) => isInside(shape, [p.x, p.y]);
+  const here = (el: { storey?: string; layer?: string }) => (el.storey ?? null) === (sc.map.storey ?? null) && editableInForge(el);
+  const own = ownTerrain();
+  if (own && clipboard?.raster) {
+    const { view, commit } = paintTarget(own);
+    const anchor = anchorOf(shape, grid);
+    const plain: ClipRaster = {
+      points: clipboard.raster.points.map((p) => ({ ...p, v: POINT_CHANNELS.map((ch) => (ch === 'densityPlants' || ch === 'densityRocks' ? 128 : 0)) })),
+      cells: clipboard.raster.cells.map((c) => ({ ...c, w: { [view.biomePalette[0]!]: 255 } })),
+    };
+    // Steps go to the anchor's own (relative 0 at the anchor: plain ground at its height).
+    setTerrain(state.mapFile, commit(pasteRaster(view, sc.map.storey ?? 'map', plain, anchor, { rotation: 0, flip: false }, 0, 0).terrain));
+    terrainChanged(true);
+  }
+  const keep = <T extends { storey?: string; layer?: string }>(list: readonly T[] | undefined, gone: (x: T) => boolean) => (list ?? []).filter((x) => !(here(x) && gone(x)));
+  const everywhere = [rectPolygon(-1e7, -1e7, 1e7, 1e7)];
+  const ids = idMaker();
+  const intent = sc.map.intent ?? {};
+  // Lines the selection touches: what is left outside it, each piece its own line (the first keeps the id).
+  const linePieces = new Map<string, Piece[]>();
+  const wallLines = (intent.wallLines ?? []).flatMap((l) => {
+    const ring = lineRing(l.points, l.closed);
+    if (!here(l) || !piecesIn(ring, shape).length) return [l];
+    const pieces = piecesIn(ring, everywhere, shape).filter((pts) => pts.length >= 2).map((points, i) => ({ id: i ? ids('wl') : l.id, points }));
+    linePieces.set(l.id, pieces);
+    return pieces.map((piece) => ({ ...l, id: piece.id, closed: false, points: [...piece.points] }));
+  });
+  const pathPieces = new Map<string, Piece[]>();
+  const paths = (intent.paths ?? []).flatMap((p) => {
+    const pts = samplePath(p, cell * PATH_STEP_CELLS);
+    if (!here(p) || !clipPaths([{ points: pts }], shape, []).length) return [p];
+    const pieces = clipPaths([{ points: pts }], everywhere, shape).flatMap((piece) => {
+      const nodes = refit(piece.points, p.width, cell);
+      return nodes.length >= 2 ? [{ nodes, points: piece.points }] : [];
+    }).map((piece, i) => ({ ...piece, id: i ? ids('pa') : p.id }));
+    pathPieces.set(p.id, pieces);
+    return pieces.map((piece) => ({ ...p, id: piece.id, nodes: piece.nodes }));
+  });
+  const mid = (c: Crossing) => ({ x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2 });
+  // Doors and crossings outside go with the piece they lie on.
+  const openings = keep(intent.openings, (o) => inside(o)).map((o) => {
+    const line = o.wall && linePieces.has(o.wall) ? intent.wallLines?.find((l) => l.id === o.wall) : undefined;
+    const piece = line ? nearestPiece(o, linePieces.get(line.id)!, doorReach(line, cell)) : undefined;
+    return piece ? { ...o, wall: piece.id } : o;
+  });
+  const crossings = keep(intent.crossings, (c) => inside(mid(c))).map((c) => {
+    if (!c.path || !pathPieces.has(c.path)) return c;
+    const piece = nearestPiece(mid(c), pathPieces.get(c.path)!, cell * 2);
+    const { path: _old, ...rest } = c;
+    return piece ? { ...rest, path: piece.id } : rest;
+  });
+  sc.map.intent = {
+    ...intent,
+    ...listOrNone('wallLines', wallLines),
+    ...listOrNone('openings', openings),
+    ...listOrNone('paths', paths),
+    ...listOrNone('crossings', crossings),
+    ...listOrNone('rooms', keep(intent.rooms, inside)),
+    ...listOrNone('waterBodies', keep(intent.waterBodies, inside)),
+    ...listOrNone('flowHints', keep(intent.flowHints, inside)),
+    ...listOrNone('prefabs', keep(intent.prefabs, inside)),
+  };
+  sc.map.assets = keep(sc.map.assets, inside);
+  sc.lights = keep(sc.lights, inside);
+  sc.sounds = keep(sc.sounds, inside);
+  sc.zones = sc.zones.flatMap((z) => {
+    if (!here(z)) return [z];
+    const rest = fromClip(difference(asGeom(z.shape), asGeom(shape)));
+    return rest.length ? [{ ...z, shape: rest }] : [];
+  });
+  sc.walls = sc.walls.flatMap((w) => {
+    const run = [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }];
+    if (!here(w) || !piecesIn(run, shape).length) return [w];
+    return piecesIn(run, everywhere, shape).map((pts, i) => ({ ...w, id: i ? ids('w') : w.id, x1: pts[0]!.x, y1: pts[0]!.y, x2: pts[pts.length - 1]!.x, y2: pts[pts.length - 1]!.y }));
+  });
+  state.selection = null;
+  markDirty();
+  recomputeVision();
+  emit();
+  return true;
+}
+
+/** `{ [key]: list }` if it has entries, else nothing (an empty list is left out of the file). */
+function listOrNone<K extends string, T>(key: K, list: readonly T[]): Partial<Record<K, T[]>> {
+  return (list.length ? { [key]: [...list] } : {}) as Partial<Record<K, T[]>>;
+}
+
+/** New ids, none taken in the scene or by one made before. */
+function idMaker(): (prefix: string) => string {
+  const sc = state.scene;
+  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets, ...sc.ownPaths].map((x) => x.id), ...intentIds(sc.map.intent ?? {})]);
+  return (prefix) => {
+    const id = newId(slugId(prefix, 'el').slice(0, 40), (x) => taken.has(x));
+    taken.add(id);
+    return id;
+  };
+}
+
+/** Starts "Einfügen": the clipboard follows the pointer as a ghost; a click puts it down. */
+export function startPasteCommand(): boolean {
+  if (state.layer !== 'map') return false;
+  if (!clipboard) {
+    log('log.clipboardEmpty');
+    emit();
+    return false;
+  }
+  setTool('paste');
+  state.pasteCommand = { rotation: 0, flip: false, stepOffset: 0, featherCells: 0 };
+  emit();
+  return true;
+}
+
+export function updatePasteCommand(patch: Partial<PasteCommand>): void {
+  const c = state.pasteCommand;
+  if (!c) return;
+  state.pasteCommand = { ...c, ...patch, ...(patch.featherCells !== undefined ? { featherCells: Math.max(0, Math.min(10, patch.featherCells)) } : {}) };
+  emit();
+}
+
+export function endPasteCommand(): void {
+  state.pasteCommand = null;
+  if (state.tool === 'paste') state.tool = 'select';
+  emit();
+}
+
+/** The cell corner a paste lands on for the pointer at `p`. */
+function pasteAnchor(p: Point): Point {
+  const c = toCellSpace(state.scene.map.grid, p);
+  return { x: Math.round(c.x), y: Math.round(c.y) };
+}
+
+/** The ghost of a paste at `p` (map px): the outline and the lines, turned. */
+export function pasteGhost(p: Point | null): { outline: Point[][]; lines: Point[][] } | null {
+  const c = state.pasteCommand;
+  if (!c || !clipboard || !p || state.tool !== 'paste') return null;
+  const grid = state.scene.map.grid;
+  const at = pasteAnchor(p);
+  const place = (q: Point) => {
+    const r = turnCells(q, c);
+    return fromCellSpace(grid, { x: at.x + r.x, y: at.y + r.y });
+  };
+  return {
+    outline: clipboard.outline.map((ring) => ring.map(place)),
+    lines: [...clipboard.wallLines.map((l) => l.points.map(place)), ...clipboard.walls.map((w) => [place({ x: w.x1, y: w.y1 }), place({ x: w.x2, y: w.y2 })])],
+  };
+}
+
+/**
+ * Puts the clipboard down with its anchor on the cell corner nearest `p` (E-96) – one step of
+ * undo: the raster into the layer painted in (or the base), everything else on the current layer
+ * and storey with new ids, turned and mirrored as the command says.
+ */
+export function pasteAt(p: Point): boolean {
+  const c = state.pasteCommand;
+  const clip = clipboard;
+  if (!c || !clip || !state.mapFile) return false;
+  checkpoint('tool.paste');
+  const sc = state.scene;
+  const grid = sc.map.grid;
+  const cell = grid.cellWidth;
+  const at = pasteAnchor(p);
+  const place = (q: Point): Point => {
+    const r = turnCells(q, c);
+    return fromCellSpace(grid, { x: at.x + r.x, y: at.y + r.y });
+  };
+  // Vectors (handles) turn without moving.
+  const vec = (x: number, y: number) => {
+    const r = turnCells({ x, y }, c);
+    return { x: r.x * cell, y: r.y * cell };
+  };
+  const turnDeg = (deg: number) => ((c.flip ? -deg : deg) + c.rotation + 360) % 360;
+  if (clip.raster && terrainEditable()) {
+    const { view, commit } = paintTarget(ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]));
+    const pasted = pasteRaster(view, sc.map.storey ?? 'map', clip.raster, at, c, c.stepOffset, c.featherCells);
+    if (pasted.paletteFull) log('log.biomePaletteFull');
+    setTerrain(state.mapFile, commit(pasted.terrain));
+    terrainChanged(true);
+  }
+  const ids = idMaker();
+  // On the current layer and storey whatever the copy came from (the base: none).
+  const where = onCurrentLayer();
+  const plain = <T extends { storey?: string; layer?: string }>(x: T): Omit<T, 'storey' | 'layer'> => {
+    const { storey: _s, layer: _l, ...rest } = x;
+    return rest;
+  };
+  const fresh = new Map<string, string>();
+  const idFor = (old: string, prefix: string) => {
+    const id = ids(prefix);
+    fresh.set(old, id);
+    return id;
+  };
+  const intent = sc.map.intent ?? {};
+  const wallLines = clip.wallLines.map((l) => ({ ...plain(l), ...where, id: idFor(l.id, 'wl'), points: l.points.map(place) }));
+  const openings = clip.openings.flatMap((o) => {
+    const wall = o.wall ? fresh.get(o.wall) : undefined;
+    if (o.wall && !wall) return [];
+    const { wall: _w, ...rest } = plain(o);
+    const opensTo = c.flip && o.opensTo ? (o.opensTo === 'left' ? 'right' : 'left') : o.opensTo;
+    return [{ ...rest, ...where, ...place(o), id: ids('op'), width: o.width * cell, ...(wall ? { wall } : {}), ...(opensTo ? { opensTo } : {}) } as Opening];
+  });
+  const paths = clip.paths.map((pa) => ({
+    ...plain(pa),
+    ...where,
+    id: idFor(pa.id, 'pa'),
+    width: pa.width * cell,
+    nodes: pa.nodes.map((n) => {
+      const q = place(n);
+      const i = vec(n.inX, n.inY);
+      const o = vec(n.outX, n.outY);
+      return { x: q.x, y: q.y, inX: i.x, inY: i.y, outX: o.x, outY: o.y, ...(n.w ? { w: n.w * cell } : {}) };
+    }),
+  }));
+  const crossings = clip.crossings.map((x) => {
+    const { path: old, ...rest } = plain(x);
+    const path = old ? fresh.get(old) : undefined;
+    return { ...rest, ...where, id: ids('cx'), a: place(x.a), b: place(x.b), width: x.width * cell, ...(path ? { path } : {}) };
+  });
+  const anchored = <T extends { id: string; x: number; y: number; storey?: string; layer?: string }>(list: readonly T[], prefix: string, own: { storey?: string; layer?: string } = where) => list.map((x) => ({ ...plain(x), ...own, ...place(x), id: ids(prefix) }));
+  // Rooms and water bodies have a storey, no layer.
+  const storeyOnly = onCurrentStorey();
+  const prefabs = anchored(clip.prefabs, 'pf').map((pf) => {
+    const rotation = ((c.flip ? c.rotation - pf.rotation : c.rotation + pf.rotation) + 720) % 360;
+    return { ...pf, rotation: rotation as PrefabPlacement['rotation'], flip: c.flip ? !pf.flip : !!pf.flip };
+  });
+  sc.map.intent = {
+    ...intent,
+    ...listOrNone('wallLines', [...(intent.wallLines ?? []), ...wallLines]),
+    ...listOrNone('openings', [...(intent.openings ?? []), ...openings]),
+    ...listOrNone('paths', [...(intent.paths ?? []), ...paths]),
+    ...listOrNone('crossings', [...(intent.crossings ?? []), ...crossings]),
+    ...listOrNone('rooms', [...(intent.rooms ?? []), ...anchored(clip.rooms, 'rm', storeyOnly)]),
+    ...listOrNone('waterBodies', [...(intent.waterBodies ?? []), ...anchored(clip.waterBodies, 'wb', storeyOnly)]),
+    ...listOrNone('flowHints', [...(intent.flowHints ?? []), ...anchored(clip.flowHints, 'fh').map((h) => ({ ...h, angle: turnAngle(h.angle, c) }))]),
+    ...listOrNone('prefabs', [...(intent.prefabs ?? []), ...prefabs]),
+  };
+  sc.map.assets = [...sc.map.assets, ...anchored(clip.assets, 'as').map((a) => ({ ...a, rotation: turnDeg(a.rotation) }))];
+  sc.lights = [...sc.lights, ...anchored(clip.lights, 'li')];
+  sc.sounds = [...sc.sounds, ...anchored(clip.sounds, 'so')];
+  sc.zones = [...sc.zones, ...clip.zones.map((z) => ({ ...plain(z), ...where, id: ids('ar'), shape: z.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(place({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(place({ x, y })))) })) }))];
+  sc.walls = [...sc.walls, ...clip.walls.map((w) => {
+    const a = place({ x: w.x1, y: w.y1 });
+    const b = place({ x: w.x2, y: w.y2 });
+    // A cliff's wall has its higher side on the left: mirrored, its ends swap.
+    const [p1, p2] = c.flip && w.kind === 'cliff' ? [b, a] : [a, b];
+    return { ...plain(w), ...where, id: ids('w'), x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
+  })];
+  markDirty();
+  recomputeVision();
+  emit();
+  return true;
 }
 
 /* ---------------------------------------------------------------- details: density and rolling anew (E-94) */

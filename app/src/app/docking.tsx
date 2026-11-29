@@ -15,6 +15,7 @@ import {
 import { PartyPanel } from '../panels/PartyPanel';
 import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
+import { HistoryPanel } from '../panels/HistoryPanel';
 import type { WorkspaceId } from './store';
 import { PANEL_TITLES, WORKSPACES, type PanelId } from './workspaces';
 import { excludedPanels, offeredPanels, setOffered } from './panelChoice';
@@ -38,6 +39,7 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   sound: () => <SoundPanel />,
   party: () => <PartyPanel />,
   mapSound: () => <MapSoundPanel />,
+  history: () => <HistoryPanel />,
 };
 
 function storage(): Storage | null {

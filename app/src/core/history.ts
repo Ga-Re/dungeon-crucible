@@ -12,19 +12,28 @@ export class History<T> {
     this.redoStack = [];
   }
 
-  /** Returns the state to restore, given the current one, or null when there is nothing to undo. */
-  undo(current: T): T | null {
+  /**
+   * Returns the state to restore, given the current one, or null when there is nothing to undo.
+   * `carry` makes what is kept for redo from the current state and the one restored (so a step
+   * keeps its name both ways).
+   */
+  undo(current: T, carry: (current: T, restored: T) => T = (c) => c): T | null {
     const prev = this.undoStack.pop();
     if (prev === undefined) return null;
-    this.redoStack.push(current);
+    this.redoStack.push(carry(current, prev));
     return prev;
   }
 
-  redo(current: T): T | null {
+  redo(current: T, carry: (current: T, restored: T) => T = (c) => c): T | null {
     const next = this.redoStack.pop();
     if (next === undefined) return null;
-    this.undoStack.push(current);
+    this.undoStack.push(carry(current, next));
     return next;
+  }
+
+  /** The steps that can be undone, oldest first, and those that can be redone, next first. */
+  get steps(): { readonly undo: readonly T[]; readonly redo: readonly T[] } {
+    return { undo: this.undoStack, redo: [...this.redoStack].reverse() };
   }
 
   get canUndo(): boolean {

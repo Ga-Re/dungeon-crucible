@@ -89,6 +89,8 @@ export interface OverlayState {
   pathDraft?: readonly Point[] | null;
   /** "Übergang" (E-95): proposals (ghosts, a click takes one), the selected crossing's outline, one being dragged. */
   crossings?: { ghosts: readonly { quad: readonly Point[]; label: string }[]; selected: readonly Point[] | null; draft: { a: Point; b: Point; width: number } | null } | null;
+  /** "Auswahl" and "Einfügen" (E-96): the area selected, the copy's ghost at the pointer, an area being drawn. */
+  selection?: { shape: readonly Polygon[]; ghost: { outline: readonly Point[][]; lines: readonly Point[][] } | null; draft: readonly Point[] | null } | null;
   /** The scattered object selected (E-94): a ring round it. */
   scatterMark?: { x: number; y: number; r: number } | null;
   /** The detail tools' areas (E-94): outlined with their group and amount; a stroke being painted. */
@@ -502,6 +504,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.restore();
   }
   if (o.crossings) drawCrossingMarks(g, o.crossings, px);
+  if (o.selection) drawSelection(g, o.selection, px);
   if (o.pathEdit) {
     g.save();
     for (const n of o.pathEdit.nodes) {
@@ -1164,6 +1167,56 @@ function drawCrossingMarks(g: CanvasRenderingContext2D, c: NonNullable<OverlaySt
     g.moveTo(a.x, a.y);
     g.lineTo(b.x, b.y);
     g.stroke();
+  }
+  g.restore();
+}
+
+function drawSelection(g: CanvasRenderingContext2D, sel: NonNullable<OverlayState['selection']>, px: number): void {
+  const ring = (pts: readonly Point[]) => {
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.closePath();
+  };
+  g.save();
+  g.lineWidth = 1.5 * px;
+  // The area selected: a light veil and a dashed edge in two tones, readable on any ground.
+  for (const poly of sel.shape) {
+    for (const r of [poly.outer, ...poly.holes]) {
+      ring(r.map(([x, y]) => ({ x, y })));
+      g.setLineDash([]);
+      g.strokeStyle = 'rgba(20,24,30,.85)';
+      g.stroke();
+      g.setLineDash([6 * px, 5 * px]);
+      g.strokeStyle = 'rgba(255,255,255,.95)';
+      g.stroke();
+    }
+    ring(poly.outer.map(([x, y]) => ({ x, y })));
+    g.fillStyle = 'rgba(90,160,255,.10)';
+    g.fill();
+  }
+  if (sel.draft && sel.draft.length >= 2) {
+    ring(sel.draft);
+    g.setLineDash([4 * px, 4 * px]);
+    g.strokeStyle = 'rgba(90,160,255,.95)';
+    g.stroke();
+  }
+  if (sel.ghost) {
+    g.setLineDash([6 * px, 4 * px]);
+    for (const r of sel.ghost.outline) {
+      ring(r);
+      g.fillStyle = 'rgba(226,160,60,.18)';
+      g.fill();
+      g.strokeStyle = 'rgba(226,160,60,.95)';
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.strokeStyle = 'rgba(255,230,190,.9)';
+    g.lineWidth = 2 * px;
+    for (const line of sel.ghost.lines) {
+      g.beginPath();
+      line.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+      g.stroke();
+    }
   }
   g.restore();
 }

@@ -1641,6 +1641,32 @@ Branch: `feature/procedural-forge-phase-0`.
   Ebene, Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
   Aufgeteilt in zwei Pakete nach E-96: a) Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf; b) Prefabs, Stempel,
   Asset-Sidecar v4. Branch `feature/procedural-forge-phase-6`.
+  ◐ a) **Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf**:
+  - **Ebenen-Patches:** Ist eine Zeichenebene gewählt, malen alle Gelände-Werkzeuge in sie. Dazu gehören Stufe, Boden,
+    Biom, Feinhöhe, Böschung, Wasser, Fels, Räume, Füllen und die Quelle. Gemalt wird auf dem Gelände, wie es mit der
+    Ebene obenauf aussieht; was sich ändert, wird zum Patch der Ebene. Die Kartenschmiede zeigt die Ebene obenauf, das
+    Befehlspanel nennt sie. Wege und Übergänge liegen jetzt auch auf der aktuellen Ebene.
+  - **Auswahl** in KARTE › Bearbeiten: Rechteck oder Lasso, Umschalt fügt hinzu, Alt zieht ab, ein Klick hebt sie auf.
+  - **Kopieren, Ausschneiden, Einfügen:** Knöpfe oder Strg+C/X/V. Kopiert wird das Raster, wie es mit den Ebenen
+    aussieht, die Stufe relativ zum Ankerpunkt (die linke obere Feldecke). Wandlinien, Wege, Bereiche und Hand-Wände
+    werden am Rand geschnitten. Öffnungen kommen nur mit ihrem Wandstück, Übergänge folgen ihrem Wegstück. Assets,
+    Lichter, Klänge, Räume, Wasserkörper, Fließpfeile und Prefabs kommen nach ihrem Anker. Einfügen mit Ghost am
+    Zeiger; das Befehlspanel bietet 90° drehen, spiegeln, Stufen ± und einen weichen Rand. Eingefügt wird in die
+    aktuelle Ebene und das aktuelle Stockwerk, mit neuen IDs, auch in einen anderen Karten-Tab. Ausschneiden setzt das
+    Raster auf schlichten Boden zurück. Die Zwischenablage liegt nur im Speicher.
+  - **Verlauf-Panel** (Dock, Kartenschmiede unten): Die Schritte heißen nach ihrem Werkzeug; ein Klick springt
+    zurück oder vor.
+  - Geprüft: Tests (Kern: Ebenen-Patches, Raster kopieren/einfügen mit Drehen, Biome nach Namen, Feder; Kampagne:
+    Ebene „Damm gebrochen“ am TV an/aus, Kopieren/Ausschneiden/Einfügen, Verlauf), Build, 35 Bildvergleiche, echte
+    App, 1094 Tests.
+  - Nach dem Review:
+    - Eingefügtes landet immer auf der aktuellen Ebene und dem aktuellen Stockwerk, auch wenn es von einem anderen kam.
+    - Eine Tür neben ihrer Wandlinie kommt mit, Übergänge mit ihrem Wegstück.
+    - Ausschneiden lässt unberührte Linien und Wege genau, wie sie waren. Türen und Übergänge jenseits des Schnitts
+      bleiben an ihrem Stück.
+    - Kopieren mit großem Lasso bleibt schnell.
+    - Ohne Auswahl oder Zwischenablage meldet das Protokoll den Grund.
+  - Offen: Test durch den DM.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).

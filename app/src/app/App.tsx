@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, startCrossingCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, startCrossingCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -62,6 +62,10 @@ export function App() {
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
       else if (k === 's') { e.preventDefault(); void saveCampaign(true); }
+      // Copy, cut and paste the intent in the Map Forge (E-96).
+      else if (k === 'c' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); copySelection(); }
+      else if (k === 'x' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); cutSelection(); }
+      else if (k === 'v' && state.ws === 'forge' && canPaste()) { e.preventDefault(); startPasteCommand(); }
       // Campaigns live in the root folder: Ctrl/⌘+O goes to the start screen.
       else if (k === 'o' && isDesktop()) { e.preventDefault(); void closeCampaign(); }
     };
@@ -133,7 +137,7 @@ function Ribbon() {
   const { t } = useI18n();
   const ws = useStore((s) => s.ws);
   const tool = useStore((s) => s.tool);
-  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath, leakCheck: !!s.leakCheck, look: !!s.lookCommand, quarter: s.terrainQuarter, terrainTool: s.tool === 'terrain' ? (s.terrainCommand?.tool ?? null) : null, heightLines: s.heightLines }));
+  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath, leakCheck: !!s.leakCheck, look: !!s.lookCommand, quarter: s.terrainQuarter, terrainTool: s.tool === 'terrain' ? (s.terrainCommand?.tool ?? null) : null, heightLines: s.heightLines, selectionShape: s.selectionCommand?.shape ?? null }));
   const [resetting, setResetting] = useState(false);
   const mapSettings = useStore((s) => s.mapSettingsOpen);
   const [tab, setTab] = useState(0);
@@ -162,6 +166,9 @@ function Ribbon() {
     if (b.id === 'opening:place') return tool === 'opening';
     if (b.id === 'path:draw') return tool === 'path';
     if (b.id === 'crossing:draw') return tool === 'crossing';
+    if (b.id === 'selection:rect') return tool === 'selection' && flags.selectionShape === 'rect';
+    if (b.id === 'selection:lasso') return tool === 'selection' && flags.selectionShape === 'lasso';
+    if (b.id === 'edit:paste') return tool === 'paste';
     if (b.id.startsWith('terrain:')) return flags.terrainTool === b.id.slice(8);
     if (b.id === 'toggle:quarter') return flags.quarter;
     if (b.id === 'toggle:heightLines') return flags.heightLines;
@@ -211,6 +218,11 @@ function Ribbon() {
       case 'terrain:waterBody': return startWaterBodyTool();
       case 'path:draw': return startPathCommand();
       case 'crossing:draw': return startCrossingCommand();
+      case 'selection:rect': return startSelectionCommand('rect');
+      case 'selection:lasso': return startSelectionCommand('lasso');
+      case 'edit:copy': return void copySelection();
+      case 'edit:cut': return void cutSelection();
+      case 'edit:paste': return void startPasteCommand();
       case 'detail:density': return startDetailCommand('density');
       case 'detail:reroll': return startDetailCommand('reroll');
       case 'detail:object': return startDetailCommand('object');

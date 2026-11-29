@@ -18,6 +18,7 @@ import { SourceCommandPanel } from './SourceCommandPanel';
 import { DetailCommandPanel } from './DetailCommandPanel';
 import { PathCommandPanel } from './PathCommandPanel';
 import { CrossingCommandPanel } from './CrossingCommandPanel';
+import { PasteCommandPanel } from './PasteCommandPanel';
 import { supportPointPx } from '../core/build/terrain/groundTool';
 import type { River } from '../core/build/terrain/river';
 import type { GridConfig } from '../core/grid';
@@ -69,6 +70,7 @@ import {
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
   acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
+  clearSelection, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -85,7 +87,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing', selection: 'hint.selection', paste: 'hint.paste',
 };
 
 type Drag =
@@ -103,6 +105,7 @@ type Drag =
   | { kind: 'path-draw'; path: Point[]; moved: boolean }
   | { kind: 'path-node'; node: number; handle: boolean; moved: boolean }
   | { kind: 'crossing-draw'; a: Point; b: Point }
+  | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
   /** "Objekt" (E-94): the selected scattered object dragged. */
   | { kind: 'scatter-move'; moved: boolean }
   | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
@@ -377,6 +380,13 @@ function DmMap() {
           if (state.selectedPath) selectPath(null);
           else endPathCommand();
           return;
+        } else if (state.pasteCommand && !drag.current) {
+          endPasteCommand();
+          return;
+        } else if (state.selectionCommand && !drag.current) {
+          if (selectionNow()) clearSelection();
+          else setTool('select');
+          return;
         } else if (state.crossingCommand && !drag.current) {
           if (state.selectedCrossing) selectCrossing(null);
           else endCrossingCommand();
@@ -495,6 +505,7 @@ function DmMap() {
       pathEdit: state.ws === 'forge' ? pathEditMarks() : null,
       pathDraft: d?.kind === 'path-draw' && d.moved ? d.path : null,
       crossings: crossingOverlay(d?.kind === 'crossing-draw' ? d : null),
+      selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
       detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
@@ -660,7 +671,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow' && state.tool !== 'detail') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow' && state.tool !== 'detail' && state.tool !== 'selection') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -701,6 +712,14 @@ function DmMap() {
         drag.current = { kind: 'path-draw', path: [p], moved: false };
         return;
       }
+      case 'selection':
+        // "Auswahl" (E-96): an area or a lasso; Shift adds to the selection, Alt takes from it.
+        drag.current = { kind: 'select-area', a: p, b: p, path: [p], mode: e.shiftKey ? 'add' : e.altKey ? 'subtract' : 'replace' };
+        return;
+      case 'paste':
+        // "Einfügen" (E-96): a click puts the copy down where its ghost is.
+        pasteAt(p);
+        return;
       case 'crossing': {
         // "Übergang" (E-95): a proposal clicked is taken; a crossing clicked selected; else one dragged from end to end.
         if (acceptProposalAt(p)) return;
@@ -1039,6 +1058,10 @@ function DmMap() {
       d.moved = true;
     } else if (d.kind === 'crossing-draw') {
       d.b = p;
+    } else if (d.kind === 'select-area') {
+      d.b = p;
+      const last = d.path[d.path.length - 1]!;
+      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'scatter-move') {
       moveSelectedScatter(p, !d.moved);
       d.moved = true;
@@ -1110,6 +1133,12 @@ function DmMap() {
       // Drawn: a new path; a click: a proposed crossing there taken (E-95), else the path there selected (or none).
       if (d.moved && d.path.length > 2) addPath(d.path);
       else if (!acceptProposalAt(d.path[0]!)) selectPath(pathAt(d.path[0]!, Math.max(state.scene.map.grid.cellWidth * 0.2, 10 / view.current.zoom)));
+    } else if (d.kind === 'select-area') {
+      // A click without an area: nothing selected.
+      const lasso = state.selectionCommand?.shape === 'lasso';
+      const shape = lasso ? (d.path.length >= 3 ? { outer: d.path.map((q) => [q.x, q.y] as [number, number]), holes: [] } : null) : Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 && Math.abs(d.b.y - d.a.y) * view.current.zoom > 4 ? rectPolygon(d.a.x, d.a.y, d.b.x, d.b.y) : null;
+      if (shape) selectArea([shape], d.mode);
+      else if (d.mode === 'replace') clearSelection();
     } else if (d.kind === 'crossing-draw') {
       // Dragged: a crossing by hand; a click on nothing: none selected.
       if (!addCrossing(d.a, toWorld(e))) selectCrossing(null);
@@ -1261,6 +1290,7 @@ function DmMap() {
       {ws === 'forge' && <DetailCommandPanel />}
       {ws === 'forge' && <PathCommandPanel />}
       {ws === 'forge' && <CrossingCommandPanel />}
+      {ws === 'forge' && <PasteCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

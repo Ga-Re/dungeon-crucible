@@ -1700,9 +1700,19 @@ Branch: `feature/procedural-forge-phase-0`.
     - Build, 35 Bildvergleiche.
     - Echte App: Editor, Instanzen mit Maus und Tastatur, mitgelieferte Prefabs, Stempel-Strich.
     - Vergleichsbild im Ordner Testbilder (`dc133b-prefabs`).
+  - Nach dem Review:
+    - Der TV bekommt das Raster von Prefab-Instanzen und den Boden unter Assets, wie der DM ihn sieht, auch nur
+      in Erkundetem (vorher bekam er nur das gemalte Raster).
+    - Farbvarianten in festen Stufen (5 Farbtöne, 3 Helligkeiten): Platzierungen teilen sich die Bilder.
+      Vorher hatte jede Platzierung eine eigene Textur.
+    - Die Vorschau eines gespiegelten Prefabs liegt, wo der Klick es setzt.
+    - Ein Strich mit einem Klang setzt nur eine Quelle.
+    - Auflösen behält die Stufen, wie sie mit den Ebenen zu sehen waren; Biome des Prefabs kommen in die
+      Palette, solange Platz ist.
+    - Prefab-Dateien werden auf Größe und Reichweite geprüft.
+    - „Steht auf: Wand“ zählt nur Wandlinien gezeigter Ebenen.
   - Offen:
     - Holzstapel noch leicht schräg (Higgsfield-Guthaben leer).
-    - Review.
     - Test durch den DM.
     - Bench in 4K mit Ebene.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;

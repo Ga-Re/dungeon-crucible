@@ -24,7 +24,7 @@ import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
 import { placementCovers, placementLights } from '../core/cover';
 import { PREFAB_SUFFIX, instanceAnchor, instanceAssets, instanceOutline, instanceTurn, prefabFromClip, prefabRaster, withInstances, type Prefab } from '../core/prefab';
-import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type SiteFacts } from '../core/assetEffects';
+import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type GroundDisc, type SiteFacts } from '../core/assetEffects';
 import { biomeSlot, siteAt } from '../core/build/rules/scatter';
 import { resolveLocale, translate } from '../i18n/i18n';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
@@ -45,7 +45,7 @@ import type { MessageKey } from '../i18n/en';
 import { initialSoundboard, type SoundboardState } from './soundboard';
 import { History } from '../core/history';
 import { setTerrain, terrainBroken, terrainOf } from './terrain';
-import { emptyTerrain, layerView, shownStack, writeLayer, type TerrainState } from '../core/build/terrain/state';
+import { emptyTerrain, layerView, pointOf, shownStack, writeLayer, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, brushPoints, lassoPoints, snapLasso, stepAt, strokeStep, type BrushShape, type StepMode } from '../core/build/terrain/stepTool';
 import { biomeWeightsAt, brushCells, GROUND_CLASSES, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, supportPointPx, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope, reliefFtAt, type ReliefMode } from '../core/build/terrain/heightTool';
@@ -60,7 +60,7 @@ import { clipPaths, fitPath, pathPlazas, samplePath, type PathPoint } from '../c
 import { combineSelection, copyRaster, pasteRaster, turnAngle, turnCells, turnPlacement, type ClipRaster } from '../core/build/clip';
 import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
-import { POINT_CHANNELS, type RasterBlock } from '../core/build/terrain/block';
+import { blockKeyOf, localPoint, pointAt, POINT_CHANNELS, SUBDIVISIONS, type RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
 import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
@@ -4501,8 +4501,18 @@ export function dissolvePrefab(id: string): boolean {
   const raster = prefabRaster(prefab);
   if (raster && state.mapFile) {
     const layer = placement.layer && sc.map.layers.some((l) => l.id === placement.layer) ? placement.layer : null;
-    const { view, commit } = paintTarget(ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]), layer);
-    setTerrain(state.mapFile, commit(pasteRaster(view, sc.map.storey ?? 'map', raster, instanceAnchor(placement, sc.map.grid), instanceTurn(placement), 0, prefab.featherCells, false).terrain));
+    const own = ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]);
+    const { view, commit } = paintTarget(own, layer);
+    const stack = sc.map.storey ?? 'map';
+    const anchor = instanceAnchor(placement, sc.map.grid);
+    // Its steps were shown relative to the step under its anchor with every layer on: baked in, they stay as shown.
+    const ax = anchor.x * SUBDIVISIONS;
+    const ay = anchor.y * SUBDIVISIONS;
+    const shownBlockThere = layeredTerrain(sc, own).get(blockKeyOf(ax, ay));
+    const shownStep = shownBlockThere ? pointAt(shownBlockThere, 'step', localPoint(ax, ay).x, localPoint(ax, ay).y) : 0;
+    const pasted = pasteRaster(view, stack, raster, anchor, instanceTurn(placement), shownStep - pointOf(view, stack, 'step', ax, ay), prefab.featherCells);
+    if (pasted.paletteFull) log('log.biomePaletteFull');
+    setTerrain(state.mapFile, commit(pasted.terrain));
   }
   for (const a of instanceAssets(prefab, placement, sc.map.grid)) sc.map.assets.push({ ...a, id: freshId('asset') });
   state.scene.map.intent = { ...intent, ...listOrNone('prefabs', intent.prefabs.filter((q) => q.id !== id)) };
@@ -4799,6 +4809,18 @@ function layeredTerrain(scene: Scene, terrain: TerrainState): ReadonlyMap<string
 const derivedMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, Map<string, ReadonlyMap<string, RasterBlock>>>();
 const DERIVED_KEPT = 4;
 
+/**
+ * The ground placed assets lay in `scene` (E-96), in drawing order. Asked many times a frame: only
+ * the few assets that bring ground are sorted and turned into circles.
+ */
+function groundsOf(scene: Scene): GroundDisc[] {
+  const info = state.assetInfo;
+  const has = (a: { assetPath: string }) => !!info[a.assetPath]?.terrain;
+  const own = scene.map.assets.some(has) || scene.ownAssets.some(has) ? allPlacements(scene).filter(has) : [];
+  const brought = instancesOf(scene).flatMap((i) => (i.prefab.assets.some(has) ? instanceAssets(i.prefab, i.placement, scene.map.grid).filter(has) : []));
+  return own.length || brought.length ? placementGrounds([...own, ...brought], info, scene.map.grid) : [];
+}
+
 /** Each prefab file read gets a number, so a view knows when one changed. */
 const prefabRevisions = new WeakMap<Prefab, number>();
 let prefabRevision = 0;
@@ -4815,7 +4837,7 @@ const revisionOf = (p: Prefab) => {
 function shownTerrain(scene: Scene, terrain: TerrainState): ReadonlyMap<string, RasterBlock> {
   const layered = layeredTerrain(scene, terrain);
   const instances = instancesOf(scene).filter((i) => i.prefab.raster);
-  const grounds = placementGrounds(shownPlacements(scene), state.assetInfo, scene.map.grid);
+  const grounds = groundsOf(scene);
   if (!grounds.length && !instances.length) return layered;
   const key = JSON.stringify([grounds, instances.map((i) => [revisionOf(i.prefab), i.placement.x, i.placement.y, i.placement.rotation, !!i.placement.flip])]);
   let kept = derivedMemo.get(layered);
@@ -5304,7 +5326,7 @@ function siteFactsAt(p: Point): SiteFacts | null {
   const water = !!site.block && site.block.planes.water[o]! >= WATER_ON;
   const cls = site.block && site.block.planes.ground1Weight[o]! >= 128 ? GROUND_CLASSES[site.block.planes.ground1Class[o]! - 1] : undefined;
   const reach = grid.cellWidth;
-  const nearWall = (sc.map.intent?.wallLines ?? []).some((l) => (l.storey ?? undefined) === sc.map.storey && l.points.some((q, i) => {
+  const nearWall = (sc.map.intent?.wallLines ?? []).some((l) => (l.storey ?? undefined) === sc.map.storey && shownOnLayer(sc, l.layer) && l.points.some((q, i) => {
     const r = q;
     const b = l.points[(i + 1) % l.points.length]!;
     if (i === l.points.length - 1 && !l.closed) return false;
@@ -5411,7 +5433,7 @@ export function previewPlacing(p: Point | null): void {
   const pl = state.placing;
   if (!pl) return;
   const prefab = isPrefabPath(pl.path) ? state.prefabs[pl.path] : null;
-  const turn = { rotation: pl.next.rotation as PrefabPlacement['rotation'] };
+  const turn = { rotation: pl.next.rotation as PrefabPlacement['rotation'], ...(pl.next.flip ? { flip: true } : {}) };
   const at = !p ? null : prefab ? { ...prefabAnchorFor(prefab, p, turn), rotation: pl.next.rotation } : placedAt({ assetPath: pl.next.path, scale: pl.next.scale, rotation: pl.next.rotation }, p, state.placeOptions.snap);
   // Redrawn only when the preview moves (snapped, most pointer moves change nothing).
   if (at?.x === pl.at?.x && at?.y === pl.at?.y && at?.rotation === pl.at?.rotation) return;
@@ -5461,6 +5483,11 @@ function stampSpacing(): number {
  */
 export function beginStamp(p: Point): void {
   if (!state.placing) return;
+  // A sound source (E-37) is placed by a click only: a stroke of them would be a row of sources.
+  if (isSoundRef(state.placing.path)) {
+    placeHere(p);
+    return;
+  }
   const placed = placeNext(p, false);
   stamp = { last: p, placed: placed ? 1 : 0, skipped: 0, begun: placed };
   previewPlacing(p);
@@ -7037,12 +7064,14 @@ let tvTerrain: TerrainState | null | undefined;
 
 interface RasterMemo {
   terrain: TerrainState | null;
+  /** The blocks as the scene showed them (with prefab instances and the ground of placed assets, E-96). */
+  shown: ReadonlyMap<string, RasterBlock> | null;
   fog: unknown;
   key: string;
   blocks: ReadonlyMap<string, RasterBlock>;
   frame: Omit<NonNullable<ProjectionOptions['raster']>, 'perspective' | 'lightAngle' | 'erosion' | 'rockGround' | 'rockVoid' | 'rockLook'> | null;
 }
-const newRasterMemo = (): RasterMemo => ({ terrain: null, fog: null, key: '', blocks: new Map(), frame: null });
+const newRasterMemo = (): RasterMemo => ({ terrain: null, shown: null, fog: null, key: '', blocks: new Map(), frame: null });
 /** The TV's own storey's terrain, and that of each storey shown beneath it (E-40, A.8), by storey. */
 const rasterMemo = newRasterMemo();
 const belowRasters = new Map<string, RasterMemo>();
@@ -7063,7 +7092,7 @@ function tvRasterOf(scene: Scene, terrain: TerrainState | null = tvTerrainNow(),
   const look = { perspective: scene.map.intent?.cliffPerspective ?? BAND_PER_10_FT, erosion: scene.map.intent?.erosionEdges ?? true, lightAngle: scene.map.lightAngle, ...rockOf(scene) };
   if (!terrain) {
     memo.blocks = new Map();
-    Object.assign(memo, { terrain: null, fog: null, key: '', frame: null });
+    Object.assign(memo, { terrain: null, shown: null, fog: null, key: '', frame: null });
     return { stepFt: 10, palette: [defaultTerrainBiome(scene.map.mapType, scene.map.biome)], ...look, blocks: {} };
   }
   const active = activeLayers(scene.map.layers, scene.layersOn);
@@ -7075,9 +7104,12 @@ function tvRasterOf(scene: Scene, terrain: TerrainState | null = tvTerrainNow(),
     grid: scene.map.grid,
   };
   const key = JSON.stringify([view.stack, view.activeLayers, view.hidden, view.grid]);
-  if (terrain !== memo.terrain || scene.fog !== memo.fog || key !== memo.key || !memo.frame) {
-    Object.assign(memo, { terrain, fog: scene.fog, key });
-    const r = tvRaster(terrain, view);
+  // What the scene shows: its layers, then what prefab instances and placed assets lay over them (E-96) –
+  // cut to what the TV may know like the painted raster.
+  const shown = shownTerrain(scene, terrain);
+  if (terrain !== memo.terrain || shown !== memo.shown || scene.fog !== memo.fog || key !== memo.key || !memo.frame) {
+    Object.assign(memo, { terrain, shown, fog: scene.fog, key });
+    const r = tvRaster(terrain, view, shown);
     memo.blocks = new Map([...r.values()].map((v) => [v.checksum, v.block]));
     // The TV learns a biome's name only if its blocks use it (E-88): one painted only where it may
     // not look stays unnamed.

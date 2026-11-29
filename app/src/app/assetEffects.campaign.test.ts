@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { applyFogArea, beginStamp, endStamp, moveStamp, setPlacing, startPlacing, stopPlacing, undo, updatePasteCommand, assetSoundsOf, copySelection, fogAll, moveAssetTo, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, terrainShape, type AssetInfo } from './store';
+import { applyFogArea, tvRasterBlocks, beginStamp, endStamp, moveStamp, setPlacing, startPlacing, stopPlacing, undo, updatePasteCommand, assetSoundsOf, copySelection, fogAll, moveAssetTo, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, terrainShape, type AssetInfo } from './store';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
@@ -100,6 +100,9 @@ describe('placed assets with Asset-Sidecar v4 (E-96)', () => {
     expect(f.assets[0]!.shadow!.dx).toBeGreaterThan(0);
     expect(Math.abs(f.assets[0]!.tint!.hue)).toBeLessThanOrEqual(8);
     expect(JSON.stringify(f)).not.toContain('builtin:fire');
+    // The earth under it reaches the TV's raster as the DM sees it.
+    const sum = f.map.raster!.blocks['0_0']!;
+    expect(groundIn(new Map([['0_0', tvRasterBlocks().get(sum)!]]), 22, 22)).toEqual([classId('earth'), 255]);
   });
 
   it('placed only where it may stand: not in the pond, and the log says what it needs', async () => {

@@ -21,7 +21,7 @@ const square = (n: number): Prefab['outline'] => [[[0, 0], [n, 0], [n, n], [0, n
  * over the outer third – only the first ground class is written, the rest of the raster stays.
  */
 function groundPatch(ground: GroundClass, cx: number, cy: number, r: number, seed: number): NonNullable<Prefab['raster']> {
-  const points: number[][] = [];
+  const points: [number, number, number, ...number[]][] = [];
   const reach = Math.ceil((r + 1) * SUBDIVISIONS);
   for (let py = Math.floor(cy * SUBDIVISIONS) - reach; py <= Math.ceil(cy * SUBDIVISIONS) + reach; py++) {
     for (let px = Math.floor(cx * SUBDIVISIONS) - reach; px <= Math.ceil(cx * SUBDIVISIONS) + reach; px++) {

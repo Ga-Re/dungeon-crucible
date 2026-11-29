@@ -82,8 +82,12 @@ describe('sound, shadow and tint', () => {
     expect(a.hue).toBeLessThanOrEqual(10);
     expect(a.value).toBeGreaterThanOrEqual(-0.1);
     expect(a.value).toBeLessThanOrEqual(0.1);
-    const many = new Set(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => placementTint(id, fire.tint)!.hue));
-    expect(many.size).toBeGreaterThan(3);
+    // A few steps only (five hues, three values): placements share their pictures (one texture per step on the GPU).
+    const ids = Array.from({ length: 200 }, (_, i) => `asset-${i}`);
+    const hues = new Set(ids.map((id) => placementTint(id, fire.tint)!.hue));
+    const tints = new Set(ids.map((id) => JSON.stringify(placementTint(id, fire.tint))));
+    expect([...hues].sort((x, y) => x - y)).toEqual([-10, -5, 0, 5, 10]);
+    expect(tints.size).toBe(15);
     expect(placementTint('a', undefined)).toBeNull();
   });
 });

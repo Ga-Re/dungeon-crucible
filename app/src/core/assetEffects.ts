@@ -137,11 +137,18 @@ function textHash(s: string): number {
   return h >>> 0;
 }
 
-/** A placement's own tint within the asset's range, picked by its id (the same on every machine). */
+/** How many steps a tint range has: each step is a picture of its own on the GPU, shared by every placement on it. */
+const HUE_STEPS = 5;
+const VALUE_STEPS = 3;
+
+/**
+ * A placement's own tint within the asset's range, picked by its id (the same on every machine):
+ * one of a few steps, so a forest of stamped trees shares a handful of tinted pictures.
+ */
 export function placementTint(id: string, tint: AssetSidecar['tint']): { hue: number; value: number } | null {
   if (!tint) return null;
-  const pick = ([lo, hi]: readonly [number, number], seed: string) => lo + ((textHash(`${id}${seed}`) % 10007) / 10006) * (hi - lo);
-  return { hue: Math.round(pick(tint.hue, ':hue') * 10) / 10, value: Math.round(pick(tint.value, ':value') * 1000) / 1000 };
+  const pick = ([lo, hi]: readonly [number, number], steps: number, seed: string) => lo + ((textHash(`${id}${seed}`) % steps) / (steps - 1)) * (hi - lo);
+  return { hue: Math.round(pick(tint.hue, HUE_STEPS, ':hue') * 10) / 10, value: Math.round(pick(tint.value, VALUE_STEPS, ':value') * 1000) / 1000 };
 }
 
 /** What a place offers an asset (`placeOn`, `requires`). */

@@ -138,6 +138,7 @@ export async function refreshVault(): Promise<void> {
     for (const o of made) for (const v of o.doc.variants) await clearGroup(`library/${v.file}`);
   }
   state.prefabs = await readPrefabs(prefabFiles);
+  // Also what changed prefab files bring: setting the asset info sees and lights anew.
   updateAssetInfo();
   emit();
 }

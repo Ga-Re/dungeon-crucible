@@ -38,6 +38,10 @@ describe('the prefab file', () => {
     expect(parsePrefab(JSON.stringify({ ...camp, kind: 'map' })).ok).toBe(false);
     const newer = parsePrefab(JSON.stringify({ ...camp, schemaVersion: 2 }));
     expect(newer.ok).toBe(false);
+    // A point short of a value, or one far off: not read (a file edited by hand).
+    expect(parsePrefab(JSON.stringify({ ...camp, raster: { ...camp.raster, points: [[0, 0, 1, 3]] } })).ok).toBe(false);
+    expect(parsePrefab(JSON.stringify({ ...camp, raster: { ...camp.raster, points: [[100000, 0, 1, 3, 255]] } })).ok).toBe(false);
+    expect(parsePrefab(JSON.stringify({ ...camp, assets: [{ ...camp.assets[0], x: 1e9 }] })).ok).toBe(false);
   });
 
   it('made from a copied selection: its raster and the assets in it, relative to the anchor; the raster comes back the same', () => {

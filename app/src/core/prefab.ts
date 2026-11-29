@@ -18,7 +18,11 @@ import type { TerrainState } from './build/terrain/state';
 export const PREFAB_VERSION = 1;
 export const PREFAB_SUFFIX = '.prefab.json';
 
-const pt = z.tuple([z.number(), z.number()]);
+/** How far from its anchor a prefab may reach (cells): no larger, and no far-off blocks from a file edited by hand. */
+export const PREFAB_REACH = 256;
+const coord = z.number().finite().min(-PREFAB_REACH).max(PREFAB_REACH);
+const pt = z.tuple([coord, coord]);
+const support = z.number().int().min(-PREFAB_REACH * 4).max(PREFAB_REACH * 4);
 
 export const PrefabSchema = z.object({
   kind: z.literal('prefab'),
@@ -36,12 +40,14 @@ export const PrefabSchema = z.object({
   raster: z
     .object({
       channels: z.array(z.enum(POINT_CHANNELS)).min(1),
-      points: z.array(z.array(z.number()).min(3)),
-      cells: z.array(z.tuple([z.number(), z.number(), z.number(), z.record(z.string(), z.number().int().min(0).max(255))])).default([]),
+      points: z.array(z.tuple([support, support, z.number().min(0)]).rest(z.number().int().min(-32768).max(65535))),
+      cells: z.array(z.tuple([coord, coord, z.number().min(0), z.record(z.string(), z.number().int().min(0).max(255))])).default([]),
     })
+    // Each point holds a value for every channel named, no more, no less.
+    .refine((r) => r.points.every((p) => p.length === 3 + r.channels.length), { message: 'every point needs one value per channel' })
     .optional(),
   /** Its assets: positions in cells from the anchor, turn in degrees (E-96: light and sound come with them). */
-  assets: z.array(z.object({ id: idSchema, assetPath: z.string().min(1), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), flip: z.boolean().optional(), scale: z.number().positive().default(1) })).default([]),
+  assets: z.array(z.object({ id: idSchema, assetPath: z.string().min(1), variant: z.string().optional(), x: coord, y: coord, rotation: z.number().default(0), flip: z.boolean().optional(), scale: z.number().positive().default(1) })).default([]),
   /** Parameters an instance may set (E-65); none yet. */
   params: z.record(z.string().min(1), z.union([z.number(), z.string(), z.boolean()])).default({}),
 });

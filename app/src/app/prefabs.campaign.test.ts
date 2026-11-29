@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { applyFogArea, assetExtras, assetSoundsOf, placeHere, createLayer, deletePrefab, dissolvePrefab, fogAll, placePrefab, prefabAt, produceFrame, selectArea, setAssetInfo, setLayerActive, setTvScene, setWorkspace, shownPlacements, state, terrainShape, turnPrefab, undo, type AssetInfo } from './store';
+import { applyFogArea, setCurrentLayer, tvRasterBlocks, beginStamp, endStamp, moveStamp, placingPrefab, previewPlacing, setPlacing, startPlacing, stopPlacing, assetExtras, assetSoundsOf, placeHere, createLayer, deletePrefab, dissolvePrefab, fogAll, placePrefab, prefabAt, produceFrame, selectArea, setAssetInfo, setLayerActive, setTvScene, setWorkspace, shownPlacements, state, terrainShape, turnPrefab, undo, type AssetInfo } from './store';
 import { builtinPrefabFile, placeBuiltinPrefab, refreshVault, savePrefab } from './vault';
-import { terrainOf } from './terrain';
+import { setTerrain, terrainOf } from './terrain';
+import { layerView, writeLayer } from '../core/build/terrain/state';
+import { BASE_LAYER } from '../core/layers';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
 import { emptyTerrain, encodeTerrain, EncodeCache, pointOf, setPoints } from '../core/build/terrain/state';
@@ -160,7 +162,77 @@ describe('prefabs (E-96)', () => {
     setAssetInfo({ [FIRE]: fire });
     // The map's own fire, and the instance's.
     expect(produceFrame(1).assets).toHaveLength(2);
+    // Its raster too: the block one step up – the anchor at (4, 20), the block 6 support points in.
+    const tvStep = (seq: number) => {
+      const sum = produceFrame(seq).map.raster?.blocks[blockKeyOf(22, 86)];
+      const b = sum ? tvRasterBlocks().get(sum) : undefined;
+      const l = localPoint(22, 86);
+      return b ? pointAt(b, 'step', l.x, l.y) : null;
+    };
+    expect(tvStep(2)).toBe(1);
     setLayerActive(layer, false);
-    expect(produceFrame(2).assets).toHaveLength(1);
+    expect(produceFrame(3).assets).toHaveLength(1);
+    expect(tvStep(4)).toBe(0);
+  });
+
+  it('the TV gets an instance\'s raster only where it was explored', async () => {
+    const { at, area } = await open();
+    selectArea([area(1, 1, 5, 5)], 'replace');
+    const path = (await savePrefab('Lager'))!;
+    placePrefab(path, at(46, 22));
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setTvScene(state.scenePath);
+    fogAll(false);
+    // Explored: the map's left part only (the instance lies at cells 44–48).
+    applyFogArea(rectPolygon(at(0, 0).x, at(0, 0).y, at(30, 40).x, at(30, 40).y), 'reveal');
+    const f = produceFrame(1);
+    expect(f.map.raster?.blocks[blockKeyOf(46 * 4, 22 * 4)]).toBeUndefined();
+  });
+
+  it('placing mirrored: the preview lies where the click puts the instance', async () => {
+    const { at, area } = await open();
+    selectArea([area(1, 1, 7, 5)], 'replace');
+    const path = (await savePrefab('Lager'))!;
+    startPlacing(path, 'Lager');
+    setPlacing({ randomRotation: false, rotation: 90, randomFlip: false, flip: true });
+    previewPlacing(at(20, 20));
+    const ghost = placingPrefab()!.placement;
+    beginStamp(at(20, 20));
+    endStamp();
+    stopPlacing();
+    expect(state.scene.map.intent!.prefabs![0]).toMatchObject({ x: ghost.x, y: ghost.y, rotation: 90, flip: true });
+  });
+
+  it('a stroke with a sound places one source only (a row of them would be no Stempel)', async () => {
+    const { at } = await open();
+    startPlacing('builtin:fire', 'Fire');
+    beginStamp(at(5, 5));
+    for (let x = 6; x < 15; x++) moveStamp(at(x, 5));
+    endStamp();
+    stopPlacing();
+    expect(state.scene.sounds).toHaveLength(1);
+  });
+
+  it('dissolved into the base beside a raised layer: its steps stay as shown (relative to the step under its anchor with the layer on)', async () => {
+    const { at, area } = await open();
+    selectArea([area(1, 1, 5, 5)], 'replace');
+    const path = (await savePrefab('Lager'))!;
+    // A layer raises the ground two steps up to support point 85: under the instance's anchor (80, 80), not under all of it.
+    const layer = createLayer('Hoch')!;
+    const t = terrainOf(MAP)!;
+    const view = layerView(t, 'map', layer, []);
+    const pts: [number, number, number][] = [];
+    for (let y = 70; y <= 85; y++) for (let x = 70; x <= 85; x++) pts.push([x, y, 2]);
+    setTerrain(MAP, writeLayer(t, 'map', layer, view, setPoints(view, 'map', 'step', pts)));
+    setCurrentLayer(BASE_LAYER);
+    const id = placePrefab(path, at(22, 22))!;
+    // Beyond the layer's patch: the instance's block, one step above the step under its anchor.
+    expect(shownStep(89, 89)).toBe(3);
+    dissolvePrefab(id);
+    expect(shownStep(89, 89)).toBe(3);
+    // Where the layer has a patch, it covers the base as it covers anything painted there.
+    expect(shownStep(84, 84)).toBe(2);
   });
 });

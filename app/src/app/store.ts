@@ -8,7 +8,7 @@ import type { Point } from '../core/geometry';
 import { fromCellSpace, gridFromBox, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig } from '../core/grid';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions, type StoreyFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
-import { isSoundRef } from '../core/sound';
+import { hearingPoints, isSoundRef } from '../core/sound';
 import { findLeaks, type Leak } from '../core/leaks';
 import { storeyFootprint, storeysShown, undergroundOf, UNDERGROUND_FADE_S } from '../core/storeyShape';
 import { otherEnd, stairAt } from '../core/stairs';
@@ -24,6 +24,7 @@ import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
 import { placementCovers, placementLights } from '../core/cover';
 import { effectiveMood, moodLook, moodTerrain } from '../core/mood';
+import { dripSources, forestSources, rainHearing, windSources } from '../core/moodSound';
 import { PREFAB_SUFFIX, instanceAnchor, instanceAssets, instanceOutline, instanceTurn, prefabFromClip, prefabRaster, withInstances, type Prefab } from '../core/prefab';
 import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type GroundDisc, type SiteFacts } from '../core/assetEffects';
 import { biomeSlot, siteAt } from '../core/build/rules/scatter';
@@ -6790,6 +6791,86 @@ export function setMapSoundsMuted(muted: boolean): void {
  * brooks, lakes – worked out from its terrain (the TV's scene: the TV's map) and kept while its
  * blocks and settings stay. Scenes regulate them with DC-134.
  */
+/** Whether `scene` lies under the ground: an underground storey, or a map of solid rock (no wind, no rain). */
+function undergroundScene(scene: Scene): boolean {
+  const here = scene.map.storey ? (scene.map.storeys ?? []).find((x) => x.id === scene.map.storey) : undefined;
+  return (here ? here.level < 0 : false) || rockOf(scene).rockGround;
+}
+
+const moodSoundMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; rooms: FoundRooms | null; sounds: SoundSource[] }>();
+
+/**
+ * Sources the map makes of itself besides its water (E-97): wind over high open ground (not under
+ * the ground), a forest where trees stand together, drips in caves (under the ground or in a map of
+ * solid rock) – kept while blocks, rooms, trees and weather stay.
+ */
+export function moodSoundsOf(scene: Scene): readonly SoundSource[] {
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  const grid = scene.map.grid;
+  const trees = shownPlacements(scene).filter((a) => builtinObjectOf(a.assetPath)?.tags.includes('tree')).map((a) => ({ x: a.x, y: a.y }));
+  const blocks = terrain ? shownTerrain(scene, terrain) : NO_BLOCKS;
+  const rooms = terrain ? roomsOf(scene, terrain) : null;
+  const weather = moodOf(scene).weather;
+  const under = undergroundScene(scene);
+  const key = JSON.stringify([trees, weather ?? null, under, grid, terrain?.stepFt ?? 10]);
+  const hit = moodSoundMemo.get(blocks);
+  if (hit && hit.key === key && hit.rooms === rooms) return hit.sounds;
+  const sounds = [
+    ...(terrain && !under ? windSources(blocks, grid, terrain.stepFt, weather) : []),
+    ...forestSources(trees, grid),
+    // Drips in the hollows of rock only: on open ground the "rooms" are land between barriers.
+    ...(rooms && under ? dripSources(rooms.rooms, grid) : []),
+  ].map((x) => (scene.map.storey ? { ...x, storey: scene.map.storey } : x));
+  moodSoundMemo.set(blocks, { key, rooms, sounds });
+  return sounds;
+}
+
+/** The rain heard everywhere while it rains in `scene` (E-97): muffled when every listener is inside a built room; none underground. */
+export function rainOf(scene: Scene): { gain: number; muffle: number } | null {
+  const weather = moodOf(scene).weather;
+  if (weather !== 'rain') return null;
+  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
+  const rooms = terrain ? roomsOf(scene, terrain) : null;
+  const level = scene.derivedLevels?.['rain'];
+  // Inside: in a built room (on open ground the "rooms" are land between barriers, open to the sky).
+  const heard = rainHearing(weather, soundListeners(scene).map((p) => rooms?.at(p)?.style === 'built'), undergroundScene(scene));
+  return heard && level !== undefined ? { ...heard, gain: heard.gain * level } : heard;
+}
+
+/** Who listens in `scene`: the player characters (E-37); in the Map Forge the test figure (E-43). */
+export function soundListeners(scene: Scene): Point[] {
+  const figure = state.leakCheck?.figure;
+  if (scene === state.scene && state.layer === 'map' && figure) return [figure];
+  return hearingPoints(scene);
+}
+
+/** Derived sources with the scene's own levels on them (E-97). */
+export function withSceneLevels(scene: Scene, sources: readonly SoundSource[]): SoundSource[] {
+  const levels = scene.derivedLevels;
+  return sources.map((x) => (levels?.[x.id] === undefined ? x : { ...x, level: levels[x.id] }));
+}
+
+/**
+ * Sets a source's level in this scene (DC-104c, E-97): a placed one's own, or one the map makes of
+ * itself by its key (`rain` for the rain); `null` gives a derived one back its own level. One step of undo.
+ */
+export function setSourceLevel(id: string, level: number | null): void {
+  if (state.layer === 'map') return;
+  const sc = state.scene;
+  if (sc.sounds.some((q) => q.id === id)) {
+    if (level !== null) setSoundLevel(id, level);
+    return;
+  }
+  checkpoint();
+  const next = { ...(sc.derivedLevels ?? {}) };
+  if (level === null) delete next[id];
+  else next[id] = Math.max(0, Math.min(1, level));
+  if (Object.keys(next).length) sc.derivedLevels = next;
+  else delete sc.derivedLevels;
+  markDirty();
+  emit();
+}
+
 /** The sounds the placed assets `scene` shows make (E-96): sources by placement (`<id>:sound`), never on the TV. */
 export function assetSoundsOf(scene: Scene): readonly SoundSource[] {
   return placementSounds(shownPlacements(scene), state.assetInfo);
@@ -6828,7 +6909,9 @@ const soundCliffCache = new CliffCache();
 export function soundView(): Scene | null {
   const tv = tvView();
   if (tv) return tv.scene;
-  return state.ws === 'play' && state.layer !== 'map' && state.mapDoc ? state.scene : null;
+  if (state.ws === 'play' && state.layer !== 'map' && state.mapDoc) return state.scene;
+  // Listening in the Map Forge (E-43, E-97): where the test figure stands.
+  return state.ws === 'forge' && state.layer === 'map' && state.leakCheck?.figure ? state.scene : null;
 }
 
 /**

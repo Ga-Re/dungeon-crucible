@@ -285,7 +285,8 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     ...copyAmbientSound(scene.ambientOverride),
     ...copyMood(scene.moodOverride),
     ...(scene.variant ? { variant: scene.variant } : {}),
-    soundLevels: Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])),
+    // Placed sources' levels and the derived ones' (E-97), in one list as before.
+    soundLevels: { ...(scene.derivedLevels ?? {}), ...Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])) },
     // Links of stairs that are gone are left out.
     stairScenes: Object.fromEntries(Object.entries(scene.stairScenes).filter(([id]) => (scene.map.stairs ?? []).some((s) => s.id === id))),
     overrides: layer.overrides,
@@ -361,6 +362,9 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
   const lights = elements.lights.map((l) => ({ ...l, on: lightsOn[l.id] ?? true }));
   const levels = onMap ? {} : (state?.soundLevels ?? {});
   const sounds = elements.sounds.map((x) => (levels[x.id] === undefined ? { ...x } : { ...x, level: levels[x.id] }));
+  // Levels of sources the map makes of itself (E-97): every key no placed source has.
+  const placedIds = new Set(elements.sounds.map((x) => x.id));
+  const derivedLevels = Object.fromEntries(Object.entries(levels).filter(([k]) => !placedIds.has(k)));
   const shown = <T extends { id: string }>(xs: T[]) => xs.filter((x) => !hide.has(x.id));
   // Hidden on this storey; hidden ones on others are put aside with them, their ids kept (E-40).
   const hiddenOf = <T extends { id: string; storey?: string }>(xs: T[]) => xs.filter((x) => hide.has(x.id) && onHere(x));
@@ -434,6 +438,7 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     ...(variant ? { variant: variant.id } : {}),
     ...(onMap || state?.ambientSound === undefined ? {} : { ambientOverride: copyAmbientSound(state.ambientSound).ambientSound }),
     ...(onMap || !state?.mood || !Object.keys(state.mood).length ? {} : { moodOverride: { ...state.mood } }),
+    ...(Object.keys(derivedLevels).length ? { derivedLevels } : {}),
     ambient: variant?.ambient ?? map.ambient,
     tokens: onMap ? [] : tokensHere,
     offStoreyTokens: onMap ? [] : tokensOff,

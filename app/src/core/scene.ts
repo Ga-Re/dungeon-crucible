@@ -291,6 +291,11 @@ export interface Scene {
   ambientOverride?: { sound: string; volume: number } | 'none';
   /** The scene's own mood over the map's (E-97): only the fields it changes; none: the map's. */
   moodOverride?: Mood;
+  /**
+   * The scene's levels of sources the map makes of itself (E-72, E-97: water, wind, forest, drips,
+   * rain, placed assets' sounds), by their key; 0: silent. Not listed: as worked out.
+   */
+  derivedLevels?: Record<string, number>;
   ambient: AmbientLight;
   /** Polygon fog in map pixels (Dungeon-Manager's model): revealed and remembered. */
   fog: LevelFog;

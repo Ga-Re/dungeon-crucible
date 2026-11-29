@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, loadScene, newCampaign, newSceneOnMap, openMapTab, reloadCampaign, resetScene, saveCampaign } from './campaign';
-import { moodOf, produceFrame, resetSceneMood, setMood, setTvScene, setWorkspace, state, terrainShape, undo } from './store';
+import { moodOf, moodSoundsOf, placeAsset, produceFrame, rainOf, resetSceneMood, setLeakCheck, setMood, setSourceLevel, setTvScene, setWorkspace, soundListeners, soundView, state, terrainShape, undo, updateLeakCheck, withSceneLevels } from './store';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
 import { emptyTerrain, encodeTerrain, EncodeCache } from '../core/build/terrain/state';
@@ -89,5 +89,42 @@ describe('the mood (E-97)', () => {
     setMood({ timeOfDay: 'night' });
     await resetScene();
     expect(state.scene.moodOverride).toBeUndefined();
+  });
+});
+
+describe('the map\'s own sounds (E-72, E-97)', () => {
+  it('trees together make a forest; rain is heard everywhere; a scene sets their levels, kept in its file', async () => {
+    await open();
+    const g = state.scene.map.grid;
+    for (const [x, y] of [[2, 2], [3, 2], [2.5, 3.5]]) placeAsset('builtin:object/tree-a', { x: g.originX + x * g.cellWidth, y: g.originY + y * g.cellHeight }, { snap: false });
+    expect(moodSoundsOf(state.scene).map((x) => x.id)).toEqual(['forest~0_0']);
+    await saveCampaign();
+    await newSceneOnMap(MAP);
+    setWorkspace('play');
+    setMood({ weather: 'rain' });
+    expect(rainOf(state.scene)).toMatchObject({ muffle: 0 });
+    setSourceLevel('forest~0_0', 0.2);
+    setSourceLevel('rain', 0);
+    expect(withSceneLevels(state.scene, moodSoundsOf(state.scene))[0]!.level).toBe(0.2);
+    expect(rainOf(state.scene)!.gain).toBe(0);
+    await saveCampaign();
+    const path = state.scenePath!;
+    expect(JSON.parse(files.get(`campaigns/c/${path}`)!).soundLevels).toMatchObject({ 'forest~0_0': 0.2, rain: 0 });
+    await reloadCampaign();
+    await loadScene(path);
+    expect(state.scene.derivedLevels).toEqual({ 'forest~0_0': 0.2, rain: 0 });
+    // Its own level again: as worked out.
+    setWorkspace('play');
+    setSourceLevel('forest~0_0', null);
+    expect(state.scene.derivedLevels).toEqual({ rain: 0 });
+  });
+
+  it('in the Map Forge the test figure listens (E-43); without it nothing plays there', async () => {
+    await open();
+    expect(soundView()).toBeNull();
+    setLeakCheck(true);
+    updateLeakCheck({ figure: { x: 300, y: 400 } });
+    expect(soundView()).toBe(state.scene);
+    expect(soundListeners(state.scene)).toEqual([{ x: 300, y: 400 }]);
   });
 });

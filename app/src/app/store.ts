@@ -721,7 +721,10 @@ export function closeSessionTab(tabId: string): void {
   const docs = state.tabs.filter(isDoc);
   const before = state.tabs.slice(0, i).filter(isDoc).length;
   const next = docs[Math.min(before, docs.length - 1)];
-  // Nothing of the closed document is kept: activating the next must not put it away again.
+  // Its map's edits go to the other tabs on that map (saved with them); nothing else of the closed
+  // document is kept: activating the next must not put it away again.
+  commitView();
+  if (state.mapDoc) openMaps.set(state.mapFile, state.mapDoc);
   state.activeTab = null;
   state.scenePath = null;
   if (!(next && activateSession(next.id))) replaceScene(emptyScene(state.scene.table), { resource: '', fileName: '', scenePath: null, sceneName: '' });

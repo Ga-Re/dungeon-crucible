@@ -106,9 +106,9 @@ export const MapSidecarSchema = z.object({
   biome: z.string().default(''),
   mapType: z.enum(['dungeon', 'building', 'region', 'world', 'arena']).default('dungeon'),
   /** Free text within its type (E-100: a region's name, a dungeon's kind); none: none. */
-  subtype: z.string().max(80).optional(),
+  subtype: z.string().optional(),
   /** A built-in biome key (`MAP_BIOMES`) or the DM's own text (E-100); none: none. */
-  mapBiome: z.string().max(80).optional(),
+  mapBiome: z.string().optional(),
   fogBiome: biome.default('nebel'),
   /** Strength of the biome's wind, particles and glow, 0…1 (Dungeon-Manager T-168). */
   fogStrength: z.number().min(0).max(1).default(1),

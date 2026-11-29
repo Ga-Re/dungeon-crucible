@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, closeScene, closeTab, newCampaign, newCreature, newSceneOnMap, openCampaign, pictureOf, putOnTv, saveCampaign, showTab, switchScene } from './campaign';
 import { showMapCatalog } from './library';
-import { activateSession, checkpoint, latestMap, moveToken, openCreatureTab, setNextTransition, setWorkspace, state } from './store';
+import { activateSession, applyMapSettings, checkpoint, currentMapSettings, latestMap, moveToken, openCreatureTab, setNextTransition, setWorkspace, state } from './store';
 
 /** Scene tabs with the campaign's files (E-30, DC-034): saving, closing, opening again. Files kept in memory. */
 let files: Map<string, string>;
@@ -61,6 +61,19 @@ describe('scene tabs and the campaign files', () => {
     expect(latestMap(mapFile)).not.toBeNull();
     await closeScene(a);
     expect(latestMap(mapFile)).toBeNull();
+  });
+
+  it('closing the tab shown keeps the edits of its map when another tab on that map stays open', async () => {
+    await newCampaign('C', true);
+    const a = state.scenePath!;
+    await newSceneOnMap('builtin:crypt');
+    const mapFile = state.mapFile;
+    activateSession(a);
+    setWorkspace('forge');
+    expect(applyMapSettings({ ...currentMapSettings(), name: 'Renamed' })).toBe(true);
+    await closeScene(a);
+    expect(JSON.parse(files.get(mapFile)!).name).toBe('Renamed');
+    expect(latestMap(mapFile)!.name).toBe('Renamed');
   });
 
   it('nothing is on the TV until put there; opening the campaign again brings the tabs back, the TV black', async () => {

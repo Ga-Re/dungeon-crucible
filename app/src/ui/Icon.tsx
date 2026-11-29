@@ -87,7 +87,6 @@ const PATHS = {
   dice: 'M4 4h16v16H4z M8.5 8.5h.01 M15.5 8.5h.01 M12 12h.01 M8.5 15.5h.01 M15.5 15.5h.01',
   anchor: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M12 7v14 M8 11h8 M4 14c0 4 4 7 8 7s8-3 8-7',
   flip: 'M12 3v18 M9 7L4 17h5z M15 7l5 10h-5z',
-  unlink: 'M9 15l-1.5 1.5a3 3 0 0 1-4.2-4.2L6 9.5 M15 9l1.5-1.5a3 3 0 0 1 4.2 4.2L18 14.5 M4 4l3 3 M20 20l-3-3 M14 4v2 M20 10h-2',
 } as const;
 
 export type IconName = keyof typeof PATHS;

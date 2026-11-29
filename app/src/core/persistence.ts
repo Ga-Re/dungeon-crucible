@@ -202,7 +202,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
   const aside = new Set(legacyIds(scene));
   const orphanedHidden = (previous?.hidden ?? []).filter((id) => !known.has(id) || aside.has(id));
   // Door and interior states of placements that are gone are left out (E-29).
-  const placements = new Set([...map.assets.map((a) => a.id), ...own.map((a) => a.id)]);
+  const placements = new Set([...map.assets.map((a) => a.id), ...own.map((a) => a.id), ...(scene.legacy?.ownAssets ?? []).map((a) => a.id)]);
   const ofPlacement = (key: string) => placements.has(key.replace(/:(door|in\d+)$/, ''));
   const assetDoors = Object.fromEntries(Object.entries(scene.assetDoorsOpen).filter(([k]) => ofPlacement(k)));
   const interiors = Object.fromEntries(Object.entries(scene.interiorsOn).filter(([k]) => placements.has(k)));
@@ -403,10 +403,13 @@ export interface ElementChange {
 /** Every element of a view that differs from the map `base`, in the order walls, areas, lights, sounds. */
 export function sceneChanges(base: MapElements, view: Scene): ElementChange[] {
   const layer = diffElements(base, elementsFromScene(view));
+  // What is kept aside (E-99) is no change the DM can see or reset.
+  const aside = new Set(legacyIds(view));
   const hidden = new Set(hiddenIds(view.hidden));
   const out: ElementChange[] = [];
   for (const kind of ['walls', 'zones', 'lights', 'sounds'] as const) {
     for (const el of [...base[kind], ...layer.added[kind]]) {
+      if (aside.has(el.id)) continue;
       const own = layer.added[kind].includes(el as never);
       if (hidden.has(el.id)) out.push({ id: el.id, kind, status: 'hidden' });
       else if (own) out.push({ id: el.id, kind, status: 'own' });

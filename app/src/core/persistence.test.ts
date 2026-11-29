@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaBounds } from './areas';
 import { History } from './history';
-import { commitStart, elementsFromSidecar, lockedAreas, mapSidecarFromScene, mapSidecarPath, manifestFromState, resetToStart, sceneFromDocuments, sceneOverrideFromScene, slugify, startOf, tableFromManifest } from './persistence';
+import { commitStart, elementsFromSidecar, lockedAreas, sceneChanges, mapSidecarFromScene, mapSidecarPath, manifestFromState, resetToStart, sceneFromDocuments, sceneOverrideFromScene, slugify, startOf, tableFromManifest } from './persistence';
 import { CampaignManifestSchema, MAP_VERSION, MapSidecarSchema, SceneOverrideSchema } from './sidecar';
 import { createSampleScene } from '../sample/crypt';
 import { updateVision, visiblePolygons } from './vision';
@@ -330,7 +330,8 @@ describe('files from before E-99', () => {
     const path = mapSidecarPath('builtin:crypt');
     const fresh = sceneOverrideFromScene(sceneFromDocuments(map, null, null), 'S', path, { round: 1, turn: 0 }, map);
     const monster = { ...forge.tokens[0]!, id: 'cellar-ghoul', name: 'Ghoul', storey: 'cellar' };
-    const ov = SceneOverrideSchema.parse({ ...fresh, tokens: [...fresh.tokens, monster], lights: { 'roof-light': false }, hidden: ['cellar-wall'] });
+    const house = { id: 'cellar-house', assetPath: 'library/house.png', x: 5, y: 5, rotation: 0, scale: 1, storey: 'cellar' };
+    const ov = SceneOverrideSchema.parse({ ...fresh, tokens: [...fresh.tokens, monster], assets: [house], lights: { 'roof-light': false }, doors: { 'cellar-house:door': true }, interiors: { 'cellar-house': true }, soundLevels: { 'cellar-house:sound': 0.3 }, hidden: ['cellar-wall'] });
     const scene = sceneFromDocuments(map, ov, null);
     const ids = [...scene.walls, ...scene.hidden.walls, ...scene.lights, ...scene.map.assets, ...scene.tokens].map((x) => x.id);
     for (const id of ['cellar-wall', 'roof-light', 'cellar-crate', 'cellar-ghoul']) expect(ids).not.toContain(id);
@@ -340,9 +341,15 @@ describe('files from before E-99', () => {
     expect(mapOut.lights.find((l) => l.id === 'roof-light')).toMatchObject({ layer: 'roof' });
     expect(mapOut.assets.find((a) => a.id === 'cellar-crate')).toMatchObject({ storey: 'cellar' });
     const prev = { overrides: ov.overrides, added: ov.added, hidden: ov.hidden, doors: ov.doors, soundLevels: ov.soundLevels, lights: ov.lights, discoveredZones: ov.discoveredZones };
+    // Nothing kept aside shows as a change of the scene.
+    expect(sceneChanges(elementsFromSidecar(map), scene)).toEqual([]);
     const out = sceneOverrideFromScene(scene, 'S', path, { round: 1, turn: 0 }, map, prev);
     expect(out.tokens.find((t) => t.id === 'cellar-ghoul')).toMatchObject({ storey: 'cellar', name: 'Ghoul' });
     expect(out.lights['roof-light']).toBe(false);
+    expect(out.assets.find((x) => x.id === 'cellar-house')).toMatchObject({ storey: 'cellar' });
+    expect(out.doors['cellar-house:door']).toBe(true);
+    expect(out.interiors['cellar-house']).toBe(true);
+    expect(out.soundLevels['cellar-house:sound']).toBe(0.3);
     expect(out.hidden).toContain('cellar-wall');
     expect(out.overrides).toEqual({});
   });

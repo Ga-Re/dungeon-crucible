@@ -30,6 +30,8 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
   const tagHints = useMemo(() => suggestions(library.flatMap((m) => m.tags), draft.tags), [library, draft.tags]);
   const regionHints = useMemo(() => suggestions(library.map((m) => m.region)), [library]);
   const { biomeLabel, biomeOf, biomeChoices } = useMapLabels();
+  // The biome as typed; a built-in one's name becomes its key on OK.
+  const [biomeText, setBiomeText] = useState(() => biomeLabel(draft.mapBiome));
   // Subtypes of maps of the same type (E-100).
   const subtypeHints = useMemo(() => suggestions(library.filter((m) => m.mapType === draft.mapType).map((m) => m.subtype)), [library, draft.mapType]);
   const biomeHints = biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel);
@@ -61,7 +63,7 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           // A tag still in the field counts as typed.
-          const final = tagInput.trim() ? { ...draft, tags: addTags(draft.tags, tagInput) } : draft;
+          const final = { ...draft, ...(tagInput.trim() ? { tags: addTags(draft.tags, tagInput) } : {}), mapBiome: biomeOf(biomeText) };
           if (applyMapSettings(final)) onClose();
         }}
       >
@@ -86,7 +88,7 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
         <div className="ms-row">
           <label className="start-field">
             <span>{t('mapSettings.biome')}</span>
-            <input value={biomeLabel(draft.mapBiome)} maxLength={80} list="ms-biomes" placeholder={t('mapSettings.biomeHint')} onChange={(e) => set('mapBiome', biomeOf(e.target.value))} />
+            <input value={biomeText} maxLength={80} list="ms-biomes" placeholder={t('mapSettings.biomeHint')} onChange={(e) => setBiomeText(e.target.value)} />
             <datalist id="ms-biomes">{biomeHints.map((b) => <option key={b} value={b} />)}</datalist>
           </label>
           <label className="start-field">

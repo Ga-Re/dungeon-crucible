@@ -142,6 +142,8 @@ function CatalogMenu({ x, y, onClose, children }: { x: number; y: number; onClos
     doc.addEventListener('keydown', key);
     return () => { clearTimeout(id); doc.removeEventListener('click', click); doc.removeEventListener('keydown', key); };
   }, [onClose]);
+  // Its first entry takes the focus, so the keyboard can go on from there.
+  useEffect(() => ref.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(), []);
   return <div ref={ref} className="menu tab-menu" role="menu" style={{ left: x, top: y }}>{children}</div>;
 }
 
@@ -160,6 +162,7 @@ function FilterBar() {
   const biomes = useMemo(() => countsOf(maps.map((m) => m.mapBiome)), [maps]);
   const tags = useMemo(() => countsOf(maps.flatMap((m) => m.tags)), [maps]);
   const chosenTags = filter.tags ?? [];
+  const hasTag = (tag: string) => chosenTags.some((x) => x.toLowerCase() === tag.toLowerCase());
   const toggleTag = (tag: string) => setMapFilter({ tags: chosenTags.includes(tag) ? chosenTags.filter((x) => x !== tag) : [...chosenTags, tag] });
   return (
     <div className="map-filter-bar" role="group" aria-label={t('mapCatalog.filters')}>
@@ -184,7 +187,7 @@ function FilterBar() {
       {tagMenu && (
         <CatalogMenu x={tagMenu.x} y={tagMenu.y} onClose={() => setTagMenu(null)}>
           {tags.map((g) => (
-            <label key={g.value} className="menu-check"><input type="checkbox" checked={chosenTags.some((x) => x.toLowerCase() === g.value.toLowerCase())} onChange={() => toggleTag(chosenTags.find((x) => x.toLowerCase() === g.value.toLowerCase()) ?? g.value)} />{g.value} <span className="meta">{g.n}</span></label>
+            <button key={g.value} role="menuitemcheckbox" aria-checked={hasTag(g.value)} className={hasTag(g.value) ? 'on' : ''} onClick={() => toggleTag(chosenTags.find((x) => x.toLowerCase() === g.value.toLowerCase()) ?? g.value)}><Icon name={hasTag(g.value) ? 'check' : 'tag'} />{g.value} <span className="meta">{g.n}</span></button>
           ))}
         </CatalogMenu>
       )}
@@ -313,8 +316,8 @@ export function MapDetails() {
           {MAP_TYPES.map((m) => <option key={m} value={m}>{typeLabel(m)}</option>)}
         </select>
       </div>
-      <DetailText label={t('mapCatalog.subtype')} value={map.subtype} disabled={!editable} list={[...new Set(library.filter((m) => m.mapType === map.mapType && m.subtype).map((m) => m.subtype))]} onCommit={(v) => void updateLibraryMap(mapFile, { subtype: v.trim() })} />
-      <DetailText label={t('mapCatalog.biome')} value={biomeLabel(map.mapBiome)} disabled={!editable} list={biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel)} onCommit={(v) => void updateLibraryMap(mapFile, { mapBiome: biomeOf(v) })} />
+      <DetailText label={t('mapCatalog.subtype')} value={map.subtype} disabled={!editable} maxLength={80} list={[...new Set(library.filter((m) => m.mapType === map.mapType && m.subtype).map((m) => m.subtype))]} onCommit={(v) => void updateLibraryMap(mapFile, { subtype: v.trim() })} />
+      <DetailText label={t('mapCatalog.biome')} value={biomeLabel(map.mapBiome)} disabled={!editable} maxLength={80} list={biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel)} onCommit={(v) => void updateLibraryMap(mapFile, { mapBiome: biomeOf(v) })} />
       <DetailText label={t('props.tags')} value={map.tags.join(', ')} disabled={!editable} onCommit={(v) => void updateLibraryMap(mapFile, { tags: [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] })} />
       {map.region && <div className="row"><label>{t('mapCatalog.region')}</label><span>{map.region}</span></div>}
       <div className="row"><label>{t('props.file')}</label><span className="mono hint" title={map.resource}>{map.resource.replace(/^library\//, '')}</span></div>
@@ -354,14 +357,14 @@ function MapPreview({ map }: { map: LibraryMap }) {
 }
 
 /** A text field saved on Enter or when leaving it; `list`: values to suggest. */
-function DetailText({ label, value, disabled, list, onCommit }: { label: string; value: string; disabled: boolean; list?: readonly string[]; onCommit: (v: string) => void }) {
+function DetailText({ label, value, disabled, list, maxLength, onCommit }: { label: string; value: string; disabled: boolean; list?: readonly string[]; maxLength?: number; onCommit: (v: string) => void }) {
   const listId = useId();
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => draft !== value && onCommit(draft);
   return (
     <div className="row"><label>{label}</label>
-      <input value={draft} disabled={disabled} aria-label={label} list={list ? listId : undefined} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+      <input value={draft} disabled={disabled} aria-label={label} maxLength={maxLength} list={list ? listId : undefined} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
       {list && <datalist id={listId}>{list.map((v) => <option key={v} value={v} />)}</datalist>}
     </div>
   );

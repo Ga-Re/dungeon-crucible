@@ -2,19 +2,20 @@
  * Dialogs of the map catalog (E-32, E-100): duplicating a map – from its menu, its details or
  * "Neue Karte → aus bestehender Karte", then with a choice of map – and moving one to the trash.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { useStore } from '../app/store';
 import { duplicateLibraryMap, mapIsOpen, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
 import '../app/start.css';
 
-/** Escape closes a dialog. */
-function useEscape(onClose: () => void): void {
+/** Escape closes a dialog – in the window it is shown in (a panel may float in its own). */
+function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void): void {
   useEffect(() => {
+    const win = ref.current?.ownerDocument.defaultView ?? window;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+    win.addEventListener('keydown', esc);
+    return () => win.removeEventListener('keydown', esc);
+  }, [ref, onClose]);
 }
 
 /**
@@ -28,14 +29,20 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
   const map = maps.find((m) => m.mapFile === from);
   const [name, setName] = useState(map ? t('mapCatalog.copyName', { name: map.name }) : '');
   const [withAll, setWithAll] = useState(false);
-  useEscape(onClose);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(ref, onClose);
+  // The library read after the dialog opened: the first map is the one to start from.
+  useEffect(() => {
+    if (!from && maps[0]) pick(maps[0].mapFile);
+  });
   const pick = (file: string) => {
     setFrom(file);
     const m = maps.find((x) => x.mapFile === file);
     if (m) setName(t('mapCatalog.copyName', { name: m.name }));
   };
   return (
-    <div className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="start-dialog"
         role="dialog"
@@ -43,7 +50,9 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
         aria-labelledby="dup-title"
         onSubmit={(e) => {
           e.preventDefault();
-          if (from) void duplicateLibraryMap(from, name, withAll).then(onClose);
+          if (!from || busy) return;
+          setBusy(true);
+          void duplicateLibraryMap(from, name, withAll).then(onClose);
         }}
       >
         <h2 id="dup-title">{t(source ? 'mapCatalog.duplicateTitle' : 'mapCatalog.fromExistingTitle')}</h2>
@@ -66,7 +75,7 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
         <p className="hint">{t('mapCatalog.copyHint')}</p>
         <div className="start-buttons">
           <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
-          <button type="submit" className="btn pri" disabled={!map || !name.trim()}>{t('mapCatalog.duplicate')}</button>
+          <button type="submit" className="btn pri" disabled={!map || !name.trim() || busy}>{t('mapCatalog.duplicate')}</button>
         </div>
       </form>
     </div>
@@ -82,7 +91,8 @@ export function TrashMapDialog({ mapFile, onClose }: { mapFile: string; onClose:
   const map = useStore((s) => s.libraryMaps.find((m) => m.mapFile === mapFile));
   useStore((s) => s.tabs);
   const [usage, setUsage] = useState<MapUsage[] | null>(null);
-  useEscape(onClose);
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(ref, onClose);
   useEffect(() => {
     void mapUsage(mapFile).then(setUsage);
   }, [mapFile]);
@@ -90,7 +100,7 @@ export function TrashMapDialog({ mapFile, onClose }: { mapFile: string; onClose:
   const open = mapIsOpen(mapFile);
   const blocked = usage ? trashBlocked(map, usage) : null;
   return (
-    <div className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="start-dialog"
         role="alertdialog"

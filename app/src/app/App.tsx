@@ -62,7 +62,7 @@ export function App() {
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
       else if (k === 's') { e.preventDefault(); void saveCampaign(true); }
-      // Copy, cut and paste the intent in the Map Forge (E-96).
+      // Copy, cut and paste in the Map Forge (E-96).
       else if (k === 'c' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); copySelection(); }
       else if (k === 'x' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); cutSelection(); }
       else if (k === 'v' && state.ws === 'forge' && canPaste()) { e.preventDefault(); startPasteCommand(); }

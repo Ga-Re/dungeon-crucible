@@ -1,5 +1,5 @@
 /**
- * Table window preload: the table may only receive player frames and the terrain blocks they name, nothing else.
+ * Table window preload: the table may only receive player frames, nothing else.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { DcTableApi } from '../src/platform/desktop-api';

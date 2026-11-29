@@ -151,8 +151,8 @@ function prefabFileFor(name: string): string {
 }
 
 /**
- * "Als Prefab speichern" (E-96): what the selection holds – its terrain and assets – as a new
- * prefab file in the library, named `name`. Its path, or null (no selection, or it could not be written).
+ * "Als Prefab speichern" (E-96): the assets the selection holds as a new prefab file in the
+ * library, named `name`. Its path, or null (no selection, or it could not be written).
  */
 export async function savePrefab(name: string): Promise<string | null> {
   const n = name.trim();

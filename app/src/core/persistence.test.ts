@@ -296,3 +296,25 @@ describe('start state and play state', () => {
   });
 });
 
+
+describe('files from before E-99', () => {
+  it('a scene keeps the states and levels of things the app no longer shows (openings, derived sounds), play and start alike', () => {
+    const forge = createSampleScene();
+    const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(forge, 'builtin:crypt'))));
+    const door = forge.walls.find((w) => w.kind === 'door')!;
+    const legacy = { 'op-1': true, 'op-1:found': true };
+    const levels = { 'a1:sound': 0, 'water~lake~1': 0.2, rain: 0 };
+    const raw = SceneOverrideSchema.parse(JSON.parse(JSON.stringify({
+      ...sceneOverrideFromScene(sceneFromDocuments(map, null, null), 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map),
+      doors: { ...legacy, [door.id]: true }, soundLevels: levels,
+    })));
+    const view = sceneFromDocuments(map, raw, null);
+    const prev = { overrides: raw.overrides, added: raw.added, hidden: raw.hidden, doors: raw.doors, soundLevels: raw.soundLevels };
+    const out = sceneOverrideFromScene(view, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map, prev);
+    expect(out.doors).toMatchObject({ ...legacy, [door.id]: true });
+    expect(out.soundLevels).toEqual(levels);
+    // A door of the map closed again: its own state wins over what was read.
+    view.walls.find((w) => w.id === door.id)!.open = false;
+    expect(sceneOverrideFromScene(view, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map, prev).doors[door.id]).toBe(false);
+  });
+});

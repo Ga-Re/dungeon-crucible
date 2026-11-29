@@ -181,9 +181,11 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
 
 /**
  * The scene file for a view of the scene layer: its changes of `map` (by element id, plus its own
- * elements; orphaned overrides and hidden ids of `previous` are kept) and its state.
+ * elements; orphaned overrides and hidden ids of `previous` are kept) and its state. States and levels
+ * of `previous` that belong to nothing the app shows (openings and derived sounds of files from before
+ * E-99) are kept as they were.
  */
-export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: string, combat: { round: number; turn: number }, map: Pick<MapSidecar, 'walls' | 'zones' | 'lights' | 'sounds' | 'assets'>, previous?: SceneLayer & { hidden?: string[] }): SceneOverride {
+export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: string, combat: { round: number; turn: number }, map: Pick<MapSidecar, 'walls' | 'zones' | 'lights' | 'sounds' | 'assets'>, previous?: SceneLayer & { hidden?: string[]; doors?: Record<string, boolean>; soundLevels?: Record<string, number> }): SceneOverride {
   const base = elementsFromSidecar(map);
   const current = elementsFromScene(scene);
   const layer = diffElements(base, current, previous);
@@ -200,6 +202,11 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
   const ofPlacement = (key: string) => placements.has(key.replace(/:(door|in\d+)$/, ''));
   const assetDoors = Object.fromEntries(Object.entries(scene.assetDoorsOpen).filter(([k]) => ofPlacement(k)));
   const interiors = Object.fromEntries(Object.entries(scene.interiorsOn).filter(([k]) => placements.has(k)));
+  // Kept from the file: doors of no wall here and not of an asset (those of placements gone go on purpose), levels of no source here.
+  const wallIds = new Set(all('walls').map((w) => w.id));
+  const keptDoors = Object.fromEntries(Object.entries(previous?.doors ?? {}).filter(([k]) => !wallIds.has(k) && !/:(door|in\d+)$/.test(k)));
+  const soundIds = new Set(all('sounds').map((x) => x.id));
+  const keptLevels = Object.fromEntries(Object.entries(previous?.soundLevels ?? {}).filter(([k]) => !soundIds.has(k)));
   return {
     kind: 'scene',
     schemaVersion: SCENE_VERSION,
@@ -207,7 +214,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     mapSidecar,
     fog: copyFog(scene.fog),
     ...(scene.fogEffect ? { fogEffect: { ...scene.fogEffect } } : {}),
-    doors: { ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors },
+    doors: { ...keptDoors, ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors },
     lights: { ...Object.fromEntries(all('lights').map((l) => [l.id, l.on])), ...scene.assetLightsOn },
     discoveredZones: all('zones').filter((z) => z.secret && z.discovered).map((z) => z.id),
     hidden: [...hiddenIds(scene.hidden), ...orphanedHidden],
@@ -219,7 +226,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     combat: { ...combat },
     ambience: [],
     ...copyAmbientSound(scene.ambientOverride),
-    soundLevels: Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])),
+    soundLevels: { ...keptLevels, ...Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])) },
     overrides: layer.overrides,
     added: layer.added,
   };

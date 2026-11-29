@@ -295,7 +295,6 @@ function MapProperties() {
   );
 }
 
-/** The selected crossing (Map Forge, E-95): its kind (auto shows what it became) and width; delete. */
 /**
  * The prefab instance selected (Map Forge, E-96): its file, and what may be done with it as a
  * whole – turn, mirror, dissolve into the map, delete. Its parts are changed in its file.

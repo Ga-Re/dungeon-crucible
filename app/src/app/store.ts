@@ -392,7 +392,8 @@ export function markDirty(): void {
 /** What a view of the scene was built from: its changes of the map and the hidden ids of the layer shown. */
 function previousLayer(doc: SceneOverride | null) {
   if (!doc) return undefined;
-  return { ...layerOf(doc), hidden: state.layer === 'start' ? startOf(doc).hidden : doc.hidden };
+  const own = state.layer === 'start' ? startOf(doc) : doc;
+  return { ...layerOf(doc), hidden: own.hidden, doors: own.doors, soundLevels: own.soundLevels };
 }
 
 /** A step of undo: the documents as JSON. */
@@ -1478,8 +1479,6 @@ export function selectWall(id: string | null, toggle = false): void {
   const sel = state.selectedWallIds;
   if (id !== null) state.selectedAssetId = null;
   if (id !== null) state.selectedSoundId = null;
-  if (id !== null) {
-  }
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
@@ -1681,9 +1680,7 @@ export function prefabAt(p: Point): string | null {
   if (state.layer !== 'map') return null;
   const sc = state.scene;
   const grid = sc.map.grid;
-  const mine = new Set(editablePrefabs().map((x) => x.id));
   const hit = [...instancesOf(sc)].reverse().find(({ prefab, placement }) => {
-    if (!mine.has(placement.id)) return false;
     if (isInside(instanceOutline(prefab, placement, grid), [p.x, p.y])) return true;
     return instanceAssets(prefab, placement, grid).some((a) => hitsPlacement(footprint(a), p));
   });
@@ -2541,7 +2538,7 @@ export function applyFogArea(area: Polygon | null, mode: 'reveal' | 'hide'): voi
   emit();
 }
 
-/* ---------- Rooms (E-92, DC-129d) ---------- */
+/* ---------- Areas in play ---------- */
 
 export function revealZone(id: string): void {
   const z = state.scene.zones.find((q) => q.id === id);
@@ -2761,8 +2758,6 @@ export function toggleCondition(id: string, c: Condition): void {
 export function selectToken(id: string | null): void {
   state.selectedTokenId = id;
   if (id) state.selectedSoundId = null;
-  if (id) {
-  }
   emit();
 }
 
@@ -2813,16 +2808,8 @@ export function removeLight(id: string): void {
 export function selectLight(id: string | null): void {
   state.selectedLightId = id;
   if (id) state.selectedSoundId = null;
-  if (id) {
-  }
   emit();
 }
-
-/* ---------- Storeys (DC-020, E-40) ---------- */
-
-/* ---------- Stairs (DC-026, E-44) ---------- */
-
-/* ---------- Map variants (DC-023, E-41) ---------- */
 
 /* ---------- Sound sources (E-37, DC-104) ---------- */
 
@@ -2876,7 +2863,7 @@ export function setMapSoundsMuted(muted: boolean): void {
   emit();
 }
 
-/** Who listens in `scene`: the player characters (E-37); in the Map Forge the test figure (E-43). */
+/** Who listens in `scene`: the player characters (E-37). */
 export function soundListeners(scene: Scene): Point[] {
   return hearingPoints(scene);
 }

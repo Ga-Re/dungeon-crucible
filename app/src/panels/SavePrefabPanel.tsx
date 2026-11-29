@@ -1,7 +1,7 @@
 /**
  * Command panel of "Als Prefab speichern" (E-96, E-6): over the map at its top right, not modal.
- * Asks for the prefab's name; OK writes what the selection holds – its terrain and assets – as a
- * new file in the library, Escape or ✕ cancels.
+ * Asks for the prefab's name; OK writes the assets the selection holds as a new file in the
+ * library, Escape or ✕ cancels.
  */
 import type { KeyboardEvent } from 'react';
 import { useI18n } from '../i18n/i18n';

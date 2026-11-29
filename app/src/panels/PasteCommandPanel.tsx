@@ -1,6 +1,7 @@
 /**
  * Command panel of "Einfügen" (E-96, E-6): over the map at its top right, not modal. How the copy
- * goes in – turned in quarter turns, mirrored; each paste is one step of undo. OK or Escape ends it. No R/F shortcuts (A.10): the buttons turn and mirror.
+ * goes in – turned in quarter turns, mirrored; each paste is one step of undo. OK or Escape ends
+ * it. No R/F shortcuts (A.10): the buttons turn and mirror.
  */
 import type { KeyboardEvent } from 'react';
 import { useI18n } from '../i18n/i18n';

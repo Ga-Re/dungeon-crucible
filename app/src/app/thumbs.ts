@@ -2,7 +2,6 @@
  * Thumbnails for the Asset Vault (E-27): made here from the library file (an image, or a frame of
  * a video) on a canvas, kept by the main process in this device's cache (app data folder) under a
  * key from the file's absolute path, size and time – a changed file gets a new one. Sounds have none.
- * A drawn map's is its map file drawn by the renderer (E-90).
  */
 import { kindFromFile } from '../core/assets';
 import { absolutePath, assetUrl, readThumb, writeThumb } from '../platform/bridge';

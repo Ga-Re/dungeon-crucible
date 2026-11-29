@@ -1544,7 +1544,7 @@ Branch: `feature/procedural-forge-phase-0`.
   über seinen Fuß. Bench am Ende (`docs/benchmarks/2026-11-28-water.md`, Lauf 2): 60 FPS, 0 verpasst, aber nur in
   3440×1440. Der Wasserfall nimmt dann das Band der Klippenfläche selbst und zieht nur seine Oberkante hoch, so
   reicht er bis zum Fuß. **Abgenommen vom DM (2026-11-29)**, PR #29. Offen: ein Bench-Lauf in 4K am TV.
-- **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69, E-94): Regel-Schema, Umweltfelder, Streuung,
+- ✓ **DC-131 Regel-Engine und Biom Gemäßigt** (E-50, E-51, E-69, E-94): Regel-Schema, Umweltfelder, Streuung,
   Overrides, Dichte-Pinsel, Regel-Debugger; Ribbon-Tab DETAILS.
   Aufgeteilt in drei Pakete nach E-94, jedes vom DM einzeln abgenommen: a) Engine, Umweltfelder, Auto-Boden,
   Punkt- und Cluster-Streuung, Darstellung, TV, erste Objekte; b) Klippen- und Linien-Regeln, Decals, Module, Ufer-Saum;
@@ -1575,7 +1575,7 @@ Branch: `feature/procedural-forge-phase-0`.
   Build, 31 Bildvergleiche, echte App. DM 2026-11-29: passt; Efeu unten und an den Seiten ausgefranst. Nachtrag
   (DM 2026-11-29): **zusammengehörige eingebaute Objekte sind Varianten eines Objekts** (Laubbaum, Totbaum, Strauch,
   Findling, Gras, Blumen, Schilf, Hängende Pflanzen, Höhleneingang, Bodenfleck): eine Kachel im Assets-Panel, V wechselt.
-  ◐ **c)** Teil 1 – Karte v18 (ältere Karten ohne Änderung hochgestuft): `derived.regions` nennen eine Regel oder eine
+  ✓ **c)** Teil 1 – Karte v18 (ältere Karten ohne Änderung hochgestuft): `derived.regions` nennen eine Regel oder eine
   **Gruppe** (Alles, Bäume, Büsche, Totholz, Steine, Blumen, Bodendeko) mit Faktor 0 bis ×4; `derived.reseeds` sind
   neu gewürfelte Bereiche mit eigenem Seed. Tab DETAILS mit „Dichte“ (Pinsel; Alt malt umgekehrt) und „Neu würfeln“
   (Bereich aufziehen), Alt+Klick entfernt einen Bereich, je ein Undo-Schritt; die Bereiche sind beim Werkzeug umrandet und
@@ -1602,7 +1602,7 @@ Branch: `feature/procedural-forge-phase-0`.
   doppeltes Wachsen; Kopieren einer Karte nimmt neu gewürfelte Bereiche mit; Frame-Grenzen werden eingehalten. 1057 Tests.
   Nachtrag (DM 2026-11-29): große Objekte nur von Hand (E-94); der automatische Wald und sein Klang entfallen, die
   Dichte-Gruppe „Bäume“ ebenso; gestreut wird nur noch Kleinkram, nichts Gestreutes blockiert die Sicht. 1054 Tests.
-  Offen in c: Bench am TV, Abnahme durch den DM.
+  **Abgenommen vom DM (2026-11-29).** Offen: Bench am TV in 4K (läuft).
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

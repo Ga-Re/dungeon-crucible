@@ -1717,7 +1717,7 @@ Branch: `feature/procedural-forge-phase-0`.
   - Offen: Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
 - **DC-134 Stimmung und Klang** (E-71, E-72, E-97): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur. Ein Paket nach E-97, Branch `feature/procedural-forge-phase-7`.
-  ◐ **Stimmung und Klang**:
+  ✓ **Stimmung und Klang** (vom DM abgenommen 2026-11-29):
   - **Stimmung** (Karte `mood`, Szene v15 mit eigener `mood` darüber, Migration 14 → 15 Identität):
     - Panel „Stimmung“ in Kartenschmiede (Karte, dazu die Lichtrichtung) und Orchestrator (Szene, „Wie Karte“).
     - Tageszeit (Morgen, Mittag, Abend, Dämmerung, Nacht) setzt Sonnenhöhe, Lichtfarbe und Helligkeit; die
@@ -1768,9 +1768,8 @@ Branch: `feature/procedural-forge-phase-0`.
       Grube macht das Land ringsum nicht windig.
     - Die Stimmungsebene wird nur bei neuer Größe neu gebaut, sonst tauscht sie die Lichtmaske; Geometrie und
       Shader werden freigegeben.
-  - Offen:
-    - Test durch den DM.
-    - Bench in 4K.
+  - **Abnahme:** Test durch den DM. Bench der Gelände-Szene unter Nacht, Regen, Dunst und ziehenden Wolken: 60 FPS,
+    keine verpassten Frames, p99 17,6 ms (gemessen in 3440 × 1440, nicht in 4K).
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).
 - **DC-136 Haus-Generator im Asset-Editor** (E-64).
 - **DC-137 Weitere Biome, Generator neu, Stil-Modell** (E-66, E-69, E-75): Dungeon/Höhle, Sumpf, Wüste, Winter;

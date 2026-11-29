@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPatch, newBlock, patchPoints, pointAt, withPoints } from './block';
 import { encodeBlock } from './codec';
-import { EncodeCache, decodeTerrain, encodeTerrain, emptyTerrain, pointOf, setPoints, shownBlock } from './state';
+import { EncodeCache, decodeTerrain, encodeTerrain, emptyTerrain, layerView, pointOf, setPoints, shownBlock, writeLayer } from './state';
 
 /** The terrain of a map at run time (E-55, E-56): decoded, never changed in place. */
 describe('terrain state', () => {
@@ -69,5 +69,49 @@ describe('terrain in the file', () => {
   it('a broken block refuses the whole terrain', async () => {
     const file = { stepFt: 10 as const, biomePalette: ['temperate' as const], stacks: { map: { base: { '0_0': { v: 1 as const, data: 'AAAA' } } } } };
     await expect(decodeTerrain(file, new EncodeCache())).rejects.toThrow(/raster block/);
+  });
+});
+
+/** Painting in a layer (E-58, E-96): the tools paint on the terrain as shown, the change becomes the layer's patches. */
+describe('painting in a layer', () => {
+  it('a change made on the view of a layer lands in its patches only; the base stays; shown with the layer it is there', () => {
+    let t = setPoints(emptyTerrain(['temperate']), 'map', 'step', [[0, 0, 1], [5, 5, 1]]);
+    const view = layerView(t, 'map', 'dam', []);
+    expect(pointOf(view, 'map', 'step', 0, 0)).toBe(1);
+    const next = setPoints(setPoints(view, 'map', 'step', [[5, 5, 3]]), 'map', 'water', [[6, 6, 255]]);
+    t = writeLayer(t, 'map', 'dam', view, next);
+    expect(pointOf(t, 'map', 'step', 5, 5)).toBe(1);
+    expect(pointAt(shownBlock(t, 'map', '0_0', ['dam']), 'step', 5, 5)).toBe(3);
+    expect(pointAt(shownBlock(t, 'map', '0_0', ['dam']), 'water', 6, 6)).toBe(255);
+    // Only what changed is set: the other point shows the base.
+    expect(pointAt(shownBlock(t, 'map', '0_0', ['dam']), 'step', 0, 0)).toBe(1);
+    expect(pointAt(shownBlock(t, 'map', '0_0', []), 'step', 5, 5)).toBe(1);
+    // A second stroke keeps the first.
+    const v2 = layerView(t, 'map', 'dam', []);
+    t = writeLayer(t, 'map', 'dam', v2, setPoints(v2, 'map', 'step', [[0, 0, 0]]));
+    expect(pointAt(shownBlock(t, 'map', '0_0', ['dam']), 'step', 5, 5)).toBe(3);
+    expect(pointAt(shownBlock(t, 'map', '0_0', ['dam']), 'step', 0, 0)).toBe(0);
+    expect(pointOf(t, 'map', 'step', 0, 0)).toBe(1);
+  });
+
+  it('the layer painted is shown on top of the others; nothing changed gives the same state', () => {
+    let t = emptyTerrain(['temperate']);
+    const v = layerView(t, 'map', 'a', []);
+    t = writeLayer(t, 'map', 'a', v, setPoints(v, 'map', 'step', [[1, 1, 2]]));
+    const vb = layerView(t, 'map', 'b', []);
+    t = writeLayer(t, 'map', 'b', vb, setPoints(vb, 'map', 'step', [[1, 1, 4]]));
+    expect(pointOf(layerView(t, 'map', 'a', ['b']), 'map', 'step', 1, 1)).toBe(2);
+    expect(pointOf(layerView(t, 'map', 'b', ['a']), 'map', 'step', 1, 1)).toBe(4);
+    const same = layerView(t, 'map', 'a', []);
+    expect(writeLayer(t, 'map', 'a', same, same)).toBe(t);
+  });
+
+  it('a layer\'s patches survive saving and reading', async () => {
+    let t = emptyTerrain(['temperate']);
+    const v = layerView(t, 'map', 'dam', []);
+    t = writeLayer(t, 'map', 'dam', v, setPoints(v, 'map', 'water', [[3, 3, 200]]));
+    const back = await decodeTerrain(await encodeTerrain(t, new EncodeCache()), new EncodeCache());
+    expect(pointAt(shownBlock(back, 'map', '0_0', ['dam']), 'water', 3, 3)).toBe(200);
+    expect(pointOf(back, 'map', 'water', 3, 3)).toBe(0);
   });
 });

@@ -369,6 +369,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .cmd-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line-soft); font-family: var(--font-head); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
 .cmd-body { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 9px; }
 .cmd-body .hint { margin: 0; }
+/* Painting into a drawing layer (E-96): the accent tells it at a glance. */
+.cmd-body .cmd-layer { color: var(--accent); border-left: 2px solid var(--accent); padding-left: 6px; }
 .cmd-row { display: flex; gap: 4px; }
 .cmd-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cmd-icon { width: 32px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 3px; color: var(--fg-dim); background: var(--panel-2); }

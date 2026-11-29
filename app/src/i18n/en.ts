@@ -247,6 +247,7 @@ export const en = {
   'tool.quarterSnap': 'Quarter cells',
   'hint.terrain': 'Paint over the map: a stroke sets the ground to the step where it starts ± 1. Alt: the other way; Shift: a straight line.',
   'terrain.cmd.title': 'Step',
+  'terrain.cmd.inLayer': 'Paints into the layer “{name}”.',
   'terrain.cmd.mode': 'Effect',
   'terrain.mode.raise': 'Raise',
   'terrain.mode.lower': 'Lower',

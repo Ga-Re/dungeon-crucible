@@ -247,6 +247,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'tool.quarterSnap': 'Viertelfeld-Fang',
   'hint.terrain': 'Über die Karte malen: Ein Strich setzt den Boden auf die Stufe am Startpunkt ± 1. Alt: umgekehrt; Shift: gerade Linie.',
   'terrain.cmd.title': 'Stufe',
+  'terrain.cmd.inLayer': 'Malt in die Ebene „{name}“.',
   'terrain.cmd.mode': 'Wirkung',
   'terrain.mode.raise': 'Heben',
   'terrain.mode.lower': 'Senken',

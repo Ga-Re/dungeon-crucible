@@ -41,7 +41,7 @@ import type { MessageKey } from '../i18n/en';
 import { initialSoundboard, type SoundboardState } from './soundboard';
 import { History } from '../core/history';
 import { setTerrain, terrainBroken, terrainOf } from './terrain';
-import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
+import { emptyTerrain, layerView, shownStack, writeLayer, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, brushPoints, lassoPoints, snapLasso, stepAt, strokeStep, type BrushShape, type StepMode } from '../core/build/terrain/stepTool';
 import { biomeWeightsAt, brushCells, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, supportPointPx, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope, reliefFtAt, type ReliefMode } from '../core/build/terrain/heightTool';
@@ -1687,9 +1687,11 @@ function endTerrainCommand(): void {
 let stroke: {
   /** The map it paints: a stroke never outlives its map or its command. */
   readonly mapFile: string;
-  /** The terrain before it (null: none yet) and the one it paints on. */
+  /** The terrain before it (null: none yet) and the one it paints on (with a layer chosen: as shown with it on top). */
   readonly before: TerrainState | null;
   readonly base: TerrainState;
+  /** The terrain to keep for what was painted on `base` (into the layer chosen, E-96). */
+  readonly commit: (next: TerrainState) => TerrainState;
   readonly stack: string;
   readonly startStep: number;
   /** The fine height at its start (ft): "flatten" pulls to it. */
@@ -1703,6 +1705,30 @@ let stroke: {
   /** Its step of undo is taken with its first change, so a stroke changing nothing leaves none. */
   undoTaken: boolean;
 } | null = null;
+
+/** The layer the terrain tools paint in (E-58, E-96): the drawing layer chosen while the map is edited; none: the base. */
+function paintLayer(): string | null {
+  const id = state.currentLayer;
+  return state.layer === 'map' && id !== BASE_LAYER && state.scene.map.layers.some((l) => l.id === id) ? id : null;
+}
+
+/** The name of the layer the terrain tools paint in (E-96); none: they paint the base. */
+export function paintLayerName(): string | null {
+  const id = paintLayer();
+  return id ? (state.scene.map.layers.find((l) => l.id === id)?.name ?? null) : null;
+}
+
+/**
+ * Where the terrain tools paint (E-58, E-96): on `own`, or with a layer chosen on the terrain as
+ * shown with that layer on top – what they change there is kept as the layer's patches.
+ */
+function paintTarget(own: TerrainState): { view: TerrainState; commit: (next: TerrainState) => TerrainState } {
+  const layer = paintLayer();
+  if (!layer) return { view: own, commit: (next) => next };
+  const stack = state.scene.map.storey ?? 'map';
+  const view = layerView(own, stack, layer, terrainView(state.scene).activeLayers);
+  return { view, commit: (next) => (next === view ? own : writeLayer(own, stack, layer, view, next)) };
+}
 
 /** The stroke if it belongs to the command running on the map shown. */
 function liveStroke(): NonNullable<typeof stroke> | null {
@@ -1721,10 +1747,10 @@ export function beginTerrainStroke(p: Point): boolean {
   const stack = state.scene.map.storey ?? 'map';
   const own = ownTerrain();
   if (c.picking) {
-    updateTerrainCommand({ picked: stepAt(own, stack, state.scene.map.grid, p), picking: false, mode: 'set' });
+    updateTerrainCommand({ picked: stepAt(own ? paintTarget(own).view : own, stack, state.scene.map.grid, p), picking: false, mode: 'set' });
     return false;
   }
-  const base = own ?? emptyTerrain([defaultTerrainBiome(state.scene.map.mapType, state.scene.map.biome)]);
+  const { view: base, commit } = paintTarget(own ?? emptyTerrain([defaultTerrainBiome(state.scene.map.mapType, state.scene.map.biome)]));
   if (c.tool === 'fill') {
     // One click, one step of undo: the connected ground of the same mix on the same step (E-88).
     const [x, y] = supportPointAt(state.scene.map.grid, p);
@@ -1732,7 +1758,7 @@ export function beginTerrainStroke(p: Point): boolean {
     const next = paintGround(base, stack, points.map(([px, py]) => [px, py, 1] as const), c.groundClass);
     if (next !== base) {
       checkpoint();
-      setTerrain(state.mapFile, next);
+      setTerrain(state.mapFile, commit(next));
       terrainChanged(true);
     }
     return false;
@@ -1745,7 +1771,7 @@ export function beginTerrainStroke(p: Point): boolean {
     return false;
   }
   const [sx, sy] = supportPointAt(state.scene.map.grid, p);
-  stroke = { mapFile: state.mapFile, before: own, base, stack, startStep: stepAt(base, stack, state.scene.map.grid, p), startRelief: reliefFtAt(base, stack, sx, sy), path: [p], covered: new Map(), undoTaken: false };
+  stroke = { mapFile: state.mapFile, before: own, base, commit, stack, startStep: stepAt(base, stack, state.scene.map.grid, p), startRelief: reliefFtAt(base, stack, sx, sy), path: [p], covered: new Map(), undoTaken: false };
   cover(c, stroke, [p]);
   return true;
 }
@@ -1838,7 +1864,7 @@ export function moveTerrainStroke(p: Point, opts: { straight: boolean; invert: b
     checkpoint();
     s.undoTaken = true;
   }
-  setTerrain(s.mapFile, next === s.base ? s.before : next);
+  setTerrain(s.mapFile, next === s.base ? s.before : s.commit(next));
   terrainChanged(final);
 }
 
@@ -1866,12 +1892,11 @@ export function finishRoomPolygon(fill: boolean): void {
   const corners = roomPolygonCorners();
   roomCorners = null;
   if (!c || !corners || corners.length < 3 || !state.mapFile || !terrainEditable()) return emit();
-  const own = ownTerrain();
-  const base = own ?? emptyTerrain([defaultTerrainBiome(state.scene.map.mapType, state.scene.map.biome)]);
+  const { view: base, commit } = paintTarget(ownTerrain() ?? emptyTerrain([defaultTerrainBiome(state.scene.map.mapType, state.scene.map.biome)]));
   const next = applyRock(base, state.scene.map.storey ?? 'map', roomPoints('polygon', corners, state.scene.map.grid), fill ? 'fill' : 'carve', c.rockStyle);
   if (next === base) return emit();
   checkpoint();
-  setTerrain(state.mapFile, next);
+  setTerrain(state.mapFile, commit(next));
   terrainChanged(true);
 }
 
@@ -2234,16 +2259,21 @@ const PATH_STEP_CELLS = 0.25;
 /** Within how far (cells) a path's end snaps onto another path. */
 const PATH_SNAP_CELLS = 0.5;
 
-/** The paths on the storey `sc` shows. */
+/** The paths on the storey `sc` shows, of the base and the layers it shows (E-28, E-96). */
 function pathsOf(sc: Scene): MapPath[] {
-  return (sc.map.intent?.paths ?? []).filter((p) => (p.storey ?? null) === (sc.map.storey ?? null));
+  return (sc.map.intent?.paths ?? []).filter((p) => (p.storey ?? null) === (sc.map.storey ?? null) && shownOnLayer(sc, p.layer));
+}
+
+/** Whether an element of `layer` (none: the base) shows in `sc`: its layer is on, or painted in (E-96). */
+function shownOnLayer(sc: Scene, layer: string | undefined): boolean {
+  return !layer || terrainView(sc).activeLayers.includes(layer);
 }
 
 /** The paths of `sc` sampled for drawing, and the plazas where they meet (kept per list, storey and cell while they stay). */
 function sampledPathsOf(sc: Scene): SampledPaths {
   const all = sc.map.intent?.paths;
   if (!all?.length) return NO_SAMPLED_PATHS;
-  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}`;
+  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}|${terrainView(sc).activeLayers.join(',')}`;
   const memo = sampledMemo.get(all) ?? new Map<string, SampledPaths>();
   sampledMemo.set(all, memo);
   const known = memo.get(key);
@@ -2333,8 +2363,7 @@ export function addPath(stroke: readonly Point[]): string | null {
   if (nodes.length < 2 || length < cell * 0.5) return null;
   checkpoint();
   const id = freshId('pa');
-  const storey = state.scene.map.storey;
-  setPaths([...(state.scene.map.intent?.paths ?? []), { id, kind: c.kind, nodes, width: c.widthCells * cell, seed: Math.floor(Math.random() * 1e6), ...(storey ? { storey } : {}) }]);
+  setPaths([...(state.scene.map.intent?.paths ?? []), { id, kind: c.kind, nodes, width: c.widthCells * cell, seed: Math.floor(Math.random() * 1e6), ...onCurrentLayer() }]);
   state.selectedPath = { id, node: null };
   emit();
   return id;
@@ -2506,9 +2535,9 @@ interface FittedCrossing {
   readonly fit: CrossingFit;
 }
 
-/** The crossings on the storey `sc` shows. */
+/** The crossings on the storey `sc` shows, of the base and the layers it shows (E-28, E-96). */
 function crossingsOf(sc: Scene): Crossing[] {
-  return (sc.map.intent?.crossings ?? []).filter((c) => (c.storey ?? null) === (sc.map.storey ?? null));
+  return (sc.map.intent?.crossings ?? []).filter((c) => (c.storey ?? null) === (sc.map.storey ?? null) && shownOnLayer(sc, c.layer));
 }
 
 type CrossingTerrain = { probe: CrossingProbe; bandCells: (steps: number) => number };
@@ -2555,7 +2584,7 @@ function fittedCrossingsOf(sc: Scene, terrain: TerrainState | null): readonly Fi
   if (!all?.length) return NO_FITTED;
   const t = crossingTerrainOf(sc, terrain);
   const sampled = sampledPathsOf(sc);
-  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}`;
+  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}|${terrainView(sc).activeLayers.join(',')}`;
   const memo = fittedMemo.get(all) ?? new Map();
   fittedMemo.set(all, memo);
   const hit = memo.get(key);
@@ -2620,9 +2649,8 @@ function setCrossings(list: readonly Crossing[]): void {
 function addCrossingEntry(c: Omit<Crossing, 'id' | 'storey'>, select: boolean): string {
   checkpoint();
   const id = freshId('cx');
-  const storey = state.scene.map.storey;
   if (select) state.selectedCrossing = id;
-  setCrossings([...(state.scene.map.intent?.crossings ?? []), { ...c, id, ...(storey ? { storey } : {}) }]);
+  setCrossings([...(state.scene.map.intent?.crossings ?? []), { ...c, id, ...onCurrentLayer() }]);
   return id;
 }
 
@@ -3193,10 +3221,10 @@ export function acceptSource(): boolean {
   const river = sourceGhost();
   if (!c?.at || !river || !state.mapFile || !terrainEditable()) return false;
   const sc = state.scene;
-  const base = ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]);
+  const { view: base, commit } = paintTarget(ownTerrain() ?? emptyTerrain([defaultTerrainBiome(sc.map.mapType, sc.map.biome)]));
   const stack = sc.map.storey ?? 'map';
   checkpoint();
-  setTerrain(state.mapFile, paintWater(base, stack, riverWater(river, sc.map.grid), false));
+  setTerrain(state.mapFile, commit(paintWater(base, stack, riverWater(river, sc.map.grid), false)));
   const storey = sc.map.storey;
   const sourceEntry = { id: freshId('src'), x: c.at.x, y: c.at.y, width: c.widthCells * sc.map.grid.cellWidth, seed: c.seed, ...(storey ? { storey } : {}) };
   const { waterSources: old, ...intent } = sc.map.intent ?? {};
@@ -3921,7 +3949,10 @@ export function withAssetDoors(scene: Scene, terrain: TerrainState | null = null
 /** The stack (`map` or a storey) and the active layers, lowest first, a scene shows of its terrain. */
 function terrainView(scene: Scene): { stack: string; activeLayers: string[] } {
   const active = activeLayers(scene.map.layers, scene.layersOn);
-  return { stack: scene.map.storey ?? 'map', activeLayers: scene.map.layers.filter((l) => active.has(l.id)).sort((a, b) => a.height - b.height).map((l) => l.id) };
+  const shown = scene.map.layers.filter((l) => active.has(l.id)).sort((a, b) => a.height - b.height).map((l) => l.id);
+  // The layer painted in shows on top in the DM's view (E-96), on or off in the scene.
+  const painting = scene === state.scene ? paintLayer() : null;
+  return { stack: scene.map.storey ?? 'map', activeLayers: painting ? [...shown.filter((id) => id !== painting), painting] : shown };
 }
 
 /**

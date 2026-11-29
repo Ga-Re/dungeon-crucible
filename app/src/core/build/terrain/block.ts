@@ -149,6 +149,52 @@ export function patchCells(p: RasterPatch, ch: CellChannel, edits: Iterable<read
   return { ...p, values: withCells(p.values, ch, list), cellMask };
 }
 
+/**
+ * `patch` (none: an empty one) also setting what `after` changed against `before` – per point the
+ * whole group of a channel that changed, per cell all four biome weights; the same patch if nothing
+ * changed.
+ */
+export function patchDiff(patch: RasterPatch | undefined, before: RasterBlock, after: RasterBlock): RasterPatch | undefined {
+  let values: Record<Channel, Plane> | null = null;
+  let pointMask: Uint8Array | null = null;
+  let cellMask: Uint8Array | null = null;
+  const own = () => {
+    const p = patch ?? emptyPatch();
+    values ??= { ...p.values.planes } as Record<Channel, Plane>;
+    pointMask ??= p.pointMask.slice();
+    cellMask ??= p.cellMask.slice();
+    return { values, pointMask, cellMask };
+  };
+  const copied = new Set<Channel>();
+  const plane = (v: Record<Channel, Plane>, ch: Channel) => {
+    if (!copied.has(ch)) {
+      v[ch] = v[ch].slice();
+      copied.add(ch);
+    }
+    return v[ch];
+  };
+  POINT_GROUPS.forEach((group, bit) => {
+    const flag = 1 << bit;
+    if (group.every((ch) => before.planes[ch] === after.planes[ch])) return;
+    for (let i = 0; i < POINTS; i++) {
+      if (group.every((ch) => before.planes[ch][i] === after.planes[ch][i])) continue;
+      const o = own();
+      o.pointMask[i]! |= flag;
+      for (const ch of group) plane(o.values, ch)[i] = after.planes[ch][i]!;
+    }
+  });
+  if (CELL_CHANNELS.some((ch) => before.planes[ch] !== after.planes[ch])) {
+    for (let i = 0; i < CELLS; i++) {
+      if (CELL_CHANNELS.every((ch) => before.planes[ch][i] === after.planes[ch][i])) continue;
+      const o = own();
+      o.cellMask[i] = 1;
+      for (const ch of CELL_CHANNELS) plane(o.values, ch)[i] = after.planes[ch][i]!;
+    }
+  }
+  if (!values) return patch;
+  return { values: { planes: values }, pointMask: pointMask!, cellMask: cellMask! };
+}
+
 /** `base` with the patches laid over it in order (later ones win); `base` itself without patches. */
 export function applyPatches(base: RasterBlock, patches: readonly RasterPatch[]): RasterBlock {
   if (!patches.length) return base;

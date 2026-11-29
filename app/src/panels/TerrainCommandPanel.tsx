@@ -18,7 +18,7 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { groundPictureUrl } from '../render/build/terrainTextures';
 import { Icon, type IconName } from '../ui/Icon';
-import { cancelTerrainCommand, finishTerrainCommand, setTerrainPreview, terrainPalette, updateTerrainCommand, useStore, type TerrainCommand, type TerrainPreview } from '../app/store';
+import { cancelTerrainCommand, finishTerrainCommand, paintLayerName, setTerrainPreview, terrainPalette, updateTerrainCommand, useStore, type TerrainCommand, type TerrainPreview } from '../app/store';
 
 const MODES: { id: StepMode; icon: IconName }[] = [
   { id: 'raise', icon: 'up' },
@@ -39,6 +39,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 export function TerrainCommandPanel() {
   const { t } = useI18n();
   const c = useStore((s) => s.terrainCommand);
+  const layerName = useStore(() => paintLayerName());
   const preview = useStore((s) => s.terrainPreview);
   const hover = useStore((s) => s.terrainHover);
   if (!c) return null;
@@ -77,6 +78,7 @@ export function TerrainCommandPanel() {
         <button type="button" className="ab-btn" title={t('start.cancel')} aria-label={t('start.cancel')} onClick={cancelTerrainCommand}><Icon name="close" /></button>
       </div>
       <div className="cmd-body">
+        {layerName && <p className="hint cmd-layer" role="status">{t('terrain.cmd.inLayer', { name: layerName })}</p>}
         {c.tool === 'step' && <StepOptions c={c} />}
         {(c.tool === 'carve' || c.tool === 'rockFill' || c.tool === 'room') && <RockOptions c={c} />}
         {(c.tool === 'ground' || c.tool === 'fill') && <ClassPalette selected={c.groundClass} biome={hover ?? terrainPalette()[0]!} />}

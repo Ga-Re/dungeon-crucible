@@ -6,7 +6,7 @@
  * reuses the encoding of every block it has seen before – from reading or an earlier save – so a
  * save encodes only what changed. Pure apart from the platform's (de)compression streams.
  */
-import { applyPatches, BLOCK_CELLS, blockKeyOf, cellAt, localPoint, newBlock, pointAt, SUBDIVISIONS, withCells, withPoints, type CellChannel, type PointChannel, type RasterBlock, type RasterPatch } from './block';
+import { applyPatches, BLOCK_CELLS, patchDiff, blockKeyOf, cellAt, localPoint, newBlock, pointAt, SUBDIVISIONS, withCells, withPoints, type CellChannel, type PointChannel, type RasterBlock, type RasterPatch } from './block';
 import { decodeBlock, decodePatch, encodeBlock, encodePatch } from './codec';
 import type { Terrain, TerrainBiome } from '../intent';
 
@@ -101,6 +101,50 @@ export function shownStack(t: TerrainState, stack: string, activeLayers: readonl
   const keys = new Set(s.base.keys());
   for (const id of activeLayers) for (const key of s.layers.get(id)?.keys() ?? []) keys.add(key);
   return new Map([...keys].map((key) => [key, shownBlock(t, stack, key, activeLayers)]));
+}
+
+/**
+ * The terrain as one paints in layer `layer` of `stack` (E-58, E-96): that stack's base is the
+ * blocks shown with the layers `below` (lowest first) and `layer` on top, without layers. Tools
+ * paint on it as on any terrain; `writeLayer` keeps what they changed as the layer's patches.
+ */
+export function layerView(t: TerrainState, stack: string, layer: string, below: readonly string[]): TerrainState {
+  const base = shownStack(t, stack, [...below.filter((id) => id !== layer), layer]);
+  const stacks = new Map(t.stacks);
+  stacks.set(stack, { base, layers: new Map() });
+  return { ...t, stacks };
+}
+
+/**
+ * `t` with what `next` changed against `view` (both from `layerView` of the same stack) written
+ * into the patches of `layer`: a point where any channel of a group changed sets the group, a
+ * cell sets its four biome weights. The base and every other layer stay; `t` itself if nothing
+ * changed. The biome palette and step height come from `next` (painting may add a biome).
+ */
+export function writeLayer(t: TerrainState, stack: string, layer: string, view: TerrainState, next: TerrainState): TerrainState {
+  const before = view.stacks.get(stack)?.base ?? new Map<string, RasterBlock>();
+  const after = next.stacks.get(stack)?.base ?? new Map<string, RasterBlock>();
+  const old = t.stacks.get(stack) ?? EMPTY_STACK;
+  const patches = new Map(old.layers.get(layer) ?? []);
+  let changed = false;
+  for (const [key, block] of after) {
+    const was = before.get(key);
+    if (block === was) continue;
+    const patch = patchDiff(patches.get(key), was ?? newBlock(), block);
+    if (patch && patch !== patches.get(key)) {
+      patches.set(key, patch);
+      changed = true;
+    }
+  }
+  const meta = next.biomePalette !== t.biomePalette || next.stepFt !== t.stepFt;
+  if (!changed && !meta) return t;
+  const stacks = new Map(t.stacks);
+  if (changed) {
+    const layers = new Map(old.layers);
+    layers.set(layer, patches);
+    stacks.set(stack, { ...old, layers });
+  }
+  return { ...t, stepFt: next.stepFt, biomePalette: next.biomePalette, stacks };
 }
 
 /** The terrain of a map file, decoded; a broken block refuses the whole of it. */

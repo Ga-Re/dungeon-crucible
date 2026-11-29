@@ -23,6 +23,7 @@ import { rollDice, type RollResult } from '../core/rules/dice';
 import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
 import { placementCovers, placementLights } from '../core/cover';
+import { effectiveMood, moodLook } from '../core/mood';
 import { PREFAB_SUFFIX, instanceAnchor, instanceAssets, instanceOutline, instanceTurn, prefabFromClip, prefabRaster, withInstances, type Prefab } from '../core/prefab';
 import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type GroundDisc, type SiteFacts } from '../core/assetEffects';
 import { biomeSlot, siteAt } from '../core/build/rules/scatter';
@@ -62,7 +63,7 @@ import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import { blockKeyOf, localPoint, pointAt, POINT_CHANNELS, SUBDIVISIONS, type RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, type Mood, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
@@ -4370,6 +4371,64 @@ export interface AssetInfo {
   requires?: AssetSidecar['requires'];
 }
 
+/* ---------- Mood (E-71, E-97) ---------- */
+
+/** The mood `scene` shows: the map's, the scene's own fields over it. */
+export function moodOf(scene: Scene): Mood {
+  return effectiveMood(scene.map.intent?.mood, scene.moodOverride);
+}
+
+/**
+ * Changes the mood (E-97): in the Map Forge the map's, in a scene its own over the map's (only the
+ * fields it sets). `undefined` for a field takes it out (the map's or the default counts again).
+ * `final` false while a slider moves: no step of undo yet.
+ */
+export function setMood(patch: Partial<Record<keyof Mood, Mood[keyof Mood] | undefined>>, final = true): void {
+  const sc = state.scene;
+  if (final) checkpoint('history.mood');
+  const merge = (m: Mood | undefined): Mood | undefined => {
+    const next: Record<string, unknown> = { ...(m ?? {}) };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+    }
+    return Object.keys(next).length ? (next as Mood) : undefined;
+  };
+  if (state.layer === 'map') {
+    const mood = merge(sc.map.intent?.mood);
+    const { mood: _old, ...rest } = sc.map.intent ?? {};
+    sc.map.intent = { ...rest, ...(mood ? { mood } : {}) };
+  } else {
+    const mood = merge(sc.moodOverride);
+    if (mood) sc.moodOverride = mood;
+    else delete sc.moodOverride;
+  }
+  viewVersion++;
+  markDirty();
+  emit();
+}
+
+/** "Wie Karte" (E-97): the scene's own mood goes, the map's counts. */
+export function resetSceneMood(): void {
+  const sc = state.scene;
+  if (state.layer === 'map' || !sc.moodOverride) return;
+  checkpoint('history.mood');
+  delete sc.moodOverride;
+  viewVersion++;
+  markDirty();
+  emit();
+}
+
+/** The map's light direction (E-35, E-71): where the light falls towards, in degrees; one step of undo when `final`. */
+export function setLightAngle(deg: number, final = true): void {
+  if (state.layer !== 'map') return;
+  if (final) checkpoint('history.mood');
+  state.scene.map.lightAngle = ((Math.round(deg) % 360) + 360) % 360;
+  viewVersion++;
+  markDirty();
+  emit();
+}
+
 /* ---------- Prefab instances (E-65, E-96) ---------- */
 
 /** The instances on the storey shown that the Map Forge may change (their layer neither hidden nor locked). */
@@ -4956,6 +5015,7 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     perspective: sc.map.intent?.cliffPerspective ?? BAND_PER_10_FT,
     erosion: sc.map.intent?.erosionEdges ?? true,
     lightAngle: sc.map.lightAngle,
+    sunElevation: moodLook(moodOf(sc)).sunElevation,
     ...rockOf(sc),
     ...structureShapes(structuresOf(sc, terrain)),
     ...floorShapes(sc, terrain),
@@ -7148,8 +7208,9 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     lights: tv.lights,
     // Only the scene's shown placements: assets it hides never reach the TV.
     // Houses as switched in the scene (E-29); the TV never sees through a roof.
-    assets: assetShapes(drawnPlacements(shownPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }, tv.scene.map.lightAngle),
+    assets: assetShapes(drawnPlacements(shownPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }, tv.scene.map.lightAngle, moodLook(moodOf(tv.scene)).sunElevation),
     footprints: footprintsOf(tv.scene),
+    mood: moodOf(tv.scene),
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     raster,

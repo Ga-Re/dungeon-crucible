@@ -55,6 +55,7 @@ export function startOf(ov: SceneOverride): SceneStart {
     discoveredZones: [...ov.discoveredZones],
     ambience: ov.ambience.map((a) => ({ ...a })),
     ...copyAmbientSound(ov.ambientSound),
+    ...copyMood(ov.mood),
     soundLevels: { ...ov.soundLevels },
     ...(ov.variant ? { variant: ov.variant } : {}),
     storeyFog: copyStoreyFog(ov.storeyFog),
@@ -91,6 +92,7 @@ export function commitStart(previous: SceneOverride, fromView: SceneOverride, am
       discoveredZones: fromView.discoveredZones,
       ambience: ambience.map((a) => ({ ...a })),
       ...copyAmbientSound(fromView.ambientSound),
+      ...copyMood(fromView.mood),
       soundLevels: fromView.soundLevels,
       ...(fromView.variant ? { variant: fromView.variant } : {}),
       storeyFog: copyStoreyFog(fromView.storeyFog),
@@ -112,13 +114,14 @@ export function commitStart(previous: SceneOverride, fromView: SceneOverride, am
  */
 export function resetToStart(ov: SceneOverride): SceneOverride {
   const start = startOf(ov);
-  const { fogEffect: _fe, ambientSound: _as, variant: _v, tvStorey: _ts, ...rest } = ov;
+  const { fogEffect: _fe, ambientSound: _as, mood: _m, variant: _v, tvStorey: _ts, ...rest } = ov;
   return {
     ...rest,
     ...(start.variant ? { variant: start.variant } : {}),
     storeyFog: copyStoreyFog(start.storeyFog),
     ...(start.tvStorey ? { tvStorey: start.tvStorey } : {}),
     ...copyAmbientSound(start.ambientSound),
+    ...copyMood(start.mood),
     soundLevels: { ...start.soundLevels },
     fog: copyFog(start.fog),
     tokens: start.tokens.map((t) => ({ ...t, conditions: [...t.conditions] })),
@@ -280,6 +283,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     combat: { ...combat },
     ambience: [],
     ...copyAmbientSound(scene.ambientOverride),
+    ...copyMood(scene.moodOverride),
     ...(scene.variant ? { variant: scene.variant } : {}),
     soundLevels: Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])),
     // Links of stairs that are gone are left out.
@@ -297,6 +301,11 @@ function copyStoreyFog(f: Record<string, LevelFog> | undefined): Record<string, 
 /** A scene's own sound everywhere (E-37) as a field to spread: none when the map's counts. */
 function copyAmbientSound(a: SceneOverride['ambientSound']): Pick<SceneOverride, 'ambientSound'> {
   return a === undefined ? {} : { ambientSound: a === 'none' ? 'none' : { ...a } };
+}
+
+/** A scene's own mood (E-97) as a field to spread: none when it changes nothing of the map's. */
+function copyMood(m: SceneOverride['mood']): Pick<SceneOverride, 'mood'> {
+  return m && Object.keys(m).length ? { mood: { ...m } } : {};
 }
 
 function copyShape(ps: readonly Polygon[]): Polygon[] {
@@ -329,7 +338,7 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
   // The start state shows the scene's start instead of its play state.
   const st = layer === 'start' && override ? startOf(override) : null;
   // The start's own sound everywhere, not the play state's (E-37).
-  const state = st ? { ...override!, ...st, ambientSound: st.ambientSound, variant: st.variant, soundLevels: st.soundLevels ?? {}, templates: [], fogEffect: undefined } : override;
+  const state = st ? { ...override!, ...st, ambientSound: st.ambientSound, mood: st.mood, variant: st.variant, soundLevels: st.soundLevels ?? {}, templates: [], fogEffect: undefined } : override;
   // The variant shown (E-41): only one the map still has; its light, if it brings one.
   const variant = onMap ? undefined : map.variants.find((v) => v.id === state?.variant);
   const discovered = new Set(state?.discoveredZones ?? []);
@@ -424,6 +433,7 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     effectsOn: onMap ? {} : { ...(state?.effects ?? {}) },
     ...(variant ? { variant: variant.id } : {}),
     ...(onMap || state?.ambientSound === undefined ? {} : { ambientOverride: copyAmbientSound(state.ambientSound).ambientSound }),
+    ...(onMap || !state?.mood || !Object.keys(state.mood).length ? {} : { moodOverride: { ...state.mood } }),
     ambient: variant?.ambient ?? map.ambient,
     tokens: onMap ? [] : tokensHere,
     offStoreyTokens: onMap ? [] : tokensOff,

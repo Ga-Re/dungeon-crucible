@@ -65,6 +65,8 @@ export interface TerrainShape {
   readonly perspective: number;
   /** Where the light falls towards (degrees, map coordinates). */
   readonly lightAngle: number;
+  /** The sun's height over the horizon (degrees, E-97): shading and cast shadows; none: 50°. */
+  readonly sunElevation?: number;
   /** Erosion edges where the fine height is steep (E-89); off per map. */
   readonly erosion: boolean;
   /** Untouched ground is rock, and how rock looks (E-92). */
@@ -321,7 +323,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 /** True if `a` and `b` show the same: the same blocks (by identity) and the same look. */
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
-  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
+  if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.sunElevation !== b.sunElevation || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
   if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null, a.scatterKeyPrefix ?? null, a.paths ?? null, a.plazas ?? null, a.crossings ?? null, a.footprints ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null, b.scatterKeyPrefix ?? null, b.paths ?? null, b.plazas ?? null, b.crossings ?? null, b.footprints ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
@@ -555,7 +557,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     waterFoam = waterPictures.foam;
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
-    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
+    if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround, ...(s.sunElevation !== undefined ? { sunElevation: s.sunElevation } : {}) } : null, linePictures)) wallBuilds++;
     // The details by the rules follow a moment after the last change (Teil B §4.9): painting stays fluid.
     const rules = settle(s);
     rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures);
@@ -567,9 +569,9 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       const b = bodies.at(px, py);
       return b && !b.flowing && b.kind !== 'dry' ? b.levelFt : null;
     };
-    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle, water: { key: bodies.key, levelAt } });
+    shade.set(s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, stepFt: s.stepFt, lightAngle: s.lightAngle, ...(s.sunElevation !== undefined ? { sunElevation: s.sunElevation } : {}), water: { key: bodies.key, levelAt } });
     // The baked blocks (E-90) are baked again where blocks changed, all of them when the cliffs were built again.
-    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
+    const toBake = () => bake.update({ blocks: s.source.blocks, grid: s.grid, area: s.area, look: JSON.stringify([s.palette, s.stepFt, s.perspective, s.lightAngle, s.sunElevation ?? null, s.erosion, s.overPicture, s.source.missingIsUnknown, s.rockGround, !!s.rockVoid, s.rockLook]), cliffs: cliffBuilds + rockBuilds + wallBuilds });
     // Painting that leaves every cliff as it was – fine height away from erosion edges, ground away
     // from cliff tops – keeps them, and the baked blocks away from the brush.
     if (!cliffPlan || sameKey(cliffsFrom, cliffPlan.key) || showsSame(cliffPlan)) {

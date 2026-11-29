@@ -566,6 +566,7 @@ export const en = {
   'history.flipPrefab': 'Mirror prefab',
   'history.deletePrefab': 'Delete prefab',
   'history.dissolvePrefab': 'Dissolve prefab',
+  'history.mood': 'Mood',
   'history.start': 'Start',
   'history.change': 'Change',
   'history.empty': 'No steps yet in this tab.',

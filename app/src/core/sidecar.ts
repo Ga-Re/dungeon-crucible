@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
-import { derivedKeySchema, mapIntentSchema, pathSchema } from './build/intent';
+import { derivedKeySchema, mapIntentSchema, moodSchema, pathSchema } from './build/intent';
 import { GROUND_CLASSES } from './build/terrain/groundTool';
 import { TERRAIN_BIOMES } from './build/terrainKeys';
 
@@ -145,8 +145,8 @@ export type MapLayer = z.infer<typeof mapLayerSchema>;
 
 /** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94). */
 export const MAP_VERSION = 18;
-/** Version 2: scene overrides and own areas follow the map's area format (DC-013). */
-export const SCENE_VERSION = 14;
+/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
+export const SCENE_VERSION = 15;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -450,6 +450,8 @@ export const SceneOverrideSchema = z.object({
   combat: z.object({ round: z.number().int().min(1), turn: z.number().int().min(0) }).default({ round: 1, turn: 0 }),
   ambience: z.array(z.object({ path: z.string(), volume: z.number().min(0).max(1) })).default([]),
   ambientSound: sceneAmbientSound,
+  /** The scene's own mood over the map's (E-97, version 15): only the fields it changes; none: the map's. */
+  mood: moodSchema.optional(),
   /** The map's variant this scene shows (E-41, version 12); none: the map's own picture. */
   variant: z.string().optional(),
   /** Fog of the storeys by id (E-40, version 12); the map itself keeps `fog`. */
@@ -474,6 +476,7 @@ export const SceneOverrideSchema = z.object({
     discoveredZones: z.array(z.string()).default([]),
     ambience: z.array(z.object({ path: z.string(), volume: z.number().min(0).max(1) })).default([]),
     ambientSound: sceneAmbientSound,
+    mood: moodSchema.optional(),
     variant: z.string().optional(),
     storeyFog: z.record(z.string(), levelFogSchema).default({}),
     tvStorey: z.string().optional(),

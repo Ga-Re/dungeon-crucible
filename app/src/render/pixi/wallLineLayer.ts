@@ -10,7 +10,7 @@ import { Container, Graphics, Mesh, RenderTexture, Sprite, type Renderer } from 
 import { cliffBand, type BandMesh } from '../../core/build/geom/band';
 import type { Point } from '../../core/geometry';
 import { FORTIFIED_THICKNESS, wallLineShadows, type TvWallLine } from '../../core/build/wallLines';
-import { SUN_ELEVATION } from './shading';
+import { SUN_ELEVATION_DEG } from './shading';
 import type { WallLineTextures } from '../build/wallLineTextures';
 import { AO, mesh } from './bandMeshes';
 
@@ -23,6 +23,8 @@ export interface WallLineInput {
   readonly lightAngle: number;
   /** Cast shadows from the sun (none underground). */
   readonly sun: boolean;
+  /** The sun's height (degrees, E-97); none: `SUN_ELEVATION_DEG`. */
+  readonly sunElevation?: number;
 }
 
 /** Cast shadows: texture px per cell (coarse: stretched, their edges are soft), the largest texture side, how dark they lie. */
@@ -100,7 +102,7 @@ export function createWallLineLayer(renderer: Renderer): WallLineLayer {
       clear();
       if (!input || !textures) return true;
       const { cell, lightAngle } = input;
-      const polys = input.sun ? wallLineShadows(input, cell, input.pxPerFt, lightAngle, SUN_ELEVATION, ((TOWER_CELLS * cell) / 2) * 0.9) : [];
+      const polys = input.sun ? wallLineShadows(input, cell, input.pxPerFt, lightAngle, ((input.sunElevation ?? SUN_ELEVATION_DEG) * Math.PI) / 180, ((TOWER_CELLS * cell) / 2) * 0.9) : [];
       if (polys.length) {
         const pts = polys.flat();
         const pad = cell * 0.5;

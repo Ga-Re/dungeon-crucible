@@ -566,6 +566,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'history.flipPrefab': 'Prefab spiegeln',
   'history.deletePrefab': 'Prefab löschen',
   'history.dissolvePrefab': 'Prefab auflösen',
+  'history.mood': 'Stimmung',
   'history.start': 'Beginn',
   'history.change': 'Änderung',
   'history.empty': 'In diesem Tab noch keine Schritte.',

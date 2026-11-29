@@ -3,7 +3,7 @@
  * over the open ground – drawn over the ground and under floors, paths, water, cliffs, shading,
  * rock and what is scattered, so roofed floors, trodden paths, water and cliff faces stay bare and
  * the light and shadow fall on the snow. Patchy: a soft mask worked out once on the CPU (the same
- * on the DM's side and the TV for the same map area), a few holes where the ground shows through.
+ * on the DM's side and the TV for the same map area), small holes where the ground shows through.
  * Shared by the DM window and the TV.
  */
 import { BufferImageSource, Container, Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
@@ -80,9 +80,10 @@ export function snowMask(widthCells: number, heightCells: number): { width: numb
   const alpha = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const n = 0.65 * valueNoise(x, y, 9 * PER_CELL, 71) + 0.35 * valueNoise(x, y, 3 * PER_CELL, 73);
-      // Most of it white; thinner where the noise is low, open in its dips (about a fifth of the ground).
-      const t = Math.min(1, Math.max(0, (n - 0.32) / 0.22));
+      // Patches of a few cells, frayed finer: no gap as large as a whole small map.
+      const n = 0.6 * valueNoise(x, y, 4 * PER_CELL, 71) + 0.4 * valueNoise(x, y, 1.5 * PER_CELL, 73);
+      // Most of it white; thinner where the noise is low, open in its deepest dips (about a tenth of the ground).
+      const t = Math.min(1, Math.max(0, (n - 0.24) / 0.18));
       alpha[y * width + x] = Math.round(255 * 0.9 * t * t * (3 - 2 * t));
     }
   }

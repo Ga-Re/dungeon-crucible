@@ -63,6 +63,7 @@ import { combineSelection, copyRaster, pasteRaster, turnAngle, turnCells, turnPl
 import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import { blockKeyOf, localPoint, pointAt, POINT_CHANNELS, SUBDIVISIONS, type RasterBlock } from '../core/build/terrain/block';
+import { blockWaterRegions, type WaterRegion } from '../core/export/waterRegions';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
 import { defaultTerrainBiome, intentIds, type Mood, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
@@ -3586,6 +3587,13 @@ function foundWaterOf(sc: Scene, terrain: TerrainState, blocks: ReadonlyMap<stri
   });
   const cold = winterAt(blocks, grid, terrain.biomePalette, shownMoodOf(sc).season);
   return findWater({ blocks, missingIsUnknown: false }, terrain.stepFt, flowHintsOf(sc).map((h) => flowArrow(grid, h)), { settings, ...(cold ? { cold } : {}) });
+}
+
+/** The deep and rushing water `sc` shows, as outlines for an export's regions (E-98); none without terrain. */
+export function waterRegionsOf(sc: Scene, terrain: TerrainState | null): WaterRegion[] {
+  if (!terrain) return [];
+  const blocks = shownTerrain(sc, terrain);
+  return blockWaterRegions(blocks, terrain.stepFt, foundWaterOf(sc, terrain, blocks), sc.map.grid);
 }
 
 let bodyMemo: { blocks: ReadonlyMap<string, RasterBlock>; key: string; found: FoundWater } | null = null;

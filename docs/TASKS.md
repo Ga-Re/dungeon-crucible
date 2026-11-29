@@ -1634,7 +1634,7 @@ Branch: `feature/procedural-forge-phase-0`.
   draußen im Wasser beginnt; ein Übergang ohne Länge (aus einer Datei) öffnet keine Sicht und fängt keine Klicks; der TV
   bekommt nur Stile, die er kennt. Geprüft: 1075 Tests, Build mit
   Tisch-Bundle-Prüfung, 35 Bildvergleiche (neu: Übergänge, Übergänge nah), echte App (Vorschläge per Mausklick
-  übernommen). Offen: Abnahme per Vergleichsbild, Bench in 4K, PR.
+  übernommen). **Abgenommen vom DM (2026-11-29).** Offen: Bench in 4K am TV.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,
   Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;

@@ -117,3 +117,16 @@
 .rescue-file { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .rescue-file b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .rescue-file span { color: var(--fg-dim); font-size: 12px; }
+
+/* The export dialog (E-98): tabs per target, the fields of the one chosen. */
+.export-dialog { width: min(520px, 100%); }
+.export-tabs { margin-bottom: 14px; }
+.export-fields { display: grid; gap: 10px; }
+.export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.export-looks { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.export-looks legend { margin-bottom: 5px; padding: 0; font-size: 11.5px; color: var(--fg-dim); }
+.export-looks label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.export-looks input { accent-color: var(--accent); }
+.export-hint { margin: 0; color: var(--fg-faint); font-size: 11.5px; line-height: 1.4; }
+.export-error { margin: 12px 0 0; color: var(--crit); font-size: 12px; }
+.export-progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }

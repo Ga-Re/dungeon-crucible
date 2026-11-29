@@ -6,7 +6,7 @@
 import type { PlayerFrame } from '../core/projection';
 import type { FloatingBackend } from '../dock/nativeWindows';
 import { assetUrlFor } from './asset-url';
-import type { CampaignInfo, DcApi, DcTableApi, LibraryEntry, LibraryImport, MonitorInfo, ScreenSetupInfo } from './desktop-api';
+import type { CampaignInfo, DcApi, DcTableApi, LibraryEntry, LibraryImport, MonitorInfo, SaveExportKind, SaveExportPayload, ScreenSetupInfo } from './desktop-api';
 export type { CampaignError, CampaignListEntry, RootInfo } from './desktop-api';
 
 export type { CampaignInfo, LibraryEntry, LibraryImport, MonitorInfo };
@@ -136,6 +136,7 @@ export const cancelPack = (token: string) => dc().cancelPack(token);
 export const onPackProgress = (cb: Parameters<DcApi['onPackProgress']>[0]) => dc().onPackProgress(cb);
 export const readThumb = (key: string) => dc().readThumb(key);
 export const writeThumb = (key: string, bytes: Uint8Array) => dc().writeThumb(key, bytes);
+export const saveExport = (kind: SaveExportKind, name: string, payload: SaveExportPayload) => dc().saveExport(kind, name, payload);
 export const exportCampaignArchive = (slug: string, name: string, libraryFiles: string[]) => dc().exportCampaignArchive(slug, name, libraryFiles);
 export const importCampaignArchive = () => dc().importCampaignArchive();
 

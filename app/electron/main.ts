@@ -180,6 +180,8 @@ function registerIpc(): void {
   handle('archive:export', (w, slug: unknown, name: unknown, files: unknown) =>
     rootFolder.exportArchive(w, str(slug, 'slug'), str(name, 'name'), Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string') : []));
   handle('archive:import', (w) => rootFolder.importArchive(w));
+  // Exports (E-98): checked in the root folder's `saveExport` before the dialog opens.
+  handle('export:save', (w, kind: unknown, name: unknown, payload: unknown) => rootFolder.saveExport(w, kind, name, payload));
 
   const displaysChanged = () => toMain('displays:changed');
   screen.on('display-added', displaysChanged);

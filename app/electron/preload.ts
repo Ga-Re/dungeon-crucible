@@ -54,6 +54,7 @@ const api: DcApi = {
   writeThumb: (key, bytes) => ipcRenderer.invoke('thumbs:write', key, bytes),
   exportCampaignArchive: (slug, name, libraryFiles) => ipcRenderer.invoke('archive:export', slug, name, libraryFiles),
   importCampaignArchive: () => ipcRenderer.invoke('archive:import'),
+  saveExport: (kind, name, payload) => ipcRenderer.invoke('export:save', kind, name, payload),
   setFloatBounds: (name, bounds) => ipcRenderer.send('float:bounds', name, bounds),
   onFloatMoved: (cb) => {
     const listener = (_e: unknown, name: string, bounds: FloatBounds) => cb(name, bounds);

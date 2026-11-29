@@ -64,11 +64,10 @@ describe('export walls', () => {
     ]);
   });
 
-  it('leaves out what is not on the storey exported, and walls of no length; counts and warns', () => {
+  it('leaves out walls of no length; counts and warns', () => {
     const many = Array.from({ length: WALL_WARN_COUNT + 1 }, (_, i) => w(`m${i}`, 'wall', i * 10, 0, i * 10, 5));
-    const r = exportWalls([...many, w('up', 'wall', 0, 0, 9, 9, { storey: 'up' }), w('dot', 'wall', 3, 3, 3, 3)], { tolerance: 1 });
+    const r = exportWalls([...many, w('dot', 'wall', 3, 3, 3, 3)], { tolerance: 1 });
     expect(r.walls).toHaveLength(WALL_WARN_COUNT + 1);
     expect(r.tooMany).toBe(true);
-    expect(exportWalls([w('up', 'wall', 0, 0, 9, 9, { storey: 'up' })], { tolerance: 1, storey: 'up' }).walls).toHaveLength(1);
   });
 });

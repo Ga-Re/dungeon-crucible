@@ -87,7 +87,7 @@ export async function pickVariantPicture(): Promise<{ path: string } | { error: 
 }
 
 /** The URL the renderer loads a map picture from; none for a drawn map (E-33), which has no picture. */
-async function urlForResource(resource: string): Promise<string | null> {
+export async function urlForResource(resource: string): Promise<string | null> {
   if (isDrawn(resource)) return null;
   if (resource.startsWith(BUILTIN_PREFIX)) return resource;
   return assetUrl(await absolutePath(resource));

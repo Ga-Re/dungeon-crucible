@@ -4,7 +4,7 @@
  */
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
-import type { Point } from '../core/geometry';
+import type { Point, Segment } from '../core/geometry';
 import { fromCellSpace, gridFromBox, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig } from '../core/grid';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions, type StoreyFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
@@ -67,7 +67,7 @@ import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/lay
 import { defaultTerrainBiome, intentIds, type Mood, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type PrefabPlacement, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
-import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
+import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceBarriers, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
 import { findWater, FLOW_DEPTH_FT, flowArrow, paintWater, reader, WATER_ON, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
 import { crossingKeepOff, crossingQuad, fitCrossing, onCrossing, openCliffs, proposeCrossings, type CrossingFit, type CrossingProbe } from '../core/build/crossings';
@@ -4813,6 +4813,26 @@ export function sightWalls(scene: Scene, terrain: TerrainState | null = null): r
   const placed = shownPlacements(scene);
   const inner = interiorWalls(placed, state.assetInfo, scene.map.grid, scene.interiorsOn, scene.assetDoorsOpen);
   return withCliffs(wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner), joinWalls(terrainWallsOf(scene, terrain), placedObjectWalls(placed)));
+}
+
+/**
+ * What an export of `scene` takes of its walls (E-98): the walls sight uses with every secret door
+ * counted as found (a VTT keeps it secret itself), the ids of those that block sight only (trunks,
+ * boulders), and what blocks movement only: portcullises, fences, dry-stone walls.
+ */
+export function exportWallsOf(scene: Scene, terrain: TerrainState | null): { walls: readonly Wall[]; sightOnly: ReadonlySet<string>; moveOnly: Segment[] } {
+  const found: Record<string, boolean> = {};
+  for (const o of scene.map.intent?.openings ?? []) if (o.secret) found[`${o.id}:found`] = true;
+  const all = { ...scene, openingsOpen: { ...scene.openingsOpen, ...found } };
+  const sightOnly = new Set([...scatterWallsOf(all, terrain), ...placedObjectWalls(shownPlacements(all))].map((w) => w.id));
+  const placed = structuresOf(all, terrain).placed;
+  const lines = (all.map.intent?.wallLines ?? []).filter((l) => (l.storey ?? undefined) === all.map.storey);
+  const moveOnly = [
+    ...placed.filter((o) => o.kind === 'portcullis').map((o) => ({ x1: o.a.x, y1: o.a.y, x2: o.b.x, y2: o.b.y })),
+    // Fences and dry-stone walls: no wall of sight, but they block movement.
+    ...wallPieceBarriers(cutWallLines(lines, placed, true)),
+  ];
+  return { walls: sightWalls(all, terrain), sightOnly, moveOnly };
 }
 
 let placedObjectMemo: { key: string; walls: readonly Wall[] } = { key: '', walls: [] };

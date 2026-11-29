@@ -108,3 +108,29 @@ export async function encodePng(width: number, height: number, bandRows: number,
   }
   return png;
 }
+
+/** `png` with its print resolution (a pHYs chunk after the header): printers print it at `dpi`. */
+export function withDpi(png: Uint8Array, dpi: number): Uint8Array {
+  const perMetre = Math.round(dpi / 0.0254);
+  const data = new Uint8Array(9);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, perMetre);
+  view.setUint32(4, perMetre);
+  data[8] = 1;
+  const phys = chunk('pHYs', data);
+  // Signature (8) and header chunk (25).
+  const at = 33;
+  const out = new Uint8Array(png.length + phys.length);
+  out.set(png.subarray(0, at));
+  out.set(phys, at);
+  out.set(png.subarray(at), at + phys.length);
+  return out;
+}
+
+/** `bytes` as base64, in pieces (a whole large picture at once overflows the call stack). */
+export function base64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  const piece = 0x8000 - (0x8000 % 3);
+  for (let i = 0; i < bytes.length; i += piece) parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + piece))));
+  return parts.join('');
+}

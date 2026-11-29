@@ -14,10 +14,14 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo } from '../src/platform/desktop-api';
+import type { CampaignListEntry, ExportResult, ImportResultInfo, SaveExportResult, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo } from '../src/platform/desktop-api';
 import { ArchiveError, CAMPAIGN_FILE_NAME, SIDECAR_SUFFIX, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
+import { checkExport, writeExport, type ExportKind } from './exportFile';
+
+/** The save dialog's file type, by export kind. */
+const EXPORT_FILTERS: Record<ExportKind, string> = { png: 'PNG image', webp: 'WebP image', dd2vtt: 'Universal VTT', zip: 'Zip archive' };
 
 const MAP_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm'];
 const AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
@@ -271,6 +275,30 @@ export class RootFolder {
     try {
       const files = await writeArchive(await this.confined(`campaigns/${slug}`), path.join(root, 'library'), libraryFiles.map((f) => path.basename(f)), r.filePath);
       return { ok: true, file: r.filePath, files };
+    } catch {
+      return { ok: false, error: 'failed' };
+    }
+  }
+
+  /**
+   * Writes an export (E-98) where the DM picks: checked before the dialog opens, never inside the
+   * root folder. Null: cancelled.
+   */
+  async saveExport(win: BrowserWindow, kind: unknown, name: unknown, payload: unknown): Promise<SaveExportResult | null> {
+    const root = this.requireRoot();
+    const checked = checkExport(kind, name, payload);
+    if (!checked.ok) return { ok: false, error: 'invalid' };
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Export',
+      defaultPath: path.join(app.getPath('documents'), `${checked.name}.${checked.ext}`),
+      filters: [{ name: EXPORT_FILTERS[checked.kind], extensions: [checked.ext] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    const file = path.extname(r.filePath).toLowerCase() === `.${checked.ext}` ? r.filePath : `${r.filePath}.${checked.ext}`;
+    if (isInside(root, path.resolve(file))) return { ok: false, error: 'insideRoot' };
+    try {
+      await writeExport(checked, file);
+      return { ok: true, file };
     } catch {
       return { ok: false, error: 'failed' };
     }

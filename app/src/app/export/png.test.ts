@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inflateSync } from 'node:zlib';
-import { crc32, encodePng } from './png';
+import { base64, crc32, encodePng, withDpi } from './png';
 
 /** A PNG written band by band (E-98): for pictures larger than a canvas holds. */
 function chunks(png: Uint8Array): { type: string; data: Uint8Array; crcOk: boolean }[] {
@@ -48,5 +48,22 @@ describe('PNG', () => {
     const stop = new AbortController();
     stop.abort();
     await expect(encodePng(2, 2, 1, async () => new Uint8Array(8), stop.signal)).rejects.toThrow();
+  });
+});
+
+describe('print resolution and base64', () => {
+  it('writes the dots per inch into a PNG, right after its header', async () => {
+    const png = await encodePng(1, 1, 1, async () => new Uint8Array([1, 2, 3, 4]));
+    const cs = chunks(withDpi(png, 256));
+    expect(cs.map((c) => c.type)).toEqual(['IHDR', 'pHYs', ...cs.slice(2, -1).map(() => 'IDAT'), 'IEND']);
+    expect(cs.every((c) => c.crcOk)).toBe(true);
+    const phys = new DataView(cs[1]!.data.buffer, cs[1]!.data.byteOffset);
+    // 256 dpi = 10 079 px per metre.
+    expect([phys.getUint32(0), phys.getUint32(4), cs[1]!.data[8]]).toEqual([10079, 10079, 1]);
+  });
+
+  it('base64 of any size, as the platform writes it', () => {
+    const bytes = new Uint8Array(100_003).map((_, i) => (i * 7) & 255);
+    expect(base64(bytes)).toBe(Buffer.from(bytes).toString('base64'));
   });
 });

@@ -27,6 +27,27 @@ export function cropIn(crop: PictureLook['crop'], w: number, h: number): { x: nu
   return { x, y, w: cw, h: ch };
 }
 
+/**
+ * `img` cut and adjusted by `look` (a copy; the picture itself if nothing changes), and where its
+ * top left lies in map px: the map's area starts where the cut does.
+ */
+export function lookedPicture(img: HTMLImageElement | HTMLCanvasElement, look?: PictureLook): { image: HTMLImageElement | HTMLCanvasElement; origin?: { x: number; y: number } } {
+  const w = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
+  const h = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
+  const cut = cropIn(look?.crop, w, h);
+  const filter = pictureFilter(look?.adjust);
+  if (!cut && !filter) return { image: img };
+  const r = cut ?? { x: 0, y: 0, w, h };
+  const c = document.createElement('canvas');
+  c.width = r.w;
+  c.height = r.h;
+  const g = c.getContext('2d');
+  if (!g) throw new Error('No 2D context for the map picture');
+  g.filter = filter || 'none';
+  g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  return { image: c, origin: { x: r.x, y: r.y } };
+}
+
 export interface MapBinding {
   /** Shows the map at `url` (no-op if unchanged), cut and adjusted by `look`. Resolves once it is set or has failed. */
   set(url: string | null, isVideo: boolean, look?: PictureLook): Promise<void>;
@@ -80,25 +101,9 @@ export function bindMap(renderer: Renderer, host: HTMLElement, onError?: (e: unk
           video = v;
           renderer.setVideo(v);
         } else {
-          const img = await loadMapImage(url);
+          const pic = lookedPicture(await loadMapImage(url), look);
           if (mine !== token) return;
-          const w = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
-          const h = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
-          const cut = cropIn(look?.crop, w, h);
-          const filter = pictureFilter(look?.adjust);
-          if (!cut && !filter) renderer.setMap(img);
-          else {
-            // A copy cut and adjusted; the map's area starts where the cut does.
-            const r = cut ?? { x: 0, y: 0, w, h };
-            const c = document.createElement('canvas');
-            c.width = r.w;
-            c.height = r.h;
-            const g = c.getContext('2d');
-            if (!g) throw new Error('No 2D context for the map picture');
-            g.filter = filter || 'none';
-            g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-            renderer.setMap(c, { x: r.x, y: r.y });
-          }
+          renderer.setMap(pic.image, pic.origin);
         }
       } catch (e) {
         if (mine === token) current = null;

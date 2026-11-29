@@ -4,8 +4,8 @@
  * movement, and sight one way only (from below, as in the app: its upper side lies left of its
  * drawing direction on the map, whose y points down); light passes it. Walls of sight only (trunks,
  * boulders) do not block movement; portcullises block movement only. Pieces of one kind that meet
- * are joined into chains and straightened within a tolerance, so a VTT gets few long walls. Map px;
- * pure.
+ * are joined into chains and straightened within a tolerance, so a VTT gets few long walls. The
+ * walls given are those of the storey exported (a scene shows only its storey's). Map px; pure.
  */
 import type { Point, Segment } from '../geometry';
 import type { Wall } from '../scene';
@@ -31,8 +31,6 @@ export const WALL_WARN_COUNT = 2000;
 export interface ExportWallOptions {
   /** How far (map px) a straightened chain may stray from its pieces. */
   readonly tolerance: number;
-  /** The storey exported; none: the map itself. */
-  readonly storey?: string;
   /** Walls (by id) that block sight only: trunks and boulders. */
   readonly sightOnly?: ReadonlySet<string>;
   /** Segments that block movement only: portcullises. */
@@ -70,7 +68,7 @@ const keyOf = (p: Point) => `${Math.round(p.x * 100)}_${Math.round(p.y * 100)}`;
 export function exportWalls(walls: readonly Wall[], opts: ExportWallOptions): { walls: ExportWall[]; tooMany: boolean } {
   const pieces: Piece[] = [];
   walls.forEach((w, index) => {
-    if ((w.storey ?? undefined) !== opts.storey || (w.x1 === w.x2 && w.y1 === w.y2)) return;
+    if (w.x1 === w.x2 && w.y1 === w.y2) return;
     pieces.push({ index, a: { x: w.x1, y: w.y1 }, b: { x: w.x2, y: w.y2 }, props: propsOf(w, !!opts.sightOnly?.has(w.id)) });
   });
   const groups = new Map<string, Piece[]>();

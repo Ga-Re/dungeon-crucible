@@ -7,7 +7,7 @@
  * six cells. Map px; pure.
  */
 import { fromCellSpace, toCellSpace, type GridConfig } from '../grid';
-import type { Point } from '../geometry';
+import type { Point, Segment } from '../geometry';
 import type { Wall } from '../scene';
 import type { Polygon } from '../poly/types';
 import { isInside } from '../poly/fog';
@@ -303,6 +303,20 @@ export function wallLineShadows(input: { lines: readonly TvWallLine[]; towers: r
   for (const t of input.towers) {
     const ring = Array.from({ length: 16 }, (_, k) => ({ x: t.x + Math.cos((k / 16) * Math.PI * 2) * towerRadius, y: t.y + Math.sin((k / 16) * Math.PI * 2) * towerRadius }));
     out.push(hull([...ring, ...ring.map((c) => ({ x: c.x + dir.x * towerLen, y: c.y + dir.y * towerLen }))]));
+  }
+  return out;
+}
+
+/**
+ * What of line pieces (`cutWallLines`, every opening cut out) blocks movement but not sight: fences
+ * and dry-stone walls – the app does not block movement, an export does (E-98).
+ */
+export function wallPieceBarriers(pieces: readonly TvWallLine[]): Segment[] {
+  const out: Segment[] = [];
+  for (const piece of pieces) {
+    const look = WALL_LINE_LOOKS[piece.style];
+    if (look.sight || piece.fortified || !look.move) continue;
+    for (let i = 0; i + 1 < piece.points.length; i++) out.push({ x1: piece.points[i]!.x, y1: piece.points[i]!.y, x2: piece.points[i + 1]!.x, y2: piece.points[i + 1]!.y });
   }
   return out;
 }

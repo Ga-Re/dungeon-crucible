@@ -450,20 +450,31 @@ function updateAssetInfo(): void {
   setAssetInfo(info);
 }
 
-const resolving = new Set<string>();
+const resolving = new Map<string, Promise<void>>();
 
 /** Finds the URLs of placed assets once (only those placed, not the whole library). */
 export function requestAssetUrls(paths: readonly string[]): void {
+  void assetUrlsFound(paths);
+}
+
+/** Resolves once the URLs of `paths` are known (or could not be found): for an export (E-98), which draws them at once. */
+export function assetUrlsFound(paths: readonly string[]): Promise<void> {
+  const waits: Promise<void>[] = [];
   for (const p of paths) {
     const known = state.assetInfo[p];
-    if (!known || known.url || resolving.has(p)) continue;
-    resolving.add(p);
-    void absolutePath(p)
-      .then(assetUrl)
-      .then((url) => setAssetUrl(p, url))
-      .catch(() => undefined)
-      .finally(() => resolving.delete(p));
+    if (!known || known.url) continue;
+    let w = resolving.get(p);
+    if (!w) {
+      w = absolutePath(p)
+        .then(assetUrl)
+        .then((url) => setAssetUrl(p, url))
+        .catch(() => undefined)
+        .finally(() => resolving.delete(p));
+      resolving.set(p, w);
+    }
+    waits.push(w);
   }
+  return Promise.all(waits).then(() => undefined);
 }
 
 function defaultsFor(relPath: string): AssetSidecar {

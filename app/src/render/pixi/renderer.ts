@@ -300,6 +300,8 @@ export interface Renderer {
    * removes it.
    */
   setTerrain(terrain: TerrainShape | null): void;
+  /** Dungeon Crucible (E-98): shows or hides the crowns over the figures – scattered and placed (an export without them). */
+  setCanopy(shown: boolean): void;
   setCamera(camera: Camera): void;
   resize(size: Size): void;
   /** Resolves after the next draw has been submitted, the terrain with its textures (for screenshots, tests and previews). */
@@ -514,7 +516,10 @@ export async function createRenderer(
         built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous, shadow: built?.shadow ?? null, flip: !!a.flip };
         builtAssets.set(a.id, built);
         const target = built;
-        void loadAssetTexture(source, a.video, a.once !== undefined).then((texture) => {
+        const loading = loadAssetTexture(source, a.video, a.once !== undefined);
+        assetLoads.add(loading);
+        void loading.finally(() => assetLoads.delete(loading));
+        void loading.then((texture) => {
           if (destroyed || builtAssets.get(a.id) !== target) return;
           if (!texture) {
             // The new picture failed: the old one must not stand in for it.
@@ -610,6 +615,8 @@ export async function createRenderer(
   const atmosphere = createAtmosphere();
   world.addChild(atmosphere.view);
   let canopyAssets: { built: BuiltAsset; x: number; y: number; r: number }[] = [];
+  /** Asset pictures still loading: `drawn` waits for them. */
+  const assetLoads = new Set<Promise<unknown>>();
   let figureSpots: { x: number; y: number; r: number }[] = [];
   /** A placed crown over a figure: see-through. */
   const fadeCrowns = () => {
@@ -1315,6 +1322,11 @@ export async function createRenderer(
       drawGrid();
       requestDraw();
     },
+    setCanopy(shown) {
+      terrain.canopy.visible = shown;
+      canopyAssetLayer.visible = shown;
+      requestDraw();
+    },
     setCamera(next) {
       camera = next;
       const resolution = labelResolution(next.zoom, options.resolution ?? 1);
@@ -1335,8 +1347,8 @@ export async function createRenderer(
     },
     drawn() {
       if (destroyed) return Promise.resolve();
-      // The terrain's textures load first: drawn means with them (the catalog preview, E-90).
-      return terrain.ready().then(
+      // The terrain's textures and the assets' pictures load first: drawn means with them (the catalog preview, E-90; the export, E-98).
+      return Promise.all([terrain.ready(), Promise.allSettled([...assetLoads])]).then(
         () =>
           new Promise<void>((resolve) => {
             if (destroyed) return resolve();

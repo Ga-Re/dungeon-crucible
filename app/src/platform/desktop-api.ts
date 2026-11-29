@@ -89,6 +89,10 @@ export type ImportResultInfo =
   | { ok: true; slug: string; library: { added: number; reused: number; renamed: number; kept: number } }
   | { ok: false; error: CampaignError };
 export type ExportResult = { ok: true; file: string; files: number } | { ok: false; error: 'insideRoot' | 'failed' };
+/** What an export of a map writes (E-98): a picture, a Universal VTT file, or a zip of named files. */
+export type SaveExportKind = 'png' | 'webp' | 'dd2vtt' | 'zip';
+export type SaveExportPayload = Uint8Array | readonly { name: string; bytes: Uint8Array }[];
+export type SaveExportResult = { ok: true; file: string } | { ok: false; error: 'invalid' | 'insideRoot' | 'failed' };
 
 /** A floating panel window's bounds in desktop coordinates (logical pixels). */
 export interface FloatBounds {
@@ -178,6 +182,8 @@ export interface DcApi {
   exportCampaignArchive(slug: string, name: string, libraryFiles: string[]): Promise<ExportResult | null>;
   /** Imports a campaign archive into the root folder (null: cancelled). */
   importCampaignArchive(): Promise<ImportResultInfo | null>;
+  /** Writes an export of a map where the DM picks in a save dialog, never inside the root folder (null: cancelled). */
+  saveExport(kind: SaveExportKind, name: string, payload: SaveExportPayload): Promise<SaveExportResult | null>;
 
   /**
    * Floating panel windows (opened by the page with `window.open('about:blank', 'dc-float:…')`).

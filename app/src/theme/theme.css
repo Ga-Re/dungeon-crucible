@@ -500,7 +500,16 @@ fieldset.plain:disabled { opacity: 0.55; }
 .asset-anchor .handle { fill: var(--accent); stroke: var(--edge); }
 .asset-light .handle { stroke: var(--edge); }
 .asset-draft { fill: none; stroke: var(--sel); }
+/* Asset-Sidecar v4 (E-96): where the scatter keeps off, the ground under it. */
+.asset-keep circle { fill: none; stroke: var(--ok); }
+.asset-keep .handle { fill: var(--ok); stroke: var(--edge); }
+.asset-ground circle { fill: color-mix(in srgb, var(--warn) 14%, transparent); stroke: var(--warn); }
+.asset-ground .handle { fill: var(--warn); stroke: var(--edge); }
+.cmd-sec { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); color: var(--fg-dim); font-family: var(--font-head); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.cmd-row.cmd-wrap { flex-wrap: wrap; }
+.cmd-row.cmd-wrap > .btn { flex: none; }
 .asset-panel { top: 52px; max-height: calc(100% - 62px); }
+.asset-panel .cmd-row { flex-wrap: wrap; }
 
 /* ---------- Assets panel in the Map Forge (DC-041) ---------- */
 .picker-kinds { margin: 6px 0; }

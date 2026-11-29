@@ -36,9 +36,16 @@ export interface RuleInput {
   readonly reseeds?: ScatterContext['reseeds'];
 }
 
-/** What nothing stands on (cells): wall lines (`thickness` in cells) with half a cell to spare, towers, paths with their hem. */
-export function keepOffOf(grid: GridConfig, walls: { readonly lines: readonly { readonly points: readonly { x: number; y: number }[]; readonly thickness: number; readonly fortified: boolean }[]; readonly towers: readonly { x: number; y: number }[] } | undefined, paths: readonly { readonly kind: PathKind; readonly points: readonly { x: number; y: number; w: number }[] }[] = []): KeepOff[] {
+/**
+ * What nothing stands on (cells): wall lines (`thickness` in cells) with half a cell to spare,
+ * towers, paths with their hem, the footprints of placed assets (map px, E-96).
+ */
+export function keepOffOf(grid: GridConfig, walls: { readonly lines: readonly { readonly points: readonly { x: number; y: number }[]; readonly thickness: number; readonly fortified: boolean }[]; readonly towers: readonly { x: number; y: number }[] } | undefined, paths: readonly { readonly kind: PathKind; readonly points: readonly { x: number; y: number; w: number }[] }[] = [], footprints: readonly { readonly x: number; readonly y: number; readonly r: number }[] = []): KeepOff[] {
   const out: KeepOff[] = [];
+  for (const f of footprints) {
+    const c = toCellSpace(grid, f);
+    out.push({ ax: c.x, ay: c.y, bx: c.x, by: c.y, r: f.r / grid.cellWidth });
+  }
   // Paths (E-95): small things keep off their width and their trampled hem (sampled lines are thinned already).
   for (const p of paths) {
     const pts = p.points.map((q) => ({ ...toCellSpace(grid, q), r: (q.w * (1 + 2 * PATH_HEM[p.kind])) / grid.cellWidth / 2 + 0.15 }));

@@ -7,6 +7,8 @@ import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
 import { derivedKeySchema, mapIntentSchema, pathSchema } from './build/intent';
+import { GROUND_CLASSES } from './build/terrain/groundTool';
+import { TERRAIN_BIOMES } from './build/terrainKeys';
 
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
@@ -221,7 +223,12 @@ export type MapSidecar = z.infer<typeof MapSidecarSchema>;
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-export const ASSET_VERSION = 3;
+/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional. */
+export const ASSET_VERSION = 4;
+
+/** Where an asset may stand (E-96): dry ground, in water, on a shore, at a cliff's top or foot, at a wall. */
+export const PLACE_ON = ['ground', 'water', 'shore', 'cliffTop', 'cliffFoot', 'wall'] as const;
+export type PlaceOn = (typeof PLACE_ON)[number];
 
 /**
  * Sidecar of a library file other than a map (E-27, DC-040): props, map pieces, textures,
@@ -276,6 +283,23 @@ export const AssetSidecarSchema = z.object({
     .optional(),
   /** How an effect plays: in a loop (switched on/off in the scene) and/or once on a click. */
   effect: z.object({ loop: z.boolean().default(true), trigger: z.boolean().default(false) }).optional(),
+  /**
+   * Where the small things the rules scatter keep off (version 4, E-96): a circle in cells like the
+   * cover mask. Not the size (`sizeCells`) nor what blocks sight (`cover`).
+   */
+  footprint: z.object({ x: z.number(), y: z.number(), r: z.number().positive() }).optional(),
+  /** The ground under it (version 4, E-96): a class in a circle (cells), soft at its edge; it moves with the asset. */
+  terrain: z.object({ ground: z.enum(GROUND_CLASSES), x: z.number(), y: z.number(), r: z.number().positive() }).optional(),
+  /** The sound it makes (version 4, E-96), like a placed sound source: heard within `radiusFt`; never on the TV. */
+  sound: z.object({ sound: soundRef, radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true) }).optional(),
+  /** How high it stands (version 4, E-96): its shadow falls this far away from the light. */
+  shadow: z.object({ heightFt: z.number().positive().max(200) }).optional(),
+  /** How much each placement varies in colour (version 4, E-96): hue in degrees, value −0.5 … 0.5, picked per placement. */
+  tint: z.object({ hue: z.tuple([z.number().min(-180), z.number().max(180)]), value: z.tuple([z.number().min(-0.5), z.number().max(0.5)]) }).optional(),
+  /** Where it may stand (version 4, E-96); none: anywhere. Placing and stamping check it. */
+  placeOn: z.array(z.enum(PLACE_ON)).min(1).optional(),
+  /** What it needs where it stands (version 4, E-96): one of these biomes, one of these ground classes, level ground. */
+  requires: z.object({ biomes: z.array(z.enum(TERRAIN_BIOMES)).optional(), grounds: z.array(z.enum(GROUND_CLASSES)).optional(), flat: z.boolean().optional() }).optional(),
 });
 export type AssetSidecar = z.infer<typeof AssetSidecarSchema>;
 

@@ -341,7 +341,9 @@ function updateAssetInfo(): void {
     info[relPath] = {
       name: a.name, kind: a.assetKind, video: /\.(webm|mp4)$/i.test(relPath), url: state.assetInfo[relPath]?.url ?? null,
       // Variants of one object belong together (V cycles through them); a group alone no longer.
-      ...(a.sizeCells ? { sizeCells: a.sizeCells } : {}), ...(objectOf(relPath) ? { group: objectOf(relPath)!.relPath } : {}), ...(a.cover ? { cover: a.cover } : {}), ...(a.light ? { light: a.light } : {}), ...(a.anchor ? { anchor: a.anchor } : {}), ...(a.door ? { door: a.door } : {}), ...(a.interior ? { interior: a.interior } : {}), // An effect never set in the editor loops.
+      ...(a.sizeCells ? { sizeCells: a.sizeCells } : {}), ...(objectOf(relPath) ? { group: objectOf(relPath)!.relPath } : {}), ...(a.cover ? { cover: a.cover } : {}), ...(a.light ? { light: a.light } : {}), ...(a.anchor ? { anchor: a.anchor } : {}), ...(a.door ? { door: a.door } : {}), ...(a.interior ? { interior: a.interior } : {}),
+      ...(a.footprint ? { footprint: a.footprint } : {}), ...(a.terrain ? { terrain: a.terrain } : {}), ...(a.sound ? { sound: a.sound } : {}), ...(a.shadow ? { shadow: a.shadow } : {}), ...(a.tint ? { tint: a.tint } : {}), ...(a.placeOn ? { placeOn: a.placeOn } : {}), ...(a.requires ? { requires: a.requires } : {}),
+      // An effect never set in the editor loops.
       ...(a.effect || a.assetKind === 'effect' ? { effect: a.effect ?? { loop: true, trigger: false } } : {}),
     };
   }

@@ -8,7 +8,7 @@
 import { mapSoundMix, type MixEntry } from '../core/sound';
 import { playLoop, setLoopVolume, stopLoop } from './audio';
 import { soundUrl } from './soundboard';
-import { emit, log, sightWalls, soundView, state, subscribe, waterSoundsOf } from './store';
+import { assetSoundsOf, emit, log, sightWalls, soundView, state, subscribe, waterSoundsOf } from './store';
 
 /** Below this a source counts as silent and is stopped. */
 const SILENT = 0.001;
@@ -23,9 +23,9 @@ let started = false;
 function currentMix(): MixEntry[] {
   const shown = state.mapSoundsMuted ? null : soundView();
   if (!shown) return [];
-  // The water's own sounds (E-72, E-93) next to the placed sources.
-  const water = waterSoundsOf(shown);
-  const scene = water.length ? { ...shown, sounds: [...shown.sounds, ...water] } : shown;
+  // The water's own sounds (E-72, E-93) and the placed assets' (E-96) next to the placed sources.
+  const extra = [...waterSoundsOf(shown), ...assetSoundsOf(shown)];
+  const scene = extra.length ? { ...shown, sounds: [...shown.sounds, ...extra] } : shown;
   const everywhere = scene.ambientOverride === 'none' ? undefined : (scene.ambientOverride ?? scene.map.ambientSound);
   // Most store changes are pointer moves: nothing to hear, nothing to compute.
   if (!scene.sounds.length && !everywhere) return [];

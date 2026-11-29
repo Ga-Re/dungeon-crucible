@@ -14,7 +14,7 @@ const round = <T extends { x: number; y: number }>(p: T | null): T => ({ ...p!, 
 describe('file', () => {
   it('a version 2 asset has no anchor', () => {
     const r = readDocument('asset', AssetSidecarSchema, JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'Barrel', assetKind: 'prop' }));
-    expect(r.ok && r.value).toMatchObject({ schemaVersion: 3 });
+    expect(r.ok && r.value).toMatchObject({ schemaVersion: 4 });
     expect(r.ok && r.value.anchor).toBeUndefined();
   });
 });

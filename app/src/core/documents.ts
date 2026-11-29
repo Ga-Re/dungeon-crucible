@@ -23,7 +23,7 @@ export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   map: 18,
   scene: 14,
   creature: 1,
-  asset: 3,
+  asset: 4,
   object: 1,
   session: 1,
 };
@@ -148,6 +148,8 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
     },
     // Version 3 adds the anchor, door and interior (E-29): none yet.
     2: (doc) => doc,
+    // Version 4 adds footprint, terrain, sound, shadow, tint, placeOn and requires (E-96): none yet.
+    3: (doc) => doc,
   },
   object: {},
   session: {},

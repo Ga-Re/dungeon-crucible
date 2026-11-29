@@ -23,6 +23,9 @@ import { rollDice, type RollResult } from '../core/rules/dice';
 import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
 import { placementCovers, placementLights } from '../core/cover';
+import { placementFits, placementFootprints, placementGrounds, placementSounds, withGroundDiscs, type SiteFacts } from '../core/assetEffects';
+import { biomeSlot, siteAt } from '../core/build/rules/scatter';
+import { resolveLocale, translate } from '../i18n/i18n';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
 import { lockedAreas } from '../core/persistence';
 import { newId, slugId } from '../core/documents';
@@ -43,7 +46,7 @@ import { History } from '../core/history';
 import { setTerrain, terrainBroken, terrainOf } from './terrain';
 import { emptyTerrain, layerView, shownStack, writeLayer, type TerrainState } from '../core/build/terrain/state';
 import { applyStroke, brushPoints, lassoPoints, snapLasso, stepAt, strokeStep, type BrushShape, type StepMode } from '../core/build/terrain/stepTool';
-import { biomeWeightsAt, brushCells, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, supportPointPx, type GroundClass } from '../core/build/terrain/groundTool';
+import { biomeWeightsAt, brushCells, GROUND_CLASSES, brushWeights, fillPoints, paintBiome, paintGround, supportPointAt, supportPointPx, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope, reliefFtAt, type ReliefMode } from '../core/build/terrain/heightTool';
 import type { TerrainBiome } from '../core/build/terrainKeys';
 import { CliffCache, cliffLines, cliffWalls, reliefLines } from '../core/build/terrain/cliffs';
@@ -68,7 +71,7 @@ import { crossingKeepOff, crossingQuad, fitCrossing, onCrossing, openCliffs, pro
 import type { CrossingShape } from '../render/pixi/crossingLayer';
 import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
-import { explainRule, keepOffOf, objectsOver, RuleCache, scatterSightWalls, type RuleExplained } from '../core/build/rules/derive';
+import { explainRule, fieldsGetter, keepOffOf, objectsOver, RuleCache, scatterSightWalls, type RuleExplained } from '../core/build/rules/derive';
 import { applyOverrides, hasOverrides, orphanedOverrides, type ObjectOverrides } from '../core/build/rules/overrides';
 import { builtinObjectInfo } from './builtinObjects';
 import { BUILTIN_OBJECT, builtinObjectOf, objectGroupOf, OBJECT_GROUPS, SCATTER_ASSETS } from '../core/build/rules/assets';
@@ -2890,7 +2893,8 @@ export function copySelection(): boolean {
   const inside = (p: Point) => isInside(shape, [p.x, p.y]);
   const here = (el: { storey?: string; layer?: string }) => (el.storey ?? null) === (sc.map.storey ?? null) && editableInForge(el);
   const terrain = ownTerrain();
-  const raster = terrain ? copyRaster(shownTerrain(sc, terrain), terrain.biomePalette, grid, shape, anchor) : null;
+  // What is painted, not what placed things lay over it: they come along themselves.
+  const raster = terrain ? copyRaster(layeredTerrain(sc, terrain), terrain.biomePalette, grid, shape, anchor) : null;
   const intent = sc.map.intent ?? {};
   // Lines cut at the selection's edge: each piece its own line; a closed line wholly inside stays whole.
   const wallLines: WallLine[] = [];
@@ -4318,6 +4322,14 @@ export interface AssetInfo {
   anchor?: AssetSidecar['anchor'];
   door?: AssetSidecar['door'];
   interior?: AssetSidecar['interior'];
+  /** What Asset-Sidecar v4 adds (E-96). */
+  footprint?: AssetSidecar['footprint'];
+  terrain?: AssetSidecar['terrain'];
+  sound?: AssetSidecar['sound'];
+  shadow?: AssetSidecar['shadow'];
+  tint?: AssetSidecar['tint'];
+  placeOn?: AssetSidecar['placeOn'];
+  requires?: AssetSidecar['requires'];
 }
 
 export function setAssetInfo(info: Record<string, AssetInfo>): void {
@@ -4480,13 +4492,38 @@ function terrainView(scene: Scene): { stack: string; activeLayers: string[] } {
  */
 const shownMemo = new WeakMap<TerrainState, Map<string, ReadonlyMap<string, RasterBlock>>>();
 
-function shownTerrain(scene: Scene, terrain: TerrainState): ReadonlyMap<string, RasterBlock> {
+/** The blocks of `terrain` with the layers `scene` shows – what is painted, as copying takes it. */
+function layeredTerrain(scene: Scene, terrain: TerrainState): ReadonlyMap<string, RasterBlock> {
   const v = terrainView(scene);
   const key = JSON.stringify(v);
   let views = shownMemo.get(terrain);
   if (!views) shownMemo.set(terrain, (views = new Map()));
   let blocks = views.get(key);
   if (!blocks) views.set(key, (blocks = shownStack(terrain, v.stack, v.activeLayers)));
+  return blocks;
+}
+
+/**
+ * What lies over the painted blocks, by them: the ground placed assets bring (E-96), a few views
+ * at a time (the DM's and the TV's scene may differ in their own assets).
+ */
+const derivedMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, Map<string, ReadonlyMap<string, RasterBlock>>>();
+const DERIVED_KEPT = 4;
+
+/** The blocks `scene` shows: painted with its layers, then the ground of its placed assets (E-96). */
+function shownTerrain(scene: Scene, terrain: TerrainState): ReadonlyMap<string, RasterBlock> {
+  const layered = layeredTerrain(scene, terrain);
+  const grounds = placementGrounds(allPlacements(scene), state.assetInfo, scene.map.grid);
+  if (!grounds.length) return layered;
+  const key = JSON.stringify(grounds);
+  let kept = derivedMemo.get(layered);
+  if (!kept) derivedMemo.set(layered, (kept = new Map()));
+  let blocks = kept.get(key);
+  if (!blocks) {
+    blocks = withGroundDiscs(layered, grounds, scene.map.grid);
+    if (kept.size >= DERIVED_KEPT) kept.delete(kept.keys().next().value!);
+    kept.set(key, blocks);
+  }
   return blocks;
 }
 
@@ -4600,9 +4637,20 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     ...floorShapes(sc, terrain),
     ...flowShapes(sc),
     ...crossingShapes(sc, terrain),
+    ...footprintShapes(sc),
     area: mapArea(sc),
     overPicture: !sc.map.drawn,
   };
+}
+
+/** Where the placed assets `sc` shows keep the scatter off (E-96; map px). */
+function footprintsOf(sc: Scene): { x: number; y: number; r: number }[] {
+  return placementFootprints(allPlacements(sc), state.assetInfo, sc.map.grid);
+}
+
+function footprintShapes(sc: Scene): Pick<TerrainShape, 'footprints'> {
+  const footprints = footprintsOf(sc);
+  return footprints.length ? { footprints } : {};
 }
 
 /** The crossings `sc` shows of `terrain`, for drawing (E-95). */
@@ -4692,13 +4740,14 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   const areas = scatterAreaShapes(scene);
   const overrides = objectOverridesOf(scene);
   const crossings = crossingShapesOf(scene, terrain);
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings]);
+  const footprints = footprintsOf(scene);
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings, footprints]);
   const hit = scatterMemo.get(blocks);
   if (hit?.look === look) return hit;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)]), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)], footprints), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
   const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
@@ -4904,10 +4953,17 @@ function setEditableAssets(list: MapAssetPlacement[]): void {
 export function placeAsset(assetPath: string, p: Point, how: { rotation?: number; scale?: number; snap?: boolean } = {}): string | null {
   // A sound is placed as a sound source (E-37).
   if (isSoundRef(assetPath)) return addSound(how.snap ?? state.snap ? snapPoint(p) : p, assetPath);
-  checkpoint();
-  const id = freshId('asset');
   const scale = how.scale ?? 1;
   const at = placedAt({ assetPath, scale, rotation: how.rotation ?? 0 }, p, how.snap ?? state.snap);
+  // Where it may stand and what it needs there (E-96): the place it would stand on is checked.
+  const info = state.assetInfo[assetPath];
+  if (info && !fitsAt(info, at)) {
+    log('log.assetDoesNotFit', { name: info.name, needs: fitNeeds(info) });
+    emit();
+    return null;
+  }
+  checkpoint('history.placeAsset');
+  const id = freshId('asset');
   editableAssets().push({ id, assetPath, x: at.x, y: at.y, rotation: at.rotation, scale, ...onCurrentLayer() });
   state.selectedAssetId = id;
   state.selectedWallIds = [];
@@ -4920,6 +4976,66 @@ export function placeAsset(assetPath: string, p: Point, how: { rotation?: number
   recomputeVision();
   emit();
   return id;
+}
+
+/**
+ * What the place at `p` (map px) offers an asset (E-96), read from the terrain shown: water, a
+ * shore or cliff within a cell, a wall line within half a cell, the biome, the ground painted,
+ * the slope. None without terrain: there nothing is checked.
+ */
+function siteFactsAt(p: Point): SiteFacts | null {
+  const t = ownTerrain();
+  const sc = state.scene;
+  if (!t) return null;
+  const grid = sc.map.grid;
+  const blocks = shownTerrain(sc, t);
+  const view = JSON.stringify(terrainView(sc));
+  let cache = scatterCaches.get(view);
+  if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
+  const c = toCellSpace(grid, p);
+  const site = siteAt({ blocks, fieldsOf: fieldsGetter({ blocks, grid, palette: t.biomePalette, stepFt: t.stepFt, rockGround: rockOf(sc).rockGround, seed: 1 }, cache) }, c.x, c.y);
+  const f = site.fields;
+  const o = site.o;
+  const water = !!site.block && site.block.planes.water[o]! >= WATER_ON;
+  const cls = site.block && site.block.planes.ground1Weight[o]! >= 128 ? GROUND_CLASSES[site.block.planes.ground1Class[o]! - 1] : undefined;
+  const reach = grid.cellWidth;
+  const nearWall = (sc.map.intent?.wallLines ?? []).some((l) => (l.storey ?? undefined) === sc.map.storey && l.points.some((q, i) => {
+    const r = q;
+    const b = l.points[(i + 1) % l.points.length]!;
+    if (i === l.points.length - 1 && !l.closed) return false;
+    return segmentDistance(p, r, b) <= (l.thickness / 2 + 0.5) * reach;
+  })) || sc.walls.some((w) => w.kind !== 'cliff' && segmentDistance(p, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }) <= reach / 2);
+  return {
+    water,
+    shore: !water && f.distWater[o]! <= 1,
+    cliffTop: f.distCliffTop[o]! <= 1,
+    cliffFoot: f.distCliffFoot[o]! <= 1,
+    wall: nearWall,
+    biome: t.biomePalette[biomeSlot(site)] ?? null,
+    ground: cls ?? null,
+    slope: f.slope[o]!,
+  };
+}
+
+/** Whether an asset may stand at `p` (E-96); without terrain, or asking nothing, anywhere. */
+function fitsAt(info: Pick<AssetInfo, 'placeOn' | 'requires'>, p: Point): boolean {
+  if (!info.placeOn && !info.requires) return true;
+  const facts = siteFactsAt(p);
+  return !facts || placementFits(info, facts);
+}
+
+/** What an asset needs where it stands, in words (E-96): for the message when it does not fit. */
+function fitNeeds(info: Pick<AssetInfo, 'placeOn' | 'requires'>): string {
+  const locale = resolveLocale('system');
+  const t = (key: MessageKey) => translate(locale, key);
+  const or = t('fit.or');
+  const parts: string[] = [];
+  if (info.placeOn) parts.push(info.placeOn.map((x) => t(`placeOn.${x}` as MessageKey)).join(or));
+  const r = info.requires;
+  if (r?.biomes?.length) parts.push(translate(locale, 'fit.biome', { list: r.biomes.map((b) => t(`terrain.biome.${b}` as MessageKey)).join(or) }));
+  if (r?.grounds?.length) parts.push(translate(locale, 'fit.ground', { list: r.grounds.map((g) => t(`terrain.class.${g}` as MessageKey)).join(or) }));
+  if (r?.flat) parts.push(t('fit.flat'));
+  return parts.join(', ');
 }
 
 /* ---------- Placing mode (E-31, DC-116) ---------- */
@@ -6186,6 +6302,11 @@ export function setMapSoundsMuted(muted: boolean): void {
  * brooks, lakes – worked out from its terrain (the TV's scene: the TV's map) and kept while its
  * blocks and settings stay. Scenes regulate them with DC-134.
  */
+/** The sounds the placed assets `scene` shows make (E-96): sources by placement (`<id>:sound`), never on the TV. */
+export function assetSoundsOf(scene: Scene): readonly SoundSource[] {
+  return placementSounds(allPlacements(scene), state.assetInfo);
+}
+
 export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
   const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
   if (!terrain) return [];
@@ -6595,7 +6716,8 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     lights: tv.lights,
     // Only the scene's shown placements: assets it hides never reach the TV.
     // Houses as switched in the scene (E-29); the TV never sees through a roof.
-    assets: assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }),
+    assets: assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }, tv.scene.map.lightAngle),
+    footprints: footprintsOf(tv.scene),
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     raster,

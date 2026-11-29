@@ -47,4 +47,7 @@ export const SCATTER_ASSETS: readonly (ScatterAsset & { readonly sight?: number 
   { id: 'decal-moss', tags: ['decal', 'moss'], cells: 1.8 },
   { id: 'decal-leaves', tags: ['decal', 'leaves'], cells: 1.8 },
   { id: 'decal-puddle', tags: ['decal', 'puddle'], cells: 1.2 },
+  // A cave mouth (E-94): on cliffs at entrances to undergrounds, and placeable by hand.
+  { id: 'cave-mouth', tags: ['cave-mouth'], cells: 2 },
+  { id: 'cave-mouth-earth', tags: ['cave-mouth', 'earth'], cells: 1.6 },
 ];

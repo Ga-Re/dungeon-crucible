@@ -76,6 +76,8 @@ export interface TerrainShape {
   readonly waterLevels?: readonly WaterLevel[];
   /** Arrows for the flow on flat ground (E-93): the DM's of the storey, the TV's those it may know. */
   readonly flowHints?: readonly FlowHintAt[];
+  /** Cave mouths on cliffs (E-94): entrances to undergrounds the viewer may know (map px, width). */
+  readonly caveMouths?: readonly { readonly x: number; readonly y: number; readonly width: number }[];
   /** Kinds and levels of water bodies set by hand (E-93): the DM's; the TV has them in `waterLevels`. */
   readonly waterSettings?: readonly WaterSettingAt[];
   /** The ground's area (map px): the map's. */
@@ -244,6 +246,40 @@ function biomeSlots(biomes: readonly number[][], palette: readonly (TerrainBiome
   return [0, 1, 2, 3].filter((k) => totals[k]! > 0 && palette[k] && textures.has(palette[k]!)).sort((a, b) => totals[b]! - totals[a]!);
 }
 
+/** Cliff materials whose cave mouth is dug in earth. */
+const EARTHY: ReadonlySet<CliffMaterial> = new Set(['earth', 'clay', 'peat']);
+
+/** How far (cells) from an entrance's middle a cliff's top edge may lie for its cave mouth. */
+const MOUTH_REACH = 2;
+
+/**
+ * Cave mouths (E-94, Teil B §11.5 „Höhleneingang“): at the cliff top edge nearest to each entrance
+ * (within `MOUTH_REACH`), a cave opening down the face, as wide as the entrance, as high as the face.
+ */
+function caveMouthObjects(mouths: readonly { x: number; y: number; width: number }[], runs: readonly { points: readonly Pt[]; closed: boolean; width: number; earthy: boolean }[], cell: number): Placed[] {
+  const out: Placed[] = [];
+  for (const m of mouths) {
+    let best: { p: Pt; down: Pt; band: number; d: number; earthy: boolean } | null = null;
+    for (const r of runs) {
+      const pts = r.closed ? [...r.points, r.points[0]!] : r.points;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (!len) continue;
+        const t = Math.max(0, Math.min(1, ((m.x - a.x) * (b.x - a.x) + (m.y - a.y) * (b.y - a.y)) / (len * len)));
+        const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        const d = Math.hypot(p.x - m.x, p.y - m.y);
+        if (d <= MOUTH_REACH * cell && (!best || d < best.d)) best = { p, down: { x: -(b.y - a.y) / len, y: (b.x - a.x) / len }, band: r.width, d, earthy: r.earthy };
+      }
+    }
+    if (!best) continue;
+    const rotation = (Math.atan2(best.down.y, best.down.x) * 180) / Math.PI - 90;
+    out.push({ key: `cave:${Math.round(m.x)}_${Math.round(m.y)}`, rule: 'cave-mouth', group: 'stones', layer: 'small', asset: best.earthy ? 'cave-mouth-earth' : 'cave-mouth', x: best.p.x, y: best.p.y, size: Math.max(cell, m.width), rotation, canopy: false, hang: { length: best.band } });
+  }
+  return out;
+}
+
 /** How a natural face juts out and recedes along its line. */
 function wanderOf(cell: number): (p: Pt) => number {
   return (p) => 1 + WIDTH_WANDER * noise2(p.x / (cell * 0.9), p.y / (cell * 0.9), 17);
@@ -267,7 +303,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -445,16 +481,16 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   /** The objects along the cliffs shown (E-94), kept while the lines and the rules' blocks stay. */
   let cliffObjectsKept: { lines: readonly PlannedLine[]; blocks: unknown; look: string; objects: readonly Placed[] } | null = null;
   const withCliffObjects = (s: TerrainShape, rules: RuleInput, byBlock: Map<string, readonly Placed[]>): Map<string, readonly Placed[]> => {
-    const look = JSON.stringify([s.perspective, s.stepFt, s.grid, lookOfRules(rules)]);
+    const look = JSON.stringify([s.perspective, s.stepFt, s.grid, lookOfRules(rules), s.caveMouths ?? null]);
     if (!cliffObjectsKept || cliffObjectsKept.lines !== shownLines || cliffObjectsKept.blocks !== rules.blocks || cliffObjectsKept.look !== look) {
       const cell = s.grid.cellWidth;
       const runs = shownLines.flatMap((l) => {
         const main = l.order[0];
         if (!main) return [];
-        return [{ points: l.line.points, closed: l.line.closed, dropFt: l.dropFt, width: faceOf(l.dropFt, main, s.perspective, cell).width }];
+        return [{ points: l.line.points, closed: l.line.closed, dropFt: l.dropFt, width: faceOf(l.dropFt, main, s.perspective, cell).width, earthy: EARTHY.has(main) }];
       });
       const a = s.area;
-      const objects = cliffRuleObjects(rules, ruleCache, runs).filter((o) => o.x >= a.x && o.y >= a.y && o.x <= a.x + a.width && o.y <= a.y + a.height);
+      const objects = [...cliffRuleObjects(rules, ruleCache, runs), ...caveMouthObjects(s.caveMouths ?? [], runs, cell)].filter((o) => o.x >= a.x && o.y >= a.y && o.x <= a.x + a.width && o.y <= a.y + a.height);
       cliffObjectsKept = { lines: shownLines, blocks: rules.blocks, look, objects };
     }
     byBlock.set('cliffs', cliffObjectsKept.objects);

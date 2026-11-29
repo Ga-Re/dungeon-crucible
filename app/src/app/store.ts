@@ -3253,11 +3253,34 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
   };
 }
 
+/**
+ * The entrances to undergrounds on the map itself in `sc` (E-94): where a cave mouth would show on a
+ * cliff – the middle of each entrance's area, its narrower side as the width –, whether secret and
+ * found. None on a storey.
+ */
+function caveEntrancesOf(sc: Scene): NonNullable<ProjectionOptions['entrances']> {
+  const m = sc.map;
+  if (m.storey) return [];
+  return (m.intent?.undergrounds ?? [])
+    .filter((ug) => undergroundOf(m.storeys ?? [], m.intent?.undergrounds ?? [], ug.storey))
+    .flatMap((ug) => ug.entrances)
+    .map((e) => {
+      const xs = e.area.outer.map(([x]) => x);
+      const ys = e.area.outer.map(([, y]) => y);
+      const w = Math.max(...xs) - Math.min(...xs);
+      const h = Math.max(...ys) - Math.min(...ys);
+      return { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, width: Math.max(m.grid.cellWidth, Math.min(w, h)), secret: e.secret, found: !!sc.openingsOpen[`${e.id}:found`] };
+    });
+}
+
 /** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
-function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings'> {
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths'> {
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
+  // A secret entrance not found shows no mouth, as a secret door shows none.
+  const mouths = caveEntrancesOf(sc).filter((e) => !e.secret || e.found);
   return {
+    ...(mouths.length ? { caveMouths: mouths.map((e) => ({ x: e.x, y: e.y, width: e.width })) } : {}),
     ...(hints.length ? { flowHints: hints.map((h) => ({ x: h.x, y: h.y, angle: h.angle })) } : {}),
     ...(settings.length ? { waterSettings: settings.map((e) => ({ x: e.x, y: e.y, ...(e.kind ? { kind: e.kind } : {}), ...(e.levelFt !== undefined ? { levelFt: e.levelFt } : {}) })) } : {}),
   };
@@ -5131,6 +5154,7 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     raster,
     structures: tvStructuresOf(tv.scene),
     water: tvWaterOf(tv.scene),
+    entrances: caveEntrancesOf(tv.scene),
   });
 }
 

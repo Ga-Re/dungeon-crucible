@@ -288,6 +288,22 @@ describe('player projection (fail-closed)', () => {
     expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), water: [lake] }).map.water).toEqual([]);
   });
 
+  it('cave mouths (E-94): only of entrances not secret or found, explored, outside undiscovered secret areas, without ids', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
+    const entrances = [
+      { x: 100, y: 100, width: 140, secret: false, found: false },
+      { x: 200, y: 200, width: 140, secret: true, found: false },
+      { x: 300, y: 300, width: 140, secret: true, found: true },
+      { x: 900, y: 900, width: 140, secret: false, found: false },
+    ];
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances });
+    expect(frame.map.caveMouths).toEqual([{ x: 100, y: 100, width: 140 }, { x: 300, y: 300, width: 140 }]);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+    scene.zones = [...scene.zones, { id: 'z-secret', name: 'S', shape: [rectPolygon(50, 50, 150, 150)], secret: true, discovered: false } as (typeof scene.zones)[number]];
+    expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances }).map.caveMouths).toEqual([{ x: 300, y: 300, width: 140 }]);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

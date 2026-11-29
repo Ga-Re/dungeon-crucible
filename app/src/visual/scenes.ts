@@ -35,6 +35,8 @@ export interface VisualScene {
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
   readonly openingState?: Readonly<Record<string, boolean>>;
+  /** Cave mouths (E-94): entrances at cliffs, map px. */
+  readonly caveMouths?: readonly { readonly x: number; readonly y: number; readonly width: number }[];
   /** Kinds of water bodies set by hand (E-93): map px. */
   readonly waterSettings?: readonly { readonly x: number; readonly y: number; readonly kind?: WaterKind; readonly levelFt?: number }[];
   /** Arrows for the flow on flat ground (E-93): map px, degrees. */
@@ -202,6 +204,8 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'water-winter': () => small(ponds('winter')),
   // What the rules scatter in Gemäßigt (E-94): a meadow with a pond and a hill, far and at play zoom.
   'cliff-plants': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 7 * CELL, zoom: 512 / (5 * CELL), rotation: 0 } }),
+  // A cave mouth (E-94) where an entrance meets the 40 ft plateau's southern cliff.
+  'cave-mouth': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 6 * CELL, centerY: 12 * CELL, zoom: 512 / (5 * CELL), rotation: 0 }, caveMouths: [{ x: 6 * CELL, y: 11.9 * CELL, width: 1.6 * CELL }] }),
   'meadow': () => small(waters()),
   'meadow-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 7 * CELL, centerY: 9 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
   // Wall lines (E-92): every style, a castle wall with towers.

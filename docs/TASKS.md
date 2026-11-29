@@ -1563,6 +1563,16 @@ Branch: `feature/procedural-forge-phase-0`.
   (`builtin:object/<id>`, Assets-Panel „Eingebaute Objekte“), von Hand gesetzt wirken sie wie gestreute (Sicht am
   Stamm, Krone über den Figuren, auch am TV). Geprüft: 1036 Tests, Build, 29 Bildvergleiche, echte App. Offen: Test
   mit echten TV-Blöcken, Bench am TV (Streuung kostet etwa 17 ms je Block beim Neuberechnen).
+  ◐ **b)** Regeln an Klippen und Ufern: neue Regeltypen `hanging` (Efeu, Farn, Wurzeln von der Kante über die Klippenfläche,
+  so weit wie die Regel vom Anteil der Höhe sagt) und `talus` (Steine jenseits des Fußes, weiter draußen kleiner) entlang
+  der gezeichneten Klippenlinien, je Stützpunkt verschlüsselt; Decal-Ebene (Moosflecken, Laub in Mulden, Pfützen) flach
+  unter allem; Schilf und Rohrkolben am Ufer. Gestreutes steht nicht auf dem Klippenband und nicht auf der Kante (aus
+  den Stufen gelesen; DM 2026-11-29: diese Abweichung von „nur lokale Felder“ passt). Ufer-Saum je Punkt nach den Biomen
+  dort gemischt, Breite aus dem Regel-Paket (`shore`). **Höhleneingang** (DM 2026-11-29: beides): an einem
+  Untergrund-Eingang nahe einer Klippe zeigt das Band eine Höhlenöffnung (Fels oder Erde nach Material) – ein geheimer
+  erst, wenn gefunden; der TV bekommt nur Öffnungen erkundeter, nicht geheimer oder gefundener Eingänge (Frame
+  `caveMouths`, Projektionstest) –, und als eingebautes Objekt von Hand. 10 Bilder mit Higgsfield. Geprüft: 1039 Tests,
+  Build, 31 Bildvergleiche, echte App. Offen: Abnahme durch den DM.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

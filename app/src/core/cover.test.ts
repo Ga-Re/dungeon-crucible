@@ -122,7 +122,8 @@ describe('cover stays fast (review)', () => {
     const withMasks = Math.min(...maskTimes);
     // About 12× here (120 ms against 10 ms); the old way was about 60× (600 ms).
     expect(withMasks / plain).toBeLessThan(30);
-  });
+    // Its sixteen sight runs take seconds on a slow CI machine: only the ratio is judged, not how long it took.
+  }, 30_000);
 });
 
 describe('figures inside a mask (DM decision 2026-11-25)', () => {

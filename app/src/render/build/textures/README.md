@@ -81,3 +81,6 @@ The seven crossing pictures (E-95, DC-132b) were generated the same way on 2026-
 stairs, wood and stone bridge decks, a jetty, a ford) seen from above, made seamless along their length offline and
 scaled to 1024 × 256 WebP; the ladder on a plain white background (a second time, the first had numbers on it), cut
 out offline and made seamless the same way.
+The five objects of the shipped prefabs (E-96, DC-133b: campfire, well, woodpile, standing stone, bedroll) were
+generated the same way on 2026-11-29 (Seedream 5.5, 2k, on a plain white background; campfire and woodpile a second
+time for a view from above) and cut out offline like the scatter objects.

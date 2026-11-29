@@ -3,6 +3,7 @@
  * Dungeon-Manager (see-through fog for the DM); DM overlays are a 2D canvas on top. "Player
  * view" shows the table's frame with the table's own view component.
  */
+import { instanceAssets } from '../core/prefab';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Point } from '../core/geometry';
 import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
@@ -18,6 +19,8 @@ import { SourceCommandPanel } from './SourceCommandPanel';
 import { DetailCommandPanel } from './DetailCommandPanel';
 import { PathCommandPanel } from './PathCommandPanel';
 import { CrossingCommandPanel } from './CrossingCommandPanel';
+import { PasteCommandPanel } from './PasteCommandPanel';
+import { SavePrefabPanel } from './SavePrefabPanel';
 import { supportPointPx } from '../core/build/terrain/groundTool';
 import type { River } from '../core/build/terrain/river';
 import type { GridConfig } from '../core/grid';
@@ -58,7 +61,7 @@ import {
   type AppState, addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dismissSceneAsk, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  editableHere, shownInForge, activateAsset, placeHere, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
+  editableHere, shownInForge, activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
   roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
@@ -69,6 +72,7 @@ import {
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
   acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
+  clearSelection, beginStamp, moveStamp, endStamp, isPrefabPath, setPlacing, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -85,7 +89,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing', selection: 'hint.selection', paste: 'hint.paste',
 };
 
 type Drag =
@@ -103,6 +107,7 @@ type Drag =
   | { kind: 'path-draw'; path: Point[]; moved: boolean }
   | { kind: 'path-node'; node: number; handle: boolean; moved: boolean }
   | { kind: 'crossing-draw'; a: Point; b: Point }
+  | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
   /** "Objekt" (E-94): the selected scattered object dragged. */
   | { kind: 'scatter-move'; moved: boolean }
   | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
@@ -111,6 +116,8 @@ type Drag =
   | { kind: 'area-corner'; at: VertexRef }
   | { kind: 'wall-ends'; ends: WallEnd[]; to: Point; moved: boolean }
   | { kind: 'asset-move'; id: string; ox: number; oy: number; moved: boolean; activate?: boolean }
+  | { kind: 'prefab-move'; id: string; ox: number; oy: number; moved: boolean }
+  | { kind: 'stamp' }
   | { kind: 'asset-turn'; id: string; pivot: Point; from: number; start: number; moved: boolean }
   /** A sound source (E-37): moved, or its radius dragged at the handle on its edge. */
   | { kind: 'sound-move'; id: string; ox: number; oy: number; moved: boolean }
@@ -247,7 +254,8 @@ function DmMap() {
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
       // The Map Forge leaves out layers hidden in the editor.
-      const placements = allPlacements(sc).filter((a) => state.ws !== 'forge' || shownInForge(a));
+      // Prefab instances bring theirs (E-96).
+      const placements = shownPlacements(sc).filter((a) => state.ws !== 'forge' || shownInForge(a));
       // Houses (E-29): in a scene as switched there, the DM seeing through roofs if set; the Map Forge shows outsides.
       const inScene = state.layer !== 'map';
       const drawn = drawnPlacements(placements, state.assetInfo, inScene ? sc.interiorsOn : {}, inScene && state.roofsSeeThrough);
@@ -255,11 +263,15 @@ function DmMap() {
       const inner = placements.flatMap((a) => state.assetInfo[a.assetPath]?.interior?.asset ?? []);
       // The placing mode's preview (DC-116): see-through, above the rest – in this window only.
       const pl = state.placing;
-      const ghost = pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, alpha: 0.55 }] : [];
+      // A prefab (E-96) shows the assets its instance would bring there.
+      const placingPf = placingPrefab();
+      const ghost = placingPf
+        ? instanceAssets(placingPf.prefab, placingPf.placement, sc.map.grid).map((a) => ({ ...a, id: `__placing-${a.id}`, alpha: 0.55 }))
+        : pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, ...(pl.next.flip ? { flip: true } : {}), alpha: 0.55 }] : [];
       requestAssetUrls([...new Set([...placements.map((a) => a.assetPath), ...inner, ...ghost.map((g) => g.assetPath)])]);
       // In a scene, effects follow its state (switched off, played once); the Map Forge shows all.
       // Stairs on this storey first (E-44), then the placed assets.
-      r.setAssets([...stairShapes(stairsOn(sc.map.stairs ?? [], sc.map.storey ?? '')), ...assetShapes([...drawn, ...ghost], state.assetInfo, sc.map.grid, inScene ? { effectsOn: sc.effectsOn, runs: state.effectRuns } : undefined)]);
+      r.setAssets([...stairShapes(stairsOn(sc.map.stairs ?? [], sc.map.storey ?? '')), ...assetShapes([...drawn, ...ghost], state.assetInfo, sc.map.grid, inScene ? { effectsOn: sc.effectsOn, runs: state.effectRuns } : undefined, sc.map.lightAngle)]);
       const active = state.ws === 'play' ? initiativeOrder()[state.turn]?.id : undefined;
       r.setTokens(
         sc.tokens.map((k): TokenShape => ({
@@ -377,6 +389,13 @@ function DmMap() {
           if (state.selectedPath) selectPath(null);
           else endPathCommand();
           return;
+        } else if (state.pasteCommand && !drag.current) {
+          endPasteCommand();
+          return;
+        } else if (state.selectionCommand && !drag.current) {
+          if (selectionNow()) clearSelection();
+          else setTool('select');
+          return;
         } else if (state.crossingCommand && !drag.current) {
           if (state.selectedCrossing) selectCrossing(null);
           else endCrossingCommand();
@@ -430,6 +449,7 @@ function DmMap() {
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
         else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
+        else if (state.selectedPrefab) deletePrefab(state.selectedPrefab);
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
         else if (state.selectedStairId) removeStair(state.selectedStairId);
         else if (state.selectedEntrance) removeEntrance(state.selectedEntrance);
@@ -443,6 +463,21 @@ function DmMap() {
         else if (e.key === '+' || e.key === '=') scalePlacedAsset(sel, 1.25);
         else if (e.key === '-') scalePlacedAsset(sel, 0.8);
         else if (k === 'v') cycleAssetVariant(sel);
+        else if (k === 'f') flipPlacedAsset(sel);
+      }
+      // The placing mode, the Stempel (E-96): R / Shift+R turn what comes next, F mirrors it.
+      if (state.placing && !e.metaKey && !e.ctrlKey && !isSoundRef(state.placing.path)) {
+        const k = e.key.toLowerCase();
+        const step = isPrefabPath(state.placing.path) ? 90 : ROTATE_STEP;
+        if (k === 'r') setPlacing({ randomRotation: false, rotation: (((state.placeOptions.rotation + (e.shiftKey ? -step : step)) % 360) + 360) % 360 });
+        else if (k === 'f') setPlacing({ randomFlip: false, flip: !state.placeOptions.flip });
+      }
+      // A selected prefab instance (E-96): R / Shift+R a quarter turn, F mirrors it.
+      const pf = state.selectedPrefab;
+      if (pf && !sel && !e.metaKey && !e.ctrlKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'r') turnPrefab(pf, e.shiftKey);
+        else if (k === 'f') flipPrefab(pf);
       }
       // A selected scattered object (E-94): V its next variant.
       if (state.selectedScatter && !sel && e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey) cycleScatterVariant();
@@ -495,6 +530,8 @@ function DmMap() {
       pathEdit: state.ws === 'forge' ? pathEditMarks() : null,
       pathDraft: d?.kind === 'path-draw' && d.moved ? d.path : null,
       crossings: crossingOverlay(d?.kind === 'crossing-draw' ? d : null),
+      prefabs: prefabMarks(),
+      selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
       detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
@@ -649,10 +686,14 @@ function DmMap() {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = toWorld(e);
     const r = glRef.current!.getBoundingClientRect();
-    // The placing mode (DC-116): a click places, a right click ends it; the middle button still pans.
+    // The placing mode (DC-116): a click places, dragging stamps a stroke (E-96), a right click ends
+    // it; the middle button still pans.
     if (state.placing && !space.current && e.button !== 1) {
       if (e.button === 2) stopPlacing();
-      else placeHere(p);
+      else {
+        beginStamp(p);
+        drag.current = { kind: 'stamp' };
+      }
       return;
     }
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
@@ -660,7 +701,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow' && state.tool !== 'detail') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow' && state.tool !== 'detail' && state.tool !== 'selection') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -701,6 +742,14 @@ function DmMap() {
         drag.current = { kind: 'path-draw', path: [p], moved: false };
         return;
       }
+      case 'selection':
+        // "Auswahl" (E-96): an area or a lasso; Shift adds to the selection, Alt takes from it.
+        drag.current = { kind: 'select-area', a: p, b: p, path: [p], mode: e.shiftKey ? 'add' : e.altKey ? 'subtract' : 'replace' };
+        return;
+      case 'paste':
+        // "Einfügen" (E-96): a click puts the copy down where its ghost is.
+        pasteAt(p);
+        return;
       case 'crossing': {
         // "Übergang" (E-95): a proposal clicked is taken; a crossing clicked selected; else one dragged from end to end.
         if (acceptProposalAt(p)) return;
@@ -882,6 +931,15 @@ function DmMap() {
             return;
           }
           selectPlacedAsset(null);
+          // A prefab instance (E-96): selected and dragged as a whole.
+          const instance = state.ws === 'forge' ? prefabAt(p) : null;
+          if (instance) {
+            selectPrefab(instance);
+            const pf = state.scene.map.intent!.prefabs!.find((x) => x.id === instance)!;
+            drag.current = { kind: 'prefab-move', id: instance, ox: pf.x - p.x, oy: pf.y - p.y, moved: false };
+            return;
+          }
+          if (state.selectedPrefab) selectPrefab(null);
           // Stairs (E-44): after everything that may stand on them, before the area they lie in.
           const st = stairUnder(p);
           if (st) {
@@ -985,8 +1043,12 @@ function DmMap() {
     // The ground palette shows the biome under the pointer (E-88).
     if (state.tool === 'terrain' && state.terrainCommand && state.terrainCommand.tool !== 'step') hoverTerrainBiome(p);
     // The placing mode's preview follows the pointer (not while panning).
-    if (state.placing && d?.kind !== 'pan') previewPlacing(p);
+    if (state.placing && d?.kind !== 'pan' && d?.kind !== 'stamp') previewPlacing(p);
     if (!d) return;
+    if (d.kind === 'stamp') {
+      moveStamp(p);
+      return;
+    }
     if (d.kind === 'pan') {
       const r = glRef.current!.getBoundingClientRect();
       view.current = { ...view.current, x: d.vx + e.clientX - r.left - d.sx, y: d.vy + e.clientY - r.top - d.sy };
@@ -1005,6 +1067,10 @@ function DmMap() {
       if (!d.moved) checkpoint();
       d.moved = true;
       moveAssetTo(d.id, { x: p.x + d.ox, y: p.y + d.oy }, false);
+    } else if (d.kind === 'prefab-move') {
+      if (!d.moved) checkpoint('history.movePrefab');
+      d.moved = true;
+      movePrefabTo(d.id, { x: p.x + d.ox, y: p.y + d.oy });
     } else if (d.kind === 'crop' || d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
       d.b = p;
     } else if (d.kind === 'leak-figure') {
@@ -1039,6 +1105,10 @@ function DmMap() {
       d.moved = true;
     } else if (d.kind === 'crossing-draw') {
       d.b = p;
+    } else if (d.kind === 'select-area') {
+      d.b = p;
+      const last = d.path[d.path.length - 1]!;
+      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'scatter-move') {
       moveSelectedScatter(p, !d.moved);
       d.moved = true;
@@ -1077,6 +1147,11 @@ function DmMap() {
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    if (drag.current?.kind === 'stamp') {
+      drag.current = null;
+      endStamp();
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (!d) return;
@@ -1110,6 +1185,12 @@ function DmMap() {
       // Drawn: a new path; a click: a proposed crossing there taken (E-95), else the path there selected (or none).
       if (d.moved && d.path.length > 2) addPath(d.path);
       else if (!acceptProposalAt(d.path[0]!)) selectPath(pathAt(d.path[0]!, Math.max(state.scene.map.grid.cellWidth * 0.2, 10 / view.current.zoom)));
+    } else if (d.kind === 'select-area') {
+      // A click without an area: nothing selected.
+      const lasso = state.selectionCommand?.shape === 'lasso';
+      const shape = lasso ? (d.path.length >= 3 ? { outer: d.path.map((q) => [q.x, q.y] as [number, number]), holes: [] } : null) : Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 && Math.abs(d.b.y - d.a.y) * view.current.zoom > 4 ? rectPolygon(d.a.x, d.a.y, d.b.x, d.b.y) : null;
+      if (shape) selectArea([shape], d.mode);
+      else if (d.mode === 'replace') clearSelection();
     } else if (d.kind === 'crossing-draw') {
       // Dragged: a crossing by hand; a click on nothing: none selected.
       if (!addCrossing(d.a, toWorld(e))) selectCrossing(null);
@@ -1261,6 +1342,8 @@ function DmMap() {
       {ws === 'forge' && <DetailCommandPanel />}
       {ws === 'forge' && <PathCommandPanel />}
       {ws === 'forge' && <CrossingCommandPanel />}
+      {ws === 'forge' && <PasteCommandPanel />}
+      {ws === 'forge' && <SavePrefabPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

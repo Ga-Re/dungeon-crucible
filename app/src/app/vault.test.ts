@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { refreshLibraryMaps } from './library';
 import { state } from './store';
+import { ASSET_VERSION } from '../core/sidecar';
 import { backToCatalog, closeAssetTab, draftChanged, closeAssetEditor, openAssetEditor, saveAssetEditor, updateEditorDraft, closePackImport, runPackImport, startPackImport, togglePackFolder, deleteCollectionEverywhere, importVaultAssets, refreshVault, renameCollectionEverywhere, selectEntry, shownEntries, toggleFavorite, updateSelectedAssets } from './vault';
 
 /** The Asset Vault on a library kept in memory (DC-040). */
@@ -72,7 +73,7 @@ describe('the Asset Vault', () => {
   it('imports files with their defaults and selects them', async () => {
     picked = ['rock_2x2.png', 'portal.webm'];
     await importVaultAssets();
-    expect(JSON.parse(files.get('library/rock_2x2.png.dm.json')!)).toMatchObject({ kind: 'asset', schemaVersion: 3, name: 'rock', assetKind: 'prop', sizeCells: { w: 2, h: 2 } });
+    expect(JSON.parse(files.get('library/rock_2x2.png.dm.json')!)).toMatchObject({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'rock', assetKind: 'prop', sizeCells: { w: 2, h: 2 } });
     expect(JSON.parse(files.get('library/portal.webm.dm.json')!)).toMatchObject({ assetKind: 'effect' });
     expect(state.vault.selected).toEqual(['library/rock_2x2.png', 'library/portal.webm']);
   });

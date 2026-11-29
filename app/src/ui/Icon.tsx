@@ -71,6 +71,11 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   save: 'M5 3h11l4 4v14H5z M8 3v6h8 M8 21v-7h8v7',
+  copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
+  cut: 'M6 6a2.5 2.5 0 1 0 0 .01 M6 18a2.5 2.5 0 1 0 0 .01 M8 7.5l12 9 M8 16.5l12-9',
+  paste: 'M8 4h8v3H8z M6 5H4v16h16V5h-2 M8 12h8 M8 16h5',
+  selection: 'M4 4h3 M10 4h4 M17 4h3v3 M20 10v4 M20 17v3h-3 M14 20h-4 M7 20H4v-3 M4 14v-4 M4 7V4',
+  history: 'M4 12a8 8 0 1 0 2.4-5.7 M4 4v4h4 M12 8v4l3 2',
   undo: 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3',
   redo: 'M15 14l5-5-5-5 M20 9H9a5 5 0 0 0 0 10h3',
   folder: 'M3 6h6l2 2h10v11H3z',
@@ -96,6 +101,9 @@ const PATHS = {
   reset: 'M4 12a8 8 0 1 0 2.3-5.7 M4 4v5h5',
   dice: 'M4 4h16v16H4z M8.5 8.5h.01 M15.5 8.5h.01 M12 12h.01 M8.5 15.5h.01 M15.5 15.5h.01',
   anchor: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M12 7v14 M8 11h8 M4 14c0 4 4 7 8 7s8-3 8-7',
+  flip: 'M12 3v18 M9 7L4 17h5z M15 7l5 10h-5z',
+  unlink: 'M9 15l-1.5 1.5a3 3 0 0 1-4.2-4.2L6 9.5 M15 9l1.5-1.5a3 3 0 0 1 4.2 4.2L18 14.5 M4 4l3 3 M20 20l-3-3 M14 4v2 M20 10h-2',
+  prefab: 'M3 7l9-4 9 4-9 4z M3 7v10l9 4 M21 7v10l-9 4 M12 11v10',
 } as const;
 
 export type IconName = keyof typeof PATHS;

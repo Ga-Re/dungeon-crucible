@@ -206,7 +206,7 @@ function maskKey(sources: Int16Array): string {
 }
 
 /** The blocks the TV may know of `view` – every block the explored area reaches – as it may know them, with their checksums. */
-export function tvRaster(t: TerrainState, view: RasterView): Map<string, { block: RasterBlock; checksum: string }> {
+export function tvRaster(t: TerrainState, view: RasterView, shownBlocks?: ReadonlyMap<string, RasterBlock>): Map<string, { block: RasterBlock; checksum: string }> {
   const out = new Map<string, { block: RasterBlock; checksum: string }>();
   const area = exploredCells(view);
   if (!area) return out;
@@ -216,7 +216,8 @@ export function tvRaster(t: TerrainState, view: RasterView): Map<string, { block
       const key = `${bx}_${by}`;
       const sources = tvCellSources(key, masks);
       if (!sources.some((s) => s >= 0)) continue;
-      const shown = shownBlock(t, view.stack, key, view.activeLayers);
+      // The blocks as the scene shows them, if given (with what prefab instances and placed assets lay over them, E-96).
+      const shown = shownBlocks ? (shownBlocks.get(key) ?? shownBlock(t, view.stack, key, view.activeLayers)) : shownBlock(t, view.stack, key, view.activeLayers);
       const mk = maskKey(sources);
       let byMask = sourcedCache.get(shown);
       if (!byMask) sourcedCache.set(shown, (byMask = new Map()));

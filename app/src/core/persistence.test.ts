@@ -185,6 +185,17 @@ describe('history', () => {
     h.push(5);
     expect(h.canRedo).toBe(false);
   });
+  it('a step keeps its name both ways, and lists what can be undone and redone (E-96)', () => {
+    type Step = { v: number; name: string };
+    const h = new History<Step>();
+    h.push({ v: 0, name: 'path' });
+    h.push({ v: 1, name: 'step' });
+    const carry = (current: Step, restored: Step) => ({ ...current, name: restored.name });
+    expect(h.undo({ v: 2, name: '' }, carry)).toEqual({ v: 1, name: 'step' });
+    expect(h.steps).toEqual({ undo: [{ v: 0, name: 'path' }], redo: [{ v: 2, name: 'step' }] });
+    expect(h.redo({ v: 1, name: '' }, carry)).toEqual({ v: 2, name: 'step' });
+    expect(h.steps.undo.map((s) => s.name)).toEqual(['path', 'step']);
+  });
   it('drops the oldest entries beyond the limit', () => {
     const h = new History<number>(2);
     [1, 2, 3].forEach((n) => h.push(n));

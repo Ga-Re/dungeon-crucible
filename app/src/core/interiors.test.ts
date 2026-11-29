@@ -3,7 +3,7 @@ import { readDocument } from './documents';
 import { DEFAULT_GRID } from './grid';
 import { drawnPlacements, interiorChanges, interiorOf, interiorWalls, ROOF_SEE_THROUGH, shownAssetPath } from './interiors';
 import { commitStart, resetToStart, sceneFromDocuments, sceneOverrideFromScene, startOf } from './persistence';
-import { AssetSidecarSchema, MapSidecarSchema, SceneOverrideSchema, SCENE_VERSION, MAP_VERSION, type MapSidecar } from './sidecar';
+import { ASSET_VERSION, AssetSidecarSchema, MapSidecarSchema, SceneOverrideSchema, SCENE_VERSION, MAP_VERSION, type MapSidecar } from './sidecar';
 
 /** Interiors as asset variants (E-29, DC-042 step 3). Grid: 70 px cells, 5 ft. */
 const grid = DEFAULT_GRID;
@@ -30,7 +30,7 @@ describe('files', () => {
   });
 
   it('an interior keeps its trigger defaults', () => {
-    const a = AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: 3, name: 'House', assetKind: 'prop', interior: { asset: 'library/in.png' } });
+    const a = AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'House', assetKind: 'prop', interior: { asset: 'library/in.png' } });
     expect(a.interior).toEqual({ asset: 'library/in.png', walls: [], trigger: { mode: 'enter', nearFt: 10, confirm: false, leaveOff: true } });
   });
 });

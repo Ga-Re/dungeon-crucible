@@ -165,6 +165,12 @@ export interface AssetShape {
   readonly alpha?: number | undefined;
   /** A tree's crown (E-94): drawn over the figures, see-through over one. */
   readonly canopy?: boolean | undefined;
+  /** Where its shadow lies from it (map px, E-96); none: no shadow. */
+  readonly shadow?: { readonly dx: number; readonly dy: number } | undefined;
+  /** Its own tint (E-96): hue in degrees, value −0.5 … 0.5; pictures only. */
+  readonly tint?: { readonly hue: number; readonly value: number } | undefined;
+  /** Mirrored left–right before it is turned (E-96). */
+  readonly flip?: boolean | undefined;
 }
 
 /** Dungeon Crucible: one light's glow (map pixels), clipped to the area it lights. */
@@ -347,10 +353,13 @@ export async function createRenderer(
       f.sprite.alpha = f.base * (1 - f.amount * 0.5 * (0.5 + 0.5 * wave));
     }
   };
-  // Placed assets (Dungeon Crucible): above the grid, below light, tokens and fog.
+  // Placed assets (Dungeon Crucible): above the grid, below light, tokens and fog; their shadows
+  // (E-96) under all of them.
+  const assetShadowLayer = new Container();
+  world.addChild(assetShadowLayer);
   const assetLayer = new Container();
   world.addChild(assetLayer);
-  type BuiltAsset = { url: string; sprite: Sprite; width: number; height: number; run: number | undefined; alpha: number; fadeIn: number | null; previous: { sprite: Sprite; key: string } | null };
+  type BuiltAsset = { url: string; sprite: Sprite; width: number; height: number; run: number | undefined; alpha: number; fadeIn: number | null; previous: { sprite: Sprite; key: string } | null; shadow: { sprite: Sprite; key: string } | null; flip: boolean };
   const builtAssets = new Map<string, BuiltAsset>();
   // An asset whose picture changes (a house's roof and interior, E-29) crossfades: the old picture
   // fades out above the new one fading in.
@@ -387,8 +396,9 @@ export async function createRenderer(
   const loadAssetTexture = (key: string, isVideo: boolean, once = false) => {
     let entry = assetTextures.get(key);
     if (entry) return entry.texture;
-    // The key of a play-once video carries its placement after the file's URL.
-    const url = key.split("#once:")[0];
+    // The key of a play-once video carries its placement after the file's URL; a tinted picture
+    // or a shadow (E-96) how it is filtered.
+    const url = key.split("#")[0]!;
     if (isVideo) {
       const video = document.createElement("video");
       video.crossOrigin = "anonymous";
@@ -408,12 +418,47 @@ export async function createRenderer(
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.src = url;
-      entry = { texture: img.decode().then(() => Texture.from(img), () => null), video: null, ready: null };
+      entry = { texture: img.decode().then(() => Texture.from(filteredPicture(img, key)), () => null), video: null, ready: null };
     }
     const own = entry;
     void own.texture.then((t) => (own.ready = t));
     assetTextures.set(key, own);
     return own.texture;
+  };
+  /** The texture an asset shows: its file, a play-once run of it, or its picture tinted (E-96). */
+  const assetKey = (a: AssetShape) => (a.once !== undefined ? `${a.url}#once:${a.id}` : a.tint && !a.video ? `${a.url}#tint:${a.tint.hue},${a.tint.value}` : a.url);
+  /**
+   * A placed asset's shadow (E-96): its picture dark and soft, as wide as the picture with room
+   * for the blur, offset away from the light under every asset. Videos cast none.
+   */
+  const placeShadow = (built: BuiltAsset, a: AssetShape) => {
+    const key = a.shadow && !a.video ? `${a.url}#shadow` : null;
+    if (built.shadow && built.shadow.key !== key) {
+      dropSprite(built.shadow.sprite);
+      built.shadow = null;
+    }
+    if (!key || !a.shadow) return;
+    if (!built.shadow) {
+      const sprite = new Sprite();
+      sprite.anchor.set(0.5);
+      built.shadow = { sprite, key };
+      const target = built.shadow;
+      void loadAssetTexture(key, false).then((texture) => {
+        if (destroyed || built.shadow !== target || !texture) return;
+        sprite.texture = texture;
+        // The size was set for the empty sprite; the picture now fills it, mirrored as its asset.
+        sprite.setSize(built.width * SHADOW_PAD, built.height * SHADOW_PAD);
+        sprite.scale.x = Math.abs(sprite.scale.x) * (built.flip ? -1 : 1);
+        requestDraw();
+      });
+    }
+    const sprite = built.shadow.sprite;
+    assetShadowLayer.addChild(sprite);
+    sprite.position.set(a.x + a.shadow.dx, a.y + a.shadow.dy);
+    sprite.angle = a.rotation;
+    sprite.alpha = SHADOW_ALPHA * (a.alpha ?? 1);
+    if (sprite.texture !== Texture.EMPTY) sprite.setSize(a.width * SHADOW_PAD, a.height * SHADOW_PAD);
+    sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
   };
   const drawAssets = (next: readonly AssetShape[]) => {
     const keep = new Set(next.map((a) => a.id));
@@ -421,6 +466,7 @@ export async function createRenderer(
       if (keep.has(id)) continue;
       dropSprite(built.sprite);
       if (built.previous) dropSprite(built.previous.sprite);
+      if (built.shadow) dropSprite(built.shadow.sprite);
       fadingIn.delete(built);
       builtAssets.delete(id);
     }
@@ -438,7 +484,7 @@ export async function createRenderer(
     next.forEach((a) => {
       const layer = a.canopy ? canopyAssetLayer : assetLayer;
       // A play-once effect has its own video (it restarts on its own); loops share one per file.
-      const source = a.once === undefined ? a.url : `${a.url}#once:${a.id}`;
+      const source = assetKey(a);
       let built = builtAssets.get(a.id);
       if (!built || built.url !== source) {
         // A new picture for the same placement: the old one stays until the new one has loaded,
@@ -454,7 +500,7 @@ export async function createRenderer(
         const sprite = new Sprite();
         sprite.anchor.set(0.5);
         if (previous) sprite.alpha = 0;
-        built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous };
+        built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous, shadow: built?.shadow ?? null, flip: !!a.flip };
         builtAssets.set(a.id, built);
         const target = built;
         void loadAssetTexture(source, a.video, a.once !== undefined).then((texture) => {
@@ -467,8 +513,9 @@ export async function createRenderer(
             return;
           }
           sprite.texture = texture;
-          // The size was set for the empty sprite; the picture now fills it.
+          // The size was set for the empty sprite; the picture now fills it (mirrored if it is).
           sprite.setSize(target.width, target.height);
+          sprite.scale.x = Math.abs(sprite.scale.x) * (target.flip ? -1 : 1);
           if (target.previous) {
             const start = now();
             target.fadeIn = start;
@@ -489,6 +536,7 @@ export async function createRenderer(
       sprite.angle = a.rotation;
       built.width = a.width;
       built.height = a.height;
+      built.flip = !!a.flip;
       built.alpha = a.alpha ?? 1;
       if (built.fadeIn === null && sprite.texture !== Texture.EMPTY) sprite.alpha = built.alpha;
       // A new run of a play-once effect: from the start, shown until it ends.
@@ -506,11 +554,15 @@ export async function createRenderer(
         }
       }
       if (sprite.texture !== Texture.EMPTY) sprite.setSize(a.width, a.height);
+      // Mirrored (E-96): the picture's own x flips before it is turned.
+      sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
+      placeShadow(built, a);
     });
     // Files no placement shows any more are freed (GPU memory; videos stop decoding).
     // Pictures still shown while their placement crossfades count as shown.
     const used = new Set([
-      ...next.map((a) => (a.once === undefined ? a.url : `${a.url}#once:${a.id}`)),
+      ...next.map(assetKey),
+      ...[...builtAssets.values()].flatMap((b) => (b.shadow ? [b.shadow.key] : [])),
       ...fadingOut.map((f) => f.key),
       ...[...builtAssets.values()].flatMap((b) => (b.previous ? [b.previous.key] : [])),
     ]);
@@ -1325,6 +1377,37 @@ export async function createRenderer(
 export const LOOK_BLEND_MS = 300;
 
 /** Living fog layers (T-245) by the fog layer that shows them: the frame loop moves their clock. */
+/** How dark a placed asset's shadow is (E-96). */
+const SHADOW_ALPHA = 0.42;
+/** How soft its edge is, as a share of the picture's smaller side. */
+const SHADOW_BLUR = 0.04;
+/** The shadow's picture has room for the blur on each side: it is this much wider than the asset's. */
+const SHADOW_PAD = 1 + 4 * SHADOW_BLUR;
+
+/**
+ * A placed asset's picture as its texture key says (E-96): tinted (`#tint:<hue>,<value>`), or its
+ * shadow (`#shadow`) – dark and soft, with room for the blur; otherwise the picture itself. Worked
+ * out once per key on a canvas, so drawing costs no filter.
+ */
+function filteredPicture(img: HTMLImageElement, key: string): HTMLImageElement | HTMLCanvasElement {
+  const tint = /#tint:(-?[\d.]+),(-?[\d.]+)$/.exec(key);
+  const shadow = key.endsWith("#shadow");
+  if (!tint && !shadow) return img;
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  // The same share on both sides, so the shadow's picture is `SHADOW_PAD` times the asset's either way.
+  const padX = shadow ? Math.round(w * SHADOW_BLUR * 2) : 0;
+  const padY = shadow ? Math.round(h * SHADOW_BLUR * 2) : 0;
+  const canvas = document.createElement("canvas");
+  canvas.width = w + 2 * padX;
+  canvas.height = h + 2 * padY;
+  const g = canvas.getContext("2d");
+  if (!g) return img;
+  g.filter = shadow ? `brightness(0) blur(${Math.max(1, Math.round(Math.min(w, h) * SHADOW_BLUR))}px)` : `hue-rotate(${Number(tint![1])}deg) brightness(${1 + Number(tint![2])})`;
+  g.drawImage(img, padX, padY);
+  return canvas;
+}
+
 const livingLayers = new WeakMap<Container, LivingHandle>();
 
 /** The soft mask's edge for `options`: the living fog's band, else the soft edge (or none). */

@@ -133,6 +133,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-93 | Wasser (DC-130) | DM 2026-11-28: **Vier Pakete**, je einzeln abgenommen: a) Wasser malen, Wasserkörper stehend (Spiegel bis zum Überlauf) und fließend, Wasser-Shader mit Tiefenverlauf und Uferschaum, TV, Wasser in der Bench-Szene; b) Fließfeld und Strömung, Werkzeug „Fließrichtung“, Wasserfälle mit Gischt; c) Quellen-Werkzeug (Fluss-Vorschlag als Ghost, OK übernimmt); d) Typ und Spiegel je Wasserkörper von Hand, Ufer-Saum, Eis, Klang. **Schon in DC-130**: Klang des Wassers (abgeleitete Quellen nach E-72), Eis, Ufer-Saum (bis DC-131 mit einer eigenen einfachen Regel aus Biom und Boden), Gischt. **Format** (Karte v17, ältere Karten ohne Änderung hochgestuft): `waterBodies` – Typ (klar, trüb, Moor, gefroren, trocken) und Spiegelhöhe über einen **Ankerpunkt** wie bei Räumen (verwaist, wenn der Körper austrocknet); `flowHints` – Pfeile (Punkt und Winkel) geben die Fließrichtung auf flachem Gelände an. **TV**: der DM leitet Wasserkörper, Spiegel, Fließfeld und Wasserfälle ab; der TV bekommt je erkundetem Körper nur Spiegel, Typ und Fließrichtung (ohne IDs), die Form aus seinen Rasterblöcken; Projektionstest. **Eis**: im Biom Winter frieren stehende Gewässer, Bäche und Wasserfälle bleiben offen; „gefroren“ von Hand überall (DC-134 hängt später die Jahreszeit daran). **Spielregeln**: Wasser blockiert weder Sicht noch Bewegung; tiefes und reißendes Wasser nur als DM-Markierung (Export mit DC-135). **Texturen**: Farbe, Bewegung, Uferschaum im Shader; Schaum, Eis, Saum, Gischt mit Higgsfield, Abnahme per Vergleichsbild; Wellen-Normalen selbst gerechnet. **Bench**: Wasser (See, Bach mit Wasserfall) schon mit Paket a in der Gelände-Szene; gemessen nach a und am Ende. | konkretisiert E-47, E-72, E-73 |
 | E-94 | Regel-Engine und Gemäßigt (DC-131) | DM 2026-11-29: **Drei Pakete**, je einzeln abgenommen: a) Engine, Regel-Schema, Umweltfelder, Auto-Bodenregeln (steil → Erde, feucht und schattig → Moos, Klippenfuß → Kies), Streuung Punkt und Cluster, Darstellung, TV, erste Objekte; b) Klippen- und Linien-Regeln (hängend, Geröll, entlang Ufer und Kanten), Decals, Module inkl. Höhleneingang, Ufer-Saum als Regel; c) Overrides (löschen, verschieben, fixieren, Variante), Dichte-Pinsel, Bereich neu würfeln, Tab DETAILS, Regel-Debugger, Wald mit Kronendach, Emitter, ganzes Gemäßigt-Paket, Bench. **Objekte**: Grundsatz mit Higgsfield (freigestellte Draufsichten mit Kontur, S6), in der App ausgeliefert, Abnahme per Vergleichsbild; größere Sätze später als Bibliotheks-Packs (E-69). **Regeln**: JSON je Biom in der App, zod-Schema, Prüfung in CI; der DM steuert über Dichte-Pinsel und Overrides. **Umweltfelder**: Hang, Ausrichtung, Krümmung, Feuchte, Sonne, Abstand zu Klippenkante und -fuß, Wasser und Wänden, Kronendach; Wege mit DC-132, Schnee und Saison mit DC-134. **Darstellung**: Sprites aus einem Atlas mit Kontaktschatten (S1), weit draußen in die Block-Bakes (E-90). **TV** rechnet die Streuung selbst aus seinen Blöcken (F14), Overrides nur für Erkundetes; Projektionstest. **Spielwirkung**: Stämme und große Findlinge blockieren die Sicht (kleiner Kreis am Fuß); was die Sicht blockiert, hängt nur von lokalen Daten ab (DM und TV gleich); Bewegung bleibt frei. **Kronen** über den Figuren, über einer Figur durchsichtig. **Dichte-Pinsel** nach Gruppen (Bäume, Büsche, Totholz, Steine, Blumen, Bodendeko, Alles), Faktor 0 bis ×4. **Neu würfeln** im aufgezogenen Bereich, der Rest bleibt stehen. **Format**: Karte v18 – Seed-Bereiche und Dichte nach Gruppe in `derived`, ältere Karten ohne Änderung hochgestuft. **Abnahme**: Testkarte mit den Schritten 1–4, 7 und 8 von „Lager am Abbruch“ neben der Referenz (Karten im Ordner Testbilder, nur als Vorbild, nicht im Repo); Wege und Lagerplatz folgen mit DC-132/DC-133. Nachtrag (DM 2026-11-29, nach Paket c): **große Objekte nur von Hand** – automatische Platzierung ist zu ungenau. Bäume, Totbäume, Büsche, Findlinge, Stämme und Stümpfe streuen die Regeln nicht mehr, sie kommen als eingebaute Objekte von Hand (mit Sicht am Stamm, Krone über den Figuren). Automatisch bleibt Kleinkram ohne Spielwirkung (Gras, Kiesel, Blumen, Pilze, Zweige, Farne, Schilf, Decals, Efeu und Geröll an Klippen) sowie Auto-Boden, Ufer-Saum und Höhleneingang. Der automatische Wald entfällt; die Dichte-Gruppe „Bäume“ ebenso. | konkretisiert E-50, E-51, E-69 |
 | E-95 | Wege und Übergänge (DC-132) | DM 2026-11-29: **Zwei Pakete**, je einzeln abgenommen: a) Wege – Freihand zu kubischem Bézier, Bearbeiten (Anfasser, Punkt einfügen/löschen, Breite je Punkt), fünf Wegtypen (Trampelpfad, Feldweg, Kopfstein, Steinplatten, Bohlenweg), Kreuzungsplätze, Wirkung auf die Umgebung, TV; b) Übergänge – Treppe, Rampe, Leiter an Klippen, Brücke, Steg, Furt am Wasser. **Optik**: Band mit Higgsfield-Textur je Wegtyp, Ränder per Rauschen ausgefranst, Steinplatten und Bohlen als einzelne Bilder entlang der Linie; Abnahme per Vergleichsbild. **Übergänge aus Wegen als Vorschlag**: kreuzt ein Weg eine Klippe oder Wasser, zeigt der Editor dort einen Ghost mit passendem Typ, ein Klick übernimmt ihn (`crossings` mit `path`); ohne Klick passiert nichts; Übergänge auch von Hand. **Ausweich-Routing später** – Wege folgen genau dem Strich. **Umgebung**: gestreuter Kleinkram weicht dem Weg samt Rand, der Rand wird zertrampelt (Gras kürzer, Erde blitzt durch); von Hand gesetzte Objekte bleiben. **Sicht**: wo eine Treppe oder Rampe eine Klippe kreuzt, entfällt die Einweg-Sichtwand auf ihrer Breite; Leitern lassen sie; Bewegung bleibt frei. **TV**: Wegstücke und Übergänge zugeschnitten aufs Erkundete, außerhalb unentdeckter geheimer Bereiche, ohne IDs; Projektionstest. **Format**: `paths` und `crossings` wie seit Karte v14. **Abnahme**: Vergleichsbild je Paket, Bench in 4K am Ende. Nachtrag (DM 2026-11-29, nach Paket a): **Bohlenweg als durchgehendes Band** mit Bohlen-Textur statt einzelner Bohlen (folgt Kurven ohne Lücken); Steinplatten bleiben einzelne Bilder. | konkretisiert E-63 |
+| E-96 | Bearbeitung (DC-133) | DM 2026-11-29: **Zwei Pakete**, je einzeln abgenommen: a) Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf; b) Prefabs, Stempel, Asset-Sidecar v4. **Ebenen-Patches** (E-58): ist eine Ebene gewählt, malen alle Gelände-Werkzeuge in sie; „Karte“ ist die Grundebene; die Kartenschmiede zeigt die gewählte Ebene obenauf, sonst wie die Szene. **Auswahl**: Rechteck und Lasso (Umschalt hinzu, Alt ab); Zauberstab später. **Kopieren/Ausschneiden/Einfügen der Absicht** (Teil B §19.3): alles in der Auswahl – Raster (Stufe relativ zum Ankerpunkt), Wandlinien, Öffnungen, Wege, Übergänge, Assets, Lichter, Klänge, Bereiche; Linien und Bereiche werden zugeschnitten, Objekte nach ihrem Anker; Türen nur mit ihrer Wand. Einfügen mit Ghost, Befehls-Panel: 90° drehen, spiegeln, Stufe ±, Feder (Standard hart, Stufen immer hart); Ziel aktuelle Ebene und aktuelles Stockwerk, auch in anderen Karten-Tabs; die Zwischenablage nur im Speicher. **Verlauf-Panel**: benannte Schritte je Tab, Klick springt zurück oder vor. **Prefabs** (E-65): „Als Prefab speichern“ aus der Auswahl, neue Dateiart `library/<name>.prefab.json` v1; Instanzen verknüpft, auf der Karte nur als Ganzes änderbar (verschieben, 90° drehen, spiegeln, löschen), „Auflösen“ backt ein; mitgeliefert ein paar gemäßigte (Lagerplatz, Brunnen, Holzstapel, Steinkreis), fehlende Bilder mit Higgsfield. **Stempel**: Asset oder Prefab aus dem Browser, Klick setzt eins, Ziehen mit Abstand, Zufall für Drehung, Spiegelung, Variante, Größe. **Asset-Sidecar v4** (E-68, Migration 3 → 4 Identität): alle Felder mit Wirkung – `footprint` (räumt Streuung frei), `terrain` (Bodenklasse, plattgetreten), `sound` (dazu das vorhandene `light`), `shadow`, `tint`, `placeOn`, `requires`; bearbeitet im Asset-Editor. **Karte** unverändert (`prefabs` und Ebenen-Patches seit v14). **Abnahme**: der DM testet selbst in der App, Claude prüft vorher (Tests, Bildvergleiche, echte App); Bench in 4K am Ende mit einer Ebene. Nachtrag (DM 2026-11-29, Paket b): Ein Prefab enthält **Gelände und Assets** (Licht und Klang über die Assets), keine Wände, Wege oder Bereiche; mitgelieferte Prefabs werden **beim ersten Setzen in die Bibliothek kopiert** (danach eigene Datei, Kartenformat unverändert); `terrain` eines Assets ist **abgeleitet** und wandert mit dem Asset (Zeichnung, Auto-Boden, Streuung, TV). Asset-Platzierungen bekommen ein optionales Feld **`flip`** (gespiegelt; Karte bleibt v18, ältere Stände behalten es beim Speichern): Stempel, Einfügen und Prefab-Instanzen spiegeln damit auch das Bild, auch am TV. | konkretisiert E-58, E-65, E-68 |
 
 ---
 
@@ -1636,8 +1637,83 @@ Branch: `feature/procedural-forge-phase-0`.
   Tisch-Bundle-Prüfung, 35 Bildvergleiche (neu: Übergänge, Übergänge nah), echte App (Vorschläge per Mausklick
   übernommen). **Abgenommen vom DM (2026-11-29).**
   Bench am TV in 4K: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
-- **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,
-  Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
+- **DC-133 Bearbeitung** (E-58, E-65, E-68, E-96): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je
+  Ebene, Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
+  Aufgeteilt in zwei Pakete nach E-96: a) Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf; b) Prefabs, Stempel,
+  Asset-Sidecar v4. Branch `feature/procedural-forge-phase-6`.
+  ✓ a) **Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf**:
+  - **Ebenen-Patches:** Ist eine Zeichenebene gewählt, malen alle Gelände-Werkzeuge in sie. Dazu gehören Stufe, Boden,
+    Biom, Feinhöhe, Böschung, Wasser, Fels, Räume, Füllen und die Quelle. Gemalt wird auf dem Gelände, wie es mit der
+    Ebene obenauf aussieht; was sich ändert, wird zum Patch der Ebene. Die Kartenschmiede zeigt die Ebene obenauf, das
+    Befehlspanel nennt sie. Wege und Übergänge liegen jetzt auch auf der aktuellen Ebene.
+  - **Auswahl** in KARTE › Bearbeiten: Rechteck oder Lasso, Umschalt fügt hinzu, Alt zieht ab, ein Klick hebt sie auf.
+  - **Kopieren, Ausschneiden, Einfügen:** Knöpfe oder Strg+C/X/V. Kopiert wird das Raster, wie es mit den Ebenen
+    aussieht, die Stufe relativ zum Ankerpunkt (die linke obere Feldecke). Wandlinien, Wege, Bereiche und Hand-Wände
+    werden am Rand geschnitten. Öffnungen kommen nur mit ihrem Wandstück, Übergänge folgen ihrem Wegstück. Assets,
+    Lichter, Klänge, Räume, Wasserkörper, Fließpfeile und Prefabs kommen nach ihrem Anker. Einfügen mit Ghost am
+    Zeiger; das Befehlspanel bietet 90° drehen, spiegeln, Stufen ± und einen weichen Rand. Eingefügt wird in die
+    aktuelle Ebene und das aktuelle Stockwerk, mit neuen IDs, auch in einen anderen Karten-Tab. Ausschneiden setzt das
+    Raster auf schlichten Boden zurück. Die Zwischenablage liegt nur im Speicher.
+  - **Verlauf-Panel** (Dock, Kartenschmiede unten): Die Schritte heißen nach ihrem Werkzeug; ein Klick springt
+    zurück oder vor.
+  - Geprüft: Tests (Kern: Ebenen-Patches, Raster kopieren/einfügen mit Drehen, Biome nach Namen, Feder; Kampagne:
+    Ebene „Damm gebrochen“ am TV an/aus, Kopieren/Ausschneiden/Einfügen, Verlauf), Build, 35 Bildvergleiche, echte
+    App, 1094 Tests.
+  - Nach dem Review:
+    - Eingefügtes landet immer auf der aktuellen Ebene und dem aktuellen Stockwerk, auch wenn es von einem anderen kam.
+    - Eine Tür neben ihrer Wandlinie kommt mit, Übergänge mit ihrem Wegstück.
+    - Ausschneiden lässt unberührte Linien und Wege genau, wie sie waren. Türen und Übergänge jenseits des Schnitts
+      bleiben an ihrem Stück.
+    - Kopieren mit großem Lasso bleibt schnell.
+    - Ohne Auswahl oder Zwischenablage meldet das Protokoll den Grund.
+  - **Abgenommen vom DM (2026-11-29).**
+  ✓ b) **Prefabs, Stempel, Asset-Sidecar v4**:
+  - **Asset-Sidecar v4** (Migration 3 → 4 Identität), im Asset-Editor unter „Smart Asset“:
+    - Grundfläche: hält Kleinkram fern, DM und TV.
+    - Boden darunter: eine Bodenklasse im Kreis, abgeleitet; wandert mit dem Asset, Kopieren nimmt sie nicht mit.
+    - Geräusch: eine Klangquelle je Platzierung, nur im Orchestrator.
+    - Schatten nach Höhe, weg vom Licht.
+    - Farbe variiert je Platzierung.
+    - „Steht auf“ und „Nur im Biom / auf Boden / eben“: Setzen lehnt mit Begründung ab, Stempeln lässt die Stelle frei.
+  - **Prefabs** (`library/<name>.prefab.json` v1):
+    - „Als Prefab speichern“ in KARTE › Bearbeiten nimmt Gelände (wie gemalt, mit den gezeigten Ebenen) und Assets
+      der Auswahl; anderes bleibt draußen, das Protokoll sagt es.
+    - Im Assets-Panel unter „Prefabs“ gesetzt als verknüpfte Instanz: auf einer Feldecke, in Vierteln gedreht, mit
+      Vorschau.
+    - Eine Instanz zeigt ihr Raster und ihre Assets überall (Zeichnung, Sicht, Licht, Klang, TV), schreibt nichts
+      in die Karte und ändert sich mit ihrer Datei.
+    - In der Kartenschmiede nur als Ganzes änderbar: verschieben, drehen (R) und spiegeln (F) an Ort und Stelle,
+      löschen, „Auflösen“ (backt in ihre Ebene ein, Assets mit neuen IDs).
+    - Instanzen zeigen einen feinen Umriss, die gewählte einen festen.
+  - **Mitgeliefert:** Lagerplatz, Brunnen, Holzstapel, Steinkreis.
+    - Gebaut aus fünf neuen eingebauten Objekten: Lagerfeuer mit Licht, Klang und Erde; Brunnen; Holzstapel;
+      Menhir, der die Sicht sperrt; Schlafrolle. Bilder mit Higgsfield, Herkunft im Textur-README.
+    - Beim ersten Setzen werden sie in die Bibliothek kopiert.
+  - **Stempel:**
+    - Klick setzt eins, Ziehen setzt eins je Abstand (Felder, oder nach Größe); ein Strich ist ein Schritt Rückgängig.
+    - Zufall für Variante (auch eingebaute Gruppen), Drehung, Größe, Spiegelung; R und Umschalt+R drehen, F spiegelt.
+    - Asset-Platzierungen haben dafür das optionale Feld `flip`. Gespiegelt wird auch beim Einfügen und in
+      Prefabs. Ein gesetztes Asset spiegelt F oder ein Knopf um seinen Anker.
+  - **Nebenbei behoben:** Ausschneiden, das eine ganze Liste leerte (etwa den einzigen Weg), ließ sie stehen.
+  - **Geprüft:**
+    - Tests: Kern; Kampagne für Sidecar v4, Prefabs, Stempel und Spiegeln, inkl. TV mit Ebene an und aus.
+    - Build, 35 Bildvergleiche.
+    - Echte App: Editor, Instanzen mit Maus und Tastatur, mitgelieferte Prefabs, Stempel-Strich.
+    - Vergleichsbild im Ordner Testbilder (`dc133b-prefabs`).
+  - Nach dem Review:
+    - Der TV bekommt das Raster von Prefab-Instanzen und den Boden unter Assets, wie der DM ihn sieht, auch nur
+      in Erkundetem (vorher bekam er nur das gemalte Raster).
+    - Farbvarianten in festen Stufen (5 Farbtöne, 3 Helligkeiten): Platzierungen teilen sich die Bilder.
+      Vorher hatte jede Platzierung eine eigene Textur.
+    - Die Vorschau eines gespiegelten Prefabs liegt, wo der Klick es setzt.
+    - Ein Strich mit einem Klang setzt nur eine Quelle.
+    - Auflösen behält die Stufen, wie sie mit den Ebenen zu sehen waren; Biome des Prefabs kommen in die
+      Palette, solange Platz ist.
+    - Prefab-Dateien werden auf Größe und Reichweite geprüft.
+    - „Steht auf: Wand“ zählt nur Wandlinien gezeigter Ebenen.
+  - **Abgenommen vom DM (2026-11-29).**
+  - Bench am TV in 4K mit Ebene: vom DM als erfüllt gemeldet (2026-11-29, ohne Messwerte im Repo).
+  - Offen: Holzstapel noch leicht schräg (Higgsfield-Guthaben leer); ein dritter Versuch, sobald wieder Guthaben da ist.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;
   abgeleitete Klangquellen, Vorhören mit der Testfigur.
 - **DC-135 Export** (E-74): Bild, Foundry-Szene, UVTT, Druck als PNG-Serie (O-A4, O-A5).

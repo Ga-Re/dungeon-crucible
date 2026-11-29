@@ -19,6 +19,8 @@ interface Placed {
   y: number;
   rotation: number;
   scale: number;
+  /** Mirrored left–right before it is turned (E-96). */
+  flip?: boolean | undefined;
 }
 
 function turn(v: Point, deg: number): Point {
@@ -26,17 +28,17 @@ function turn(v: Point, deg: number): Point {
   return { x: v.x * Math.cos(r) - v.y * Math.sin(r), y: v.x * Math.sin(r) + v.y * Math.cos(r) };
 }
 
-/** From the centre to the anchor, in map pixels, for an asset turned by `rotation` and scaled by `scale`. */
-function offset(spec: AnchorSpec, grid: GridConfig, rotation: number, scale: number): Point {
+/** From the centre to the anchor, in map pixels, for an asset turned by `rotation`, scaled by `scale`, mirrored with `flip`. */
+function offset(spec: AnchorSpec, grid: GridConfig, rotation: number, scale: number, flip = false): Point {
   if (!spec.anchor) return { x: 0, y: 0 };
   const size = spec.sizeCells ?? { w: 1, h: 1 };
-  const local = { x: (spec.anchor.x - size.w / 2) * grid.cellWidth * scale, y: (spec.anchor.y - size.h / 2) * grid.cellHeight * scale };
+  const local = { x: (spec.anchor.x - size.w / 2) * grid.cellWidth * scale * (flip ? -1 : 1), y: (spec.anchor.y - size.h / 2) * grid.cellHeight * scale };
   return turn(local, rotation);
 }
 
 /** Where a placement's anchor lies on the map (its centre if the asset has none). */
 export function anchorPoint(p: Placed, spec: AnchorSpec, grid: GridConfig): Point {
-  const o = offset(spec, grid, p.rotation, p.scale);
+  const o = offset(spec, grid, p.rotation, p.scale, p.flip);
   return { x: p.x + o.x, y: p.y + o.y };
 }
 
@@ -44,15 +46,23 @@ export function anchorPoint(p: Placed, spec: AnchorSpec, grid: GridConfig): Poin
 export function rotateAboutAnchor(p: Placed, spec: AnchorSpec, grid: GridConfig, delta: number): { x: number; y: number; rotation: number } {
   const a = anchorPoint(p, spec, grid);
   const rotation = rotateBy(p.rotation, delta);
-  const o = offset(spec, grid, rotation, p.scale);
+  const o = offset(spec, grid, rotation, p.scale, p.flip);
   return { x: a.x - o.x, y: a.y - o.y, rotation };
+}
+
+/** Mirrored left–right about the anchor (E-96): the anchor stays where it is. */
+export function flipAboutAnchor(p: Placed, spec: AnchorSpec, grid: GridConfig): { x: number; y: number; flip: boolean } {
+  const a = anchorPoint(p, spec, grid);
+  const flip = !p.flip;
+  const o = offset(spec, grid, p.rotation, p.scale, flip);
+  return { x: a.x - o.x, y: a.y - o.y, flip };
 }
 
 /** Scaled by `factor` about the anchor (within the scale limits). */
 export function scaleAboutAnchor(p: Placed, spec: AnchorSpec, grid: GridConfig, factor: number): { x: number; y: number; scale: number } {
   const a = anchorPoint(p, spec, grid);
   const scale = scaleBy(p.scale, factor);
-  const o = offset(spec, grid, p.rotation, scale);
+  const o = offset(spec, grid, p.rotation, scale, p.flip);
   return { x: a.x - o.x, y: a.y - o.y, scale };
 }
 
@@ -97,7 +107,7 @@ export function snapAnchored(p: Placed, spec: AnchorSpec, grid: GridConfig, wall
       // The side of the wall the asset was dropped on (sign of the cross product).
       const side = Math.sign((w.x2 - w.x1) * (p.y - w.y1) - (w.y2 - w.y1) * (p.x - w.x1));
       const options = [rotateBy(along, 0), rotateBy(along, 180)].map((rotation) => {
-        const o = offset(spec, grid, rotation, p.scale);
+        const o = offset(spec, grid, rotation, p.scale, p.flip);
         const c = { x: on.x - o.x, y: on.y - o.y };
         const cSide = Math.sign((w.x2 - w.x1) * (c.y - w.y1) - (w.y2 - w.y1) * (c.x - w.x1));
         return { x: c.x, y: c.y, rotation, fits: cSide === side };

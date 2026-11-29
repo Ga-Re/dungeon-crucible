@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorPoint, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from './anchor';
+import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from './anchor';
 import { DEFAULT_GRID } from './grid';
 import { AssetSidecarSchema } from './sidecar';
 import { readDocument } from './documents';
@@ -14,7 +14,7 @@ const round = <T extends { x: number; y: number }>(p: T | null): T => ({ ...p!, 
 describe('file', () => {
   it('a version 2 asset has no anchor', () => {
     const r = readDocument('asset', AssetSidecarSchema, JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'Barrel', assetKind: 'prop' }));
-    expect(r.ok && r.value).toMatchObject({ schemaVersion: 3 });
+    expect(r.ok && r.value).toMatchObject({ schemaVersion: 4 });
     expect(r.ok && r.value.anchor).toBeUndefined();
   });
 });
@@ -81,5 +81,15 @@ describe('snapping the anchor', () => {
     const wall = { x1: 0, y1: 300, x2: 1000, y2: 300 };
     expect(snapAnchored(at(320, 470), torch, grid, [wall])).toEqual({ x: 300, y: 450, rotation: 0 });
     expect(snapAnchored(at(320, 362), { ...torch, anchor: { ...torch.anchor, wallSnap: false } }, grid, [wall])).toEqual({ x: 300, y: 350, rotation: 0 });
+  });
+});
+
+describe('mirrored (E-96)', () => {
+  it('about the anchor: the anchor stays, the picture flips round it', () => {
+    const p = at(500, 500);
+    const f = flipAboutAnchor(p, { sizeCells: { w: 2, h: 1 }, anchor: { x: 0, y: 0.5, wallSnap: false } }, grid);
+    // The anchor at the left edge's middle (400, 500) stays; mirrored, the picture lies left of it.
+    expect(f).toEqual({ x: 300, y: 500, flip: true });
+    expect(anchorPoint({ ...p, ...f }, { sizeCells: { w: 2, h: 1 }, anchor: { x: 0, y: 0.5, wallSnap: false } }, grid)).toEqual({ x: 400, y: 500 });
   });
 });

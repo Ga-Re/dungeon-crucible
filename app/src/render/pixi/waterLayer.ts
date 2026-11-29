@@ -15,7 +15,8 @@ import type { CliffSource } from '../../core/build/terrain/cliffs';
 import { FIELD_BORDER, FIELD_SIDE } from '../../core/build/terrain/rock';
 import { findWater, flowArrow, flowField, shoreField, waterField, winterAt, type FoundWater, type WaterAt } from '../../core/build/terrain/water';
 import type { TerrainBiome, WaterKind } from '../../core/build/terrainKeys';
-import { biomeWeightsAtPx } from '../../core/build/terrain/groundSample';
+import { blockBiomeWeights, CELL_SIDE } from '../../core/build/terrain/groundSample';
+import { RULE_SETS } from '../../core/build/rules/index';
 import type { WaterTextures } from '../build/waterTextures';
 import { fromCellSpace, type GridConfig } from '../../core/grid';
 import { supportPointAt } from '../../core/build/terrain/groundTool';
@@ -119,8 +120,12 @@ uniform sampler2D uField;
 uniform sampler2D uFlow;
 uniform sampler2D uIce;
 uniform sampler2D uFoam;
-uniform sampler2D uHem;
-uniform float uHemWidth;
+uniform sampler2D uBiomes;
+uniform sampler2D uHem0;
+uniform sampler2D uHem1;
+uniform sampler2D uHem2;
+uniform sampler2D uHem3;
+uniform vec4 uHemWidths;
 uniform vec2 uOrigin;
 uniform float uCell;
 uniform float uTime;
@@ -174,9 +179,15 @@ void main() {
   // The shore's wet hem (its biome's picture): out to a frayed edge on the dry side, and the bed under the water.
   vec2 wc = vWorld / uCell;
   float hemD = blend(uFlow, vLocal).a * 255.0 / 31.0 / 4.0;
-  float fray = (n(wc * 2.3) * 0.6 + n(wc * 6.1) * 0.4 - 0.5) * uHemWidth * 0.7;
-  float hemA = uHemWidth > 0.0 ? 1.0 - smoothstep(uHemWidth * 0.45, uHemWidth, hemD + fray) : 0.0;
-  vec4 hem = vec4(texture(uHem, wc / 3.0).rgb * hemA * 0.95, hemA * 0.95);
+  // By the biomes there (their weights per cell, blended): its picture and how wide it is.
+  vec4 bw = texture(uBiomes, (vLocal / 4.0 + 1.0) / ${CELL_SIDE}.0);
+  bw /= max(1e-3, bw.r + bw.g + bw.b + bw.a);
+  float hemWidth = dot(bw, uHemWidths);
+  vec2 hu = wc / 3.0;
+  vec3 hemC = texture(uHem0, hu).rgb * bw.r + texture(uHem1, hu).rgb * bw.g + texture(uHem2, hu).rgb * bw.b + texture(uHem3, hu).rgb * bw.a;
+  float fray = (n(wc * 2.3) * 0.6 + n(wc * 6.1) * 0.4 - 0.5) * hemWidth * 0.7;
+  float hemA = hemWidth > 0.0 ? 1.0 - smoothstep(hemWidth * 0.45, hemWidth, hemD + fray) : 0.0;
+  vec4 hem = vec4(hemC * hemA * 0.95, hemA * 0.95);
   if (water <= 0.0) {
     if (hem.a <= 0.0) discard;
     finalColor = hem;
@@ -274,15 +285,16 @@ interface Kept {
   readonly texture: Texture;
   readonly flow: Texture;
   readonly any: boolean;
-  /** The biome its shore's hem is in (none: no hem). */
-  readonly biome: TerrainBiome | null;
+  /** The weights of the palette's biomes per cell (with a ring of the neighbours'): the hem blends by them. */
+  readonly biomes: Texture | null;
 }
 
 /**
- * How wide the wet hem of a shore is, by biome (cells): until the rules of DC-131 come, a simple
- * one of the biome's own (E-93) – wide in the swamp and on sand, narrow on rock.
+ * How wide the wet hem of a shore is, by biome (cells): the biome's rules say (E-94, `shore`);
+ * without rules yet (DC-137) the simple one of E-93 – wide in the swamp and on sand, narrow on rock.
  */
 const HEM_CELLS: Record<TerrainBiome, number> = { temperate: 0.45, desert: 0.6, swamp: 0.7, winter: 0.5, dungeon: 0.35 };
+const hemCells = (b: TerrainBiome) => RULE_SETS.get(b)?.shore?.width ?? HEM_CELLS[b];
 
 export interface WaterLayer {
   readonly view: Container;
@@ -320,6 +332,7 @@ export function createWaterLayer(): WaterLayer {
   const drop = (k: Kept) => {
     k.texture.destroy(true);
     k.flow.destroy(true);
+    k.biomes?.destroy(true);
   };
   const dropKept = () => {
     for (const k of kept.values()) drop(k);
@@ -346,6 +359,10 @@ export function createWaterLayer(): WaterLayer {
       const cell = input.grid.cellWidth;
       const area = [input.area.x, input.area.y, input.area.x + input.area.width, input.area.y + input.area.height];
       const a = (input.lightAngle * Math.PI) / 180;
+      const hemOf = (slot: number) => {
+        const b = input.palette?.[slot] as TerrainBiome | null | undefined;
+        return (b && textures?.hem.get(b)) || Texture.WHITE;
+      };
       const keys = [...input.source.blocks.keys()].sort();
       for (const k of [...kept.keys()]) if (!keys.includes(k)) {
         drop(kept.get(k)!);
@@ -373,16 +390,13 @@ export function createWaterLayer(): WaterLayer {
           const flowData = wet ? flowField(bodies, bx, by) : new Uint8Array(4 * FIELD_SIDE * FIELD_SIDE);
           for (let i = 0; i < shore.length; i++) flowData[i * 4 + 3] = shore[i]!;
           const flow = fieldTexture(flowData);
-          // The hem's biome: the strongest where the block's water first comes near.
-          let biome: TerrainBiome | null = null;
+          // The hem by the biome at each point: the cells' weights, blended in the shader.
+          let biomes: Texture | null = null;
           if (near >= 0 && input.palette) {
-            const px = bx * BLOCK_POINTS - FIELD_BORDER + (near % FIELD_SIDE);
-            const py = by * BLOCK_POINTS - FIELD_BORDER + Math.floor(near / FIELD_SIDE);
-            const w = biomeWeightsAtPx(input.source.blocks, input.grid, fromCellSpace(input.grid, { x: px / 4, y: py / 4 }));
-            const slot = w.reduce((best, v, i) => (v > w[best]! && input.palette![i] ? i : best), 0);
-            biome = (input.palette[slot] as TerrainBiome | null) ?? null;
+            biomes = new Texture({ source: new BufferImageSource({ resource: blockBiomeWeights(bx, by, input.source.blocks).biomes, width: CELL_SIDE, height: CELL_SIDE, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }) });
+            biomes.source.style.scaleMode = 'linear';
           }
-          k = { refs, look, texture, flow, any: wet || near >= 0, biome };
+          k = { refs, look, texture, flow, any: wet || near >= 0, biomes };
           kept.set(blockKey, k);
         }
         if (!k.any) continue;
@@ -403,8 +417,12 @@ export function createWaterLayer(): WaterLayer {
             uFlow: k.flow.source,
             uIce: (textures?.ice ?? Texture.WHITE).source,
             uFoam: (textures?.foam ?? Texture.WHITE).source,
-            uHem: ((k.biome && textures?.hem.get(k.biome)) || Texture.WHITE).source,
-            waterUniforms: { uHemWidth: { value: k.biome && textures ? HEM_CELLS[k.biome] : 0, type: 'f32' }, uOrigin: { value: [bx * BLOCK_POINTS, by * BLOCK_POINTS], type: 'vec2<f32>' }, uCell: { value: cell, type: 'f32' }, uTime: { value: 0, type: 'f32' }, uLight: { value: [Math.cos(a), Math.sin(a)], type: 'vec2<f32>' }, uArea: { value: area, type: 'vec4<f32>' } },
+            uBiomes: (k.biomes ?? Texture.WHITE).source,
+            uHem0: hemOf(0).source,
+            uHem1: hemOf(1).source,
+            uHem2: hemOf(2).source,
+            uHem3: hemOf(3).source,
+            waterUniforms: { uHemWidths: { value: [0, 1, 2, 3].map((i) => (k.biomes && textures && input.palette?.[i] ? hemCells(input.palette[i] as TerrainBiome) : 0)), type: 'vec4<f32>' }, uOrigin: { value: [bx * BLOCK_POINTS, by * BLOCK_POINTS], type: 'vec2<f32>' }, uCell: { value: cell, type: 'f32' }, uTime: { value: 0, type: 'f32' }, uLight: { value: [Math.cos(a), Math.sin(a)], type: 'vec2<f32>' }, uArea: { value: area, type: 'vec4<f32>' } },
           },
         });
         shaders.push(shader);

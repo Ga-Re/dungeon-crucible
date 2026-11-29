@@ -20,8 +20,11 @@ export const LOCAL_FIELDS: readonly Field[] = ['slope'];
 export const SCATTER_GROUPS = ['trees', 'bushes', 'deadwood', 'stones', 'flowers', 'ground'] as const;
 export type ScatterGroup = (typeof SCATTER_GROUPS)[number];
 
-/** Drawn and placed in this order: later ones keep clear of earlier ones (Teil B §13.4). */
-export const SCATTER_LAYERS = ['large', 'medium', 'small'] as const;
+/**
+ * Drawn and placed in this order: later ones keep clear of earlier ones (Teil B §13.4). Decals –
+ * flat patches of moss, leaves, puddles – lie under everything and keep clear of nothing.
+ */
+export const SCATTER_LAYERS = ['large', 'medium', 'small', 'decal'] as const;
 
 /** A soft range: full weight inside, falling to 0 over `soft` outside. */
 const rangeSchema = z.object({ min: z.number().optional(), max: z.number().optional(), soft: z.number().min(0).default(0) });
@@ -32,7 +35,11 @@ const ruleId = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,99}$/);
 export const ruleSchema = z
   .object({
     id: ruleId,
-    type: z.enum(['point', 'cluster']),
+    /**
+     * `point`, `cluster`: over the ground; `hanging`: along a cliff's top edge, hanging over its face
+     * (Teil B §13.3); `talus`: on the lower ground at a cliff's foot, smaller the further out.
+     */
+    type: z.enum(['point', 'cluster', 'hanging', 'talus']),
     layer: z.enum(SCATTER_LAYERS),
     group: z.enum(SCATTER_GROUPS),
     when: z
@@ -54,7 +61,15 @@ export const ruleSchema = z
     rotate: z.boolean().default(true),
     /** Blocks sight with a circle of this radius (cells) at its foot: a trunk, a boulder (E-94). */
     sight: z.number().positive().max(2).optional(),
+    /** Cliff rules: which cliffs (drop in ft). */
+    cliff: z.object({ dropFt: rangeSchema.default({ soft: 0 }) }).optional(),
+    /** Hanging: how far down the face it reaches, as a share of the face's height (0 … 1). */
+    hang: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
+    /** Talus: how far out from the foot (cells); it gets smaller out there. */
+    reach: z.number().positive().max(4).optional(),
   })
+  .refine((r) => r.type !== 'hanging' || !!r.hang, { message: 'a hanging rule needs how far it hangs', path: ['hang'] })
+  .refine((r) => (r.type !== 'hanging' && r.type !== 'talus') || !r.sight, { message: 'cliff rules do not block sight', path: ['sight'] })
   .refine((r) => r.type !== 'cluster' || !!r.cluster, { message: 'a cluster rule needs its cluster', path: ['cluster'] })
   .refine((r) => !r.sight || Object.keys(r.when.fields).every((f) => LOCAL_FIELDS.includes(f as Field)), { message: 'a rule blocking sight may only ask for local fields', path: ['sight'] });
 export type Rule = z.infer<typeof ruleSchema>;
@@ -77,6 +92,8 @@ export const ruleSetSchema = z.object({
   /** The biome's own moisture (0 … 1). */
   moisture: z.number().min(0).max(1).default(0.3),
   auto: z.array(autoGroundSchema).default([]),
+  /** The shore's wet hem (E-93, E-94): how far it reaches onto dry ground (cells). */
+  shore: z.object({ width: z.number().min(0).max(3) }).optional(),
   rules: z.array(ruleSchema).refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, { message: 'rule ids must be unique' }),
 });
 export type RuleSet = z.infer<typeof ruleSetSchema>;

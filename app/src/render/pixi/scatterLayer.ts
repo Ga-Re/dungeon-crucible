@@ -96,10 +96,28 @@ export function createScatterLayer(): ScatterLayer {
         const ground = new Container();
         const crownView = new Container();
         const crownList: Crown[] = [];
-        // Larger ones first: small ones lie over their feet.
-        for (const o of [...objects].sort((a, b) => b.size - a.size)) {
+        // Decals first, flat on the ground; then larger ones first: small ones lie over their feet.
+        const order = (o: Placed) => (o.layer === 'decal' ? 0 : o.hang ? 2 : 1);
+        for (const o of [...objects].sort((a, b) => order(a) - order(b) || b.size - a.size)) {
           const tex = textures.byAsset.get(o.asset);
           if (!tex) continue;
+          if (o.layer === 'decal' || o.hang) {
+            // Flat on the ground, or hanging from a cliff's edge down its face: no shadow.
+            const s = new Sprite(tex);
+            if (o.hang) {
+              s.anchor.set(0.5, 0);
+              s.width = o.size;
+              s.height = o.hang.length;
+            } else {
+              s.anchor.set(0.5);
+              s.width = s.height = o.size;
+              s.alpha = 0.8;
+            }
+            s.position.set(o.x, o.y);
+            s.angle = o.rotation;
+            ground.addChild(s);
+            continue;
+          }
           // A contact shadow under what stands up from the ground; small things lie flat.
           if (o.size >= cell * SHADOW_FROM) {
             const shade = new Sprite(textures.shadow);

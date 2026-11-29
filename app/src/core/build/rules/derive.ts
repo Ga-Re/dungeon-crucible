@@ -13,6 +13,7 @@ import { SCATTER_ASSETS } from './assets';
 import { blockFields, type BlockFields } from './fields';
 import { RULE_SETS } from './index';
 import { scatterBlock, type KeepOff, type Placed } from './scatter';
+import { cliffObjects, type CliffRun } from './cliffRules';
 import { FORTIFIED_THICKNESS } from '../wallLines';
 
 export interface RuleInput {
@@ -171,4 +172,9 @@ export function scatterSightWalls(byBlock: ReadonlyMap<string, readonly Placed[]
       });
     }
   return out;
+}
+
+/** The objects along `runs` (cliffs as drawn) by the rules of `input` (E-94): hanging over faces, talus at feet. */
+export function cliffRuleObjects(input: RuleInput, cache: RuleCache, runs: readonly CliffRun[]): Placed[] {
+  return cliffObjects({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache) }, runs);
 }

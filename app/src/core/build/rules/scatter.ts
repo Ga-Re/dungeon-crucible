@@ -17,6 +17,11 @@ import type { TerrainBiome } from '../terrainKeys';
 import type { BlockFields } from './fields';
 import { SCATTER_LAYERS, type Range, type Rule, type RuleSet, type ScatterGroup } from './schema';
 
+/** How far (cells) from a cliff's foot nothing stands: its band lies there (up to 40 ft drops). */
+const BAND_CLEAR = 1.6;
+/** How far (cells) from a cliff's top edge nothing stands. */
+const EDGE_CLEAR = 0.3;
+
 /** A picture a rule can pick (E-69: by tags). */
 export interface ScatterAsset {
   readonly id: string;
@@ -44,6 +49,8 @@ export interface Placed {
   readonly canopy: boolean;
   /** Radius (map px) of the circle at its foot that blocks sight; none: it does not. */
   readonly sight?: number;
+  /** Hanging over a cliff's face (E-94): it hangs from (x, y) `length` px down, `rotation` the way down. */
+  readonly hang?: { readonly length: number };
 }
 
 export interface ScatterContext {
@@ -79,7 +86,7 @@ function segmentDistance(k: KeepOff, x: number, y: number): number {
 }
 
 /** A string's hash, for seeding by rule id. */
-function idHash(s: string): number {
+export function idHash(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
@@ -100,7 +107,7 @@ export function inRange(v: number, r: Range): number {
 }
 
 /** What a rule reads at a place (cells, grid space): fields, ground class, water, rock, biome. */
-interface Site {
+export interface Site {
   readonly fields: BlockFields;
   /** The support point's place in its block (and its fields). */
   readonly o: number;
@@ -109,7 +116,7 @@ interface Site {
   readonly c: number;
 }
 
-function siteAt(ctx: ScatterContext, cx: number, cy: number): Site {
+export function siteAt(ctx: Pick<ScatterContext, 'blocks' | 'fieldsOf'>, cx: number, cy: number): Site {
   const px = Math.round(cx * SUBDIVISIONS);
   const py = Math.round(cy * SUBDIVISIONS);
   const bx = Math.floor(px / BLOCK_POINTS);
@@ -136,7 +143,7 @@ function groundAt(s: Site): string {
 }
 
 /** The palette place whose biome holds most at a site. */
-function biomeSlot(s: Site): number {
+export function biomeSlot(s: Site): number {
   const b = s.cellBlock;
   if (!b) return 0;
   const w = [b.planes.biome1[s.c]!, b.planes.biome2[s.c]!, b.planes.biome3[s.c]!, b.planes.biome4[s.c]!];
@@ -147,12 +154,20 @@ function biomeSlot(s: Site): number {
  * How well `rule` holds at a site (0 … 1): never on unknown ground, on water or in rock. A rule
  * blocking sight reads only the place itself (E-94); others keep half a cell off rock.
  */
-function weight(rule: Rule, s: Site): number {
+export function weight(rule: Rule, s: Site): number {
   const f = s.fields;
   if (!f.known[s.o]) return 0;
   const b = s.block;
   if (b && (b.planes.water[s.o]! >= WATER_ON || b.planes.solid[s.o] === 255)) return 0;
   if (!rule.sight && f.distRock[s.o]! < 0.5) return 0;
+  // Not under a cliff's band (it lies over the lower ground below the edge) nor right on its edge:
+  // read from the steps there, which the TV knows as the DM does.
+  if (rule.type !== 'hanging' && rule.type !== 'talus') {
+    const foot = f.distCliffFoot[s.o]!;
+    const top = f.distCliffTop[s.o]!;
+    // Below a cliff (its foot nearer than its top): the band; above it: only its very edge.
+    if ((foot < top && foot < BAND_CLEAR) || top < EDGE_CLEAR) return 0;
+  }
   if (rule.when.ground && !rule.when.ground.includes(groundAt(s) as never)) return 0;
   let w = 1;
   for (const [name, r] of Object.entries(rule.when.fields)) {
@@ -229,7 +244,7 @@ export function scatterBlock(ctx: ScatterContext, bx: number, by: number): Place
     const set = ctx.rules.get(biome);
     if (!set) return;
     for (const layer of SCATTER_LAYERS) {
-      const rules = set.rules.filter((r) => r.layer === layer);
+      const rules = set.rules.filter((r) => r.layer === layer && (r.type === 'point' || r.type === 'cluster'));
       const near: { x: number; y: number; r: number; local: boolean }[] = [];
       for (const rule of rules) {
         const assets = ctx.assets.filter((a) => rule.assets.tags.every((t) => a.tags.includes(t)));

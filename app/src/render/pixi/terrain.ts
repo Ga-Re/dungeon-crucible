@@ -38,7 +38,8 @@ import { createWaterfallLayer, WET_CELLS, type FallShape } from './waterfallLaye
 import { waterTextures, type WaterTextures } from '../build/waterTextures';
 import { scatterTextures, type ScatterTextures } from '../build/scatterTextures';
 import { createScatterLayer } from './scatterLayer';
-import { autoGetter, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
+import { autoGetter, cliffRuleObjects, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
+import type { Placed } from '../../core/build/rules/scatter';
 import { SUBDIVISIONS } from '../../core/build/terrain/block';
 import { fromCellSpace } from '../../core/grid';
 import { waterfalls } from '../../core/build/terrain/water';
@@ -441,6 +442,25 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     };
   };
 
+  /** The objects along the cliffs shown (E-94), kept while the lines and the rules' blocks stay. */
+  let cliffObjectsKept: { lines: readonly PlannedLine[]; blocks: unknown; look: string; objects: readonly Placed[] } | null = null;
+  const withCliffObjects = (s: TerrainShape, rules: RuleInput, byBlock: Map<string, readonly Placed[]>): Map<string, readonly Placed[]> => {
+    const look = JSON.stringify([s.perspective, s.stepFt, s.grid, lookOfRules(rules)]);
+    if (!cliffObjectsKept || cliffObjectsKept.lines !== shownLines || cliffObjectsKept.blocks !== rules.blocks || cliffObjectsKept.look !== look) {
+      const cell = s.grid.cellWidth;
+      const runs = shownLines.flatMap((l) => {
+        const main = l.order[0];
+        if (!main) return [];
+        return [{ points: l.line.points, closed: l.line.closed, dropFt: l.dropFt, width: faceOf(l.dropFt, main, s.perspective, cell).width }];
+      });
+      const a = s.area;
+      const objects = cliffRuleObjects(rules, ruleCache, runs).filter((o) => o.x >= a.x && o.y >= a.y && o.x <= a.x + a.width && o.y <= a.y + a.height);
+      cliffObjectsKept = { lines: shownLines, blocks: rules.blocks, look, objects };
+    }
+    byBlock.set('cliffs', cliffObjectsKept.objects);
+    return byBlock;
+  };
+
   /** What the rules read of `s` (none over a picture: only what is painted shows there). */
   const ruleInput = (s: TerrainShape): RuleInput | null =>
     s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls) };
@@ -479,7 +499,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     const rules = settle(s);
     rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
-    if (scatter.set(rules ? objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown) : null, scatterPictures, s.grid.cellWidth)) wallBuilds++;
+    // After the cliff lines are known: some rules go along them.
+    const setScatter = () => scatter.set(rules ? withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)) : null, scatterPictures, s.grid.cellWidth);
     // Standing water is flat for the light: its ground is not shaded as a slope (E-93).
     const levelAt = (px: number, py: number) => {
       const b = bodies.at(px, py);
@@ -496,6 +517,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         shownLines = cliffPlan.lines;
       }
       if (buildFalls(s, bodies)) wallBuilds++;
+      if (setScatter()) wallBuilds++;
       toBake();
       redraw();
       return;
@@ -506,6 +528,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     cliffBuilds++;
     clearCliffs();
     buildFalls(s, bodies);
+    setScatter();
     const cell = s.grid.cellWidth;
     const soilLayer = new Container();
     const aoLayer = new Container();

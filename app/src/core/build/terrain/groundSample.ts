@@ -88,7 +88,13 @@ export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, 
       plane[p * 4 + 3] = 255;
     }
   });
-  // Cells: its own and a ring of its neighbours'.
+  const { biomes, slots } = blockBiomeWeights(bx, by, blocks);
+  return { classes, biomes, slots };
+}
+
+/** The biome weights of block (bx, by)'s cells with a ring of its neighbours' (RGBA per cell, CELL_SIDE²), and the places other than the first with weight. */
+export function blockBiomeWeights(bx: number, by: number, blocks: ReadonlyMap<string, RasterBlock>): { biomes: Uint8Array; slots: Set<number> } {
+  const at = (dx: number, dy: number) => blocks.get(`${bx + dx}_${by + dy}`);
   const biomes = new Uint8Array(CELL_SIDE * CELL_SIDE * 4);
   const slots = new Set<number>();
   for (let y = 0; y < CELL_SIDE; y++)
@@ -104,7 +110,7 @@ export function blockGround(bx: number, by: number, blocks: ReadonlyMap<string, 
         if (k > 0 && v > 0) slots.add(k);
       });
     }
-  return { classes, biomes, slots };
+  return { biomes, slots };
 }
 
 /** The biome weights (0…1, four palette places) of the cell at map point `p`; a block not there: the first biome. */

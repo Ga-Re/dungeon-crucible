@@ -201,6 +201,7 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'water-kinds': () => ({ ...small(ponds()), waterSettings: PONDS.map(([x, y], i) => ({ x: x * CELL, y: y * CELL, kind: KINDS[i]! })) }),
   'water-winter': () => small(ponds('winter')),
   // What the rules scatter in Gemäßigt (E-94): a meadow with a pond and a hill, far and at play zoom.
+  'cliff-plants': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 7 * CELL, zoom: 512 / (5 * CELL), rotation: 0 } }),
   'meadow': () => small(waters()),
   'meadow-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 7 * CELL, centerY: 9 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
   // Wall lines (E-92): every style, a castle wall with towers.

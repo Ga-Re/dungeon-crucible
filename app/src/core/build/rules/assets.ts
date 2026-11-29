@@ -30,7 +30,7 @@ export const SCATTER_ASSETS: readonly (ScatterAsset & { readonly sight?: number 
   { id: 'rock-moss', tags: ['boulder'], cells: 0.8 },
   { id: 'log', tags: ['log'], cells: 2 },
   { id: 'stump', tags: ['stump'], cells: 0.7 },
-  { id: 'fern', tags: ['fern'], cells: 0.8 },
+  { id: 'fern', tags: ['fern', 'ground'], cells: 0.8 },
   { id: 'grass-a', tags: ['grass'], cells: 0.45 },
   { id: 'grass-b', tags: ['grass'], cells: 0.4 },
   { id: 'pebbles', tags: ['pebbles'], cells: 0.35 },
@@ -38,4 +38,13 @@ export const SCATTER_ASSETS: readonly (ScatterAsset & { readonly sight?: number 
   { id: 'flowers-yellow', tags: ['flowers'], cells: 0.45 },
   { id: 'mushrooms', tags: ['mushrooms'], cells: 0.35 },
   { id: 'twigs', tags: ['twigs'], cells: 0.6 },
+  // Package b: hanging over cliffs (pictures cut to their box, top at the edge), shore plants, decals.
+  { id: 'ivy', tags: ['hanging', 'ivy'], cells: 1.3 },
+  { id: 'fern-hanging', tags: ['hanging', 'fern'], cells: 1.1 },
+  { id: 'roots', tags: ['hanging', 'roots'], cells: 1.1 },
+  { id: 'reeds', tags: ['reeds'], cells: 0.7 },
+  { id: 'cattails', tags: ['reeds', 'cattails'], cells: 0.8 },
+  { id: 'decal-moss', tags: ['decal', 'moss'], cells: 1.8 },
+  { id: 'decal-leaves', tags: ['decal', 'leaves'], cells: 1.8 },
+  { id: 'decal-puddle', tags: ['decal', 'puddle'], cells: 1.2 },
 ];

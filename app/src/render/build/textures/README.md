@@ -71,3 +71,6 @@ scaled to 512 px WebP offline); the water's foam and the spray at waterfalls use
 The 22 scatter objects of Gemäßigt (E-94, DC-131a) were generated the same way on 2026-11-29 (Seedream 5.5, on a
 plain white background; log and stump a second time for a strict top-down view) and cut out offline: the white
 connected to the border and large enclosed areas of nearly pure white became transparent, small light spots stayed.
+The eight pictures of package b (E-94, DC-131b) were generated the same way on 2026-11-29: ivy, fern and roots hanging
+(front view, cut to their box so their top lies on a cliff's edge), reeds and cattails, and three ground decals (moss,
+leaves, puddle).

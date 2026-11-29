@@ -1593,7 +1593,14 @@ Branch: `feature/procedural-forge-phase-0`.
   gleicher Grunddichte, „Dichte“ Bäume ×4 ergibt Wald. **Emitter**: jeder Wald klingt aus seiner Mitte (`builtin:forest`,
   Schlüssel `scatter~forest~<x>_<y>`, E-72). **Verwaiste Overrides** (Objekt wächst dort nicht mehr) bleiben in der
   Datei, wirken nicht und werden im Panel „Objekt“ gezählt; „Entfernen“ räumt sie weg. Geprüft: 1052 Tests, Build,
-  32 Bildvergleiche (neu: Wald). Offen in c: Bench am TV, Abnahme durch den DM.
+  32 Bildvergleiche (neu: Wald).
+  Nach dem Review: nichts wächst im Fels (auch Unberührtes, wo es Fels ist – Stockwerke, Felskarten); Änderungen an
+  Objekten gelten je Stockwerk (DM 2026-11-29: das Stockwerk steht im Schlüssel, `scatter~<stockwerk>:…`; der TV bekommt
+  sie ohne); eine Änderung an einem Stamm erreicht den TV, sobald es rund um ihn erkundet ist (seine Mitte liegt in seinen
+  eigenen Sichtwänden); kein altes Gelände mehr nach dem Wechsel auf eine Bildkarte; gleiche Objekte geben dieselben
+  Arrays (kein Neubacken bei jedem Aufbau, wenn ein Wald oder fixierte Objekte da sind); Fixieren eines Waldbaums ohne
+  doppeltes Wachsen; Kopieren einer Karte nimmt neu gewürfelte Bereiche mit; Frame-Grenzen werden eingehalten. 1057 Tests.
+  Offen in c: Bench am TV, Abnahme durch den DM.
 - **DC-132 Wege und Übergänge** (E-63): Bézier-Wege, Wegtypen, Ausweich-Routing, Klippentreppe, Rampe, Leiter, Brücke,
   Steg, Furt; Ribbon-Tab WEGE.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,

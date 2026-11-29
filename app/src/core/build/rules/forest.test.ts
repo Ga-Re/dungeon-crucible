@@ -27,3 +27,11 @@ describe('forests', () => {
     expect(withForests(byBlock, grid)).toBe(byBlock);
   });
 });
+
+describe('stable arrays for the drawing', () => {
+  it('the same objects and forest give the same arrays again', () => {
+    const wood = Array.from({ length: 6 }, (_, i) => tree(i, 100 + (i % 3) * 200, 100 + Math.floor(i / 3) * 200));
+    const byBlock = new Map([['0_0', wood]]);
+    expect(withForests(byBlock, grid).get('0_0')).toBe(withForests(byBlock, grid).get('0_0'));
+  });
+});

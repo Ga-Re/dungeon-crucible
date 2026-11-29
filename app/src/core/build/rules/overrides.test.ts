@@ -29,4 +29,12 @@ describe('overrides of scattered objects', () => {
     expect(out.get('pinned')).toEqual([expect.objectContaining({ key: 'scatter:temperate.tree:9_9:0', asset: 'tree-b', x: 50, canopy: true })]);
     expect(orphanedOverrides(byBlock, { ...none, pinned, suppressed: { 'scatter:temperate.tree:7_7:0': true } })).toEqual(['scatter:temperate.tree:7_7:0']);
   });
+
+  it('the same overrides give the same arrays again, pinned ones too', () => {
+    const o = { ...none, suppressed: { 'scatter:temperate.tree:0_0:0': true as const }, pinned: { 'scatter:temperate.tree:9_9:0': { x: 50, y: 60, rotation: 0, scale: 1, assetPath: 'builtin:object/tree-b' } } };
+    const a = applyOverrides(byBlock, o, grid);
+    const b = applyOverrides(byBlock, structuredClone(o), grid);
+    expect(b.get('0_0')).toBe(a.get('0_0'));
+    expect(b.get('pinned')).toBe(a.get('pinned'));
+  });
 });

@@ -72,6 +72,8 @@ export interface ScatterContext {
   readonly keepOff?: readonly KeepOff[];
   /** The density brush's areas (E-94): inside, a group's (or a rule's) density times `factor`. Map px. */
   readonly regions?: readonly DensityRegion[];
+  /** How the objects' keys begin (E-94): `scatter` on the map itself, `scatter~<storey>` on a storey, so overrides stay on theirs. */
+  readonly keyPrefix?: string;
   /** Areas rolled anew (E-94): inside, the scattering takes their seed; the last one painted wins. Map px. */
   readonly reseeds?: readonly { readonly shape: readonly Polygon[]; readonly seed: number }[];
 }
@@ -191,6 +193,8 @@ export function weight(rule: Rule, s: Site): number {
   if (!f.known[s.o]) return 0;
   const b = s.block;
   if (b && (b.planes.water[s.o]! >= WATER_ON || b.planes.solid[s.o] === 255)) return 0;
+  // Never in rock – also untouched ground where that is rock (read at the place itself).
+  if (f.distRock[s.o] === 0) return 0;
   if (!rule.sight && f.distRock[s.o]! < 0.5) return 0;
   // Not under a cliff's band (it lies over the lower ground below the edge) nor right on its edge:
   // read from the steps there, which the TV knows as the DM does.
@@ -244,7 +248,7 @@ function candidates(ctx: ScatterContext, slot: number, rule: Rule, x0: number, y
         if (biomeSlot(s) !== slot) return false;
         return hashNoise(i * 31 + salt, j, seed + 2) < Math.min(1, rule.density * factor) * weight(rule, s);
       };
-      const key = `scatter:${rule.id}:${i}_${j}`;
+      const key = `${ctx.keyPrefix ?? 'scatter'}:${rule.id}:${i}_${j}`;
       if (rule.type === 'point') {
         if (kx >= x0 && kx < x1 && ky >= y0 && ky < y1 && stands(kx, ky, 0)) out.push({ rule, key: `${key}:0`, x: kx, y: ky, n: 0 });
         continue;

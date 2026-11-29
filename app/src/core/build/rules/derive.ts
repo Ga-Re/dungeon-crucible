@@ -27,6 +27,8 @@ export interface RuleInput {
   readonly seed: number;
   /** Where nothing stands: round wall lines and towers (cells). */
   readonly keepOff?: readonly KeepOff[];
+  /** How the objects' keys begin (`scatter~<storey>` on a storey). */
+  readonly keyPrefix?: string;
   /** The density brush's areas and the areas rolled anew (E-94; map px). */
   readonly regions?: ScatterContext['regions'];
   readonly reseeds?: ScatterContext['reseeds'];
@@ -59,6 +61,9 @@ interface KeptObjects {
   readonly look: string;
   readonly objects: readonly Placed[];
 }
+
+/** Each input's look, worked out once (it holds polygons and wall lines). */
+const lookOf = new WeakMap<RuleInput, string>();
 
 export class RuleCache {
   readonly fields = new Map<string, KeptFields>();
@@ -102,10 +107,11 @@ export function fieldsGetter(input: RuleInput, cache: RuleCache): (bx: number, b
 export function blockObjects(input: RuleInput, cache: RuleCache, bx: number, by: number): readonly Placed[] {
   const key = `${bx}_${by}`;
   const refs = around(bx, by, 1).map((k) => input.blocks.get(k));
-  const look = JSON.stringify([input.grid, input.palette, input.stepFt, input.rockGround, input.seed, input.keepOff ?? [], input.regions ?? [], input.reseeds ?? []]);
+  let look = lookOf.get(input);
+  if (look === undefined) lookOf.set(input, (look = JSON.stringify([input.grid, input.palette, input.stepFt, input.rockGround, input.seed, input.keepOff ?? [], input.regions ?? [], input.reseeds ?? [], input.keyPrefix ?? ''])));
   const kept = cache.objects.get(key);
   if (kept && kept.look === look && same(kept.refs, refs)) return kept.objects;
-  const objects = scatterBlock({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.keepOff?.length ? { keepOff: input.keepOff } : {}), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}) }, bx, by);
+  const objects = scatterBlock({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.keepOff?.length ? { keepOff: input.keepOff } : {}), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}), ...(input.keyPrefix ? { keyPrefix: input.keyPrefix } : {}) }, bx, by);
   cache.objects.set(key, { refs, look, objects });
   return objects;
 }
@@ -157,11 +163,22 @@ export function objectsOver(input: RuleInput, cache: RuleCache, area: { x: numbe
   for (const k of keys) {
     const [bx, by] = k.split('_').map(Number) as [number, number];
     const objects = blockObjects(input, cache, bx, by);
+    // Cut to the area – kept per block, so the same objects give the same array (the drawing keeps its sprites).
+    const areaKey = `${area.x},${area.y},${area.width},${area.height}`;
+    const kept = cut.get(objects);
+    if (kept?.area === areaKey) {
+      out.set(k, kept.out);
+      continue;
+    }
     const inside = objects.filter((o) => o.x >= area.x && o.y >= area.y && o.x <= area.x + area.width && o.y <= area.y + area.height);
-    out.set(k, inside.length === objects.length ? objects : inside);
+    const shown = inside.length === objects.length ? objects : inside;
+    cut.set(objects, { area: areaKey, out: shown });
+    out.set(k, shown);
   }
   return out;
 }
+
+const cut = new WeakMap<readonly Placed[], { area: string; out: readonly Placed[] }>();
 
 /** The walls of sight round what blocks it (E-94): a hexagon round each trunk and boulder; they do not stop movement. */
 export function scatterSightWalls(byBlock: ReadonlyMap<string, readonly Placed[]>): Wall[] {
@@ -180,7 +197,7 @@ export function scatterSightWalls(byBlock: ReadonlyMap<string, readonly Placed[]
 
 /** The objects along `runs` (cliffs as drawn) by the rules of `input` (E-94): hanging over faces, talus at feet. */
 export function cliffRuleObjects(input: RuleInput, cache: RuleCache, runs: readonly CliffRun[]): Placed[] {
-  return cliffObjects({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}) }, runs);
+  return cliffObjects({ blocks: input.blocks, grid: input.grid, palette: input.palette, rules: RULE_SETS, assets: SCATTER_ASSETS, seed: input.seed, fieldsOf: fieldsGetter(input, cache), ...(input.regions?.length ? { regions: input.regions } : {}), ...(input.reseeds?.length ? { reseeds: input.reseeds } : {}), ...(input.keyPrefix ? { keyPrefix: input.keyPrefix } : {}) }, runs);
 }
 
 /** Why a rule put an object where it is (the rule debugger, E-94): its conditions there, each with the value found and whether it holds. */

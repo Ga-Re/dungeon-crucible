@@ -33,6 +33,7 @@ export interface CliffRuleContext {
   fieldsOf(bx: number, by: number): BlockFields;
   readonly seed: number;
   readonly regions?: ScatterContext['regions'];
+  readonly keyPrefix?: string;
   readonly reseeds?: ScatterContext['reseeds'];
 }
 
@@ -71,7 +72,8 @@ export function cliffObjects(ctx: CliffRuleContext, runs: readonly CliffRun[]): 
           if (hashNoise(qx, qy, seed) >= chance) continue;
           const assets = ctx.assets.filter((x) => rule.assets.tags.every((t) => x.tags.includes(t)));
           if (!assets.length) continue;
-          out.push(rule.type === 'hanging' ? hanging(rule, assets, run, mid, down, qx, qy, seed, cell) : talus(rule, assets, run, mid, down, qx, qy, seed, cell));
+          const o = rule.type === 'hanging' ? hanging(rule, assets, run, mid, down, qx, qy, seed, cell) : talus(rule, assets, run, mid, down, qx, qy, seed, cell);
+          out.push(ctx.keyPrefix ? { ...o, key: o.key.replace(/^scatter:/, `${ctx.keyPrefix}:`) } : o);
         }
       });
     }

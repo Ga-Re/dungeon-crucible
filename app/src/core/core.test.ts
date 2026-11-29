@@ -330,6 +330,16 @@ describe('player projection (fail-closed)', () => {
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
 
+  it('an override of a trunk reaches the TV though its middle, inside its own walls, was never seen (E-94)', () => {
+    const scene = createSampleScene();
+    // Explored round the tree, not its middle (a hole of 30 px round 400, 400).
+    const hole = [[370, 370], [430, 370], [430, 430], [370, 430]] as [number, number][];
+    scene.fog = { revealed: [{ outer: [[0, 0], [700, 0], [700, 700], [0, 700]], holes: [hole] }], remembered: [] };
+    const ring = [{ x: 400, y: 400 }, ...[0, 1, 2, 3].map((i) => ({ x: 400 + Math.cos((i * Math.PI) / 2) * 62, y: 400 + Math.sin((i * Math.PI) / 2) * 62 }))];
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterOverrides: { suppressed: [{ key: 'scatter:t:1_1:0', at: ring }], moved: [], variant: [], pinned: [] } });
+    expect(frame.map.scatterOverrides.suppressed).toEqual(['scatter:t:1_1:0']);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

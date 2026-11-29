@@ -2366,13 +2366,19 @@ export function moveSelectedScatter(p: Point, undo: boolean): void {
 export function pinSelectedScatter(on: boolean): void {
   const key = state.selectedScatter;
   if (!key) return;
+  // The size as its rule made it (and as moved), not as a forest grew it.
+  const raw = [...(scatterOf(state.scene, ownTerrain())?.raw.values() ?? [])].flat().find((x) => x.key === key);
+  const movedScale = state.scene.map.intent?.derived?.moved[key]?.scale ?? 1;
   changeScatter((d, o) => {
     if (!on) {
       delete d.pinned[key];
       return;
     }
     const asset = SCATTER_ASSETS.find((a) => a.id === o.asset);
-    d.pinned[key] = { x: o.x, y: o.y, rotation: o.rotation, scale: asset ? o.size / (asset.cells * state.scene.map.grid.cellWidth) : 1, assetPath: `${BUILTIN_OBJECT}${o.asset}` };
+    const size = raw ? (raw.size * o.size) / Math.max(1, o.size) : o.size;
+    const before = raw ? SCATTER_ASSETS.find((a) => a.id === raw.asset) : undefined;
+    const rawScale = raw && before ? raw.size / (before.cells * state.scene.map.grid.cellWidth) : asset ? size / (asset.cells * state.scene.map.grid.cellWidth) : 1;
+    d.pinned[key] = { x: o.x, y: o.y, rotation: o.rotation, scale: rawScale * movedScale, assetPath: `${BUILTIN_OBJECT}${o.asset}` };
     delete d.moved[key];
     delete d.variant[key];
   });
@@ -3553,7 +3559,7 @@ function scatterAreaShapes(sc: Scene): NonNullable<TerrainShape['scatterAreas']>
 }
 
 /** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
-function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides'> {
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides' | 'scatterKeyPrefix'> {
   const areas = scatterAreaShapes(sc);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
@@ -3561,6 +3567,7 @@ function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings'
   const mouths = caveEntrancesOf(sc).filter((e) => !e.secret || e.found);
   const overrides = objectOverridesOf(sc);
   return {
+    ...(sc.map.storey ? { scatterKeyPrefix: scatterKeyPrefix(sc) } : {}),
     ...(overrides ? { scatterOverrides: overrides } : {}),
     ...(areas ? { scatterAreas: areas } : {}),
     ...(mouths.length ? { caveMouths: mouths.map((e) => ({ x: e.x, y: e.y, width: e.width })) } : {}),
@@ -3601,7 +3608,7 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
   const shown = withForests(applyOverrides(raw, overrides ?? undefined, scene.map.grid), scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
@@ -3616,20 +3623,35 @@ function tvScatterOverridesOf(sc: Scene): ProjectionOptions['scatterOverrides'] 
   if (!o || !s) return null;
   const at = new Map<string, Placed>();
   for (const objects of s.raw.values()) for (const x of objects) at.set(x.key, x);
-  const where = (key: string, also?: { x: number; y: number }) => [...(at.get(key) ? [{ x: at.get(key)!.x, y: at.get(key)!.y }] : []), ...(also ? [also] : [])];
+  // Where it is known from: its middle and a ring round it – a trunk's own middle lies inside its walls and is never seen.
+  const reach = sc.map.grid.cellWidth * 0.6;
+  const ring = (p: { x: number; y: number }, r: number) => [p, ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: p.x + Math.cos((i * Math.PI) / 4) * r, y: p.y + Math.sin((i * Math.PI) / 4) * r }))];
+  const where = (key: string, also?: { x: number; y: number }) => {
+    const x = at.get(key);
+    return [...(x ? ring(x, (x.sight ?? 0) + reach) : []), ...(also ? ring(also, reach) : [])];
+  };
+  // The TV's own keys carry no storey: it shows one at a time.
+  const bare = (key: string) => key.replace(/^scatter~[^:]+:/, 'scatter:');
   return {
-    suppressed: Object.keys(o.suppressed).map((key) => ({ key, at: where(key) })),
-    moved: Object.entries(o.moved).map(([key, m]) => ({ key, x: m.x, y: m.y, rotation: m.rotation, scale: m.scale, at: where(key, m) })),
-    variant: Object.entries(o.variant).map(([key, asset]) => ({ key, asset, at: where(key) })),
-    pinned: Object.entries(o.pinned).map(([key, p]) => ({ key, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, asset: (p.variant ?? p.assetPath.replace('builtin:object/', '')), at: [{ x: p.x, y: p.y }] })),
+    suppressed: Object.keys(o.suppressed).map((key) => ({ key: bare(key), at: where(key) })),
+    moved: Object.entries(o.moved).map(([key, m]) => ({ key: bare(key), x: m.x, y: m.y, rotation: m.rotation, scale: m.scale, at: where(key, m) })),
+    variant: Object.entries(o.variant).map(([key, asset]) => ({ key: bare(key), asset, at: where(key) })),
+    pinned: Object.entries(o.pinned).map(([key, p]) => ({ key: bare(key), x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, asset: p.variant ?? p.assetPath.replace(BUILTIN_OBJECT, ''), at: ring(p, reach) })),
   };
 }
 
-/** The DM's overrides of single scattered objects on the map (E-51, E-94); none: null. */
+/** How scattered objects' keys begin on the storey `scene` shows (E-94): `scatter`, or `scatter~<storey>`. */
+function scatterKeyPrefix(scene: Scene): string {
+  return scene.map.storey ? `scatter~${scene.map.storey}` : 'scatter';
+}
+
+/** The DM's overrides of single scattered objects on the storey `scene` shows (E-51, E-94): by their keys' beginning; none: null. */
 function objectOverridesOf(scene: Scene): ObjectOverrides | null {
   const d = scene.map.intent?.derived;
   if (!d) return null;
-  const o = { pinned: d.pinned, suppressed: d.suppressed, moved: d.moved, variant: d.variant };
+  const mine = `${scatterKeyPrefix(scene)}:`;
+  const here = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => k.startsWith(mine))) as Record<string, T>;
+  const o = { pinned: here(d.pinned), suppressed: here(d.suppressed), moved: here(d.moved), variant: here(d.variant) };
   return hasOverrides(o) ? o : null;
 }
 

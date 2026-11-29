@@ -300,11 +300,12 @@ function tvScatterAreas(scene: Scene, o: ProjectionOptions): PlayerFrame['map'][
     return fromClip(locked.length ? difference(shown, asGeom(locked)) : shown);
   };
   return {
-    density: a.density.flatMap((d) => {
+    // Within the frame's limits, the newest first kept: a TV beyond them would go black.
+    density: a.density.slice(-500).flatMap((d) => {
       const shape = cut(d.shape);
       return shape.length ? [{ shape, ...(d.group ? { group: d.group } : {}), ...(d.rule ? { rule: d.rule } : {}), factor: d.factor }] : [];
     }),
-    reseeds: a.reseeds.flatMap((r) => {
+    reseeds: a.reseeds.slice(-500).flatMap((r) => {
       const shape = cut(r.shape);
       return shape.length ? [{ shape, seed: r.seed }] : [];
     }),
@@ -321,10 +322,10 @@ function tvScatterOverrides(scene: Scene, o: ProjectionOptions): PlayerFrame['ma
   const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
   const known = (at: readonly Point[]) => at.some((p) => isInside(open, [p.x, p.y]) && !isInside(locked, [p.x, p.y]));
   return {
-    suppressed: v.suppressed.filter((x) => known(x.at)).map((x) => x.key),
-    moved: v.moved.filter((x) => known(x.at)).map(({ key, x, y, rotation, scale }) => ({ key, x, y, rotation, scale })),
-    variant: v.variant.filter((x) => known(x.at)).map(({ key, asset }) => ({ key, asset })),
-    pinned: v.pinned.filter((x) => known(x.at)).map(({ key, x, y, rotation, scale, asset }) => ({ key, x, y, rotation, scale, asset })),
+    suppressed: v.suppressed.filter((x) => known(x.at)).slice(0, 5000).map((x) => x.key),
+    moved: v.moved.filter((x) => known(x.at)).slice(0, 5000).map(({ key, x, y, rotation, scale }) => ({ key, x, y, rotation, scale })),
+    variant: v.variant.filter((x) => known(x.at)).slice(0, 5000).map(({ key, asset }) => ({ key, asset })),
+    pinned: v.pinned.filter((x) => known(x.at)).slice(0, 5000).map(({ key, x, y, rotation, scale, asset }) => ({ key, x, y, rotation, scale, asset })),
   };
 }
 

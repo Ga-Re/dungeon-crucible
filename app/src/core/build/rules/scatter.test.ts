@@ -136,4 +136,20 @@ describe('scattering', () => {
     expect(after.filter((o) => o.x > 1800)).toEqual(before.filter((o) => o.x > 1800));
     expect(after.filter((o) => o.x < 1500)).not.toEqual(before.filter((o) => o.x < 1500));
   });
+
+  it('nothing grows in rock – also untouched ground where that is rock; keys carry the storey when given', () => {
+    const t = emptyTerrain(['temperate']);
+    const bs = shownStack(t, S, []);
+    const kept = new Map<string, BlockFields>();
+    const fieldsOf = (x: number, y: number) => {
+      const k = `${x}_${y}`;
+      let f = kept.get(k);
+      if (!f) kept.set(k, (f = blockFields(x, y, bs, { stepFt: 10, feetPerCell: 5, rockGround: true })));
+      return f;
+    };
+    const objs = scatterBlock({ blocks: bs, grid, palette: ['temperate'], rules: new Map([['temperate', set([TREES, REEDS])]]), assets: ASSETS, seed: 7, fieldsOf }, 0, 0);
+    expect(objs).toEqual([]);
+    const own = scatter(t, set([TREES]), 0, 0, undefined, { keyPrefix: 'scatter~cave' });
+    expect(own[0]!.key.startsWith('scatter~cave:temperate.tree:')).toBe(true);
+  });
 });

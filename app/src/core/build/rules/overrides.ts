@@ -43,13 +43,19 @@ export function applyOverrides(byBlock: ReadonlyMap<string, readonly Placed[]>, 
   if (!hasOverrides(o)) return byBlock;
   const out = new Map<string, readonly Placed[]>();
   for (const [k, objects] of byBlock) {
-    if (!objects.some((x) => o.suppressed[x.key] || o.moved[x.key] || o.variant[x.key] || o.pinned[x.key])) {
+    const touched = objects.filter((x) => o.suppressed[x.key] || o.moved[x.key] || o.variant[x.key] || o.pinned[x.key]);
+    if (!touched.length) {
       out.set(k, objects);
       continue;
     }
-    out.set(
-      k,
-      objects.flatMap((x) => {
+    // The same array again for the same objects and overrides: the drawing keeps its sprites.
+    const sig = JSON.stringify(touched.map((x) => [x.key, o.suppressed[x.key] ?? 0, o.moved[x.key] ?? 0, o.variant[x.key] ?? 0, o.pinned[x.key] ? 1 : 0]));
+    const kept = applied.get(objects);
+    if (kept?.sig === sig) {
+      out.set(k, kept.out);
+      continue;
+    }
+    const next = objects.flatMap((x) => {
         if (o.suppressed[x.key] || o.pinned[x.key]) return [];
         let next = x;
         const v = o.variant[x.key];
@@ -61,16 +67,26 @@ export function applyOverrides(byBlock: ReadonlyMap<string, readonly Placed[]>, 
         const m = o.moved[x.key];
         if (m) next = { ...next, x: m.x, y: m.y, rotation: m.rotation, size: next.size * m.scale, ...(next.sight ? { sight: next.sight * m.scale } : {}) };
         return [next];
-      }),
-    );
+      });
+    applied.set(objects, { sig, out: next });
+    out.set(k, next);
   }
-  const pinned = Object.entries(o.pinned).flatMap(([key, pin]) => {
-    const p = pinnedPlaced(key, pin, grid);
-    return p ? [p] : [];
-  });
-  if (pinned.length) out.set('pinned', pinned);
+  const pinSig = JSON.stringify([o.pinned, grid.cellWidth]);
+  if (pinnedKept?.sig !== pinSig) {
+    pinnedKept = {
+      sig: pinSig,
+      out: Object.entries(o.pinned).flatMap(([key, pin]) => {
+        const p = pinnedPlaced(key, pin, grid);
+        return p ? [p] : [];
+      }),
+    };
+  }
+  if (pinnedKept.out.length) out.set('pinned', pinnedKept.out);
   return out;
 }
+
+const applied = new WeakMap<readonly Placed[], { sig: string; out: readonly Placed[] }>();
+let pinnedKept: { sig: string; out: readonly Placed[] } | null = null;
 
 /** The keys of `o` whose object the rules no longer put anywhere in `byBlock` (pinned ones never are). */
 export function orphanedOverrides(byBlock: ReadonlyMap<string, readonly Placed[]>, o: ObjectOverrides | undefined): string[] {

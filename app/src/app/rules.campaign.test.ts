@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { orphanedScatterOverrides, dropOrphanedScatterOverrides, selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, cycleScatterVariant, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
+import { setWorkingStorey, orphanedScatterOverrides, dropOrphanedScatterOverrides, selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, cycleScatterVariant, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
 import { newSceneOnMap, saveCampaign } from './campaign';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
@@ -130,5 +130,24 @@ describe('scattered objects (E-94)', () => {
     expect(orphanedScatterOverrides()).toEqual(['scatter:temperate.tree:999_999:0']);
     dropOrphanedScatterOverrides();
     expect(orphanedScatterOverrides()).toEqual([]);
+  });
+
+  it('changes to objects stay on their storey: a tree deleted on the map itself is still there in the cave, and nothing there counts as orphaned', async () => {
+    const scene = createSampleScene();
+    const storeys = [{ id: 'cave', name: 'Cave', level: 1, footprint: [] }];
+    files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], storeys, terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    const tree = sightWalls(state.scene, terrainOf(MAP)).find((w) => w.id.startsWith('scatter:temperate.tree:'))!;
+    const key = tree.id.split('~')[0]!;
+    startDetailCommand('object');
+    state.selectedScatter = key;
+    deleteSelectedScatter();
+    expect(state.scene.map.intent?.derived?.suppressed[key]).toBe(true);
+    expect(orphanedScatterOverrides()).toEqual([]);
+    setWorkingStorey('cave');
+    expect(orphanedScatterOverrides()).toEqual([]);
+    dropOrphanedScatterOverrides();
+    expect(state.scene.map.intent?.derived?.suppressed[key]).toBe(true);
   });
 });

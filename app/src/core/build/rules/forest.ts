@@ -38,10 +38,27 @@ export function withForests(byBlock: ReadonlyMap<string, readonly Placed[]>, gri
   }
   if (!inForest.size) return byBlock;
   const out = new Map<string, readonly Placed[]>();
-  for (const [k, objects] of byBlock)
-    out.set(k, objects.some((o) => inForest.has(o.key)) ? objects.map((o) => (inForest.has(o.key) ? { ...o, size: o.size * CROWN_GROWTH, forest: true } : o)) : objects);
+  for (const [k, objects] of byBlock) {
+    const mine = objects.filter((o) => inForest.has(o.key)).map((o) => o.key);
+    if (!mine.length) {
+      out.set(k, objects);
+      continue;
+    }
+    // The same array again for the same objects and forest: the drawing keeps its sprites (and its bakes).
+    const sig = mine.join('|');
+    const kept = grown.get(objects);
+    if (kept?.sig === sig) {
+      out.set(k, kept.out);
+      continue;
+    }
+    const next = objects.map((o) => (inForest.has(o.key) ? { ...o, size: o.size * CROWN_GROWTH, forest: true } : o));
+    grown.set(objects, { sig, out: next });
+    out.set(k, next);
+  }
   return out;
 }
+
+const grown = new WeakMap<readonly Placed[], { sig: string; out: readonly Placed[] }>();
 
 /** The sound of each forest (E-72): one source at the middle of every group of forest crowns, keyed by its cell. */
 export function forestSounds(byBlock: ReadonlyMap<string, readonly Placed[]>, grid: GridConfig): SoundSource[] {

@@ -290,7 +290,9 @@ Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Kar
   Kartendatei gilt als unlesbar).
 - ✓ **DC-139 Kartenauswahl überarbeiten** (E-100): Rechtsklick „Duplizieren“ und „Löschen“, Knopf „Neue Karte“ (Datei
   laden oder aus bestehender), Filterleiste und Browser mit Typ, Untertyp, Biom und Tags; neue Felder Biom und
-  Untertyp in Karteneinstellungen und Katalog-Details. Dabei behoben: eine Karte, deren Tabs alle zu sind, wurde noch
+  Untertyp in Karteneinstellungen und Katalog-Details. Nachtrag DM: die Bereiche des Browsers lassen sich einklappen
+  (je Gerät gemerkt); ein Klick auf eine Karte blendet das Eigenschaften-Panel ein; Bilder und Videos aus Finder oder
+  Explorer auf den Katalog ziehen lädt sie in die Bibliothek (als Bytes über den Import-Kanal des Vaults). Dabei behoben: eine Karte, deren Tabs alle zu sind, wurde noch
   aus dem Zwischenstand der Tabs statt aus ihrer Datei gelesen (z. B. beim Duplizieren).
 
 ### 3.0 Fundament (zuerst)

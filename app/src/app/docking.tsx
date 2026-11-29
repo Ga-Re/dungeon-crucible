@@ -16,7 +16,8 @@ import { PartyPanel } from '../panels/PartyPanel';
 import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
 import { HistoryPanel } from '../panels/HistoryPanel';
-import type { WorkspaceId } from './store';
+import { state, type WorkspaceId } from './store';
+import { setPanelOpener } from './panelRequests';
 import { PANEL_TITLES, WORKSPACES, type PanelId } from './workspaces';
 import { excludedPanels, offeredPanels, setOffered } from './panelChoice';
 
@@ -100,6 +101,8 @@ export function focusPanel(id: PanelId, ws?: WorkspaceId): void {
   if (ws && !offeredPanels(ws, storage()).includes(id)) offerPanel(ws, id, true);
   dock.focus(id);
 }
+
+setPanelOpener((id) => focusPanel(id, state.ws));
 
 /** The panels workspace `ws` offers on this device (DC-120). */
 export function workspacePanels(ws: WorkspaceId): PanelId[] {

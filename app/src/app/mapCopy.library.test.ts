@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { MAP_VERSION } from '../core/sidecar';
-import { duplicateLibraryMap, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
+import { duplicateLibraryMap, importDroppedMaps, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
 import { state } from './store';
 
 /** Map copies in the library (E-32, DC-118), files kept in memory. */
@@ -81,5 +81,22 @@ describe('new maps in the catalog (E-100)', () => {
     expect(state.libraryMaps[0]).toMatchObject({ subtype: 'Taverne', mapBiome: 'city' });
     await updateLibraryMap('library/hall.png.dm.json', { subtype: '' });
     expect(JSON.parse(files.get('library/hall.png.dm.json')!)).not.toHaveProperty('subtype');
+  });
+});
+
+describe('maps dropped from the Finder or Explorer (E-100)', () => {
+  it('pictures and videos go into the library as bytes, the last one picked; other files are left out and said so', async () => {
+    const sent: string[] = [];
+    window.dc!.importDropped = async (name: string) => {
+      sent.push(name);
+      files.set(`library/${name}`, '');
+      return { relPath: `library/${name}`, absPath: `/root/library/${name}`, reused: false };
+    };
+    const file = (name: string) => new File([new Uint8Array([1, 2, 3])], name);
+    expect(await importDroppedMaps([file('cave.png'), file('notes.txt'), file('river.webm')])).toBe('library/river.webm.dm.json');
+    expect(sent).toEqual(['cave.png', 'river.webm']);
+    expect(state.libraryMaps.map((m) => m.name)).toEqual(expect.arrayContaining(['cave', 'river']));
+    expect(state.mapSelected).toBe('library/river.webm.dm.json');
+    expect(state.log.some((l) => l.key === 'log.notAMapFile')).toBe(true);
   });
 });

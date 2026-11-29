@@ -12,11 +12,18 @@ import { Icon } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { newSceneOnMap, switchScene } from '../app/campaign';
 import {
-  importLibraryMap, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, updateLibraryMap, type LibraryMap, type MapUsage,
+  importDroppedMaps, importLibraryMap, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, updateLibraryMap, type LibraryMap, type MapUsage,
 } from '../app/library';
 import { useThumbnail } from './VaultPanels';
 import { useMapLabels } from './mapLabels';
 import { DuplicateMapDialog, TrashMapDialog } from './MapCatalogDialogs';
+import { showPanel } from '../app/panelRequests';
+
+/** Picks a map in the catalog and shows its details (the Properties panel, opened if it is not). */
+function pickMap(mapFile: string): void {
+  selectCatalogMap(mapFile);
+  showPanel('properties');
+}
 
 /** The maps as the filter shows them. */
 function useShownMaps(): LibraryMap[] {
@@ -43,12 +50,32 @@ export function MapCatalogView() {
   const [menu, setMenu] = useState<{ mapFile: string; x: number; y: number } | null>(null);
   const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<CatalogDialog>(null);
+  const [dropping, setDropping] = useState(false);
   useEffect(() => {
     void refreshLibraryMaps();
   }, []);
   const menuMap = menu ? maps.find((m) => m.mapFile === menu.mapFile) : undefined;
   return (
-    <div className="vault map-catalog">
+    <div
+      className={`vault map-catalog ${dropping ? 'dropping' : ''}`}
+      // Pictures and videos dragged in from the Finder or Explorer go into the library (E-100).
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        void importDroppedMaps([...e.dataTransfer.files]);
+      }}
+    >
+      {dropping && <div className="catalog-drop" aria-hidden="true">{t('mapCatalog.dropHint')}</div>}
       <div className="vault-bar">
         <input type="search" value={filter.query ?? ''} placeholder={t('library.search')} aria-label={t('library.search')} onChange={(e) => setMapFilter({ query: e.target.value })} />
         <span className="hint">{t('mapCatalog.count', { n: shown.length, total: maps.length })}</span>
@@ -104,7 +131,7 @@ function MapCard({ map, selected, onMenu }: { map: LibraryMap; selected: boolean
       aria-selected={selected}
       tabIndex={0}
       className={`vault-card ${selected ? 'sel' : ''}`}
-      onClick={() => selectCatalogMap(map.mapFile)}
+      onClick={() => pickMap(map.mapFile)}
       onDoubleClick={() => void openLibraryMap(map.mapFile)}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -115,7 +142,7 @@ function MapCard({ map, selected, onMenu }: { map: LibraryMap; selected: boolean
         if (e.key === 'Enter') void openLibraryMap(map.mapFile);
         else if (e.key === ' ') {
           e.preventDefault();
-          selectCatalogMap(map.mapFile);
+          pickMap(map.mapFile);
         }
       }}
       title={`${map.name} · ${typeLabel(map.mapType)}`}
@@ -195,6 +222,42 @@ function FilterBar() {
   );
 }
 
+/** Which of the Browser's filter sections the DM folded (this device; only a convenience). */
+const FOLDED_KEY = 'dc.mapCatalog.folded';
+
+function readFolded(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A section of the Browser's filters that folds away with a click on its title (remembered on this device). */
+function FoldSec({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(() => !readFolded().includes(id));
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      const rest = readFolded().filter((x) => x !== id);
+      localStorage.setItem(FOLDED_KEY, JSON.stringify(next ? rest : [...rest, id]));
+    } catch {
+      // Not remembered: it still folds for now.
+    }
+  };
+  return (
+    <>
+      <button className="sec sec-fold" aria-expanded={open} title={t(open ? 'mapCatalog.collapse' : 'mapCatalog.expand', { name: title })} onClick={toggle}>
+        <Icon name="chev" />{title}
+      </button>
+      {open && children}
+    </>
+  );
+}
+
 /** The catalog's filters in the Browser: type, subtype, biome, tags, landscape, use in the open campaign. */
 export function MapCatalogBrowser() {
   const { t } = useI18n();
@@ -212,7 +275,7 @@ export function MapCatalogBrowser() {
   const toggleType = (m: MapType) => setMapFilter({ types: types.includes(m) ? types.filter((x) => x !== m) : [...types, m], subtype: undefined });
   return (
     <div className="panel-body vault-browser">
-      <div className="sec">{t('mapCatalog.types')}</div>
+      <FoldSec id="types" title={t('mapCatalog.types')}>
       <ul className="tree">
         <li>
           <button className={`tn ${types.length === 0 && !filter.used ? 'sel' : ''}`} onClick={() => setMapFilter({ types: [], subtype: undefined, used: undefined })}>
@@ -227,9 +290,9 @@ export function MapCatalogBrowser() {
           </li>
         ))}
       </ul>
+      </FoldSec>
       {campaign && (
-        <>
-          <div className="sec">{t('mapCatalog.use')}</div>
+        <FoldSec id="use" title={t('mapCatalog.use')}>
           <div className="chips">
             {(['used', 'unused'] as const).map((u) => (
               <button key={u} className={`chip ${filter.used === u ? 'on' : ''}`} aria-pressed={filter.used === u} onClick={() => setMapFilter({ used: filter.used === u ? undefined : u })}>
@@ -237,47 +300,43 @@ export function MapCatalogBrowser() {
               </button>
             ))}
           </div>
-        </>
+        </FoldSec>
       )}
       {subtypes.length > 0 && (
-        <>
-          <div className="sec">{t('mapCatalog.subtypes')}</div>
+        <FoldSec id="subtypes" title={t('mapCatalog.subtypes')}>
           <div className="chips">
             {subtypes.map((r) => (
               <button key={r.value} className={`chip ${filter.subtype === r.value ? 'on' : ''}`} aria-pressed={filter.subtype === r.value} onClick={() => setMapFilter({ subtype: filter.subtype === r.value ? undefined : r.value })}>{r.value} <span className="meta">{r.n}</span></button>
             ))}
           </div>
-        </>
+        </FoldSec>
       )}
       {biomes.length > 0 && (
-        <>
-          <div className="sec">{t('mapCatalog.biomes')}</div>
+        <FoldSec id="biomes" title={t('mapCatalog.biomes')}>
           <div className="chips">
             {biomes.map((b) => (
               <button key={b.value} className={`chip ${filter.biome === b.value ? 'on' : ''}`} aria-pressed={filter.biome === b.value} onClick={() => setMapFilter({ biome: filter.biome === b.value ? undefined : b.value })}>{biomeLabel(b.value)} <span className="meta">{b.n}</span></button>
             ))}
           </div>
-        </>
+        </FoldSec>
       )}
       {regions.length > 0 && (
-        <>
-          <div className="sec">{t('mapCatalog.regions')}</div>
+        <FoldSec id="regions" title={t('mapCatalog.regions')}>
           <div className="chips">
             {regions.map((r) => (
               <button key={r.value} className={`chip ${filter.region === r.value ? 'on' : ''}`} aria-pressed={filter.region === r.value} onClick={() => setMapFilter({ region: filter.region === r.value ? undefined : r.value })}>{r.value} <span className="meta">{r.n}</span></button>
             ))}
           </div>
-        </>
+        </FoldSec>
       )}
       {tags.length > 0 && (
-        <>
-          <div className="sec">{t('props.tags')}</div>
+        <FoldSec id="tags" title={t('props.tags')}>
           <div className="chips">
             {tags.map((g) => (
               <button key={g.value} className={`chip ${hasTag(g.value) ? 'on' : ''}`} aria-pressed={hasTag(g.value)} onClick={() => setMapFilter({ tags: hasTag(g.value) ? chosenTags.filter((x) => x.toLowerCase() !== g.value.toLowerCase()) : [...chosenTags, g.value] })}>{g.value} <span className="meta">{g.n}</span></button>
             ))}
           </div>
-        </>
+        </FoldSec>
       )}
     </div>
   );

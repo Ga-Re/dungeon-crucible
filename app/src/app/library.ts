@@ -7,7 +7,7 @@ import { mapSidecarPath } from '../core/persistence';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
-import { importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
+import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
 import { campaignPath, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { duplicateMap, mapFileFor } from '../core/mapCopy';
 import { newId } from '../core/documents';
@@ -250,6 +250,33 @@ export async function importLibraryMap(): Promise<string | null> {
   log(f.reused ? 'log.mapReused' : 'log.mapImported', { file: f.relPath });
   emit();
   return mapFile;
+}
+
+/**
+ * Map files dropped on the catalog from the Finder or Explorer (E-100): pictures and videos go into
+ * the library as their bytes (never as paths, as on the Vault), the last one picked; other files are
+ * left out and said so. Its map file, or null when none went in.
+ */
+export async function importDroppedMaps(files: readonly File[]): Promise<string | null> {
+  if (!isDesktop()) return null;
+  let last: string | null = null;
+  for (const f of files) {
+    if (!MAP_FILE.test(f.name)) {
+      log('log.notAMapFile', { file: f.name });
+      continue;
+    }
+    try {
+      const r = await importDropped(f.name, new Uint8Array(await f.arrayBuffer()));
+      last = mapSidecarPath(r.relPath);
+      log(r.reused ? 'log.mapReused' : 'log.mapImported', { file: r.relPath });
+    } catch {
+      log('log.mapImportFailed', { file: f.name });
+    }
+  }
+  await refreshLibraryMaps();
+  if (last) state.mapSelected = last;
+  emit();
+  return last;
 }
 
 /** Opens a library map in the open campaign (its scene, or a new one). */

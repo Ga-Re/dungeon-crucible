@@ -1,27 +1,20 @@
 /** Runtime scene model used by the DM window. Never sent to the table as a whole. */
-import type { Mood } from './build/intent';
 import type { Point, Segment } from './geometry';
 import type { GridConfig, DisplaySpec } from './grid';
 import type { FogEffect, LevelFog, Polygon } from './poly/types';
 import type { Condition } from './rules/rules2024';
-import type { InteriorTrigger, MapLayer, MapLook, MapStorey, MapVariant, Stair } from './sidecar';
+import type { InteriorTrigger } from './sidecar';
 import type { Transition } from './transition';
-import type { MapIntent, MapPath } from './build/intent';
+import type { PrefabPlacement } from './prefab';
 
-/** A cliff or gallery is one way: one sees down from its upper side, not up from below (DC-014). An arrow slit lets sight through only from right in front (E-92). */
-export type WallKind = 'wall' | 'door' | 'secret-door' | 'window' | 'cliff' | 'slit';
+/** A cliff or gallery is one way: one sees down from its upper side, not up from below (DC-014). */
+export type WallKind = 'wall' | 'door' | 'secret-door' | 'window' | 'cliff';
 
 export interface Wall extends Segment {
   id: string;
   kind: WallKind;
   /** Doors only. */
   open?: boolean;
-  /** Arrow slits only: from how near (map px) one sees through. */
-  reach?: number;
-  /** Its layer (E-28); none: the base layer. */
-  layer?: string;
-  /** The storey it is on (E-40); none: the map itself. */
-  storey?: string;
 }
 
 
@@ -36,17 +29,12 @@ export interface Zone {
   biome?: FogBiome;
   /** Secret areas stay locked in the fog until discovered. */
   discovered?: boolean;
-  layer?: string;
-  /** The storey it is on (E-40); none: the map itself. */
-  storey?: string;
 }
 
 export type TokenKind = 'pc' | 'npc' | 'monster';
 
 export interface Token {
   id: string;
-  /** The storey it stands on (E-40); none: the map itself. */
-  storey?: string;
   name: string;
   label: string;
   kind: TokenKind;
@@ -85,9 +73,6 @@ export interface SoundSource {
   /** Its volume in this scene (state, like a light being on, DC-104c); none: `volume`. */
   level?: number;
   fade: boolean;
-  layer?: string;
-  /** The storey it is on (E-40); none: the map itself. */
-  storey?: string;
 }
 
 /** A placed light source (brazier, lantern, magical light). Dim light reaches `dimFt`. */
@@ -101,9 +86,6 @@ export interface LightSource {
   on: boolean;
   /** How much an asset's light flickers (0–1, DC-110); placed lights do not. */
   flicker?: number;
-  layer?: string;
-  /** The storey it is on (E-40); none: the map itself. */
-  storey?: string;
 }
 
 /** Ambient light of a map: dark (dungeon, night) or lit (daylight, well-lit hall). */
@@ -173,32 +155,12 @@ export interface MapInfo {
   /** Not edited yet; kept as read. */
   pois: MapPoi[];
   assets: MapAssetPlacement[];
-  /** The map's layers (E-28); the base layer is not listed. */
-  layers: MapLayer[];
-  /** Whether the map's water moves (E-35). */
-  waterAnimated: boolean;
-  /** Where the light falls towards in the 2.5D look (degrees; 45: to the lower right). */
-  lightAngle: number;
-  /** Top left of a drawn map's area; none: 0, 0. */
-  origin?: Point;
-  /** A drawn map (E-33): no picture, its drawing is its picture. */
-  drawn?: boolean;
   /** The map's sound everywhere (E-37); none: silent. */
   ambientSound?: { sound: string; volume: number };
   /** How the TV changes to a scene on this map (E-38); none: the default fade. */
   transition?: Transition;
-  /** How the picture is shown (E-42): turned, cut, adjusted; none: as it is. */
-  look?: MapLook;
-  /** Other pictures of the map (E-41). */
-  variants?: MapVariant[];
-  /** Storeys above or below the map itself (E-40). */
-  storeys?: MapStorey[];
-  /** Stairs between storeys (E-44). */
-  stairs?: Stair[];
-  /** The storey this view shows (E-40); none: the map itself. */
-  storey?: string;
-  /** The procedural Map Forge's intent (E-46 ff.), all storeys, kept as read until its tools use it. */
-  intent?: MapIntent;
+  /** Prefabs placed as linked instances (E-96). */
+  prefabs?: PrefabPlacement[];
 }
 
 export type MapType = 'dungeon' | 'building' | 'region' | 'world' | 'arena';
@@ -219,15 +181,12 @@ export interface MapAssetPlacement {
   scale: number;
   /** Mirrored left–right before it is turned (E-96); none: as drawn. */
   flip?: boolean;
-  layer?: string;
-  /** The storey it is on (E-40); none: the map itself. */
-  storey?: string;
   /** A house's own interior trigger (E-29); none: the asset's. */
   interiorTrigger?: InteriorTrigger;
 }
 
 /** Catalog defaults of a map that has none yet. */
-export const EMPTY_MAP_CATALOG: Pick<MapInfo, 'tags' | 'region' | 'mapType' | 'pois' | 'assets' | 'layers' | 'waterAnimated' | 'lightAngle'> = { tags: [], region: '', mapType: 'dungeon', pois: [], assets: [], layers: [], waterAnimated: true, lightAngle: 45 };
+export const EMPTY_MAP_CATALOG: Pick<MapInfo, 'tags' | 'region' | 'mapType' | 'pois' | 'assets'> = { tags: [], region: '', mapType: 'dungeon', pois: [], assets: [] };
 
 /** Map elements hidden in a scene (DC-103): kept apart, so vision, light and the TV never see them. */
 export interface HiddenElements {
@@ -249,10 +208,6 @@ export interface Scene {
   zones: Zone[];
   /** Map elements this scene hides (none in the Map Forge). */
   hidden: HiddenElements;
-  /** Elements on layers inactive in this scene (E-28); kept apart like hidden ones, not saved as hidden. */
-  inactive: HiddenElements;
-  /** Layers switched in this scene (E-28), by id → active. */
-  layersOn: Record<string, boolean>;
   /** Assets placed in this scene only (DC-110); none in the Map Forge. */
   ownAssets: MapAssetPlacement[];
   /** Lights of placed assets by light id (`<placement>:light`) → on. Not listed: on. */
@@ -261,41 +216,16 @@ export interface Scene {
   effectsOn: Record<string, boolean>;
   /** Doors of placed assets by door id (`<placement>:door`, inside `<placement>:in<n>`; E-29) → open. Not listed: closed. */
   assetDoorsOpen: Record<string, boolean>;
-  /** Openings of the map's intent (E-92): `<id>` → open, `<id>:found` → a secret door found. Not listed: closed, not found. */
-  openingsOpen: Record<string, boolean>;
-  /** Stair id → the scene of the campaign it leads on to (E-92, A.8). Not listed: the stair's map, if it names one. */
-  stairScenes: Record<string, string>;
   /** Houses showing their interior (E-29), by placement id. Not listed: outside. */
   interiorsOn: Record<string, boolean>;
-  /** What this scene hides of the map's drawing (E-59): elements by id, derived objects by key; none in the Map Forge. */
-  drawnHidden: string[];
-  /** The scene's own paths (E-59), all storeys; none in the Map Forge. */
-  ownPaths: MapPath[];
   tokens: Token[];
   templates: AreaTemplate[];
   pings: Ping[];
   lights: LightSource[];
   /** Sound sources (E-37): heard in the Orchestrator only, never sent to the TV. */
   sounds: SoundSource[];
-  /** The map's variant this scene shows (E-41); none: the map's own picture. */
-  variant?: string;
-  /** Figures on other storeys (E-40), kept for saving. */
-  offStoreyTokens?: Token[];
-  /** Ids of hidden elements on other storeys (E-40), kept for saving. */
-  offStoreyHidden?: string[];
-  /** Fog of the other storeys by id, the map itself under "" (E-40). */
-  storeyFogs?: Record<string, LevelFog>;
-  /** The storey the TV shows (E-40); none: the map itself. */
-  tvStorey?: string;
   /** This scene's sound everywhere instead of the map's, or "none" (E-37); missing: the map's. */
   ambientOverride?: { sound: string; volume: number } | 'none';
-  /** The scene's own mood over the map's (E-97): only the fields it changes; none: the map's. */
-  moodOverride?: Mood;
-  /**
-   * The scene's levels of sources the map makes of itself (E-72, E-97: water, wind, forest, drips,
-   * rain, placed assets' sounds), by their key; 0: silent. Not listed: as worked out.
-   */
-  derivedLevels?: Record<string, number>;
   ambient: AmbientLight;
   /** Polygon fog in map pixels (Dungeon-Manager's model): revealed and remembered. */
   fog: LevelFog;
@@ -310,20 +240,11 @@ export function feetToPx(scene: Pick<Scene, 'map'>, feet: number): number {
 }
 
 /**
- * Segments that block sight (and light) from `from`: walls, closed doors (incl. secret), cliffs
- * seen from below, and arrow slits unless `from` is right in front of one (O-A2, E-92). Windows let
- * sight through.
+ * Segments that block sight (and light) from `from`: walls, closed doors (incl. secret) and cliffs
+ * seen from below. Windows let sight through.
  */
 export function sightBlockers(walls: readonly Wall[], from: Point): Segment[] {
-  return walls.filter((w) => w.kind === 'wall' || ((w.kind === 'door' || w.kind === 'secret-door') && !w.open) || (w.kind === 'cliff' && belowCliff(w, from)) || (w.kind === 'slit' && !nearSegment(w, from, w.reach ?? 0)));
-}
-
-/** Whether `p` is within `reach` of segment `w`. */
-function nearSegment(w: Segment, p: Point, reach: number): boolean {
-  const dx = w.x2 - w.x1;
-  const dy = w.y2 - w.y1;
-  const t = Math.max(0, Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(w.x1 + dx * t - p.x, w.y1 + dy * t - p.y) <= reach;
+  return walls.filter((w) => w.kind === 'wall' || ((w.kind === 'door' || w.kind === 'secret-door') && !w.open) || (w.kind === 'cliff' && belowCliff(w, from)));
 }
 
 /**

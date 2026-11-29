@@ -12,10 +12,9 @@ import { Icon } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { newSceneOnMap, switchScene } from '../app/campaign';
 import {
-  createDrawnMap, duplicateLibraryMap, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, trashLibraryMap, updateLibraryMap, type LibraryMap, type MapUsage,
+  duplicateLibraryMap, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, trashLibraryMap, updateLibraryMap, type LibraryMap, type MapUsage,
 } from '../app/library';
 import { useThumbnail } from './VaultPanels';
-import { drawnMapThumbnailUrl } from '../app/thumbs';
 
 function useTypeLabel() {
   const { t } = useI18n();
@@ -39,8 +38,6 @@ export function MapCatalogView() {
   const thumbPx = useStore((s) => s.vault.thumbPx);
   const shown = useShownMaps();
   const [menu, setMenu] = useState<{ mapFile: string; x: number; y: number } | null>(null);
-  /** "New drawn map": which ground it starts with (E-92). */
-  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     void refreshLibraryMaps();
   }, []);
@@ -49,10 +46,6 @@ export function MapCatalogView() {
       <div className="vault-bar">
         <input type="search" value={filter.query ?? ''} placeholder={t('library.search')} aria-label={t('library.search')} onChange={(e) => setMapFilter({ query: e.target.value })} />
         <span className="hint">{t('mapCatalog.count', { n: shown.length, total: maps.length })}</span>
-        <button className="btn sm" aria-haspopup="menu" aria-expanded={!!newMenu} onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setNewMenu(newMenu ? null : { x: r.left, y: r.bottom + 4 });
-        }}><Icon name="wall" />{t('mapCatalog.newDrawn')}<Icon name="chev" /></button>
       </div>
       {maps.length === 0 ? (
         <p className="vault-empty hint">{t('library.empty')}</p>
@@ -65,12 +58,6 @@ export function MapCatalogView() {
           ))}
         </ul>
       )}
-      {newMenu && (
-        <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
-          <button role="menuitem" onClick={() => { setNewMenu(null); void createDrawnMap(t('mapCatalog.drawnName'), true); }}><Icon name="pickaxe" /><span>{t('mapCatalog.newRock')}</span></button>
-          <button role="menuitem" onClick={() => { setNewMenu(null); void createDrawnMap(t('mapCatalog.drawnName'), false); }}><Icon name="hill" /><span>{t('mapCatalog.newOpen')}</span></button>
-        </CatalogMenu>
-      )}
       {menu && (
         <CatalogMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <button role="menuitem" onClick={() => { setMenu(null); void openLibraryMap(menu.mapFile); }}><Icon name="map" /><span>{t('mapCatalog.open')}</span></button>
@@ -81,30 +68,8 @@ export function MapCatalogView() {
   );
 }
 
-/** A picture's thumbnail, or a drawn map's (E-33) picture drawn by the renderer (E-90). */
+/** A map's picture as a thumbnail. */
 function MapThumb({ map }: { map: LibraryMap }) {
-  return map.drawn ? <DrawnThumb map={map} /> : <PictureThumb map={map} />;
-}
-
-/** A drawn map's picture (E-90); the wall sign while it is made or if it cannot be. */
-function DrawnThumb({ map, className }: { map: LibraryMap; className?: string }) {
-  const thumb = useDrawnThumbnail(map);
-  return thumb ? <img className={className} src={thumb} alt="" draggable={false} /> : <Icon name="wall" />;
-}
-
-function useDrawnThumbnail(map: LibraryMap): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void drawnMapThumbnailUrl(map.mapFile, map.size, map.mtimeMs).then((u) => live && setUrl(u));
-    return () => {
-      live = false;
-    };
-  }, [map.mapFile, map.size, map.mtimeMs]);
-  return url;
-}
-
-function PictureThumb({ map }: { map: LibraryMap }) {
   const thumb = useThumbnail({ relPath: map.resource, size: map.size, mtimeMs: map.mtimeMs });
   return thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={map.isVideo ? 'play' : 'map'} />;
 }
@@ -249,7 +214,7 @@ export function MapDetails() {
   return (
     <div className="panel-body vault-props">
       <div className="sec">{t('panel.map')}</div>
-      {map.drawn ? <DrawnThumb map={map} className="map-catalog-preview" /> : <MapPreview map={map} />}
+      <MapPreview map={map} />
       <DetailText label={t('props.name')} value={map.name} disabled={!editable} onCommit={(v) => v.trim() && void updateLibraryMap(mapFile, { name: v.trim() })} />
       <div className="row">
         <label htmlFor="mc-type">{t('mapSettings.type')}</label>
@@ -259,7 +224,7 @@ export function MapDetails() {
       </div>
       <DetailText label={t('props.tags')} value={map.tags.join(', ')} disabled={!editable} onCommit={(v) => void updateLibraryMap(mapFile, { tags: [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] })} />
       {map.region && <div className="row"><label>{t('mapCatalog.region')}</label><span>{map.region}</span></div>}
-      <div className="row"><label>{t('props.file')}</label>{map.drawn ? <span className="hint">{t('props.drawnMap')}</span> : <span className="mono hint" title={map.resource}>{map.resource.replace(/^library\//, '')}</span>}</div>
+      <div className="row"><label>{t('props.file')}</label><span className="mono hint" title={map.resource}>{map.resource.replace(/^library\//, '')}</span></div>
       {map.copy && <div className="row"><label>{t('mapCatalog.copy')}</label><span className="mono hint" title={map.mapFile}>{map.mapFile.replace(/^library\//, '')}</span></div>}
       {map.widthPx !== null && <div className="row"><label>{t('mapCatalog.size')}</label><span>{map.widthPx} × {map.heightPx} px</span></div>}
       {map.cellPx !== null && <div className="row"><label>{t('mapCatalog.grid')}</label><span>{Number(map.cellPx.toFixed(1))} px · {map.feetPerCell} ft</span></div>}

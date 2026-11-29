@@ -4,8 +4,7 @@
  * view" shows the table's frame with the table's own view component.
  */
 import { instanceAssets } from '../core/prefab';
-import { moodLook } from '../core/mood';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Point } from '../core/geometry';
 import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
 import { clearArea, openArea } from '../core/fogModel';
@@ -13,24 +12,11 @@ import { circleArea, ellipseArea, strokeArea } from '../core/poly/shapes';
 import { areaContains, partFromDrag, partFromPoints, vertexAt, type VertexRef } from '../core/areas';
 import { AreaCommandPanel } from './AreaCommandPanel';
 import { WallCommandPanel } from './WallCommandPanel';
-import { TerrainCommandPanel } from './TerrainCommandPanel';
-import { WallLineCommandPanel } from './WallLineCommandPanel';
-import { OpeningCommandPanel } from './OpeningCommandPanel';
-import { SourceCommandPanel } from './SourceCommandPanel';
-import { DetailCommandPanel } from './DetailCommandPanel';
-import { PathCommandPanel } from './PathCommandPanel';
-import { CrossingCommandPanel } from './CrossingCommandPanel';
 import { PasteCommandPanel } from './PasteCommandPanel';
 import { SavePrefabPanel } from './SavePrefabPanel';
-import { supportPointPx } from '../core/build/terrain/groundTool';
-import type { River } from '../core/build/terrain/river';
-import type { GridConfig } from '../core/grid';
-import { brushOutline, snapLasso } from '../core/build/terrain/stepTool';
 import { assetShapes, footprintOf, hitsPlacement, ROTATE_STEP } from '../core/placement';
 import { drawnPlacements } from '../core/interiors';
 import { PlacingPanel } from './PlacingPanel';
-import { LeakCheckPanel } from './LeakCheckPanel';
-import { LookPanel } from './LookPanel';
 import { MapCatalogView } from './MapCatalog';
 import { allPlacements } from '../core/persistence';
 import { ASSET_DRAG } from './VaultPanels';
@@ -39,43 +25,28 @@ import { CalibrationPanel } from './CalibrationPanel';
 import { endsAt, nearestEnd, wallAt, type WallEnd } from '../core/walls';
 import type { Polygon } from '../core/poly/types';
 import { rectPolygon } from '../core/fogModel';
-import type { MapAssetPlacement, Scene, TemplateShape } from '../core/scene';
+import type { MapAssetPlacement, TemplateShape } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import { hasMap } from '../core/emptyScene';
-import { followStairs, importMapIntoCampaign, putOnTv, sceneNameOf, scenesOnMap } from '../app/campaign';
+import { importMapIntoCampaign, putOnTv } from '../app/campaign';
 import { Icon } from '../ui/Icon';
 import type { MessageKey } from '../i18n/en';
 import { drawDmOverlay, rotateHandleAt, SOUND_HANDLE_PX, type OverlayState } from '../render/dmOverlay';
 import { isSoundRef } from '../core/sound';
-import { fitView, toMap, toScreen, viewAt, type View } from '../render/viewTransform';
-import { storeysShown } from '../core/storeyShape';
-import { otherEnd, stairsOn } from '../core/stairs';
-import { stairShapes } from '../render/stairPicture';
+import { fitView, toMap, viewAt, type View } from '../render/viewTransform';
 import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
-import { SOFT_EDGE_CELLS, TableView, type FrameSource } from '../table/TableView';
-import { applyMask, createSoftMask } from '../table/softMask';
+import { TableView, type FrameSource } from '../table/TableView';
 import {
-  type AppState, addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
-  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, currentLeaks, testFigureSight, updateLeakCheck, shownLook, addStair, answerStairAsk, removeStair, selectStair, stairUnder, dismissSceneAsk, dmFramesBelow, dmBelowRaster, undergroundNow, addEntrance, entranceMarks, entranceUnder, removeEntrance, selectEntrance, workingFootprint, pictureOf, setCropping, updateLook, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
+  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  editableHere, shownInForge, activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
+  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
-  terrainShape, terrainHeightLines, hoverTerrainBiome, beginTerrainStroke, moveTerrainStroke, terrainStrokePath, abortTerrainStroke, cancelTerrainCommand, finishTerrainCommand,
-  roomPolygonCorners, finishRoomPolygon, dropRoomCorner,
-  selectRoom, roomsOf, ownTerrainShown, revealRoomAt, selectedRoomNow, roomEntryOf, orphanedRoomEntries,
-  placeOpening, openingGhost, openingAt, openingMarks, selectOpening, updateOpening, deleteSelectedOpening, toggleOpening, endOpeningCommand,
-  addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
-  acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand, selectWaterAt, selectedWaterNow,
-  addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
-  addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
-  acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
-  clearSelection, shownMoodOf, beginStamp, moveStamp, endStamp, isPrefabPath, setPlacing, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
-  selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
-  addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
+  clearSelection, beginStamp, moveStamp, endStamp, isPrefabPath, setPlacing, shownPlacements, placingPrefab, prefabMarks, prefabAt, selectPrefab, movePrefabTo, turnPrefab, flipPrefab, deletePrefab, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
 } from '../app/store';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
@@ -90,28 +61,14 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing', selection: 'hint.selection', paste: 'hint.paste',
+  selection: 'hint.selection', paste: 'hint.paste',
 };
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; vx: number; vy: number }
   | { kind: 'token'; id: string; ox: number; oy: number; start: Point; moved: boolean }
   | { kind: 'measure'; a: Point; b: Point }
-  | { kind: 'terrain' }
-  | { kind: 'wall-line-point'; id: string; index: number; moved: boolean }
-  | { kind: 'opening-move'; id: string; moved: boolean }
-  /** "Fließrichtung" (E-93): a new arrow from where the drag started (`id` once put), or one being turned. */
-  /** "Dichte" (E-94): a stroke being painted; "Neu würfeln": an area being dragged. */
-  | { kind: 'detail-path'; path: Point[]; invert: boolean }
-  | { kind: 'detail-rect'; a: Point; b: Point }
-  /** "Weg" (E-95): a stroke drawn, or a node (or its handle) of the selected path dragged. */
-  | { kind: 'path-draw'; path: Point[]; moved: boolean }
-  | { kind: 'path-node'; node: number; handle: boolean; moved: boolean }
-  | { kind: 'crossing-draw'; a: Point; b: Point }
   | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
-  /** "Objekt" (E-94): the selected scattered object dragged. */
-  | { kind: 'scatter-move'; moved: boolean }
-  | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
   | { kind: 'area-corner'; at: VertexRef }
@@ -123,12 +80,6 @@ type Drag =
   /** A sound source (E-37): moved, or its radius dragged at the handle on its edge. */
   | { kind: 'sound-move'; id: string; ox: number; oy: number; moved: boolean }
   | { kind: 'sound-radius'; id: string; moved: boolean }
-  /** The leak check's test figure (DC-025), dragged around. */
-  | { kind: 'leak-figure'; ox: number; oy: number }
-  /** "Adjust picture": a cut dragged on the map (DC-022). */
-  | { kind: 'crop'; a: Point; b: Point }
-  /** New stairs dragged over cells (E-44), or an entrance to an underground (A.8). */
-  | { kind: 'stair-rect' | 'entrance-rect'; a: Point; b: Point }
   | { kind: 'calib-box'; a: Point }
   | { kind: 'calib-move'; last: Point }
   | { kind: 'template'; shape: TemplateShape; a: Point; b: Point }
@@ -144,7 +95,6 @@ export function MapView() {
 function DmMap() {
   const { t } = useI18n();
   const tool = useStore((s) => s.tool);
-  const terrainTool = useStore((s) => s.terrainCommand?.tool ?? 'step');
   const ws = useStore((s) => s.ws);
   const sceneVersion = useStore((s) => s.sceneVersion);
   const mapPresent = useStore((s) => hasMap(s.scene));
@@ -152,26 +102,6 @@ function DmMap() {
   const editStart = useStore((s) => s.editStart);
   const campaignOpen = useStore((s) => !!s.campaign);
   const dmFogHidden = useStore((s) => s.dmFogHidden);
-  // Another command panel open: the leak check waits behind it (one panel at a time).
-  const otherCommand = useStore((s) => !!(s.placing || s.wallCommand || s.areaCommand || s.calibration || s.lookCommand));
-  // What shows beneath the storey worked on: the storeys below (E-40), or the map around an underground (A.8).
-  const beneath = useStore((s) => {
-    const b = storeysShown(s.scene.map.storeys ?? [], s.scene.map.intent?.undergrounds ?? [], s.scene.map.storey ?? '');
-    return b.ids.length === 0 ? '' : b.through ? 'through' : 'below';
-  });
-  // The storeys below as frames, placed by this window's camera (E-40).
-  const belowSource = useMemo<FrameSource>(() => ({
-    current: () => {
-      const wrap = wrapRef.current;
-      if (!wrap) return null;
-      const v = view.current;
-      const s = { width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) };
-      const c = toMap(v, { x: s.width / 2, y: s.height / 2 });
-      const frame = dmFramesBelow({ centerX: c.x, centerY: c.y, zoom: v.zoom, rotation: v.rot, ...s });
-      return frame ? { frame, receivedAt: Date.now() } : null;
-    },
-    raster: dmBelowRaster,
-  }), []);
   const wrapRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`). */
   const glRef = useRef<HTMLDivElement>(null);
@@ -183,11 +113,6 @@ function DmMap() {
   const space = useRef(false);
   /** Alt held: area parts are drawn without snapping (shown so in the preview). */
   const altHeld = useRef(false);
-  /** "Quelle": the wheel's motion not yet a notch of width; the ghost as drawn, per river. */
-  const wheelWidth = useRef(0);
-  const pathWheel = useRef({ sum: 0, at: -Infinity, stepped: false });
-  const waterShown = useRef<{ body: unknown; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
-  const riverShown = useRef<{ river: River; grid: GridConfig; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
@@ -200,7 +125,6 @@ function DmMap() {
     let raf = 0;
     let pushed = -1;
     let lastCam = '';
-    const mask = createSoftMask(canvas.ownerDocument);
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
     const fit = () => {
@@ -210,12 +134,7 @@ function DmMap() {
         view.current = { zoom: 1, x: 0, y: 0, rot: 0 };
         return;
       }
-      // A drawn map's area may start left of or above 0 (E-33); a cut picture shows only its cut,
-      // a turned map turned (E-42).
-      const look = shownLook();
-      const o = m.origin ?? { x: 0, y: 0 };
-      const box = look?.crop ? look.crop : { x: o.x, y: o.y, w: m.widthPx, h: m.heightPx };
-      view.current = fitView(box, s, look?.rotation ?? 0);
+      view.current = fitView({ x: 0, y: 0, w: m.widthPx, h: m.heightPx }, s, 0);
     };
     mapCommands.fit = fit;
     // The middle of what the map view shows, in map pixels (placing from the keyboard).
@@ -223,7 +142,7 @@ function DmMap() {
       const s = size();
       return toMap(view.current, { x: s.width / 2, y: s.height / 2 });
     };
-    // Brings `p` to the middle of the view, at the zoom there is (a leak in the list, DC-025).
+    // Brings `p` to the middle of the view, at the zoom there is.
     mapCommands.show = (p) => {
       const s = size();
       const v = view.current;
@@ -243,23 +162,12 @@ function DmMap() {
     const push = (r: Renderer) => {
       const sc = state.scene;
       const cell = sc.map.grid.cellWidth;
-      // A drawn map (E-33) has no picture: only its area.
-      if (sc.map.drawn) map?.setDrawn({ origin: sc.map.origin ?? { x: 0, y: 0 }, width: sc.map.widthPx, height: sc.map.heightPx });
-      else {
-        const pic = pictureOf(sc);
-        void map?.set(pic.url, pic.isVideo, shownLook());
-      }
-      // The terrain's ground and cliffs (E-87); the same blocks again build nothing.
-      r.setTerrain(terrainShape());
-      // The mood (E-97): the map's in the Map Forge, the scene's own over it in a scene.
-      const look = moodLook(shownMoodOf(sc));
-      r.setMood(look, { cell: sc.map.grid.cellWidth, animated: sc.map.waterAnimated });
+      void map?.set(sc.map.imageUrl, sc.map.isVideo);
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
-      // The Map Forge leaves out layers hidden in the editor.
       // Prefab instances bring theirs (E-96).
-      const placements = shownPlacements(sc).filter((a) => state.ws !== 'forge' || shownInForge(a));
+      const placements = shownPlacements(sc);
       // Houses (E-29): in a scene as switched there, the DM seeing through roofs if set; the Map Forge shows outsides.
       const inScene = state.layer !== 'map';
       const drawn = drawnPlacements(placements, state.assetInfo, inScene ? sc.interiorsOn : {}, inScene && state.roofsSeeThrough);
@@ -274,8 +182,7 @@ function DmMap() {
         : pl?.at && !isSoundRef(pl.next.path) ? [{ id: '__placing', assetPath: pl.next.path, x: pl.at.x, y: pl.at.y, rotation: pl.at.rotation, scale: pl.next.scale, ...(pl.next.flip ? { flip: true } : {}), alpha: 0.55 }] : [];
       requestAssetUrls([...new Set([...placements.map((a) => a.assetPath), ...inner, ...ghost.map((g) => g.assetPath)])]);
       // In a scene, effects follow its state (switched off, played once); the Map Forge shows all.
-      // Stairs on this storey first (E-44), then the placed assets.
-      r.setAssets([...stairShapes(stairsOn(sc.map.stairs ?? [], sc.map.storey ?? '')), ...assetShapes([...drawn, ...ghost], state.assetInfo, sc.map.grid, inScene ? { effectsOn: sc.effectsOn, runs: state.effectRuns } : undefined, sc.map.lightAngle, look.sunElevation)]);
+      r.setAssets(assetShapes([...drawn, ...ghost], state.assetInfo, sc.map.grid, inScene ? { effectsOn: sc.effectsOn, runs: state.effectRuns } : undefined));
       const active = state.ws === 'play' ? initiativeOrder()[state.turn]?.id : undefined;
       r.setTokens(
         sc.tokens.map((k): TokenShape => ({
@@ -312,23 +219,12 @@ function DmMap() {
           pushed = v;
           push(r);
         }
-        // The map turned another way (E-42): fitted anew.
-        if ((shownLook()?.rotation ?? 0) !== view.current.rot) fit();
         const v2 = view.current;
-        // On a storey (E-40) the map is cut to its footprint; the storeys below show around it.
-        const fp = workingFootprint();
-        const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
-        const cam = { centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot };
-        // An underground fades out at its edge (A.8): cut hard until its mask's picture is made.
-        const through = !!state.scene.map.storey && !!undergroundNow(state.scene.map.storey);
-        const soft = through && fp?.length ? mask.style(fp, state.scene.map.grid.cellWidth * SOFT_EDGE_CELLS, cam, s) : null;
-        const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}|${getVersion()}|${soft?.image ?? ''}`;
+        const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}`;
         if (camKey !== lastCam) {
           lastCam = camKey;
-          // None yet: not cut (an empty path is no valid clip and would leave the last one standing).
-          canvas.style.clipPath = fp?.length && !soft ? `path(evenodd, '${screenPath(fp, v2)}')` : '';
-          applyMask(canvas, soft);
-          r.setCamera(cam);
+          const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
+          r.setCamera({ centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot });
         }
       }
       const dpr = window.devicePixelRatio || 1;
@@ -338,12 +234,11 @@ function DmMap() {
       }
       const g = overlay.getContext('2d');
       // Doors of placed assets are drawn like other doors (E-29); in a scene with their gaps.
-      if (g) drawDmOverlay(g, state.ws === 'forge' ? shownLayers({ ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene)] }) : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
+      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene)] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
     };
     raf = requestAnimationFrame(tick);
     return () => {
       disposed = true;
-      mask.dispose();
       cancelAnimationFrame(raf);
       map?.dispose();
       renderer?.destroy();
@@ -375,37 +270,12 @@ function DmMap() {
       if (e.key === 'Escape') {
         // A polygon being clicked goes first; then the running command.
         const drawing = polygonDraft.current.length > 0 || drag.current !== null;
-        // A stroke of "Stufe" being painted goes, the ground as before it; the command stays (E-87).
-        if (drag.current?.kind === 'terrain') abortTerrainStroke();
-        // A polygon room being clicked loses its last corner first (E-92); a wall line its last point.
-        else if (dropRoomCorner()) return;
-        else if (state.wallLineCommand) {
-          if (!dropWallLinePoint()) cancelWallLineCommand();
-          return;
-        } else if (state.openingCommand) {
-          endOpeningCommand();
-          return;
-        } else if (state.sourceCommand) {
-          // "Quelle" (E-93): the ghost goes first, then the tool.
-          cancelSource();
-          return;
-        } else if (state.pathCommand && !drag.current) {
-          if (state.selectedPath) selectPath(null);
-          else endPathCommand();
-          return;
-        } else if (state.pasteCommand && !drag.current) {
+        if (state.pasteCommand && !drag.current) {
           endPasteCommand();
           return;
         } else if (state.selectionCommand && !drag.current) {
           if (selectionNow()) clearSelection();
           else setTool('select');
-          return;
-        } else if (state.crossingCommand && !drag.current) {
-          if (state.selectedCrossing) selectCrossing(null);
-          else endCrossingCommand();
-          return;
-        } else if (state.detailCommand && !drag.current) {
-          endDetailCommand();
           return;
         }
         drag.current = null;
@@ -416,24 +286,12 @@ function DmMap() {
           if (state.wallCommand.start) endWallChain();
           else cancelWallCommand();
         } else if (!drawing && state.areaCommand) cancelAreaCommand();
-        else if (!drawing && state.terrainCommand) cancelTerrainCommand();
       }
       if (e.key === 'Enter') {
         if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
-        else if (roomPolygonCorners()) finishRoomPolygon(e.altKey);
-        else if (state.wallLineCommand) {
-          if (state.wallLineCommand.points.length) finishWallLine();
-          else finishWallLineCommand();
-        } else if (state.areaCommand) finishAreaCommand();
+        else if (state.areaCommand) finishAreaCommand();
         else if (state.wallCommand) finishWallCommand();
         else if (state.calibration) finishCalibration();
-        else if (state.terrainCommand) finishTerrainCommand();
-        else if (state.sourceCommand) acceptSource();
-      }
-      // "Quelle" (E-93): R lets the river meander otherwise.
-      if (state.sourceCommand && e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
-        rerollSource();
-        return;
       }
       // Calibrating: arrow keys move the grid by 1 px (Shift: 10 px).
       const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -443,21 +301,12 @@ function DmMap() {
         moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        // "Weg" (E-95): with the tool on, Delete acts on the selected path only.
-        if (state.tool === 'path' && state.selectedPath) deleteSelectedPathPart();
-        else if (state.tool === 'crossing' && state.selectedCrossing) deleteSelectedCrossing();
-        else if (state.wallCommand) undoWallPoint();
-        else if (state.wallLineCommand) dropWallLinePoint();
-        else if (state.selectedOpening) deleteSelectedOpening();
-        else if (state.selectedWallLine) deleteSelectedWallLine();
+        if (state.wallCommand) undoWallPoint();
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
         else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
         else if (state.selectedPrefab) deletePrefab(state.selectedPrefab);
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
-        else if (state.selectedStairId) removeStair(state.selectedStairId);
-        else if (state.selectedEntrance) removeEntrance(state.selectedEntrance);
-        else if (state.selectedScatter) deleteSelectedScatter();
       }
       // A selected placed asset (Map Forge): R / Shift+R turn by 15°, + / − scale, V next variant.
       const sel = state.selectedAssetId;
@@ -483,8 +332,6 @@ function DmMap() {
         if (k === 'r') turnPrefab(pf, e.shiftKey);
         else if (k === 'f') flipPrefab(pf);
       }
-      // A selected scattered object (E-94): V its next variant.
-      if (state.selectedScatter && !sel && e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey) cycleScatterVariant();
       // "Nebel ausblenden" (N): DM window only; the TV never changes.
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) toggleDmFog();
     };
@@ -513,41 +360,19 @@ function DmMap() {
       selectedLightId: state.selectedLightId,
       selectedSoundId: state.selectedSoundId,
       soundGhost: state.placing?.at && isSoundRef(state.placing.next.path) ? state.placing.at : null,
-      entrances: state.ws === 'play' || state.layer === 'map' ? entranceMarks() : [],
-      stairs: { list: stairsOn(state.scene.map.stairs ?? [], state.scene.map.storey ?? '').map((s) => ({ ...s, toName: storeyName(otherEnd(s, state.scene.map.storey ?? '')) || t('storey.ground') })), selected: state.selectedStairId },
-      leakCheck: state.ws === 'forge' && state.leakCheck ? { figure: state.leakCheck.figure, sight: testFigureSight(), leaks: currentLeaks() } : null,
       measure: d?.kind === 'measure' ? { a: d.a, b: d.b, ft: gridDistanceFeet(state.scene.map.grid, d.a, d.b) } : null,
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf(),
-      terrainDraft: terrainDraftOf(),
-      wallLineDraft: state.wallLineCommand && state.tool === 'wall-line' ? { points: state.wallLineCommand.points, next: nextWallLinePoint(mouse.current, altHeld.current) } : null,
-      wallLineSelection: wallLineSelectionOf(),
-      openingGhost: state.tool === 'opening' ? openingGhost(mouse.current) : null,
-      riverGhost: state.tool === 'source' ? riverGhostOf() : state.tool === 'water-body' ? waterSelectionOf() : null,
-      flowArrows: state.ws === 'forge' && (state.tool === 'flow' || (state.tool === 'terrain' && state.terrainCommand?.tool === 'water')) ? flowHintMarks().map((h) => ({ at: h, angle: h.angle })) : [],
-      rooms: roomOverlayOf(),
-      openingMarks: state.layer === 'map' || state.ws === 'play' ? openingMarks() : [],
-      heightLines: state.ws === 'forge' ? terrainHeightLines() : [],
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
-      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.detailCommand?.tool === 'density' ? { p: mouse.current, r: (state.detailCommand.sizeCells / 2) * cell } : null,
-      scatterMark: state.ws === 'forge' ? selectedScatterMark() : null,
-      pathEdit: state.ws === 'forge' ? pathEditMarks() : null,
-      pathDraft: d?.kind === 'path-draw' && d.moved ? d.path : null,
-      crossings: crossingOverlay(d?.kind === 'crossing-draw' ? d : null),
+      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : null,
       prefabs: prefabMarks(),
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
-      scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
-      detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
-      // Stairs or a cut being dragged (DC-022): a dashed frame.
-      frameRect: d?.kind === 'stair-rect' || d?.kind === 'entrance-rect' ? cellRect(d.a, d.b) : d?.kind === 'detail-rect' || d?.kind === 'crop'
-        ? { x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }
-        : null,
       fogDraft,
       areaDraft: areaDraftOf(d),
       assets: [
-        ...allPlacements(state.scene).filter((a) => state.ws !== 'forge' || shownInForge(a)).map((a) => placementLook(a, false)),
+        ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),
       ],
       covers: state.ws === 'forge' ? (assetExtras(state.scene).covers ?? []) : [],
@@ -555,39 +380,7 @@ function DmMap() {
     };
   };
 
-  /** "Quelle" (E-93): the river proposed, its widths in map px, its lakes as map points. */
-  const riverGhostOf = (): OverlayState['riverGhost'] => {
-    const r = sourceGhost();
-    if (!r) return null;
-    const grid = state.scene.map.grid;
-    // Worked out once per river, not every frame.
-    if (riverShown.current?.river !== r || riverShown.current.grid !== grid) {
-      riverShown.current = { river: r, grid, ghost: { path: r.path, widths: r.widths.map((w) => w * grid.cellWidth), lakes: r.lakes.map(([x, y]) => supportPointPx(grid, x, y)), cell: grid.cellWidth } };
-    }
-    return riverShown.current.ghost;
-  };
-
-  /** "Wasserkörper" (E-93): the selected body's points, drawn as the river's lakes are. */
-  const waterSelectionOf = (): OverlayState['riverGhost'] => {
-    const sel = selectedWaterNow();
-    if (!sel) return null;
-    const grid = state.scene.map.grid;
-    if (waterShown.current?.body !== sel.body) waterShown.current = { body: sel.body, ghost: { path: [], widths: [], lakes: sel.points.map(([x, y]) => supportPointPx(grid, x, y)), cell: grid.cellWidth } };
-    return waterShown.current.ghost;
-  };
-
   /** "Draw walls": the pieces so far and the one following the pointer (snapped as it will be). */
-  /** "Übergang" (E-95): proposals as ghosts with their kind, the selected crossing, one being dragged. */
-  const crossingOverlay = (draft: { a: Point; b: Point } | null): OverlayState['crossings'] => {
-    const marks = crossingMarks();
-    if (!marks) return null;
-    const c = state.crossingCommand;
-    return {
-      ghosts: marks.ghosts.map((g) => ({ quad: g.quad, label: t(`crossing.kind.${g.kind}` as MessageKey) })),
-      selected: marks.selected,
-      draft: draft && c ? { a: draft.a, b: draft.b, width: c.widthCells * state.scene.map.grid.cellWidth } : null,
-    };
-  };
   const wallDraftOf = (): OverlayState['wallDraft'] => {
     const c = state.wallCommand;
     if (!c) return null;
@@ -596,53 +389,6 @@ function DmMap() {
     const walls = c.walls.map((w) => (c.flip && w.kind === 'cliff' ? { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 } : w));
     const b = c.start ? wallTarget(mouse.current, altHeld.current) : null;
     return { kind: c.kind, walls, next: c.start && b ? (turn ? { a: b, b: c.start } : { a: c.start, b }) : null };
-  };
-
-  /** Rooms in the Map Forge (E-92): the selected one's outline, the names given, orphaned entries. */
-  const roomOverlayOf = (): OverlayState['rooms'] => {
-    if (state.ws !== 'forge' || state.layer !== 'map') return null;
-    const rooms = roomsOf(state.scene, ownTerrainShown());
-    const sel = selectedRoomNow();
-    const names = rooms.rooms.flatMap((r) => {
-      const e = roomEntryOf(state.scene, rooms, r);
-      return e?.name ? [{ at: r.label, name: e.name }] : [];
-    });
-    return { selected: sel ? sel.outline : null, names, orphans: orphanedRoomEntries().map((e) => ({ x: e.x, y: e.y })) };
-  };
-
-  /** The selected wall line with its points (E-92), in the Map Forge. */
-  const wallLineSelectionOf = (): OverlayState['wallLineSelection'] => {
-    const line = state.ws === 'forge' ? selectedWallLineNow() : null;
-    return line ? { points: line.points, closed: line.closed, point: state.selectedWallLine?.point ?? null } : null;
-  };
-
-  /** "Stufe": the brush under the pointer and, with the outline preview, the stroke so far (E-87). */
-  const terrainDraftOf = (): OverlayState['terrainDraft'] => {
-    const c = state.terrainCommand;
-    if (!c || state.tool !== 'terrain') return null;
-    const grid = state.scene.map.grid;
-    // A polygon room: its corners so far and the pointer; the other rooms show as they are cut.
-    if (c.tool === 'room') {
-      const corners = roomPolygonCorners();
-      return { cursor: null, stroke: null, path: corners ? [...corners, snapLasso(mouse.current, grid, state.terrainQuarter)] : null };
-    }
-    // Ground and biome: a soft round brush; filling: a click. Carving and filling rock paint as "Stufe" does.
-    if (c.tool !== 'step' && c.tool !== 'carve' && c.tool !== 'rockFill') return { cursor: c.tool === 'fill' ? null : brushOutline(mouse.current, 'round', c.sizeCells, grid, false), stroke: null, path: null };
-    const path = terrainStrokePath();
-    const cursor = c.shape === 'lasso' || c.picking ? null : brushOutline(mouse.current, c.shape, c.sizeCells, grid, state.terrainQuarter);
-    if (!path || state.terrainPreview === 'live') return { cursor, stroke: null, path: null };
-    if (c.shape === 'lasso') return { cursor, stroke: null, path: path.map((q) => snapLasso(q, grid, state.terrainQuarter)) };
-    if (c.shape === 'round') {
-      const area = strokeArea(path.map((q) => [q.x, q.y] as [number, number]), (c.sizeCells * grid.cellWidth) / 2);
-      return { cursor, stroke: area ? [area] : null, path: null };
-    }
-    // The square brush: its squares along the path (as it paints), no closer than a quarter cell.
-    const squares = new Map<string, Polygon>();
-    for (const q of path) {
-      const ring = brushOutline(q, 'square', c.sizeCells, grid, state.terrainQuarter);
-      squares.set(`${ring[0]!.x},${ring[0]!.y}`, { outer: ring.map((v) => [v.x, v.y] as [number, number]), holes: [] });
-    }
-    return { cursor, stroke: [...squares.values()], path: null };
   };
 
   /** Where a wall end goes: onto a nearby wall end, else the grid corner; exactly the pointer with Alt. */
@@ -705,47 +451,12 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'terrain' && state.tool !== 'flow' && state.tool !== 'detail' && state.tool !== 'selection') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'selection') || state.tool === 'ping') {
       addPing(p);
       return;
     }
     const cell = state.scene.map.grid.cellWidth;
-    // "Adjust picture": dragging the cut (DC-022).
-    if (state.lookCommand?.cropping) {
-      drag.current = { kind: 'crop', a: p, b: p };
-      return;
-    }
-    // The leak check's test figure (DC-025) is grabbed with the select tool.
-    const fig = state.ws === 'forge' ? state.leakCheck?.figure : null;
-    if (fig && state.tool === 'select' && Math.hypot(fig.x - p.x, fig.y - p.y) < cell * 0.4) {
-      drag.current = { kind: 'leak-figure', ox: fig.x - p.x, oy: fig.y - p.y };
-      return;
-    }
     switch (state.tool) {
-      case 'path': {
-        // "Weg" (E-95): a node or handle of the selected path is dragged; else a stroke (or, without moving, a click selects).
-        const sel = selectedPathNow();
-        const near = Math.max(cell * 0.2, 10 / view.current.zoom);
-        if (sel) {
-          const i = sel.nodes.findIndex((n) => Math.hypot(n.x + n.outX - p.x, n.y + n.outY - p.y) <= near && (n.outX || n.outY));
-          if (i >= 0) {
-            drag.current = { kind: 'path-node', node: i, handle: true, moved: false };
-            return;
-          }
-          const j = sel.nodes.findIndex((n) => Math.hypot(n.x - p.x, n.y - p.y) <= near);
-          if (j >= 0) {
-            selectPath(sel.id, j);
-            drag.current = { kind: 'path-node', node: j, handle: false, moved: false };
-            return;
-          }
-          if (e.detail === 2 && pathAt(p, near) === sel.id) {
-            insertPathNode(p);
-            return;
-          }
-        }
-        drag.current = { kind: 'path-draw', path: [p], moved: false };
-        return;
-      }
       case 'selection':
         // "Auswahl" (E-96): an area or a lasso; Shift adds to the selection, Alt takes from it.
         drag.current = { kind: 'select-area', a: p, b: p, path: [p], mode: e.shiftKey ? 'add' : e.altKey ? 'subtract' : 'replace' };
@@ -754,62 +465,6 @@ function DmMap() {
         // "Einfügen" (E-96): a click puts the copy down where its ghost is.
         pasteAt(p);
         return;
-      case 'crossing': {
-        // "Übergang" (E-95): a proposal clicked is taken; a crossing clicked selected; else one dragged from end to end.
-        if (acceptProposalAt(p)) return;
-        const hit = crossingAt(p);
-        if (hit) {
-          selectCrossing(hit);
-          return;
-        }
-        drag.current = { kind: 'crossing-draw', a: p, b: p };
-        return;
-      }
-      case 'detail': {
-        // "Dichte" / "Neu würfeln" (E-94): Alt+click removes an area; else a stroke or an area.
-        const dc = state.detailCommand;
-        if (!dc) return;
-        if (dc.tool === 'object') {
-          // "Objekt": the object under the pointer selected; dragged, it moves.
-          if (selectScatterAt(p)) drag.current = { kind: 'scatter-move', moved: false };
-          return;
-        }
-        if (e.altKey && removeScatterAreaAt(p)) return;
-        drag.current = dc.tool === 'density' ? { kind: 'detail-path', path: [p], invert: e.altKey } : { kind: 'detail-rect', a: p, b: p };
-        return;
-      }
-      case 'water-body':
-        // "Wasserkörper" (E-93): the body clicked is selected.
-        selectWaterAt(p);
-        return;
-      case 'source':
-        // "Quelle" (E-93): a river proposed from here.
-        updateSourceCommand({ at: p });
-        return;
-      case 'flow': {
-        // "Fließrichtung" (E-93): Alt+click removes an arrow; a drag from an arrow turns it, from elsewhere puts one.
-        const hit = flowHintAt(p, Math.max(cell * 0.3, 14 / view.current.zoom));
-        if (e.altKey) {
-          if (hit) removeFlowHint(hit);
-          return;
-        }
-        const h = hit ? state.scene.map.intent?.flowHints?.find((x) => x.id === hit) : null;
-        drag.current = { kind: 'flow', id: hit, from: h ? { x: h.x, y: h.y } : p, down: p, start: h?.angle ?? 0, moved: false };
-        return;
-      }
-      case 'opening':
-        // "Öffnung" (E-92): where its ghost shows.
-        placeOpening(p);
-        return;
-      case 'wall-line':
-        // "Wandlinie" (E-92): each press a point (Alt: any angle).
-        addWallLinePoint(p, e.altKey);
-        return;
-      case 'terrain': {
-        // "Stufe" (E-87): a press picks a step with the pipette, else starts a stroke.
-        if (beginTerrainStroke(p)) drag.current = { kind: 'terrain' };
-        return;
-      }
       case 'select': {
         const tk = [...state.scene.tokens].reverse().find((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2);
         if (tk) {
@@ -819,7 +474,7 @@ function DmMap() {
           return;
         }
         // Sound sources (E-37): the selected one's radius handle, then any source – select and drag.
-        const selSound = state.scene.sounds.find((x) => x.id === state.selectedSoundId && editableHere(x));
+        const selSound = state.scene.sounds.find((x) => x.id === state.selectedSoundId);
         if (selSound) {
           const r = selSound.radiusFt * (cell / state.scene.map.grid.feetPerCell);
           if (Math.hypot(p.x - (selSound.x + r), p.y - selSound.y) < SOUND_HANDLE_PX / view.current.zoom) {
@@ -841,11 +496,6 @@ function DmMap() {
           if (state.ws === 'play') toggleLight(light);
           else selectLight(light);
           return;
-        }
-        // An opening (E-92): a door or portcullis opens or shuts, a secret door is found first.
-        if (state.ws === 'play') {
-          const opening = openingAt(p, cell * 0.45);
-          if (opening && toggleOpening(opening)) return;
         }
         if (state.ws === 'play') {
           const door = sightWalls(state.scene).find((w) => (w.kind === 'door' || w.kind === 'secret-door') && Math.hypot((w.x1 + w.x2) / 2 - p.x, (w.y1 + w.y2) / 2 - p.y) < cell * 0.45);
@@ -873,43 +523,11 @@ function DmMap() {
             if (activateAsset(asset)) return;
           }
           selectPlacedAsset(null);
-          // In play, after figures, doors and assets: an entrance to an underground (A.8) – a secret
-          // one to be marked found – or stairs, for the scene they lead on to.
-          if (state.ws === 'play') {
-            const entrance = entranceUnder(p);
-            if (entrance) {
-              selectEntrance(entrance);
-              return;
-            }
-            if (state.selectedEntrance) selectEntrance(null);
-            const stair = stairUnder(p);
-            if (stair) {
-              selectStair(stair);
-              return;
-            }
-            if (state.selectedStairId) selectStair(null);
-          }
         }
         if (state.layer === 'map') {
           const tol = HANDLE_PX / view.current.zoom;
-          // Openings (E-92): selected and dragged along their line or passage.
-          const opening = state.ws === 'forge' ? openingAt(p, tol) : null;
-          if (opening) {
-            selectOpening(opening);
-            drag.current = { kind: 'opening-move', id: opening, moved: false };
-            return;
-          }
-          if (state.selectedOpening) selectOpening(null);
-          // Wall lines (E-92): a point is grabbed to move it, a line selected.
-          const line = state.ws === 'forge' ? wallLineAt(p, tol) : null;
-          if (line) {
-            selectWallLine(line.id, line.point);
-            if (line.point !== null) drag.current = { kind: 'wall-line-point', id: line.id, index: line.point, moved: false };
-            return;
-          }
-          if (state.selectedWallLine) selectWallLine(null);
           // An end is grabbed with every wall joined there; Shift takes only the selected walls' ends.
-          const walls = state.scene.walls.filter(editableHere);
+          const walls = state.scene.walls;
           const ends = endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined);
           if (ends.length) {
             if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWall(ends[0].id);
@@ -939,30 +557,13 @@ function DmMap() {
           const instance = state.ws === 'forge' ? prefabAt(p) : null;
           if (instance) {
             selectPrefab(instance);
-            const pf = state.scene.map.intent!.prefabs!.find((x) => x.id === instance)!;
+            const pf = state.scene.map.prefabs!.find((x) => x.id === instance)!;
             drag.current = { kind: 'prefab-move', id: instance, ox: pf.x - p.x, oy: pf.y - p.y, moved: false };
             return;
           }
           if (state.selectedPrefab) selectPrefab(null);
-          // Stairs (E-44): after everything that may stand on them, before the area they lie in.
-          const st = stairUnder(p);
-          if (st) {
-            selectStair(st);
-            return;
-          }
-          if (state.selectedStairId) selectStair(null);
-          // An entrance to an underground (A.8), like stairs.
-          const entrance = entranceUnder(p);
-          if (entrance) {
-            selectEntrance(entrance);
-            return;
-          }
-          if (state.selectedEntrance) selectEntrance(null);
         }
-        const zone = zoneAt(p);
-        selectZone(zone);
-        // A room (E-92) in the Map Forge, where no area is: selected for its name and floor.
-        if (state.layer === 'map' && state.ws === 'forge') selectRoom(zone ? null : roomsOf(state.scene, ownTerrainShown()).at(p) ? p : null);
+        selectZone(zoneAt(p));
         return;
       }
       case 'light':
@@ -1008,20 +609,12 @@ function DmMap() {
         return;
       }
       case 'reveal-room': {
-        // An area drawn there, else the room found there (E-92).
         const z = zoneAt(p);
         if (z) revealZone(z);
-        else revealRoomAt(p);
         return;
       }
       case 'wall':
         addWallPoint(wallTarget(p, e.altKey));
-        return;
-      case 'stair':
-        drag.current = { kind: 'stair-rect', a: p, b: p };
-        return;
-      case 'entrance':
-        drag.current = { kind: 'entrance-rect', a: p, b: p };
         return;
       case 'calibrate': {
         // Inside the box: move it with the grid; elsewhere: drag a new box.
@@ -1044,8 +637,6 @@ function DmMap() {
     const p = toWorld(e);
     mouse.current = p;
     const d = drag.current;
-    // The ground palette shows the biome under the pointer (E-88).
-    if (state.tool === 'terrain' && state.terrainCommand && state.terrainCommand.tool !== 'step') hoverTerrainBiome(p);
     // The placing mode's preview follows the pointer (not while panning).
     if (state.placing && d?.kind !== 'pan' && d?.kind !== 'stamp') previewPlacing(p);
     if (!d) return;
@@ -1075,10 +666,6 @@ function DmMap() {
       if (!d.moved) checkpoint('history.movePrefab');
       d.moved = true;
       movePrefabTo(d.id, { x: p.x + d.ox, y: p.y + d.oy });
-    } else if (d.kind === 'crop' || d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
-      d.b = p;
-    } else if (d.kind === 'leak-figure') {
-      updateLeakCheck({ figure: { x: p.x + d.ox, y: p.y + d.oy } });
     } else if (d.kind === 'sound-move') {
       if (!d.moved) checkpoint();
       d.moved = true;
@@ -1098,50 +685,13 @@ function DmMap() {
       d.moved = true;
       d.to = wallTarget(p, e.altKey, new Set(d.ends.map((x) => x.id)));
       moveWallEnds(d.ends, d.to, false);
-    } else if (d.kind === 'path-draw') {
-      const last = d.path[d.path.length - 1]!;
-      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) {
-        d.path.push(p);
-        d.moved = true;
-      }
-    } else if (d.kind === 'path-node') {
-      movePathNode(d.node, p, d.handle, !d.moved);
-      d.moved = true;
-    } else if (d.kind === 'crossing-draw') {
-      d.b = p;
     } else if (d.kind === 'select-area') {
       d.b = p;
-      const last = d.path[d.path.length - 1]!;
-      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
-    } else if (d.kind === 'scatter-move') {
-      moveSelectedScatter(p, !d.moved);
-      d.moved = true;
-    } else if (d.kind === 'detail-path') {
       const last = d.path[d.path.length - 1]!;
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'fog-path' || d.kind === 'area-path') {
       const last = d.path[d.path.length - 1];
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
-    } else if (d.kind === 'opening-move') {
-      updateOpening(d.id, { x: p.x, y: p.y }, !d.moved);
-      d.moved = true;
-    } else if (d.kind === 'flow') {
-      // Only once dragged a little: a click changes nothing.
-      if (!d.moved && Math.hypot(p.x - d.down.x, p.y - d.down.y) * view.current.zoom < 8) return;
-      if (!d.id) {
-        // A new arrow points the drag's way (none off water).
-        d.id = addFlowHint(d.from, (Math.atan2(p.y - d.from.y, p.x - d.from.x) * 180) / Math.PI);
-        if (!d.id) drag.current = null;
-      } else {
-        // An arrow grabbed anywhere turns by as much as the pointer turned round it.
-        aimFlowHint(d.id, d.start + angleOf(d.from, p) - angleOf(d.from, d.down), !d.moved);
-      }
-      d.moved = true;
-    } else if (d.kind === 'wall-line-point') {
-      moveWallLinePoint(d.id, d.index, p, e.altKey, !d.moved);
-      d.moved = true;
-    } else if (d.kind === 'terrain') {
-      moveTerrainStroke(p, { straight: e.shiftKey, invert: e.altKey }, false);
     } else if (d.kind === 'fog-rect' || d.kind === 'fog-ellipse') {
       d.b = p;
       d.circle = e.shiftKey;
@@ -1163,8 +713,6 @@ function DmMap() {
       const tk = state.scene.tokens.find((x) => x.id === d.id)!;
       moveToken(d.id, { x: tk.x, y: tk.y }, true);
       if (d.moved) log('log.moved', { name: tk.name, ft: gridDistanceFeet(state.scene.map.grid, d.start, tk) });
-    } else if (d.kind === 'terrain') {
-      moveTerrainStroke(toWorld(e), { straight: e.shiftKey, invert: e.altKey }, true);
     } else if (d.kind === 'area-drag') {
       drawAreaPart(partFromDrag(d.tool, d.a, d.b, areaGrid(e.altKey)));
     } else if (d.kind === 'area-path') {
@@ -1185,38 +733,12 @@ function DmMap() {
     } else if (d.kind === 'asset-turn') {
       const q = toWorld(e);
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
-    } else if (d.kind === 'path-draw') {
-      // Drawn: a new path; a click: a proposed crossing there taken (E-95), else the path there selected (or none).
-      if (d.moved && d.path.length > 2) addPath(d.path);
-      else if (!acceptProposalAt(d.path[0]!)) selectPath(pathAt(d.path[0]!, Math.max(state.scene.map.grid.cellWidth * 0.2, 10 / view.current.zoom)));
     } else if (d.kind === 'select-area') {
       // A click without an area: nothing selected.
       const lasso = state.selectionCommand?.shape === 'lasso';
       const shape = lasso ? (d.path.length >= 3 ? { outer: d.path.map((q) => [q.x, q.y] as [number, number]), holes: [] } : null) : Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 && Math.abs(d.b.y - d.a.y) * view.current.zoom > 4 ? rectPolygon(d.a.x, d.a.y, d.b.x, d.b.y) : null;
       if (shape) selectArea([shape], d.mode);
       else if (d.mode === 'replace') clearSelection();
-    } else if (d.kind === 'crossing-draw') {
-      // Dragged: a crossing by hand; a click on nothing: none selected.
-      if (!addCrossing(d.a, toWorld(e))) selectCrossing(null);
-    } else if (d.kind === 'detail-path') {
-      addDensityStroke(d.path, d.invert);
-    } else if (d.kind === 'detail-rect') {
-      addReseed(d.a, toWorld(e));
-    } else if (d.kind === 'stair-rect' || d.kind === 'entrance-rect') {
-      // Whole cells: from the cell pressed to the cell let go (a click: one cell).
-      const r = cellRect(d.a, d.b);
-      if (d.kind === 'stair-rect') addStair(r);
-      else addEntrance(r);
-    } else if (d.kind === 'crop') {
-      // The cut lies inside the picture (its area starts at the map's origin).
-      const m = state.scene.map;
-      const o = m.origin ?? { x: 0, y: 0 };
-      const x = Math.max(o.x, Math.min(d.a.x, d.b.x));
-      const y = Math.max(o.y, Math.min(d.a.y, d.b.y));
-      const w = Math.min(o.x + m.widthPx, Math.max(d.a.x, d.b.x)) - x;
-      const h = Math.min(o.y + m.heightPx, Math.max(d.a.y, d.b.y)) - y;
-      if (w > 4 && h > 4) updateLook({ crop: { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } });
-      setCropping(false);
     } else if (d.kind === 'template') {
       addTemplate(d.shape, d.a, d.b);
     } else if (d.kind === 'fog-rect' || d.kind === 'fog-ellipse') {
@@ -1229,41 +751,6 @@ function DmMap() {
   };
 
   const onWheel = (e: React.WheelEvent) => {
-    // "Weg" (E-95): Alt+wheel on a selected node: its width, a quarter cell per notch (a trackpad's
-    // small steps add up); one step of undo per gesture.
-    const sp = state.selectedPath;
-    const sel = sp && sp.node !== null ? selectedPathNow() : null;
-    const node = sp?.node !== null && sp?.node !== undefined ? sel?.nodes[sp.node] : undefined;
-    if (sel && node && e.altKey) {
-      const wheel = pathWheel.current;
-      const fresh = e.timeStamp - wheel.at > 400;
-      wheel.at = e.timeStamp;
-      if (fresh) {
-        wheel.sum = 0;
-        wheel.stepped = false;
-      }
-      wheel.sum += e.deltaY;
-      const notches = Math.trunc(wheel.sum / 100);
-      if (notches) {
-        wheel.sum -= notches * 100;
-        const cur = (node.w ?? sel.width) / state.scene.map.grid.cellWidth;
-        setPathNodeWidth(sp!.node!, cur - notches * 0.25, !wheel.stepped);
-        wheel.stepped = true;
-      }
-      return;
-    }
-    // "Quelle" (E-93): with a river proposed the wheel makes it wider or narrower – a quarter cell per notch
-    // (a trackpad's small steps add up); a pinch still zooms.
-    const sc = state.sourceCommand;
-    if (sc?.at && state.tool === 'source' && !e.ctrlKey) {
-      wheelWidth.current += e.deltaY;
-      const notches = Math.trunc(wheelWidth.current / 100);
-      if (notches) {
-        wheelWidth.current -= notches * 100;
-        updateSourceCommand({ widthCells: sc.widthCells - notches * 0.25 });
-      }
-      return;
-    }
     const r = glRef.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
@@ -1272,16 +759,9 @@ function DmMap() {
     view.current = viewAt(w, { x: mx, y: my }, zoom, view.current.rot);
   };
 
-  const terrainHint: Record<string, MessageKey> = { step: 'hint.terrain', ground: 'hint.terrainGround', biome: 'hint.terrainBiome', fill: 'hint.terrainFill', relief: 'hint.terrainRelief', slope: 'hint.terrainSlope', carve: 'hint.rockCarve', rockFill: 'hint.rockFill', room: 'hint.rockRoom', water: 'hint.water' };
-  const hintKey = tool === 'select' && ws === 'forge' ? 'hint.selectForge' : tool === 'terrain' ? terrainHint[terrainTool] : HINTS[tool];
+  const hintKey = tool === 'select' && ws === 'forge' ? 'hint.selectForge' : HINTS[tool];
   return (
     <div ref={wrapRef} className="map-wrap">
-      {/* The storeys below the one worked on (E-40): blurred under it, everything shown. */}
-      {beneath && (
-        <div className={`storey-underlay ${beneath}`} aria-hidden="true">
-          <TableView source={belowSource} depth={1} />
-        </div>
-      )}
       <div ref={glRef} className="map-gl" aria-hidden="true" />
       <canvas
         ref={overlayRef}
@@ -1292,15 +772,10 @@ function DmMap() {
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
           else if (state.tool === 'wall') endWallChain();
-          else if (roomPolygonCorners()) finishRoomPolygon(e.altKey);
-          else if (state.tool === 'wall-line') finishWallLine();
           // Map Forge: a double-click on a wall selects its chain, on an area edits it.
           else if (state.tool === 'select' && state.layer === 'map') {
             const p = toWorld(e);
-            // On a wall line (E-92): a new point there.
-            const line = state.ws === 'forge' ? wallLineAt(p, HANDLE_PX / view.current.zoom) : null;
-            if (line?.segment != null) return insertWallLinePoint(line.id, line.segment, p);
-            const wall = wallAt(state.scene.walls.filter(editableHere), p, HANDLE_PX / view.current.zoom);
+            const wall = wallAt(state.scene.walls, p, HANDLE_PX / view.current.zoom);
             const id = wall ? null : zoneAt(p);
             if (wall) selectWallChain(wall);
             else if (id) startAreaCommand(id);
@@ -1333,23 +808,13 @@ function DmMap() {
       {/* The Map Forge without a map open: the map catalog over the canvas (E-32, DC-117). */}
       {catalog && <MapCatalogView />}
       {ws === 'play' && <InteriorAsks />}
-      {ws === 'play' && <StairAsks />}
       {ws === 'play' && <TvAsk />}
       <TvMapPending />
       {ws === 'forge' && <AreaCommandPanel />}
       {(ws === 'forge' || ws === 'play') && <PlacingPanel />}
       {ws === 'forge' && <WallCommandPanel />}
-      {ws === 'forge' && <TerrainCommandPanel />}
-      {ws === 'forge' && <WallLineCommandPanel />}
-      {ws === 'forge' && <OpeningCommandPanel />}
-      {ws === 'forge' && <SourceCommandPanel />}
-      {ws === 'forge' && <DetailCommandPanel />}
-      {ws === 'forge' && <PathCommandPanel />}
-      {ws === 'forge' && <CrossingCommandPanel />}
       {ws === 'forge' && <PasteCommandPanel />}
       {ws === 'forge' && <SavePrefabPanel />}
-      {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
-      {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}
       {!mapPresent && !catalog && (
         <div className="map-empty">
@@ -1387,12 +852,6 @@ function placeDropped(data: string, at: Point): void {
   paths.filter((x): x is string => typeof x === 'string').forEach((path, i) => placeAsset(path, { x: at.x + i * cell, y: at.y }));
 }
 
-/** The scene without what lies on layers hidden in the editor (Map Forge, E-28). */
-function shownLayers(sc: Scene): Scene {
-  if (!sc.map.layers.some((l) => l.editorHidden)) return sc;
-  return { ...sc, walls: sc.walls.filter(shownInForge), zones: sc.zones.filter(shownInForge), lights: sc.lights.filter(shownInForge), sounds: sc.sounds.filter(shownInForge) };
-}
-
 /** A placement as the overlay shows it. */
 function placementLook(a: MapAssetPlacement, hidden: boolean) {
   const info = state.assetInfo[a.assetPath];
@@ -1423,11 +882,6 @@ function elementAt(p: Point, tol: number): string | null {
   const asset = placementAt(p);
   if (asset) return asset;
   return [...sc.zones, ...sc.hidden.zones].reverse().find((z) => areaContains(z.shape, p))?.id ?? null;
-}
-
-/** An SVG path of `polys` on screen in this view (CSS px). */
-function screenPath(polys: readonly Polygon[], v: View): string {
-  return polys.map((p) => [p.outer, ...p.holes].map((ring) => `M${ring.map(([x, y]) => { const q = toScreen(v, { x, y }); return `${q.x.toFixed(1)} ${q.y.toFixed(1)}`; }).join('L')}Z`).join('')).join('');
 }
 
 /** A dragged radius in feet: whole 5 ft steps (Alt: whole feet), at least one step. */
@@ -1500,82 +954,6 @@ function InteriorAsks() {
       ))}
     </div>
   );
-}
-
-/** Figures set down on stairs (E-44): "Thorin up to the gallery?" – without blocking play. */
-function StairAsks() {
-  const { t } = useI18n();
-  const asks = useStore((s) => s.stairAsks);
-  const onward = useStore((s) => s.sceneAsks);
-  if (!asks.length && !onward.length) return null;
-  return (
-    <div className="interior-asks" role="status">
-      {onward.map((a) => <SceneAsk key={a.tokenId} ask={a} />)}
-      {asks.map((a) => (
-        <div key={a.tokenId} className="interior-ask">
-          <span>{t('stair.ask', { name: a.name, storey: a.toName || t('storey.ground') })}</span>
-          <div className="library-buttons">
-            <button className="btn sm pri" onClick={() => answerStairAsk(a.tokenId, true)}>{t('stair.go')}</button>
-            <button className="btn sm" onClick={() => answerStairAsk(a.tokenId, false)}>{t('stair.stay')}</button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * A player character on stairs leading on (A.8, O-A3): "Thorin – on to the mines?" – to the scene
- * named, or on the stairs' map to one of its scenes or a new one; the DM confirms.
- */
-function SceneAsk({ ask }: { ask: AppState['sceneAsks'][number] }) {
-  const { t } = useI18n();
-  const maps = useStore((s) => s.libraryMaps);
-  const [onMap, setOnMap] = useState<{ path: string; name: string }[] | null>(null);
-  const [sceneName, setSceneName] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    if (ask.map) void scenesOnMap(ask.map).then((list) => live && setOnMap(list));
-    if (ask.scene) void sceneNameOf(ask.scene).then((name) => live && setSceneName(name));
-    return () => {
-      live = false;
-    };
-  }, [ask.map, ask.scene]);
-  const mapName = ask.map ? (maps.find((m) => m.mapFile === ask.map)?.name ?? fileTitle(ask.map)) : '';
-  const target = ask.scene ? (sceneName ?? fileTitle(ask.scene)) : mapName;
-  return (
-    <div className="interior-ask">
-      <span>{t('stair.askOn', { name: ask.name, target })}</span>
-      <div className="library-buttons">
-        {ask.scene && <button className="btn sm pri" onClick={() => void followStairs(ask.tokenId, { scene: ask.scene! })}>{t('stair.goOn')}</button>}
-        {ask.map && onMap?.map((s) => <button key={s.path} className="btn sm" onClick={() => void followStairs(ask.tokenId, { scene: s.path })}>{s.name}</button>)}
-        {ask.map && <button className="btn sm pri" onClick={() => void followStairs(ask.tokenId, { newOn: ask.map! })}>{t('stair.newScene')}</button>}
-        <button className="btn sm" onClick={() => dismissSceneAsk(ask.tokenId)}>{t('stair.stay')}</button>
-      </div>
-    </div>
-  );
-}
-
-/** A file's name without its folders and extensions, as a fallback title. */
-function fileTitle(path: string): string {
-  return (path.split('/').pop() ?? path).replace(/\..*$/, '');
-}
-
-/** The cells from `a` to `b` as one rectangle (map px). */
-function cellRect(a: Point, b: Point): { x: number; y: number; w: number; h: number } {
-  const g = state.scene.map.grid;
-  const cx = (v: number) => Math.floor((v - g.originX) / g.cellWidth);
-  const cy = (v: number) => Math.floor((v - g.originY) / g.cellHeight);
-  const x0 = Math.min(cx(a.x), cx(b.x));
-  const y0 = Math.min(cy(a.y), cy(b.y));
-  const x1 = Math.max(cx(a.x), cx(b.x)) + 1;
-  const y1 = Math.max(cy(a.y), cy(b.y)) + 1;
-  return { x: g.originX + x0 * g.cellWidth, y: g.originY + y0 * g.cellHeight, w: (x1 - x0) * g.cellWidth, h: (y1 - y0) * g.cellHeight };
-}
-
-/** A storey's name ("" the map itself). */
-function storeyName(id: string): string {
-  return id ? (state.scene.map.storeys?.find((s) => s.id === id)?.name ?? id) : '';
 }
 
 /** After switching tabs in the Orchestrator (E-30): "put this scene on the TV too?" – without blocking play. */

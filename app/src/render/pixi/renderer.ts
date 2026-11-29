@@ -27,7 +27,6 @@ import {
 } from "./token-look";
 import type { Camera, Size } from "./camera";
 import { disposeFog } from "./fog-dispose";
-import { shiftGrid, shiftLighting, shiftPolygons, ZERO, type Origin } from "./origin";
 import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
 import {
@@ -47,25 +46,9 @@ import {
 } from "./fog-living";
 import { softFogAlpha } from "./soft-mask";
 import { createVideoGate, cssTransform, sameAspect } from "./video-layer";
-import { createTerrainLayer, type TerrainShape } from "./terrain";
-import { createMoodLayer } from "./moodLayer";
-import { createAtmosphere } from "./atmosphere";
-import type { MoodLook } from "../../core/mood";
 
 /** An image the browser has loaded (or drawn), ready to become the map texture. */
-export type MapImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap | BlankArea;
-
-/**
- * Dungeon Crucible (E-33): a drawn map's area with nothing painted on it – only its size, so
- * grid, light, memory and fog have their place. No texture is made for it.
- */
-export interface BlankArea {
-  readonly blank: true;
-  readonly width: number;
-  readonly height: number;
-}
-
-const isBlank = (image: MapImage): image is BlankArea => "blank" in image;
+export type MapImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 export interface FogOptions {
   /** 1 for players (opaque, the default); less for the DM, who must see what lies beneath. */
@@ -166,10 +149,6 @@ export interface AssetShape {
   readonly once?: number | undefined;
   /** Opacity 0–1 (a roof the DM sees through, E-29); none: opaque. */
   readonly alpha?: number | undefined;
-  /** A tree's crown (E-94): drawn over the figures, see-through over one. */
-  readonly canopy?: boolean | undefined;
-  /** Where its shadow lies from it (map px, E-96); none: no shadow. */
-  readonly shadow?: { readonly dx: number; readonly dy: number } | undefined;
   /** Its own tint (E-96): hue in degrees, value −0.5 … 0.5; pictures only. */
   readonly tint?: { readonly hue: number; readonly value: number } | undefined;
   /** Mirrored left–right before it is turned (E-96). */
@@ -242,12 +221,8 @@ export function gridLinePositions(
  * frame – instead of every frame, so an idle DM window costs no GPU time.
  */
 export interface Renderer {
-  /**
-   * Replaces the map image (`null` removes it). The renderer owns the texture from now on.
-   * `origin`: where the image's top left lies in map pixels (a drawn map grows left and up,
-   * E-33); the map's area – grid, light, memory and fog – is built there too.
-   */
-  setMap(image: MapImage | null, origin?: Origin): void;
+  /** Replaces the map image (`null` removes it). The renderer owns the texture from now on. */
+  setMap(image: MapImage | null): void;
   /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
@@ -270,14 +245,6 @@ export interface Renderer {
   /** Dungeon Crucible addition – light and darkness (see {@link Lighting}); `null` removes it. */
   setLighting(lighting: Lighting | null): void;
   /**
-   * Dungeon Crucible addition – the mood's light (E-97): its colour and brightness multiplied onto
-   * the map and its assets (not onto glows, figures or fog), giving way where lights shine; crowns
-   * over the figures take it too; cloud shadows drift over the map, haze, rain and snow over the
-   * figures, all under the fog. `null`: noon in clear weather. `cell`: the grid's cell (map px),
-   * the scale of clouds, haze and drops; `animated`: whether they move (the map's "bewegt sich").
-   */
-  setMood(mood: MoodLook | null, options?: { cell: number; animated: boolean }): void;
-  /**
    * Draws grid lines over the map (T-106b), under the fog – hidden areas stay covered, lines
    * included. `null` removes them.
    */
@@ -294,15 +261,9 @@ export interface Renderer {
    * and fog – darkness and fog cover them like the map. Videos loop; replaces those drawn before.
    */
   setAssets(assets: readonly AssetShape[]): void;
-  /**
-   * Dungeon Crucible (E-87): the terrain's ground and cliffs over the map, under the grid – fog
-   * and darkness cover them like the map. The same blocks and look again change nothing; `null`
-   * removes it.
-   */
-  setTerrain(terrain: TerrainShape | null): void;
   setCamera(camera: Camera): void;
   resize(size: Size): void;
-  /** Resolves after the next draw has been submitted, the terrain with its textures (for screenshots, tests and previews). */
+  /** Resolves after the next draw has been submitted (for screenshots, tests and previews). */
   drawn(): Promise<void>;
   /**
    * Dungeon Crucible (DC-105): a still of what is shown now – the canvas drawn afresh and, under
@@ -348,9 +309,6 @@ export async function createRenderer(
 
   const world = new Container();
   app.stage.addChild(world);
-  // The terrain (E-87): over the map (which goes in at index 0), under the grid.
-  const terrain = createTerrainLayer(() => requestDraw(), app.renderer);
-  world.addChild(terrain.view);
   // Grid lines (T-106b): above the map (which goes in at index 0), below the fog (added last).
   const gridLayer = new Graphics();
   world.addChild(gridLayer);
@@ -364,13 +322,10 @@ export async function createRenderer(
       f.sprite.alpha = f.base * (1 - f.amount * 0.5 * (0.5 + 0.5 * wave));
     }
   };
-  // Placed assets (Dungeon Crucible): above the grid, below light, tokens and fog; their shadows
-  // (E-96) under all of them.
-  const assetShadowLayer = new Container();
-  world.addChild(assetShadowLayer);
+  // Placed assets (Dungeon Crucible): above the grid, below light, tokens and fog.
   const assetLayer = new Container();
   world.addChild(assetLayer);
-  type BuiltAsset = { url: string; sprite: Sprite; width: number; height: number; run: number | undefined; alpha: number; fadeIn: number | null; previous: { sprite: Sprite; key: string } | null; shadow: { sprite: Sprite; key: string } | null; flip: boolean };
+  type BuiltAsset = { url: string; sprite: Sprite; width: number; height: number; run: number | undefined; alpha: number; fadeIn: number | null; previous: { sprite: Sprite; key: string } | null; flip: boolean };
   const builtAssets = new Map<string, BuiltAsset>();
   // An asset whose picture changes (a house's roof and interior, E-29) crossfades: the old picture
   // fades out above the new one fading in.
@@ -408,7 +363,7 @@ export async function createRenderer(
     let entry = assetTextures.get(key);
     if (entry) return entry.texture;
     // The key of a play-once video carries its placement after the file's URL; a tinted picture
-    // or a shadow (E-96) how it is filtered.
+    // (E-96) how it is filtered.
     const url = key.split("#")[0]!;
     if (isVideo) {
       const video = document.createElement("video");
@@ -438,46 +393,12 @@ export async function createRenderer(
   };
   /** The texture an asset shows: its file, a play-once run of it, or its picture tinted (E-96). */
   const assetKey = (a: AssetShape) => (a.once !== undefined ? `${a.url}#once:${a.id}` : a.tint && !a.video ? `${a.url}#tint:${a.tint.hue},${a.tint.value}` : a.url);
-  /**
-   * A placed asset's shadow (E-96): its picture dark and soft, as wide as the picture with room
-   * for the blur, offset away from the light under every asset. Videos cast none.
-   */
-  const placeShadow = (built: BuiltAsset, a: AssetShape) => {
-    const key = a.shadow && !a.video ? `${a.url}#shadow` : null;
-    if (built.shadow && built.shadow.key !== key) {
-      dropSprite(built.shadow.sprite);
-      built.shadow = null;
-    }
-    if (!key || !a.shadow) return;
-    if (!built.shadow) {
-      const sprite = new Sprite();
-      sprite.anchor.set(0.5);
-      built.shadow = { sprite, key };
-      const target = built.shadow;
-      void loadAssetTexture(key, false).then((texture) => {
-        if (destroyed || built.shadow !== target || !texture) return;
-        sprite.texture = texture;
-        // The size was set for the empty sprite; the picture now fills it, mirrored as its asset.
-        sprite.setSize(built.width * SHADOW_PAD, built.height * SHADOW_PAD);
-        sprite.scale.x = Math.abs(sprite.scale.x) * (built.flip ? -1 : 1);
-        requestDraw();
-      });
-    }
-    const sprite = built.shadow.sprite;
-    assetShadowLayer.addChild(sprite);
-    sprite.position.set(a.x + a.shadow.dx, a.y + a.shadow.dy);
-    sprite.angle = a.rotation;
-    sprite.alpha = SHADOW_ALPHA * (a.alpha ?? 1);
-    if (sprite.texture !== Texture.EMPTY) sprite.setSize(a.width * SHADOW_PAD, a.height * SHADOW_PAD);
-    sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
-  };
   const drawAssets = (next: readonly AssetShape[]) => {
     const keep = new Set(next.map((a) => a.id));
     for (const [id, built] of builtAssets) {
       if (keep.has(id)) continue;
       dropSprite(built.sprite);
       if (built.previous) dropSprite(built.previous.sprite);
-      if (built.shadow) dropSprite(built.shadow.sprite);
       fadingIn.delete(built);
       builtAssets.delete(id);
     }
@@ -488,12 +409,8 @@ export async function createRenderer(
       return false;
     });
     // Children in drawing order: each placement's picture, its old one (fading out) right above.
-    // Crowns (E-94) go into their own layer over the figures.
     let pos = 0;
-    let crownPos = 0;
-    canopyAssets = [];
     next.forEach((a) => {
-      const layer = a.canopy ? canopyAssetLayer : assetLayer;
       // A play-once effect has its own video (it restarts on its own); loops share one per file.
       const source = assetKey(a);
       let built = builtAssets.get(a.id);
@@ -511,7 +428,7 @@ export async function createRenderer(
         const sprite = new Sprite();
         sprite.anchor.set(0.5);
         if (previous) sprite.alpha = 0;
-        built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous, shadow: built?.shadow ?? null, flip: !!a.flip };
+        built = { url: source, sprite, width: a.width, height: a.height, run: undefined, alpha: a.alpha ?? 1, fadeIn: null, previous, flip: !!a.flip };
         builtAssets.set(a.id, built);
         const target = built;
         void loadAssetTexture(source, a.video, a.once !== undefined).then((texture) => {
@@ -538,11 +455,9 @@ export async function createRenderer(
         });
       }
       const sprite = built.sprite;
-      const at = () => (a.canopy ? crownPos++ : pos++);
-      layer.addChildAt(sprite, Math.min(at(), layer.children.length));
+      assetLayer.addChildAt(sprite, Math.min(pos++, assetLayer.children.length));
       const old = [...(built.previous ? [built.previous.sprite] : []), ...fadingOut.filter((f) => f.id === a.id).map((f) => f.sprite)];
-      for (const o of old) layer.addChildAt(o, Math.min(at(), layer.children.length));
-      if (a.canopy) canopyAssets.push({ built, x: a.x, y: a.y, r: Math.max(a.width, a.height) / 2 });
+      for (const o of old) assetLayer.addChildAt(o, Math.min(pos++, assetLayer.children.length));
       sprite.position.set(a.x, a.y);
       sprite.angle = a.rotation;
       built.width = a.width;
@@ -567,13 +482,11 @@ export async function createRenderer(
       if (sprite.texture !== Texture.EMPTY) sprite.setSize(a.width, a.height);
       // Mirrored (E-96): the picture's own x flips before it is turned.
       sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
-      placeShadow(built, a);
     });
     // Files no placement shows any more are freed (GPU memory; videos stop decoding).
     // Pictures still shown while their placement crossfades count as shown.
     const used = new Set([
       ...next.map(assetKey),
-      ...[...builtAssets.values()].flatMap((b) => (b.shadow ? [b.shadow.key] : [])),
       ...fadingOut.map((f) => f.key),
       ...[...builtAssets.values()].flatMap((b) => (b.previous ? [b.previous.key] : [])),
     ]);
@@ -586,13 +499,6 @@ export async function createRenderer(
     }
     playingVideos = next.filter((a) => a.video).length;
   };
-  // The mood's light (E-97): over the map and its assets, under the lights.
-  const moodLayer = createMoodLayer();
-  world.addChild(moodLayer.view);
-  let moodInput: MoodLook | null = null;
-  let moodOptions = { cell: 100, animated: true };
-  /** The lit areas' soft mask of the last lighting: the mood gives way there. */
-  let litMask: FogMask | null = null;
   // Lighting (Dungeon Crucible): above the grid, below the tokens and the fog.
   const lightLayer = new Container();
   world.addChild(lightLayer);
@@ -602,22 +508,6 @@ export async function createRenderer(
   // Tokens (T-107a): above the grid, below the fog.
   const tokenLayer = new Container();
   world.addChild(tokenLayer);
-  // Crowns of trees over the figures, see-through over one (E-94): scattered ones and placed ones.
-  world.addChild(terrain.canopy);
-  const canopyAssetLayer = new Container();
-  world.addChild(canopyAssetLayer);
-  // Haze, rain and snow (E-97): over the figures, under memory and fog.
-  const atmosphere = createAtmosphere();
-  world.addChild(atmosphere.view);
-  let canopyAssets: { built: BuiltAsset; x: number; y: number; r: number }[] = [];
-  let figureSpots: { x: number; y: number; r: number }[] = [];
-  /** A placed crown over a figure: see-through. */
-  const fadeCrowns = () => {
-    for (const c of canopyAssets) {
-      const over = figureSpots.some((f) => Math.hypot(f.x - c.x, f.y - c.y) < c.r * 0.75 + f.r);
-      if (c.built.fadeIn === null && c.built.sprite.texture !== Texture.EMPTY) c.built.sprite.alpha = c.built.alpha * (over ? 0.3 : 1);
-    }
-  };
   // Memory fog (Dungeon Crucible): above the tokens, below the fog (added last).
   const memoryLayer = new Container();
   world.addChild(memoryLayer);
@@ -768,22 +658,6 @@ export async function createRenderer(
   // The map: one sprite, or a container of tiles for a map larger than the texture limit (T-127).
   let map: Container | null = null;
   let mapImageSize: Size | null = null;
-  // Where the map's area starts (E-33), and the area layers' inputs as given, in map pixels.
-  let origin: Origin = ZERO;
-  let rawFog: { readonly revealed: readonly Polygon[]; readonly options: FogOptions } | null = null;
-  let rawMemory: { readonly clear: readonly Polygon[]; readonly opacity: number; readonly softEdge: number } | null = null;
-  let rawLight: Lighting | null = null;
-  let rawGrid: GridLines | null = null;
-  /** The area layers' inputs in the map's own space, and the layers placed at the origin. */
-  const toMapSpace = () => {
-    fogInput = rawFog && { ...rawFog, revealed: shiftPolygons(rawFog.revealed, origin) };
-    memoryInput = rawMemory && { ...rawMemory, clear: shiftPolygons(rawMemory.clear, origin) };
-    lightInput = shiftLighting(rawLight, origin);
-    gridInput = shiftGrid(rawGrid, origin);
-    // The mood's light and the atmosphere lie over the map's own area too (E-97): they follow its origin.
-    for (const layer of [fogHost, memoryLayer, lightLayer, gridLayer, moodLayer.view, atmosphere.view]) layer.position.set(origin.x, origin.y);
-    map?.position.set(origin.x, origin.y);
-  };
   let fog: Container | null = null;
   // The last fog asked for: rebuilt when the map changes, as soft edges follow the map's size.
   let fogInput: {
@@ -865,15 +739,11 @@ export async function createRenderer(
       else child.destroy({ children: true, context: true });
     }
     darknessLayer = null;
-    litMask = null;
-    if (!lightInput) return applyMood();
+    if (!lightInput) return;
     if (lightInput.darkness > 0) {
-      // One soft mask for the darkness and the mood (E-97).
-      litMask = mapSize && mapSize.width > 0 && mapSize.height > 0 && lightInput.softEdge > 0 ? fogMask(lightInput.lit, mapSize, lightInput.softEdge) : null;
-      darknessLayer = drawFog(lightInput.lit, { opacity: Math.min(0.95, lightInput.darkness), softEdge: lightInput.softEdge }, mapSize, rootResolution, litMask ?? undefined);
+      darknessLayer = drawFog(lightInput.lit, { opacity: Math.min(0.95, lightInput.darkness), softEdge: lightInput.softEdge }, mapSize, rootResolution);
       lightLayer.addChild(darknessLayer);
     }
-    applyMood();
     if (lightInput.glows.length === 0) return;
     glowTexture ??= radialGlowTexture();
     for (const glow of lightInput.glows) {
@@ -895,18 +765,6 @@ export async function createRenderer(
       sprite.mask = mask;
       lightLayer.addChild(mask, sprite);
     }
-  };
-
-  /** The mood's light over the map, giving way where lights shine; the crowns over the figures tinted alike. */
-  const applyMood = () => {
-    const m = moodInput;
-    const tint: [number, number, number] = m ? [m.light[0] * m.brightness, m.light[1] * m.brightness, m.light[2] * m.brightness] : [1, 1, 1];
-    // A video map lies under the see-through canvas: multiplying onto nothing would black it out.
-    moodLayer.set(video ? [1, 1, 1] : tint, video ? null : mapSize, lightInput && lightInput.darkness > 0 ? litMask : null, m ? { amount: m.clouds, cell: moodOptions.cell, animated: moodOptions.animated } : undefined);
-    atmosphere.set(m && mapSize ? { area: { x: 0, y: 0, width: mapSize.width, height: mapSize.height }, cell: moodOptions.cell, haze: m.haze, rain: m.wet, snow: m.snow, night: m.night, animated: moodOptions.animated } : null);
-    const hex = (Math.round(Math.min(1, tint[0]) * 255) << 16) | (Math.round(Math.min(1, tint[1]) * 255) << 8) | Math.round(Math.min(1, tint[2]) * 255);
-    terrain.canopy.tint = hex;
-    canopyAssetLayer.tint = hex;
   };
 
   const drawMemory = () => {
@@ -1165,20 +1023,12 @@ export async function createRenderer(
         stepFlicker();
         stepAssetFades();
         applyCamera();
-        // Far out, the terrain draws baked blocks (E-90): baked here a few at a time, in device pixels.
-        const baking = terrain.prepare(Math.abs(world.scale.x) * app.renderer.resolution);
-        // Water moves (E-93): the next frame follows while there is any.
-        const flowing = terrain.setTime(now() / 1000);
-        // Clouds drift, haze, rain and snow move (E-97).
-        const drifting = moodLayer.setTime(now() / 1000);
-        const falling = atmosphere.setTime(now() / 1000);
-        const weather = drifting || falling;
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
         gate.drawn();
         showVideo();
-        if (baking || flowing || weather || playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
+        if (playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1196,7 +1046,7 @@ export async function createRenderer(
   };
 
   return {
-    setMap(image, at = ZERO) {
+    setMap(image) {
       if (image && video) {
         // An image map replaces a video map: hide it and make the canvas opaque again.
         hideVideo();
@@ -1212,16 +1062,11 @@ export async function createRenderer(
       }
       mapImageSize = null;
       if (image) {
-        if (!isBlank(image)) {
-          map = mapSprites(image, maxTextureSize);
-          world.addChildAt(map, 0);
-        }
+        map = mapSprites(image, maxTextureSize);
+        world.addChildAt(map, 0);
         mapImageSize = { width: image.width, height: image.height };
       }
       mapSize = mapImageSize ? mapImageSize : video ? videoSize : null;
-      // A video map starts at 0, 0.
-      origin = image ? at : ZERO;
-      toMapSpace();
       // A new map never fades: its fog is there at once, also if the map's size and fog are
       // the same as before (a running fade must not freeze half-way).
       dropFade();
@@ -1255,8 +1100,6 @@ export async function createRenderer(
         next.style.transformOrigin = "0 0";
         next.style.visibility = "hidden";
         mapSize = videoSize;
-        origin = ZERO;
-        toMapSpace();
       } else mapSize = mapImageSize;
       dropFade();
       shownFog = null;
@@ -1270,48 +1113,31 @@ export async function createRenderer(
     setFog(revealed, fogOptions) {
       // The clock only runs while the fog drifts: an idle spell is no jump.
       if (!drifting()) livingAt = now();
-      rawFog = revealed ? { revealed, options: fogOptions ?? {} } : null;
-      toMapSpace();
+      fogInput = revealed ? { revealed, options: fogOptions ?? {} } : null;
       applyFog();
       gate.fogSet();
       requestDraw();
     },
     setLighting(next) {
-      rawLight = next;
-      toMapSpace();
+      lightInput = next;
       drawLighting();
       requestDraw();
     },
-    setMood(next, options) {
-      moodInput = next;
-      if (options) moodOptions = options;
-      applyMood();
-      requestDraw();
-    },
     setMemory(clear, memoryOptions) {
-      rawMemory = clear ? { clear, opacity: memoryOptions?.opacity ?? 0.5, softEdge: memoryOptions?.softEdge ?? 0 } : null;
-      toMapSpace();
+      memoryInput = clear ? { clear, opacity: memoryOptions?.opacity ?? 0.5, softEdge: memoryOptions?.softEdge ?? 0 } : null;
       drawMemory();
       requestDraw();
     },
     setAssets(next) {
       drawAssets(next);
-      fadeCrowns();
       requestDraw();
-    },
-    setTerrain(next) {
-      terrain.set(next);
     },
     setTokens(next, tokenOptions) {
       drawTokens(next, tokenOptions?.glide ?? 0);
-      figureSpots = next.map((t) => ({ x: t.x + t.width / 2, y: t.y + t.height / 2, r: Math.max(t.width, t.height) / 2 }));
-      terrain.setFigures(figureSpots);
-      fadeCrowns();
       requestDraw();
     },
     setGrid(next) {
-      rawGrid = next;
-      toMapSpace();
+      gridInput = next;
       drawGrid();
       requestDraw();
     },
@@ -1335,15 +1161,10 @@ export async function createRenderer(
     },
     drawn() {
       if (destroyed) return Promise.resolve();
-      // The terrain's textures load first: drawn means with them (the catalog preview, E-90).
-      return terrain.ready().then(
-        () =>
-          new Promise<void>((resolve) => {
-            if (destroyed) return resolve();
-            waiting.push(resolve);
-            requestDraw();
-          }),
-      );
+      return new Promise<void>((resolve) => {
+        waiting.push(resolve);
+        requestDraw();
+      });
     },
     snapshot() {
       const out = document.createElement("canvas");
@@ -1383,13 +1204,9 @@ export async function createRenderer(
       drawMemory();
       lightInput = null;
       drawLighting();
-      moodLayer.destroy();
-      atmosphere.destroy();
       glowTexture?.destroy(true);
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });
-      world.removeChild(terrain.view);
-      terrain.destroy();
       drawTokens([]);
       drawAssets([]);
       for (const entry of assetTextures.values()) {
@@ -1426,38 +1243,24 @@ export async function createRenderer(
  */
 export const LOOK_BLEND_MS = 300;
 
-/** Living fog layers (T-245) by the fog layer that shows them: the frame loop moves their clock. */
-/** How dark a placed asset's shadow is (E-96). */
-const SHADOW_ALPHA = 0.42;
-/** How soft its edge is, as a share of the picture's smaller side. */
-const SHADOW_BLUR = 0.04;
-/** The shadow's picture has room for the blur on each side: it is this much wider than the asset's. */
-const SHADOW_PAD = 1 + 4 * SHADOW_BLUR;
-
 /**
- * A placed asset's picture as its texture key says (E-96): tinted (`#tint:<hue>,<value>`), or its
- * shadow (`#shadow`) – dark and soft, with room for the blur; otherwise the picture itself. Worked
- * out once per key on a canvas, so drawing costs no filter.
+ * A placed asset's picture as its texture key says (E-96): tinted (`#tint:<hue>,<value>`);
+ * otherwise the picture itself. Worked out once per key on a canvas, so drawing costs no filter.
  */
 function filteredPicture(img: HTMLImageElement, key: string): HTMLImageElement | HTMLCanvasElement {
   const tint = /#tint:(-?[\d.]+),(-?[\d.]+)$/.exec(key);
-  const shadow = key.endsWith("#shadow");
-  if (!tint && !shadow) return img;
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  // The same share on both sides, so the shadow's picture is `SHADOW_PAD` times the asset's either way.
-  const padX = shadow ? Math.round(w * SHADOW_BLUR * 2) : 0;
-  const padY = shadow ? Math.round(h * SHADOW_BLUR * 2) : 0;
+  if (!tint) return img;
   const canvas = document.createElement("canvas");
-  canvas.width = w + 2 * padX;
-  canvas.height = h + 2 * padY;
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
   const g = canvas.getContext("2d");
   if (!g) return img;
-  g.filter = shadow ? `brightness(0) blur(${Math.max(1, Math.round(Math.min(w, h) * SHADOW_BLUR))}px)` : `hue-rotate(${Number(tint![1])}deg) brightness(${1 + Number(tint![2])})`;
-  g.drawImage(img, padX, padY);
+  g.filter = `hue-rotate(${Number(tint[1])}deg) brightness(${1 + Number(tint[2])})`;
+  g.drawImage(img, 0, 0);
   return canvas;
 }
 
+/** Living fog layers (T-245) by the fog layer that shows them: the frame loop moves their clock. */
 const livingLayers = new WeakMap<Container, LivingHandle>();
 
 /** The soft mask's edge for `options`: the living fog's band, else the soft edge (or none). */
@@ -1867,7 +1670,7 @@ const TILE_PAD = 2;
  * around it, and shows only its own part: when the map is scaled, the GPU samples across a tile's
  * edge into those pixels, so no seams appear. Nothing is scaled when cutting.
  */
-function mapSprites(image: Exclude<MapImage, BlankArea>, maxTextureSize: number): Container {
+function mapSprites(image: MapImage, maxTextureSize: number): Container {
   if (Math.max(image.width, image.height) <= maxTextureSize)
     return new Sprite(Texture.from(image, true));
   // Room for the pixels each tile carries from its neighbours.

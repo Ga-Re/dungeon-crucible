@@ -22,7 +22,7 @@ export interface RibbonTab {
 
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
-  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'mood';
+  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -116,9 +116,9 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         label: 'tab.map',
         groups: [
           { label: 'group.create', buttons: [{ id: 'map:import', icon: 'import', label: 'tool.importMap' }] },
-          { label: 'group.mapData', buttons: [{ id: 'map:settings', icon: 'sliders', label: 'tool.mapSettings' }, { id: 'map:look', icon: 'rotate', label: 'tool.adjustPicture' }] },
+          { label: 'group.mapData', buttons: [{ id: 'map:settings', icon: 'sliders', label: 'tool.mapSettings' }] },
           {
-            // E-96: select an area, copy, cut and paste the intent.
+            // E-96: select an area, copy, cut and paste.
             label: 'group.edit',
             buttons: [
               { id: 'selection:rect', icon: 'selection', label: 'tool.selectRect' },
@@ -140,83 +140,6 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         ],
       },
       {
-        // E-87: on drawn maps only for now; greyed out on picture and video maps.
-        label: 'tab.terrain',
-        groups: [
-          {
-            label: 'group.terrain',
-            buttons: [
-              { id: 'terrain:step', icon: 'terrain', label: 'tool.terrainStep' },
-              { id: 'terrain:ground', icon: 'ground', label: 'tool.terrainGround' },
-              { id: 'terrain:biome', icon: 'leaf', label: 'tool.terrainBiome' },
-              { id: 'terrain:fill', icon: 'bucket', label: 'tool.terrainFill' },
-              { id: 'terrain:relief', icon: 'hill', label: 'tool.terrainRelief' },
-              { id: 'terrain:slope', icon: 'ramp', label: 'tool.terrainSlope' },
-            ],
-          },
-          {
-            label: 'group.snapping',
-            buttons: [
-              { id: 'toggle:quarter', icon: 'quarter', label: 'tool.quarterSnap' },
-              { id: 'toggle:heightLines', icon: 'contour', label: 'tool.heightLines' },
-            ],
-          },
-        ],
-      },
-      {
-        // Water (E-47, E-93).
-        label: 'tab.water',
-        groups: [
-          {
-            label: 'group.water',
-            buttons: [
-              { id: 'terrain:water', icon: 'water', label: 'tool.water' },
-              { id: 'terrain:source', icon: 'source', label: 'tool.source' },
-              { id: 'terrain:flow', icon: 'flow', label: 'tool.flow' },
-              { id: 'terrain:waterBody', icon: 'select', label: 'tool.waterBody' },
-            ],
-          },
-        ],
-      },
-      {
-        // Paths and crossings (E-63, E-95).
-        label: 'tab.paths',
-        groups: [{ label: 'group.paths', buttons: [{ id: 'path:draw', icon: 'contour', label: 'tool.path' }, { id: 'crossing:draw', icon: 'ramp', label: 'tool.crossing' }] }],
-      },
-      {
-        // Details the rules scatter (E-94).
-        label: 'tab.details',
-        groups: [
-          {
-            label: 'group.scatter',
-            buttons: [
-              { id: 'detail:density', icon: 'brush', label: 'tool.density' },
-              { id: 'detail:reroll', icon: 'dice', label: 'tool.reroll' },
-              { id: 'detail:object', icon: 'select', label: 'tool.scatterObject' },
-            ],
-          },
-        ],
-      },
-      {
-        // Rock, dungeons and wall lines (E-48, E-92).
-        label: 'tab.build',
-        groups: [
-          {
-            label: 'group.rock',
-            buttons: [
-              { id: 'tool:select', icon: 'select', label: 'tool.select', tool: 'select' },
-              { id: 'terrain:carve', icon: 'pickaxe', label: 'tool.rockCarve' },
-              { id: 'terrain:rockFill', icon: 'boulder', label: 'tool.rockFill' },
-              { id: 'terrain:room', icon: 'room', label: 'tool.rockRoom' },
-            ],
-          },
-          { label: 'group.wallLines', buttons: [{ id: 'wallline:draw', icon: 'wallline', label: 'tool.wallLine' }] },
-          { label: 'group.openings', buttons: [{ id: 'opening:place', icon: 'door', label: 'tool.opening' }] },
-          { label: 'group.underground', buttons: [{ id: 'tool:entrance', icon: 'down', label: 'tool.entrance', tool: 'entrance' }] },
-          { label: 'group.snapping', buttons: [{ id: 'toggle:quarter', icon: 'quarter', label: 'tool.quarterSnap' }] },
-        ],
-      },
-      {
         label: 'tab.zones',
         groups: [{ label: 'group.zones', buttons: [{ id: 'tool:select', icon: 'select', label: 'tool.select', tool: 'select' }, { id: 'area:create', icon: 'zone', label: 'tool.createArea' }] }],
       },
@@ -231,13 +154,11 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             ],
           },
           { label: 'group.light', buttons: [{ id: 'tool:light', icon: 'light', label: 'tool.light', tool: 'light' }] },
-          { label: 'group.stairs', buttons: [{ id: 'tool:stair', icon: 'up', label: 'tool.stair', tool: 'stair' }] },
-          { label: 'group.check', buttons: [{ id: 'leak:check', icon: 'eye', label: 'tool.leakCheck' }] },
         ],
       },
       fogTools,
     ],
-    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog', 'mood'], bottom: ['log', 'history'] },
+    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog'], bottom: ['log', 'history'] },
   },
   vault: {
     id: 'vault',
@@ -340,7 +261,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'assets', 'fog'],
-      right: ['initiative', 'party', 'mapSound', 'mood', 'table'],
+      right: ['initiative', 'party', 'mapSound', 'table'],
       bottom: ['sound', 'dice', 'log'],
       floating: [{ id: 'preview', width: 360, height: 260 }],
     },
@@ -369,5 +290,4 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   party: 'panel.party',
   mapSound: 'panel.mapSound',
   history: 'panel.history',
-  mood: 'panel.mood',
 };

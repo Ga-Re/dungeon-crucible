@@ -60,9 +60,9 @@ describe('what the map plays (E-37)', () => {
     ]);
   });
 
-  it('hidden sources and those on inactive layers are not part of it', () => {
+  it('hidden sources are not part of it', () => {
     const scene = createSampleScene();
-    const s: Scene = { ...scene, hidden: { ...scene.hidden, sounds: [src({ id: 'h' })] }, inactive: { ...scene.inactive, sounds: [src({ id: 'i' })] } };
+    const s: Scene = { ...scene, hidden: { ...scene.hidden, sounds: [src({ id: 'h' })] } };
     expect(mapSoundMix(s)).toEqual([]);
   });
 });

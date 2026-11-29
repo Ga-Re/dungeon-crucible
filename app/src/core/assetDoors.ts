@@ -32,7 +32,7 @@ export function assetDoorWalls(placements: readonly MapAssetPlacement[], info: D
     const [x1, y1] = toMap(p, size, grid, [d.x1, d.y1]);
     const [x2, y2] = toMap(p, size, grid, [d.x2, d.y2]);
     const id = assetDoorId(p.id);
-    out.push({ id, kind: 'door', x1, y1, x2, y2, open: open[id] ?? false, ...(p.layer ? { layer: p.layer } : {}) });
+    out.push({ id, kind: 'door', x1, y1, x2, y2, open: open[id] ?? false });
   }
   return out;
 }
@@ -88,7 +88,7 @@ function wallsKey(walls: readonly Wall[]): string {
   let rest = '';
   for (const w of walls) {
     sum += w.x1 * 3 + w.y1 * 5 + w.x2 * 7 + w.y2 * 11;
-    rest += `${w.kind[0]}${w.open ? 1 : 0}${w.layer ?? ''},`;
+    rest += `${w.kind[0]}${w.open ? 1 : 0},`;
   }
   return `${walls.length}|${sum}|${rest}`;
 }

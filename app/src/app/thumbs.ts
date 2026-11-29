@@ -84,15 +84,6 @@ export function thumbnailUrl(relPath: string, size: number, mtimeMs: number): Pr
   return cached(relPath, size, mtimeMs, async (abs) => render(await assetUrl(abs), kind === 'effect'));
 }
 
-/**
- * An object URL of a drawn map's thumbnail (E-90): its map file drawn by the renderer, unseen
- * (`mapPreview.ts`, loaded only when needed); made again when the file changes. Null if it cannot be.
- */
-export function drawnMapThumbnailUrl(mapFile: string, size: number, mtimeMs: number): Promise<string | null> {
-  // A preview that never finishes must not hold a slot for good.
-  return cached(mapFile, size, mtimeMs, async () => withTimeout((await import('./mapPreview')).drawnMapPreview(mapFile, MAX_PX)));
-}
-
 /** The thumbnail of `relPath` from this device's cache, or made by `make` and kept there. */
 function cached(relPath: string, size: number, mtimeMs: number, make: (abs: string) => Promise<Uint8Array | null>): Promise<string | null> {
   const id = `${relPath}|${size}|${mtimeMs}`;

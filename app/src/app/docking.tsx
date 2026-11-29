@@ -2,7 +2,6 @@
  * The app's docking setup: every panel is registered once; each workspace has its own layout
  * (stored as `dc.dock.<workspace>`) whose canvas is the workspace's central panel.
  */
-import { MoodPanel } from '../panels/MoodPanel';
 import type { ReactNode } from 'react';
 import { MapSoundPanel } from '../panels/SoundPanels';
 import { DockManager } from '../dock/manager';
@@ -41,7 +40,6 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   party: () => <PartyPanel />,
   mapSound: () => <MapSoundPanel />,
   history: () => <HistoryPanel />,
-  mood: () => <MoodPanel />,
 };
 
 function storage(): Storage | null {

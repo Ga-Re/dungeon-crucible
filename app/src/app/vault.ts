@@ -6,16 +6,13 @@
  * without one. Maps (map sidecar, or an image without any sidecar) stay in the Map Forge.
  */
 import { parsePrefab, PREFAB_SUFFIX, type Prefab } from '../core/prefab';
-import { builtinPrefab, type BuiltinPrefab } from '../core/builtinPrefabs';
-import { resolveLocale, translate } from '../i18n/i18n';
-import type { MessageKey } from '../i18n/en';
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
 import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, sharedOf, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown, slugId } from '../core/documents';
 import { ASSET_VERSION, AssetObjectSchema, AssetSidecarSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from '../core/sidecar';
 import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
-import { emit, log, prefabFromSelection, startPlacing, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
+import { emit, log, prefabFromSelection, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -174,39 +171,6 @@ export async function savePrefab(name: string): Promise<string | null> {
   log('log.prefabSaved', { name: n });
   emit();
   return relPath;
-}
-
-/** The library file a shipped prefab goes to: named after it in the UI's language (E-96). */
-export function builtinPrefabFile(which: BuiltinPrefab): string {
-  return `library/${slugId(translate(resolveLocale('system'), `builtinPrefab.${which}` as MessageKey), 'prefab')}${PREFAB_SUFFIX}`;
-}
-
-/**
- * Places a shipped prefab (E-96, DM 2026-11-29): the first time it is written into the library, then
- * placed like the DM's own – from then on it is that file, which the DM may change. A file of that
- * name already there is taken as it is.
- */
-export async function placeBuiltinPrefab(which: BuiltinPrefab): Promise<void> {
-  const name = translate(resolveLocale('system'), `builtinPrefab.${which}` as MessageKey);
-  const relPath = builtinPrefabFile(which);
-  await refreshVault();
-  if (!(relPath in state.prefabs)) {
-    try {
-      await writeText(relPath, JSON.stringify(builtinPrefab(which, name), null, 2));
-    } catch (error) {
-      log('log.prefabNotSaved', { name, reason: error instanceof Error ? error.message : String(error) });
-      emit();
-      return;
-    }
-    await refreshVault();
-    log('log.prefabCopied', { name });
-  }
-  if (!state.prefabs[relPath]) {
-    log('log.prefabMissing', { file: relPath.slice('library/'.length) });
-    emit();
-    return;
-  }
-  startPlacing(relPath, state.prefabs[relPath]!.name);
 }
 
 /** The text each prefab file had when read: one read again unchanged keeps its object (views keep what they derived). */
@@ -442,7 +406,7 @@ function updateAssetInfo(): void {
       name: a.name, kind: a.assetKind, video: /\.(webm|mp4)$/i.test(relPath), url: state.assetInfo[relPath]?.url ?? null,
       // Variants of one object belong together (V cycles through them); a group alone no longer.
       ...(a.sizeCells ? { sizeCells: a.sizeCells } : {}), ...(objectOf(relPath) ? { group: objectOf(relPath)!.relPath } : {}), ...(a.cover ? { cover: a.cover } : {}), ...(a.light ? { light: a.light } : {}), ...(a.anchor ? { anchor: a.anchor } : {}), ...(a.door ? { door: a.door } : {}), ...(a.interior ? { interior: a.interior } : {}),
-      ...(a.footprint ? { footprint: a.footprint } : {}), ...(a.terrain ? { terrain: a.terrain } : {}), ...(a.sound ? { sound: a.sound } : {}), ...(a.shadow ? { shadow: a.shadow } : {}), ...(a.tint ? { tint: a.tint } : {}), ...(a.placeOn ? { placeOn: a.placeOn } : {}), ...(a.requires ? { requires: a.requires } : {}),
+      ...(a.sound ? { sound: a.sound } : {}), ...(a.tint ? { tint: a.tint } : {}),
       // An effect never set in the editor loops.
       ...(a.effect || a.assetKind === 'effect' ? { effect: a.effect ?? { loop: true, trigger: false } } : {}),
     };

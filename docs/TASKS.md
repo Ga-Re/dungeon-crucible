@@ -276,9 +276,15 @@ Verweise wie (E-1) nennen die Entscheidung aus Abschnitt 1, auf der eine Task be
 
 Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Karteneditor geplant ist.
 
-- **DC-138 Rückbau der Kartenschmiede** (E-99): prozedurale Kartenschmiede, Stockwerke, Treppen, Varianten,
-  Bildanpassung, Ebenen, Leck-Prüfung und Stimmung aus Code, Oberfläche, TV und Tests entfernen; Auswahl, Kopieren und
-  Prefabs arbeiten auf Assets, Wänden, Bereichen und Licht; Bench und Bildvergleiche ohne Gelände.
+- ✓ **DC-138 Rückbau der Kartenschmiede** (E-99): prozedurale Kartenschmiede, Stockwerke, Treppen, Varianten,
+  Bildanpassung, Ebenen, Leck-Prüfung und Stimmung aus Code, Oberfläche, TV und Tests entfernt. Auswahl, Kopieren,
+  Ausschneiden und Einfügen nehmen Wände (an der Auswahlkante geschnitten), Bereiche, Licht, Klangquellen, Assets und
+  Prefab-Instanzen mit; Prefabs speichern nur noch Assets (ältere Dateien mit Raster werden gelesen, das Raster
+  ignoriert); mitgelieferte Prefabs und eingebaute Objekte entfallen. Asset-Sidecar v4: nur noch Klang und Tönung
+  wirken (Fußabdruck, Boden, Schatten, Standort-Regeln bleiben als unbekannte Felder in den Dateien). TV-Frame
+  Version 12 ohne Raster, Stockwerke, Treppen, Stimmung; der Raster-Kanal zum TV (IPC) ist entfernt. Bench nur noch
+  mit der Videokarte, `npm run visual` entfällt. Gezeichnete Karten erscheinen nicht mehr im Katalog (ihre
+  Kartendatei gilt als unlesbar).
 - **DC-139 Kartenauswahl überarbeiten** (DM): Wünsche des DM, nach DC-138.
 
 ### 3.0 Fundament (zuerst)

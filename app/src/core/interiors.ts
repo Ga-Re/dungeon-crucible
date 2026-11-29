@@ -16,7 +16,7 @@ import type { AssetSidecar, InteriorTrigger } from './sidecar';
 /** What this needs of each asset, by path. */
 export type InteriorInfo = Readonly<Record<string, Readonly<Pick<AssetSidecar, 'sizeCells' | 'interior'>>>>;
 
-type Placed = Pick<MapAssetPlacement, 'id' | 'assetPath' | 'x' | 'y' | 'rotation' | 'scale' | 'layer' | 'interiorTrigger'>;
+type Placed = Pick<MapAssetPlacement, 'id' | 'assetPath' | 'x' | 'y' | 'rotation' | 'scale' | 'interiorTrigger'>;
 
 /** A placement's interior with the trigger that applies to it (its own, else the asset's); null without one. */
 export function interiorOf(p: Placed, info: InteriorInfo): { asset: string; walls: NonNullable<AssetSidecar['interior']>['walls']; trigger: InteriorTrigger } | null {
@@ -45,7 +45,7 @@ export function interiorWalls(placements: readonly Placed[], info: InteriorInfo,
       const [x1, y1] = toMap(p, size, grid, [w.x1, w.y1]);
       const [x2, y2] = toMap(p, size, grid, [w.x2, w.y2]);
       const id = interiorWallId(p.id, i);
-      out.push({ id, kind: w.kind, x1, y1, x2, y2, open: w.kind === 'door' ? (doorsOpen[id] ?? false) : undefined, ...(p.layer ? { layer: p.layer } : {}) });
+      out.push({ id, kind: w.kind, x1, y1, x2, y2, open: w.kind === 'door' ? (doorsOpen[id] ?? false) : undefined });
     });
   }
   return out;

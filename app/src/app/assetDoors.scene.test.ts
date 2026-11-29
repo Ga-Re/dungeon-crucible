@@ -43,8 +43,5 @@ describe('door assets', () => {
     state.scene.walls.push({ id: 'late', kind: 'wall', x1: 0, y1: 1500, x2: 100, y2: 1500 });
     expect(sightWalls(state.scene)).toHaveLength(before + 1);
     expect(sightWalls(state.scene).some((w) => w.id === 'late')).toBe(true);
-    // Moved to another layer in place: the cut pieces follow.
-    state.scene.walls.find((w) => w.id === 'w0')!.layer = 'roof';
-    expect(sightWalls(state.scene).filter((w) => w.id.startsWith('w0~')).every((w) => w.layer === 'roof')).toBe(true);
   });
 });

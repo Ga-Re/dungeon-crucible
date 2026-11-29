@@ -1,6 +1,6 @@
 /**
  * Sound sources (E-37, DC-104): choosing a sound (built in or from the library), the selected
- * source's properties – sound, radius, volume, fading, listening in, layer, remove; in a scene
+ * source's properties – sound, radius, volume, fading, listening in, remove; in a scene
  * also whether it plays – and the scene's own sound everywhere (DC-104c).
  */
 import { useEffect, useState } from 'react';
@@ -9,10 +9,9 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { previewSound } from '../app/mapSound';
-import { assetSoundsOf, moodOf, moodSoundsOf, removeSound, selectSound, setMapSoundsMuted, setSceneAmbientSound, setSoundLevel, setSoundPlaying, setSourceLevel, updateSound, useStore, waterSoundsOf, withSceneLevels } from '../app/store';
+import { removeSound, selectSound, setMapSoundsMuted, setSceneAmbientSound, setSoundLevel, setSoundPlaying, updateSound, useStore } from '../app/store';
 import type { SoundSource } from '../core/scene';
 import { refreshVault } from '../app/vault';
-import { LayerRow } from './panels';
 
 /** A sound's name: a built-in one translated, a library file by its asset name (else its file name). */
 export function useSoundName(): (sound: string) => string {
@@ -83,7 +82,6 @@ export function SoundProperties({ id }: { id: string }) {
         <input id="snd-v" type="range" min={0} max={100} value={vol} onChange={(e) => setVol(Number(e.target.value))} onMouseUp={commitVolume} onTouchEnd={commitVolume} onKeyUp={commitVolume} onBlur={commitVolume} />
       </div>
       <label className="cmd-check"><input type="checkbox" checked={s.fade} onChange={(e) => updateSound(s.id, { fade: e.target.checked })} />{t('sound.fade')}</label>
-      {!inScene && <LayerRow ids={[s.id]} />}
       </fieldset>
       <div className="cmd-line">
         <button className="btn sm" onClick={() => previewSound(s.sound, vol / 100)}><Icon name="play" />{t('sound.preview')}</button>
@@ -154,61 +152,6 @@ export function MapSoundPanel() {
       {shown.length + off.length === 0 && <p className="hint">{t('sound.noSources')}</p>}
       {shown.map((x) => <SourceRow key={x.id} source={x} on />)}
       {off.map((x) => <SourceRow key={x.id} source={x} on={false} />)}
-      <DerivedSources />
-    </div>
-  );
-}
-
-/** What kind of source the map makes of itself a key names (E-72, E-97), for its label. */
-function derivedKind(id: string): MessageKey {
-  if (id === 'rain') return 'sound.derived.rain';
-  if (id.startsWith('water~fall~')) return 'sound.derived.waterfall';
-  if (id.startsWith('water~brook~')) return 'sound.derived.brook';
-  if (id.startsWith('water~lake~')) return 'sound.derived.lake';
-  if (id.startsWith('wind~')) return 'sound.derived.wind';
-  if (id.startsWith('forest~')) return 'sound.derived.forest';
-  if (id.startsWith('drip~')) return 'sound.derived.drip';
-  return 'sound.derived.asset';
-}
-
-/**
- * The sources the map makes of itself in this scene (E-72, E-97): its water, wind, forest, drips,
- * the placed assets' sounds and the rain – each at this scene's level, or silent.
- */
-function DerivedSources() {
-  const { t } = useI18n();
-  const scene = useStore((st) => st.scene);
-  useStore((st) => [st.scene.derivedLevels, st.scene.moodOverride, st.scene.map.intent?.mood]);
-  const sources = withSceneLevels(scene, [...waterSoundsOf(scene), ...assetSoundsOf(scene), ...moodSoundsOf(scene)]);
-  const raining = moodOf(scene).weather === 'rain';
-  if (!sources.length && !raining) return null;
-  const rainLevel = scene.derivedLevels?.['rain'];
-  return (
-    <>
-      <div className="sec">{t('sound.derived')}</div>
-      {raining && <DerivedRow id="rain" label={t('sound.derived.rain')} volume={1} level={rainLevel} />}
-      {sources.map((x) => <DerivedRow key={x.id} id={x.id} label={t(derivedKind(x.id))} volume={x.volume} level={x.level} />)}
-      <p className="hint">{t('sound.derivedHint')}</p>
-    </>
-  );
-}
-
-function DerivedRow({ id, label, volume, level }: { id: string; label: string; volume: number; level: number | undefined }) {
-  const { t } = useI18n();
-  const shown = level ?? volume;
-  const [vol, setVol] = useState(Math.round(shown * 100));
-  useEffect(() => setVol(Math.round(shown * 100)), [shown]);
-  const silent = level === 0;
-  const commit = () => {
-    if (vol !== Math.round(shown * 100)) setSourceLevel(id, vol / 100);
-  };
-  return (
-    <div className="amb">
-      <button className={`play ${silent ? '' : 'on'}`} title={t(silent ? 'sound.switchOn' : 'sound.switchOff')} aria-label={`${t(silent ? 'sound.switchOn' : 'sound.switchOff')}: ${label}`} aria-pressed={!silent} onClick={() => setSourceLevel(id, silent ? null : 0)}>
-        <Icon name={silent ? 'play' : 'pause'} />
-      </button>
-      <span className="nm" title={id}>{label}</span>
-      <input type="range" min={0} max={100} value={vol} disabled={silent} aria-label={`${label}: ${t('sound.volume')}`} onChange={(e) => setVol(Number(e.target.value))} onMouseUp={commit} onTouchEnd={commit} onKeyUp={commit} onBlur={commit} />
     </div>
   );
 }

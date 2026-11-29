@@ -12,13 +12,6 @@ const api: DcTableApi = {
       ipcRenderer.removeListener('player-frame', listener);
     };
   },
-  onRaster(cb) {
-    const listener = (_e: IpcRendererEvent, batch: unknown) => cb(batch);
-    ipcRenderer.on('player-raster', listener);
-    return () => {
-      ipcRenderer.removeListener('player-raster', listener);
-    };
-  },
 };
 
 contextBridge.exposeInMainWorld('dcTable', api);

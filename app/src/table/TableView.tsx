@@ -9,17 +9,12 @@
  * fog only ever darken. Templates are clipped to the open area. This module must not import
  * DM-side state (src/app/store.ts and friends).
  */
-import { moodLook, moodTerrain } from '../core/mood';
-import { useEffect, useRef, useState } from 'react';
-import { MAX_FRAME_AGE_MS, type PlayerFrame, type StoreyFrame } from '../core/projection';
-import type { ObjectOverrides } from '../core/build/rules/overrides';
-import type { RasterCache } from '../core/build/terrain/tvRaster';
-import { applyMask, createSoftMask } from './softMask';
+import { useEffect, useRef } from 'react';
+import { MAX_FRAME_AGE_MS, type PlayerFrame } from '../core/projection';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
-import { fogOptions, lookFromWire, stillFog } from '../render/fogOptions';
+import { fogOptions, lookFromWire } from '../render/fogOptions';
 import { bindMap } from '../render/mapBinding';
-import { stairShapes } from '../render/stairPicture';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { templatePath } from '../render/shared';
@@ -27,18 +22,9 @@ import { templatePath } from '../render/shared';
 export interface FrameSource {
   /** Latest frame and when it arrived (ms, `Date.now()`), or null. */
   current(): { frame: PlayerFrame; receivedAt: number } | null;
-  /** The TV's terrain blocks (E-61), resolved per frame by the renderer from DC-128; none in the DM window's views. */
-  raster?: RasterCache;
 }
 
-/**
- * `depth`: which storey of the frame this view draws (E-40) – 0 the TV's own, 1 the one below it …
- * A storey below is drawn by a nested view under this one, blurred and darkened; this view is cut
- * to its storey's footprint, so outside it only the storey below (with its own fog) shows.
- */
-export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: number }) {
-  const [below, setBelow] = useState<'' | 'below' | 'through'>('');
-  const belowRef = useRef<'' | 'below' | 'through'>('');
+export function TableView({ source }: { source: FrameSource }) {
   const hostRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`): this view sets up again when its source changes. */
   const glRef = useRef<HTMLDivElement>(null);
@@ -59,12 +45,10 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
     let raf = 0;
     let lastSeq = -1;
     let map: ReturnType<typeof bindMap> | null = null;
-    const mask = createSoftMask(host.ownerDocument);
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
 
-    // A storey beneath another is darkened or blurred: drawn at half the resolution (E-40, A.8).
-    void createRenderer({ canvas, size: size(), resolution: (window.devicePixelRatio || 1) * (depth > 0 ? BENEATH_RESOLUTION : 1), background: '#000000' }).then((r) => {
+    void createRenderer({ canvas, size: size(), resolution: window.devicePixelRatio || 1, background: '#000000' }).then((r) => {
       if (disposed) {
         r.destroy();
         return;
@@ -118,22 +102,11 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       cutCanvas.style.visibility = 'visible';
     };
 
-    let clipKey = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const r = renderer;
-      const top = source.current();
+      const latest = source.current();
       const now = Date.now();
-      // The storey this view draws; a storey below shows under it only while the frame has one.
-      const frame = top ? frameAt(top.frame, depth) : null;
-      // Beneath an underground the map itself, seen through (A.8): darkened, not blurred.
-      const through = depth === 0 && !!top?.frame.through;
-      const hasBelow = !top || (top.frame.below?.length ?? 0) <= depth ? '' : through ? 'through' : 'below';
-      if (hasBelow !== belowRef.current) {
-        belowRef.current = hasBelow;
-        setBelow(hasBelow);
-      }
-      const latest = top && frame ? { frame, receivedAt: top.receivedAt } : null;
       if (!r || !latest || now - latest.receivedAt > MAX_FRAME_AGE_MS) {
         // No fresh frame: black at once, a transition included.
         blank();
@@ -166,44 +139,17 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       if (f.seq !== lastSeq) {
         lastSeq = f.seq;
         const cell = f.map.grid.cellWidth;
-        // A drawn map (E-33) has no picture: only its area.
-        if (f.map.drawnOrigin) map?.setDrawn({ origin: f.map.drawnOrigin, width: f.map.widthPx, height: f.map.heightPx });
-        else void map?.set(f.map.imageUrl, f.map.isVideo, f.map.look);
+        void map?.set(f.map.imageUrl, f.map.isVideo);
         r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
-        // The terrain (E-85, E-87): blocks resolved from what was sent; one not here yet is unknown.
-        const ras = f.map.raster;
-        const blocks = ras && source.raster ? [...source.raster.resolve(ras.blocks)].flatMap(([k, b]) => (b ? [[k, b] as const] : [])) : [];
-        // Over a picture or video (E-60, E-90) only what is painted shows, without light and shadow.
-        const origin = f.map.drawnOrigin ?? { x: 0, y: 0 };
-        r.setTerrain(
-          ras
-            ? { source: { blocks: new Map(blocks), missingIsUnknown: true }, grid: f.map.grid, palette: ras.palette, stepFt: ras.stepFt, perspective: ras.perspective, erosion: ras.erosion, lightAngle: ras.lightAngle, ...moodTerrain(moodLook(f.map.mood)), rockGround: ras.rockGround, rockVoid: ras.rockVoid, rockLook: ras.rockLook, ...(f.map.wallLines ? { walls: f.map.wallLines } : {}), ...(f.map.openings.length ? { openings: f.map.openings } : {}), ...(f.map.floors.length ? { floors: f.map.floors } : {}), ...(f.map.water.length ? { waterLevels: f.map.water, flowHints: f.map.water.flatMap((w) => w.flow) } : {}), ...(f.map.caveMouths.length ? { caveMouths: f.map.caveMouths } : {}), ...(f.map.footprints.length ? { footprints: f.map.footprints } : {}), ...(f.map.paths.length ? { paths: f.map.paths, plazas: f.map.plazas } : {}), ...(f.map.crossings.length ? { crossings: f.map.crossings } : {}), ...(f.map.scatterAreas.density.length || f.map.scatterAreas.reseeds.length ? { scatterAreas: f.map.scatterAreas } : {}), ...(scatterOverridesOfFrame(f.map.scatterOverrides) ? { scatterOverrides: scatterOverridesOfFrame(f.map.scatterOverrides)! } : {}), area: { x: origin.x, y: origin.y, width: f.map.widthPx, height: f.map.heightPx }, overPicture: !f.map.drawnOrigin }
-            : null,
-        );
-        // Stairs (E-44) as pictures drawn here from their place – under the fog like the assets.
-        r.setAssets([...stairShapes(f.stairs ?? []), ...f.assets.map((a, i) => ({ ...a, id: `asset-${i}` }))]);
-        r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active })), { glide: 120 });
+        r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
+                r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active })), { glide: 120 });
         r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
-        // The mood the DM set (E-97): only the look.
-        r.setMood(moodLook(f.map.mood), { cell, animated: f.map.moving });
         const look = lookFromWire(f.fog.look);
         r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
         // Another scene's fog comes at once, never grown out of the fog before (DC-105).
-        const fogLook = fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut });
-        // Beneath another storey the fog rests (E-40, A.8).
-        r.setFog(f.fog.open, depth > 0 ? stillFog(fogLook) : fogLook);
+        r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
       }
       r.setCamera(camera);
-      // Cut to the storey's footprint (E-40): outside it, nothing of this storey is drawn; an
-      // underground fades out at its edge (A.8) – cut hard until its mask's picture is made. None
-      // yet: not cut (an empty path is no valid clip and would leave the last one standing).
-      const soft = through && f.storeyClip?.length ? mask.style(f.storeyClip, f.map.grid.cellWidth * SOFT_EDGE_CELLS, camera, s) : null;
-      const key = f.storeyClip?.length ? JSON.stringify([camera, s, f.storeyClip, soft]) : '';
-      if (key !== clipKey) {
-        clipKey = key;
-        host.style.clipPath = f.storeyClip?.length && !soft ? `path(evenodd, '${clipPath(f.storeyClip, camera, s)}')` : '';
-        applyMask(host, soft);
-      }
       drawOverlay(overlay, f, camera, s, now - latest.receivedAt);
       host.style.visibility = 'visible';
       drawCut(now, s);
@@ -212,22 +158,15 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
 
     return () => {
       disposed = true;
-      mask.dispose();
       cancelAnimationFrame(raf);
       map?.dispose();
       renderer?.destroy();
       gl.remove();
     };
-  }, [source, depth]);
+  }, [source]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', background: '#000', overflow: 'hidden' }}>
-      {/* The storey below (E-40): blurred and darker, under this one – deeper ones more so; the map around an underground darker but sharp (A.8). */}
-      {below && (
-        <div style={{ position: 'absolute', inset: 0, filter: below === 'through' ? THROUGH_FILTER : 'blur(3px) brightness(0.6)' }}>
-          <TableView source={source} depth={depth + 1} />
-        </div>
-      )}
       <div ref={hostRef} style={{ position: 'absolute', inset: 0, visibility: 'hidden' }}>
         <div ref={glRef} style={{ position: 'absolute', inset: 0 }} />
         <canvas ref={overlayRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />
@@ -235,28 +174,6 @@ export function TableView({ source, depth = 0 }: { source: FrameSource; depth?: 
       <canvas ref={cutRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', visibility: 'hidden' }} />
     </div>
   );
-}
-
-/** The share of the screen's resolution a storey beneath another is drawn at (E-40, A.8; DM 2026-11-28, for the 4K budget). */
-export const BENEATH_RESOLUTION = 0.5;
-
-/** How the map around an underground looks (A.8): darkened, sharp. */
-export const THROUGH_FILTER = 'brightness(0.45) saturate(0.8)';
-/** How wide an underground's edge fades out (cells). */
-export const SOFT_EDGE_CELLS = 0.4;
-
-/** The storey of the frame a view of `depth` draws: the frame itself, or one of those below it. */
-function frameAt(frame: PlayerFrame, depth: number): StoreyFrame | null {
-  return depth === 0 ? frame : (frame.below?.[depth - 1] ?? null);
-}
-
-/** An SVG path of `polys` on screen, placed as the camera places the map (CSS px). */
-export function clipPath(polys: readonly Polygon[], cam: { centerX: number; centerY: number; zoom: number; rotation: number }, s: { width: number; height: number }): string {
-  const a = (cam.rotation * Math.PI) / 180;
-  const cos = Math.cos(a) * cam.zoom;
-  const sin = Math.sin(a) * cam.zoom;
-  const pt = ([x, y]: [number, number]) => `${(cos * (x - cam.centerX) - sin * (y - cam.centerY) + s.width / 2).toFixed(1)} ${(sin * (x - cam.centerX) + cos * (y - cam.centerY) + s.height / 2).toFixed(1)}`;
-  return polys.map((p) => [p.outer, ...p.holes].map((ring) => `M${ring.map(pt).join('L')}Z`).join('')).join('');
 }
 
 function tracePolygons(g: CanvasRenderingContext2D, polys: readonly Polygon[]): void {
@@ -323,15 +240,4 @@ function drawOverlay(c: HTMLCanvasElement, f: PlayerFrame, cam: { centerX: numbe
 function withAlpha(hex: string, a: number): string {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : `rgba(255,255,255,${a})`;
-}
-
-/** The frame's overrides of scattered objects (E-94) as the terrain reads them; none: null. */
-function scatterOverridesOfFrame(o: PlayerFrame['map']['scatterOverrides']): ObjectOverrides | null {
-  if (!o.suppressed.length && !o.moved.length && !o.variant.length && !o.pinned.length) return null;
-  return {
-    suppressed: Object.fromEntries(o.suppressed.map((k) => [k, true as const])),
-    moved: Object.fromEntries(o.moved.map(({ key, ...m }) => [key, m])),
-    variant: Object.fromEntries(o.variant.map(({ key, asset }) => [key, asset])),
-    pinned: Object.fromEntries(o.pinned.map(({ key, asset, ...m }) => [key, { ...m, assetPath: `builtin:object/${asset}` }])),
-  };
 }

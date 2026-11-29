@@ -84,6 +84,11 @@ export interface OverlayState {
   /** Openings (E-92): where the next one would sit; secret doors (the DM's eyes only) and the selected one. */
   openingGhost?: { a: Point; b: Point } | null;
   openingMarks?: readonly { a: Point; b: Point; secret: boolean; found: boolean; selected: boolean; rough?: readonly Point[] }[];
+  /** "Weg" (E-95): the selected path's nodes and handles; a stroke being drawn. */
+  pathEdit?: { nodes: readonly { x: number; y: number; outX: number; outY: number; selected: boolean }[] } | null;
+  pathDraft?: readonly Point[] | null;
+  /** "Übergang" (E-95): proposals (ghosts, a click takes one), the selected crossing's outline, one being dragged. */
+  crossings?: { ghosts: readonly { quad: readonly Point[]; label: string }[]; selected: readonly Point[] | null; draft: { a: Point; b: Point; width: number } | null } | null;
   /** The scattered object selected (E-94): a ring round it. */
   scatterMark?: { x: number; y: number; r: number } | null;
   /** The detail tools' areas (E-94): outlined with their group and amount; a stroke being painted. */
@@ -487,6 +492,41 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.restore();
   }
   if (o.scatterAreas?.length) drawScatterAreas(g, o.scatterAreas, px);
+  if (o.pathDraft?.length) {
+    g.save();
+    g.strokeStyle = 'rgba(226,160,60,.9)';
+    g.lineWidth = 2 * px;
+    g.beginPath();
+    o.pathDraft.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.stroke();
+    g.restore();
+  }
+  if (o.crossings) drawCrossingMarks(g, o.crossings, px);
+  if (o.pathEdit) {
+    g.save();
+    for (const n of o.pathEdit.nodes) {
+      if (n.outX || n.outY) {
+        g.strokeStyle = 'rgba(90,160,255,.8)';
+        g.lineWidth = 1.5 * px;
+        g.beginPath();
+        g.moveTo(n.x - n.outX, n.y - n.outY);
+        g.lineTo(n.x + n.outX, n.y + n.outY);
+        g.stroke();
+        g.fillStyle = 'rgba(90,160,255,.95)';
+        g.beginPath();
+        g.arc(n.x + n.outX, n.y + n.outY, 3.5 * px, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = n.selected ? 'rgba(226,160,60,.95)' : 'rgba(255,255,255,.95)';
+      g.strokeStyle = 'rgba(20,30,40,.9)';
+      g.lineWidth = 1.5 * px;
+      g.beginPath();
+      g.rect(n.x - 4.5 * px, n.y - 4.5 * px, 9 * px, 9 * px);
+      g.fill();
+      g.stroke();
+    }
+    g.restore();
+  }
   if (o.scatterMark) {
     g.save();
     g.strokeStyle = 'rgba(90,160,255,.95)';
@@ -1078,6 +1118,52 @@ function drawPlacement(g: CanvasRenderingContext2D, a: { fp: Footprint; name: st
     g.font = `600 ${12 * px}px 'Barlow Semi Condensed', sans-serif`;
     g.textAlign = 'center';
     g.fillText(a.name, 0, 4 * px);
+  }
+  g.restore();
+}
+
+function drawCrossingMarks(g: CanvasRenderingContext2D, c: NonNullable<OverlayState['crossings']>, px: number): void {
+  const outline = (quad: readonly Point[]) => {
+    g.beginPath();
+    quad.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.closePath();
+  };
+  g.save();
+  g.lineWidth = 1.5 * px;
+  for (const ghost of c.ghosts) {
+    outline(ghost.quad);
+    g.fillStyle = 'rgba(226,160,60,.22)';
+    g.fill();
+    g.setLineDash([6 * px, 4 * px]);
+    g.strokeStyle = 'rgba(226,160,60,.95)';
+    g.stroke();
+    g.setLineDash([]);
+    const cx = ghost.quad.reduce((s, p) => s + p.x, 0) / ghost.quad.length;
+    const cy = ghost.quad.reduce((s, p) => s + p.y, 0) / ghost.quad.length;
+    g.font = `${12 * px}px sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const w = g.measureText(ghost.label).width + 8 * px;
+    g.fillStyle = 'rgba(20,24,30,.8)';
+    g.fillRect(cx - w / 2, cy - 9 * px, w, 18 * px);
+    g.fillStyle = 'rgba(255,230,190,.95)';
+    g.fillText(ghost.label, cx, cy);
+  }
+  if (c.selected) {
+    outline(c.selected);
+    g.strokeStyle = 'rgba(90,160,255,.95)';
+    g.lineWidth = 2 * px;
+    g.stroke();
+  }
+  if (c.draft) {
+    const { a, b, width } = c.draft;
+    g.lineCap = 'butt';
+    g.strokeStyle = 'rgba(226,160,60,.45)';
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(a.x, a.y);
+    g.lineTo(b.x, b.y);
+    g.stroke();
   }
   g.restore();
 }

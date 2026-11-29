@@ -16,6 +16,8 @@ import { WallLineCommandPanel } from './WallLineCommandPanel';
 import { OpeningCommandPanel } from './OpeningCommandPanel';
 import { SourceCommandPanel } from './SourceCommandPanel';
 import { DetailCommandPanel } from './DetailCommandPanel';
+import { PathCommandPanel } from './PathCommandPanel';
+import { CrossingCommandPanel } from './CrossingCommandPanel';
 import { supportPointPx } from '../core/build/terrain/groundTool';
 import type { River } from '../core/build/terrain/river';
 import type { GridConfig } from '../core/grid';
@@ -65,6 +67,8 @@ import {
   addFlowHint, aimFlowHint, flowHintAt, flowHintMarks, removeFlowHint,
   acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand, selectWaterAt, selectedWaterNow,
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
+  addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
+  acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -81,7 +85,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing',
 };
 
 type Drag =
@@ -95,6 +99,10 @@ type Drag =
   /** "Dichte" (E-94): a stroke being painted; "Neu würfeln": an area being dragged. */
   | { kind: 'detail-path'; path: Point[]; invert: boolean }
   | { kind: 'detail-rect'; a: Point; b: Point }
+  /** "Weg" (E-95): a stroke drawn, or a node (or its handle) of the selected path dragged. */
+  | { kind: 'path-draw'; path: Point[]; moved: boolean }
+  | { kind: 'path-node'; node: number; handle: boolean; moved: boolean }
+  | { kind: 'crossing-draw'; a: Point; b: Point }
   /** "Objekt" (E-94): the selected scattered object dragged. */
   | { kind: 'scatter-move'; moved: boolean }
   | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
@@ -169,6 +177,7 @@ function DmMap() {
   const altHeld = useRef(false);
   /** "Quelle": the wheel's motion not yet a notch of width; the ghost as drawn, per river. */
   const wheelWidth = useRef(0);
+  const pathWheel = useRef({ sum: 0, at: -Infinity, stepped: false });
   const waterShown = useRef<{ body: unknown; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
   const riverShown = useRef<{ river: River; grid: GridConfig; ghost: NonNullable<OverlayState['riverGhost']> } | null>(null);
 
@@ -364,6 +373,14 @@ function DmMap() {
           // "Quelle" (E-93): the ghost goes first, then the tool.
           cancelSource();
           return;
+        } else if (state.pathCommand && !drag.current) {
+          if (state.selectedPath) selectPath(null);
+          else endPathCommand();
+          return;
+        } else if (state.crossingCommand && !drag.current) {
+          if (state.selectedCrossing) selectCrossing(null);
+          else endCrossingCommand();
+          return;
         } else if (state.detailCommand && !drag.current) {
           endDetailCommand();
           return;
@@ -403,7 +420,10 @@ function DmMap() {
         moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (state.wallCommand) undoWallPoint();
+        // "Weg" (E-95): with the tool on, Delete acts on the selected path only.
+        if (state.tool === 'path' && state.selectedPath) deleteSelectedPathPart();
+        else if (state.tool === 'crossing' && state.selectedCrossing) deleteSelectedCrossing();
+        else if (state.wallCommand) undoWallPoint();
         else if (state.wallLineCommand) dropWallLinePoint();
         else if (state.selectedOpening) deleteSelectedOpening();
         else if (state.selectedWallLine) deleteSelectedWallLine();
@@ -472,6 +492,9 @@ function DmMap() {
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.detailCommand?.tool === 'density' ? { p: mouse.current, r: (state.detailCommand.sizeCells / 2) * cell } : null,
       scatterMark: state.ws === 'forge' ? selectedScatterMark() : null,
+      pathEdit: state.ws === 'forge' ? pathEditMarks() : null,
+      pathDraft: d?.kind === 'path-draw' && d.moved ? d.path : null,
+      crossings: crossingOverlay(d?.kind === 'crossing-draw' ? d : null),
       scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
       detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
@@ -513,6 +536,17 @@ function DmMap() {
   };
 
   /** "Draw walls": the pieces so far and the one following the pointer (snapped as it will be). */
+  /** "Übergang" (E-95): proposals as ghosts with their kind, the selected crossing, one being dragged. */
+  const crossingOverlay = (draft: { a: Point; b: Point } | null): OverlayState['crossings'] => {
+    const marks = crossingMarks();
+    if (!marks) return null;
+    const c = state.crossingCommand;
+    return {
+      ghosts: marks.ghosts.map((g) => ({ quad: g.quad, label: t(`crossing.kind.${g.kind}` as MessageKey) })),
+      selected: marks.selected,
+      draft: draft && c ? { a: draft.a, b: draft.b, width: c.widthCells * state.scene.map.grid.cellWidth } : null,
+    };
+  };
   const wallDraftOf = (): OverlayState['wallDraft'] => {
     const c = state.wallCommand;
     if (!c) return null;
@@ -643,6 +677,41 @@ function DmMap() {
       return;
     }
     switch (state.tool) {
+      case 'path': {
+        // "Weg" (E-95): a node or handle of the selected path is dragged; else a stroke (or, without moving, a click selects).
+        const sel = selectedPathNow();
+        const near = Math.max(cell * 0.2, 10 / view.current.zoom);
+        if (sel) {
+          const i = sel.nodes.findIndex((n) => Math.hypot(n.x + n.outX - p.x, n.y + n.outY - p.y) <= near && (n.outX || n.outY));
+          if (i >= 0) {
+            drag.current = { kind: 'path-node', node: i, handle: true, moved: false };
+            return;
+          }
+          const j = sel.nodes.findIndex((n) => Math.hypot(n.x - p.x, n.y - p.y) <= near);
+          if (j >= 0) {
+            selectPath(sel.id, j);
+            drag.current = { kind: 'path-node', node: j, handle: false, moved: false };
+            return;
+          }
+          if (e.detail === 2 && pathAt(p, near) === sel.id) {
+            insertPathNode(p);
+            return;
+          }
+        }
+        drag.current = { kind: 'path-draw', path: [p], moved: false };
+        return;
+      }
+      case 'crossing': {
+        // "Übergang" (E-95): a proposal clicked is taken; a crossing clicked selected; else one dragged from end to end.
+        if (acceptProposalAt(p)) return;
+        const hit = crossingAt(p);
+        if (hit) {
+          selectCrossing(hit);
+          return;
+        }
+        drag.current = { kind: 'crossing-draw', a: p, b: p };
+        return;
+      }
       case 'detail': {
         // "Dichte" / "Neu würfeln" (E-94): Alt+click removes an area; else a stroke or an area.
         const dc = state.detailCommand;
@@ -959,6 +1028,17 @@ function DmMap() {
       d.moved = true;
       d.to = wallTarget(p, e.altKey, new Set(d.ends.map((x) => x.id)));
       moveWallEnds(d.ends, d.to, false);
+    } else if (d.kind === 'path-draw') {
+      const last = d.path[d.path.length - 1]!;
+      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) {
+        d.path.push(p);
+        d.moved = true;
+      }
+    } else if (d.kind === 'path-node') {
+      movePathNode(d.node, p, d.handle, !d.moved);
+      d.moved = true;
+    } else if (d.kind === 'crossing-draw') {
+      d.b = p;
     } else if (d.kind === 'scatter-move') {
       moveSelectedScatter(p, !d.moved);
       d.moved = true;
@@ -1026,6 +1106,13 @@ function DmMap() {
     } else if (d.kind === 'asset-turn') {
       const q = toWorld(e);
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
+    } else if (d.kind === 'path-draw') {
+      // Drawn: a new path; a click: a proposed crossing there taken (E-95), else the path there selected (or none).
+      if (d.moved && d.path.length > 2) addPath(d.path);
+      else if (!acceptProposalAt(d.path[0]!)) selectPath(pathAt(d.path[0]!, Math.max(state.scene.map.grid.cellWidth * 0.2, 10 / view.current.zoom)));
+    } else if (d.kind === 'crossing-draw') {
+      // Dragged: a crossing by hand; a click on nothing: none selected.
+      if (!addCrossing(d.a, toWorld(e))) selectCrossing(null);
     } else if (d.kind === 'detail-path') {
       addDensityStroke(d.path, d.invert);
     } else if (d.kind === 'detail-rect') {
@@ -1057,6 +1144,29 @@ function DmMap() {
   };
 
   const onWheel = (e: React.WheelEvent) => {
+    // "Weg" (E-95): Alt+wheel on a selected node: its width, a quarter cell per notch (a trackpad's
+    // small steps add up); one step of undo per gesture.
+    const sp = state.selectedPath;
+    const sel = sp && sp.node !== null ? selectedPathNow() : null;
+    const node = sp?.node !== null && sp?.node !== undefined ? sel?.nodes[sp.node] : undefined;
+    if (sel && node && e.altKey) {
+      const wheel = pathWheel.current;
+      const fresh = e.timeStamp - wheel.at > 400;
+      wheel.at = e.timeStamp;
+      if (fresh) {
+        wheel.sum = 0;
+        wheel.stepped = false;
+      }
+      wheel.sum += e.deltaY;
+      const notches = Math.trunc(wheel.sum / 100);
+      if (notches) {
+        wheel.sum -= notches * 100;
+        const cur = (node.w ?? sel.width) / state.scene.map.grid.cellWidth;
+        setPathNodeWidth(sp!.node!, cur - notches * 0.25, !wheel.stepped);
+        wheel.stepped = true;
+      }
+      return;
+    }
     // "Quelle" (E-93): with a river proposed the wheel makes it wider or narrower – a quarter cell per notch
     // (a trackpad's small steps add up); a pinch still zooms.
     const sc = state.sourceCommand;
@@ -1149,6 +1259,8 @@ function DmMap() {
       {ws === 'forge' && <OpeningCommandPanel />}
       {ws === 'forge' && <SourceCommandPanel />}
       {ws === 'forge' && <DetailCommandPanel />}
+      {ws === 'forge' && <PathCommandPanel />}
+      {ws === 'forge' && <CrossingCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

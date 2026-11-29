@@ -52,14 +52,17 @@ import type { TerrainShape } from '../render/pixi/terrain';
 import { RASTER_TV_CAPACITY, RasterCache, tvRaster } from '../core/build/terrain/tvRaster';
 import { isInside } from '../core/poly/fog';
 import { strokeArea } from '../core/poly/shapes';
+import { fitPath, pathPlazas, samplePath, type PathPoint } from '../core/build/paths';
 import type { RasterBlock } from '../core/build/terrain/block';
 import { activeLayers, BASE_LAYER, drawOrder, triggerChanges } from '../core/layers';
-import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type FlowHint, type Opening, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
+import { defaultTerrainBiome, intentIds, ROOM_NAME_MAX, type DerivedOverrides, type Crossing, type CrossingKind, type FlowHint, type MapPath, type Opening, type PathKind, type Reseed, type RuleRegion, DENSITY_GROUPS, type WaterBodyEntry, type WaterKind, type RockLook, type RoomEntry, type RoomFloor, type Underground, type WallLine } from '../core/build/intent';
 import { findRooms, hollowFootprint, type FoundRooms, type Room } from '../core/build/rooms';
 import type { FloorChoice } from '../core/build/floors';
 import { shownWallLines, snapWallPoint, WALL_LINE_LOOKS, wallPieceWalls, type TvWallLine } from '../core/build/wallLines';
 import { cutWallLines, OPENING_LOOKS, openingWalls, placeOpenings, type PlacedOpening, type TvOpening } from '../core/build/openings';
-import { findWater, flowArrow, paintWater, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
+import { findWater, FLOW_DEPTH_FT, flowArrow, paintWater, reader, WATER_ON, waterAtPx, waterfalls, winterAt, type FoundWater, type WaterBody } from '../core/build/terrain/water';
+import { crossingKeepOff, crossingQuad, fitCrossing, onCrossing, openCliffs, proposeCrossings, type CrossingFit, type CrossingProbe } from '../core/build/crossings';
+import type { CrossingShape } from '../render/pixi/crossingLayer';
 import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { explainRule, keepOffOf, objectsOver, RuleCache, scatterSightWalls, type RuleExplained } from '../core/build/rules/derive';
@@ -85,7 +88,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail';
+  | 'stair' | 'terrain' | 'wall-line' | 'opening' | 'entrance' | 'flow' | 'source' | 'water-body' | 'detail' | 'path' | 'crossing';
 
 export interface LogEntry {
   at: number;
@@ -146,6 +149,14 @@ export interface AppState {
   openingCommand: OpeningCommand | null;
   /** "Quelle" (E-93): where the river proposed starts, how wide, its meander. */
   sourceCommand: SourceCommand | null;
+  /** "Weg" (E-95): the kind and width of the next path. */
+  pathCommand: PathCommand | null;
+  /** A path selected for editing (E-95), and one of its nodes. */
+  selectedPath: { id: string; node: number | null } | null;
+  /** "Übergang" (E-95): the kind (or auto) and width of the next crossing drawn by hand. */
+  crossingCommand: CrossingCommand | null;
+  /** A crossing selected (E-95). */
+  selectedCrossing: string | null;
   /** "Dichte" and "Neu würfeln" (E-94): the tool, the group and how much, the brush's size. */
   detailCommand: DetailCommand | null;
   /** A scattered object selected with "Objekt" (E-94): its stable key. */
@@ -317,6 +328,10 @@ function initial(): AppState {
     selectedWallLine: null,
     openingCommand: null,
     sourceCommand: null,
+    pathCommand: null,
+    selectedPath: null,
+    crossingCommand: null,
+    selectedCrossing: null,
     detailCommand: null,
     selectedScatter: null,
     selectedWater: null,
@@ -511,6 +526,12 @@ function restore(snap: Snapshot): void {
   if (state.selectedAssetId && !editableAssets().some((a) => a.id === state.selectedAssetId)) state.selectedAssetId = null;
   // Stairs (E-44): a selection or a question that this step took away goes too.
   if (state.selectedStairId && !state.scene.map.stairs?.some((s) => s.id === state.selectedStairId)) state.selectedStairId = null;
+  // A path (E-95) or a node of it that this step took away is no longer selected.
+  const sp = state.selectedPath;
+  const path = sp ? state.scene.map.intent?.paths?.find((p) => p.id === sp.id) : undefined;
+  if (sp && !path) state.selectedPath = null;
+  else if (sp && path && sp.node !== null && sp.node >= path.nodes.length) state.selectedPath = { id: sp.id, node: null };
+  if (state.selectedCrossing && !state.scene.map.intent?.crossings?.some((c) => c.id === state.selectedCrossing)) state.selectedCrossing = null;
   state.stairAsks = state.stairAsks.filter((a) => stairAskStands(a));
   // Who is in which house as of this step (E-29): stepping back into a house is no new entering.
   interiorInside = charactersInHouses();
@@ -1094,6 +1115,14 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'opening') state.openingCommand = null;
   if (tool !== 'source') state.sourceCommand = null;
   if (tool !== 'water-body') state.selectedWater = null;
+  if (tool !== 'path') {
+    state.pathCommand = null;
+    state.selectedPath = null;
+  }
+  if (tool !== 'crossing') {
+    state.crossingCommand = null;
+    state.selectedCrossing = null;
+  }
   if (tool !== 'detail') {
     state.detailCommand = null;
     state.selectedScatter = null;
@@ -2188,6 +2217,509 @@ export function placeOpening(p: Point): void {
   setOpenings([...openingsNow(), { ...draft, id }]);
   state.selectedOpening = id;
   emit();
+}
+
+/* ---------------------------------------------------------------- paths (E-63, E-95) */
+
+export interface PathCommand {
+  kind: PathKind;
+  /** The width of the next path (cells). */
+  widthCells: number;
+}
+
+let lastPath: PathCommand = { kind: 'trail', widthCells: 1 };
+
+/** How finely paths are sampled (cells). */
+const PATH_STEP_CELLS = 0.25;
+/** Within how far (cells) a path's end snaps onto another path. */
+const PATH_SNAP_CELLS = 0.5;
+
+/** The paths on the storey `sc` shows. */
+function pathsOf(sc: Scene): MapPath[] {
+  return (sc.map.intent?.paths ?? []).filter((p) => (p.storey ?? null) === (sc.map.storey ?? null));
+}
+
+/** The paths of `sc` sampled for drawing, and the plazas where they meet (kept per list, storey and cell while they stay). */
+function sampledPathsOf(sc: Scene): SampledPaths {
+  const all = sc.map.intent?.paths;
+  if (!all?.length) return NO_SAMPLED_PATHS;
+  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}`;
+  const memo = sampledMemo.get(all) ?? new Map<string, SampledPaths>();
+  sampledMemo.set(all, memo);
+  const known = memo.get(key);
+  if (known) return known;
+  const cell = sc.map.grid.cellWidth;
+  const paths = pathsOf(sc).map((p) => ({ kind: p.kind, width: p.width, points: samplePath(p, cell * PATH_STEP_CELLS) }));
+  const out = { paths, plazas: pathPlazas(paths, cell * PATH_SNAP_CELLS) };
+  memo.set(key, out);
+  return out;
+}
+type SampledPaths = { paths: { kind: PathKind; width: number; points: PathPoint[] }[]; plazas: { x: number; y: number; r: number }[] };
+const NO_SAMPLED_PATHS: SampledPaths = { paths: [], plazas: [] };
+const sampledMemo = new WeakMap<readonly MapPath[], Map<string, SampledPaths>>();
+
+/** Sets the map's paths: unsaved. Take a step of undo before. */
+function setPaths(list: readonly MapPath[]): void {
+  const m = state.scene.map;
+  const { paths: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { paths: [...list] } : {}) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** Starts "Weg" in the Map Forge (E-95): draw freehand, or click a path to edit it. */
+export function startPathCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('path');
+  // Delete and the properties act on the path now, never on something selected before.
+  state.selectedAssetId = null;
+  state.selectedWallIds = [];
+  state.selectedWallLine = null;
+  state.selectedOpening = null;
+  state.selectedStairId = null;
+  state.selectedEntrance = null;
+  state.selectedSoundId = null;
+  state.pathCommand = { ...lastPath };
+  emit();
+}
+
+export function updatePathCommand(patch: Partial<PathCommand>): void {
+  const c = state.pathCommand;
+  if (!c) return;
+  state.pathCommand = { ...c, ...patch, ...(patch.widthCells !== undefined ? { widthCells: Math.max(0.25, Math.min(6, patch.widthCells)) } : {}) };
+  lastPath = state.pathCommand;
+  emit();
+}
+
+export function endPathCommand(): void {
+  state.pathCommand = null;
+  state.selectedPath = null;
+  if (state.tool === 'path') state.tool = 'select';
+  emit();
+}
+
+/** The nearest point on another path within the snapping distance of `p` (map px); none: `p`. */
+function snapToPaths(p: Point, except?: string): Point {
+  const tol = state.scene.map.grid.cellWidth * PATH_SNAP_CELLS;
+  let best: { p: Point; d: number } | null = null;
+  const cell = state.scene.map.grid.cellWidth;
+  for (const path of pathsOf(state.scene)) {
+    if (path.id === except) continue;
+    const pts = samplePath(path, cell * PATH_STEP_CELLS);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const q = { x: a.x + dx * t, y: a.y + dy * t };
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d <= tol && (!best || d < best.d)) best = { p: q, d };
+    }
+  }
+  return best?.p ?? p;
+}
+
+/** A path along the freehand `stroke` (map px), its ends snapped onto paths near them – one step of undo. */
+export function addPath(stroke: readonly Point[]): string | null {
+  const c = state.pathCommand;
+  if (!c || stroke.length < 2) return null;
+  const cell = state.scene.map.grid.cellWidth;
+  const pts = [snapToPaths(stroke[0]!), ...stroke.slice(1, -1), snapToPaths(stroke[stroke.length - 1]!)];
+  const nodes = fitPath(pts, cell * 0.15);
+  // A slip of the pointer is no path; a loop whose ends meet is one (a ring road).
+  const length = pts.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - pts[i - 1]!.x, q.y - pts[i - 1]!.y) : 0), 0);
+  if (nodes.length < 2 || length < cell * 0.5) return null;
+  checkpoint();
+  const id = freshId('pa');
+  const storey = state.scene.map.storey;
+  setPaths([...(state.scene.map.intent?.paths ?? []), { id, kind: c.kind, nodes, width: c.widthCells * cell, seed: Math.floor(Math.random() * 1e6), ...(storey ? { storey } : {}) }]);
+  state.selectedPath = { id, node: null };
+  emit();
+  return id;
+}
+
+/** The path under `p` (within its half width, at least `tol` px) on the storey shown; none: null. */
+export function pathAt(p: Point, tol: number): string | null {
+  const cell = state.scene.map.grid.cellWidth;
+  let best: { id: string; d: number } | null = null;
+  for (const path of pathsOf(state.scene)) {
+    const pts = samplePath(path, cell * PATH_STEP_CELLS);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+      if (d <= Math.max(tol, (a.w + (b.w - a.w) * t) / 2) && (!best || d < best.d)) best = { id: path.id, d };
+    }
+  }
+  return best?.id ?? null;
+}
+
+export function selectPath(id: string | null, node: number | null = null): void {
+  state.selectedPath = id ? { id, node } : null;
+  emit();
+}
+
+/** The selected path (none: null). */
+export function selectedPathNow(): MapPath | null {
+  const s = state.selectedPath;
+  return s ? (state.scene.map.intent?.paths ?? []).find((p) => p.id === s.id) ?? null : null;
+}
+
+/** Changes the selected path – one step of undo unless `undo` is false (dragging). */
+function changePath(change: (p: MapPath) => MapPath | null, undo = true): void {
+  const s = state.selectedPath;
+  const list = [...(state.scene.map.intent?.paths ?? [])];
+  const i = s ? list.findIndex((p) => p.id === s.id) : -1;
+  if (i < 0) return;
+  const next = change(structuredClone(list[i]!));
+  if (undo) checkpoint();
+  if (next) list[i] = next;
+  else {
+    list.splice(i, 1);
+    state.selectedPath = null;
+  }
+  setPaths(list);
+}
+
+/** The selected path's kind or width (cells). */
+export function updateSelectedPath(patch: { kind?: PathKind; widthCells?: number }): void {
+  changePath((p) => ({ ...p, ...(patch.kind ? { kind: patch.kind } : {}), ...(patch.widthCells ? { width: Math.max(0.25, Math.min(6, patch.widthCells)) * state.scene.map.grid.cellWidth } : {}) }));
+}
+
+/** Moves node `i` of the selected path (an end snaps onto other paths); or, with `handle`, its out handle to `p` (the in handle mirrors it). */
+export function movePathNode(i: number, p: Point, handle: boolean, undo: boolean): void {
+  const s = state.selectedPath;
+  if (!s) return;
+  changePath((path) => {
+    const n = path.nodes[i];
+    if (!n) return path;
+    if (handle) {
+      n.outX = p.x - n.x;
+      n.outY = p.y - n.y;
+      n.inX = -n.outX;
+      n.inY = -n.outY;
+    } else {
+      const end = i === 0 || i === path.nodes.length - 1;
+      const at = end ? snapToPaths(p, path.id) : p;
+      n.x = at.x;
+      n.y = at.y;
+    }
+    return path;
+  }, undo);
+  state.selectedPath = { id: s.id, node: i };
+}
+
+/**
+ * A node inserted in the selected path where its curve passes nearest `p` – the segment split
+ * there (de Casteljau), so the curve keeps its shape – one step of undo.
+ */
+export function insertPathNode(p: Point): void {
+  changePath((path) => {
+    const lerp = (a: Point, b: Point, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    const controls = (i: number) => {
+      const a = path.nodes[i - 1]!;
+      const b = path.nodes[i]!;
+      return [a, { x: a.x + a.outX, y: a.y + a.outY }, { x: b.x + b.inX, y: b.y + b.inY }, b] as const;
+    };
+    let best = { i: 1, t: 0.5, d: Infinity };
+    for (let i = 1; i < path.nodes.length; i++) {
+      const [p0, p1, p2, p3] = controls(i);
+      for (let k = 1; k < 64; k++) {
+        const t = k / 64;
+        const q = lerp(lerp(lerp(p0, p1, t), lerp(p1, p2, t), t), lerp(lerp(p1, p2, t), lerp(p2, p3, t), t), t);
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < best.d) best = { i, t, d };
+      }
+    }
+    const { i, t } = best;
+    const [p0, p1, p2, p3] = controls(i);
+    const a = path.nodes[i - 1]!;
+    const b = path.nodes[i]!;
+    const p01 = lerp(p0, p1, t);
+    const p12 = lerp(p1, p2, t);
+    const p23 = lerp(p2, p3, t);
+    const p012 = lerp(p01, p12, t);
+    const p123 = lerp(p12, p23, t);
+    const at = lerp(p012, p123, t);
+    a.outX = p01.x - a.x;
+    a.outY = p01.y - a.y;
+    b.inX = p23.x - b.x;
+    b.inY = p23.y - b.y;
+    const own = a.w !== undefined || b.w !== undefined ? { w: (a.w ?? path.width) + ((b.w ?? path.width) - (a.w ?? path.width)) * t } : {};
+    path.nodes.splice(i, 0, { x: at.x, y: at.y, inX: p012.x - at.x, inY: p012.y - at.y, outX: p123.x - at.x, outY: p123.y - at.y, ...own });
+    return path;
+  });
+}
+
+/** Deletes the selected node – the whole path when only two are left – or the selected path; one step of undo. */
+export function deleteSelectedPathPart(): boolean {
+  const s = state.selectedPath;
+  const path = selectedPathNow();
+  if (!s || !path) return false;
+  if (s.node !== null && !path.nodes[s.node]) return false;
+  changePath((p) => {
+    if (s.node === null || p.nodes.length <= 2) return null;
+    p.nodes.splice(s.node, 1);
+    return p;
+  });
+  if (state.selectedPath) state.selectedPath = { id: s.id, node: null };
+  emit();
+  return true;
+}
+
+/** The selected node's width (cells; none: the path's) – Alt+wheel. */
+export function setPathNodeWidth(i: number, widthCells: number | null, undo: boolean): void {
+  changePath((path) => {
+    const n = path.nodes[i];
+    if (!n) return path;
+    if (widthCells === null) delete n.w;
+    else n.w = Math.max(0.25, Math.min(6, widthCells)) * state.scene.map.grid.cellWidth;
+    return path;
+  }, undo);
+}
+
+/** What the overlay shows of the selected path: its nodes and handles. */
+export function pathEditMarks(): { nodes: { x: number; y: number; outX: number; outY: number; selected: boolean }[] } | null {
+  const p = selectedPathNow();
+  if (!p || state.tool !== 'path') return null;
+  return { nodes: p.nodes.map((n, i) => ({ x: n.x, y: n.y, outX: n.outX, outY: n.outY, selected: state.selectedPath?.node === i })) };
+}
+
+/* ---------------------------------------------------------------- crossings (E-63, E-95) */
+
+export interface CrossingCommand {
+  kind: 'auto' | CrossingKind;
+  /** The width of the next crossing (cells). */
+  widthCells: number;
+}
+
+let lastCrossing: CrossingCommand = { kind: 'auto', widthCells: 1 };
+
+/** A crossing of the storey shown, fitted to the terrain. */
+interface FittedCrossing {
+  readonly id: string;
+  readonly fit: CrossingFit;
+}
+
+/** The crossings on the storey `sc` shows. */
+function crossingsOf(sc: Scene): Crossing[] {
+  return (sc.map.intent?.crossings ?? []).filter((c) => (c.storey ?? null) === (sc.map.storey ?? null));
+}
+
+type CrossingTerrain = { probe: CrossingProbe; bandCells: (steps: number) => number };
+/** Per blocks, by the water settings and look: the DM's and the TV's scene may differ while changes wait for the TV, so two are kept. */
+const probeMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, Map<string, CrossingTerrain>>();
+
+/** What crossings read of the terrain `sc` shows: terraces and water (depth, current); the face width of cliffs. Kept while blocks and water settings stay. */
+function crossingTerrainOf(sc: Scene, terrain: TerrainState | null): { probe: CrossingProbe; bandCells: (steps: number) => number } | null {
+  if (!terrain) return null;
+  const blocks = shownTerrain(sc, terrain);
+  const perspective = sc.map.intent?.cliffPerspective ?? BAND_PER_10_FT;
+  const key = JSON.stringify([sc.map.grid, terrain.stepFt, perspective, flowHintsOf(sc), waterSettingsOf(sc), terrain.biomePalette]);
+  const memo = probeMemo.get(blocks) ?? new Map<string, CrossingTerrain>();
+  probeMemo.set(blocks, memo);
+  const hit = memo.get(key);
+  if (hit) return hit;
+  const grid = sc.map.grid;
+  const read = reader({ blocks, missingIsUnknown: false }, terrain.stepFt);
+  let found: FoundWater | null = null;
+  const probe: CrossingProbe = (p) => {
+    const [px, py] = supportPointAt(grid, p);
+    const r = read(px, py);
+    if (!r) return null;
+    if (r.water < WATER_ON) return { step: r.step, water: null };
+    // The water's bodies only once a crossing meets water.
+    found ??= foundWaterOf(sc, terrain, blocks);
+    const body = found.at(px, py);
+    const depthFt = !body || body.flowing || body.levelFt === null ? FLOW_DEPTH_FT : Math.max(0, body.levelFt - r.h);
+    return { step: r.step, water: { depthFt, speed: found.flow(px, py)?.[2] ?? 0 } };
+  };
+  const out = { probe, bandCells: (steps: number) => Math.min(2.5, ((steps * terrain.stepFt) / 10) * perspective) };
+  if (memo.size >= 2) memo.delete(memo.keys().next().value!);
+  memo.set(key, out);
+  return out;
+}
+
+const NO_FITTED: readonly FittedCrossing[] = [];
+const FLAT: CrossingProbe = () => ({ step: 0, water: null });
+const fittedMemo = new WeakMap<readonly Crossing[], Map<string, { sampled: SampledPaths; terrain: object | null; out: readonly FittedCrossing[] }>>();
+
+/** The crossings of `sc` fitted to its `terrain` (E-95): one made from a path follows it. Kept while crossings, paths and terrain stay. */
+function fittedCrossingsOf(sc: Scene, terrain: TerrainState | null): readonly FittedCrossing[] {
+  const all = sc.map.intent?.crossings;
+  if (!all?.length) return NO_FITTED;
+  const t = crossingTerrainOf(sc, terrain);
+  const sampled = sampledPathsOf(sc);
+  const key = `${sc.map.storey ?? ''}|${sc.map.grid.cellWidth}`;
+  const memo = fittedMemo.get(all) ?? new Map();
+  fittedMemo.set(all, memo);
+  const hit = memo.get(key);
+  if (hit && hit.sampled === sampled && hit.terrain === t) return hit.out;
+  const cell = sc.map.grid.cellWidth;
+  const paths = pathsOf(sc);
+  const byId = new Map(paths.map((p, i) => [p.id, sampled.paths[i]!]));
+  const o = { cell, bandCells: t?.bandCells ?? ((steps: number) => 0.5 * steps) };
+  const out = crossingsOf(sc).map((c) => ({ id: c.id, fit: fitCrossing(c, c.path ? byId.get(c.path) ?? null : null, t?.probe ?? FLAT, o) }));
+  memo.set(key, { sampled, terrain: t, out });
+  return out;
+}
+
+const shapeMemo = new WeakMap<readonly FittedCrossing[], CrossingShape[]>();
+
+function crossingShapesOf(sc: Scene, terrain: TerrainState | null): CrossingShape[] {
+  const fitted = fittedCrossingsOf(sc, terrain);
+  const hit = shapeMemo.get(fitted);
+  if (hit) return hit;
+  const out = fitted.map(({ fit: f }) => ({ kind: f.kind, ...(f.style ? { style: f.style } : {}), width: f.width, points: [{ x: f.a.x, y: f.a.y, w: f.width, d: 0 }, { x: f.b.x, y: f.b.y, w: f.width, d: Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) }] }));
+  shapeMemo.set(fitted, out);
+  return out;
+}
+
+const proposalMemo = new WeakMap<SampledPaths, { terrain: object; fitted: readonly FittedCrossing[]; out: { path: string; fit: CrossingFit }[] }>();
+
+/**
+ * Where the paths shown cross a cliff or water without a crossing there yet (E-95): the crossings
+ * proposed, as ghosts in the Map Forge; a click takes one. Kept while paths, terrain and crossings stay.
+ */
+export function crossingProposals(): { path: string; fit: CrossingFit }[] {
+  const sc = state.scene;
+  const terrain = ownTerrain();
+  const t = crossingTerrainOf(sc, terrain);
+  if (!t) return [];
+  const sampled = sampledPathsOf(sc);
+  const fitted = fittedCrossingsOf(sc, terrain);
+  const hit = proposalMemo.get(sampled);
+  if (hit && hit.terrain === t && hit.fitted === fitted) return hit.out;
+  const cell = sc.map.grid.cellWidth;
+  const mid = (f: CrossingFit) => ({ x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 });
+  const out = pathsOf(sc).flatMap((p, i) =>
+    proposeCrossings(sampled.paths[i]!, t.probe, { cell, bandCells: t.bandCells })
+      .filter((f) => !fitted.some((h) => Math.hypot(mid(h.fit).x - mid(f).x, mid(h.fit).y - mid(f).y) <= cell * 1.5))
+      .map((fit) => ({ path: p.id, fit })),
+  );
+  proposalMemo.set(sampled, { terrain: t, fitted, out });
+  return out;
+}
+
+/** Sets the map's crossings: unsaved. Take a step of undo before. */
+function setCrossings(list: readonly Crossing[]): void {
+  const m = state.scene.map;
+  const { crossings: _old, ...intent } = m.intent ?? {};
+  m.intent = { ...intent, ...(list.length ? { crossings: [...list] } : {}) };
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
+/** Adds `c` (a fresh id, on the storey shown) – one step of undo – selected if `select`. */
+function addCrossingEntry(c: Omit<Crossing, 'id' | 'storey'>, select: boolean): string {
+  checkpoint();
+  const id = freshId('cx');
+  const storey = state.scene.map.storey;
+  if (select) state.selectedCrossing = id;
+  setCrossings([...(state.scene.map.intent?.crossings ?? []), { ...c, id, ...(storey ? { storey } : {}) }]);
+  return id;
+}
+
+/** The proposal under `p` taken (E-95): a crossing of kind auto made from its path – one step of undo; none there: null. */
+export function acceptProposalAt(p: Point): string | null {
+  const grow = state.scene.map.grid.cellWidth * 0.2;
+  const hit = crossingProposals().find((x) => onCrossing(x.fit, p, grow));
+  if (!hit) return null;
+  const { a, b, width } = hit.fit;
+  // Selected with "Übergang"; with "Weg" the path stays what is edited.
+  return addCrossingEntry({ kind: 'auto', a, b, width, path: hit.path }, state.tool === 'crossing');
+}
+
+/** Starts "Übergang" in the Map Forge (E-95): drag one from end to end, click one to select it, click a proposal to take it. */
+export function startCrossingCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('crossing');
+  state.selectedAssetId = null;
+  state.selectedWallIds = [];
+  state.selectedWallLine = null;
+  state.selectedOpening = null;
+  state.selectedStairId = null;
+  state.selectedEntrance = null;
+  state.selectedSoundId = null;
+  state.crossingCommand = { ...lastCrossing };
+  emit();
+}
+
+export function updateCrossingCommand(patch: Partial<CrossingCommand>): void {
+  const c = state.crossingCommand;
+  if (!c) return;
+  state.crossingCommand = { ...c, ...patch, ...(patch.widthCells !== undefined ? { widthCells: Math.max(0.25, Math.min(6, patch.widthCells)) } : {}) };
+  lastCrossing = state.crossingCommand;
+  emit();
+}
+
+export function endCrossingCommand(): void {
+  state.crossingCommand = null;
+  state.selectedCrossing = null;
+  if (state.tool === 'crossing') state.tool = 'select';
+  emit();
+}
+
+/** A crossing by hand from `a` to `b` (lower → upper, bank → bank): the command's kind and width – one step of undo; too short: null. */
+export function addCrossing(a: Point, b: Point): string | null {
+  const c = state.crossingCommand;
+  const cell = state.scene.map.grid.cellWidth;
+  if (!c || Math.hypot(b.x - a.x, b.y - a.y) < cell * 0.3) return null;
+  return addCrossingEntry({ kind: c.kind, a, b, width: c.widthCells * cell }, true);
+}
+
+/** The crossing under `p` on the storey shown; none: null. */
+export function crossingAt(p: Point): string | null {
+  return fittedCrossingsOf(state.scene, ownTerrain()).find((c) => onCrossing(c.fit, p, state.scene.map.grid.cellWidth * 0.1))?.id ?? null;
+}
+
+export function selectCrossing(id: string | null): void {
+  state.selectedCrossing = id;
+  emit();
+}
+
+/** The selected crossing and how it is fitted now (none: null). */
+export function selectedCrossingNow(): { crossing: Crossing; fit: CrossingFit } | null {
+  const id = state.selectedCrossing;
+  const crossing = id ? state.scene.map.intent?.crossings?.find((c) => c.id === id) : undefined;
+  const fit = crossing ? fittedCrossingsOf(state.scene, ownTerrain()).find((c) => c.id === id)?.fit : undefined;
+  return crossing && fit ? { crossing, fit } : null;
+}
+
+/** The selected crossing's kind (or auto) or width (cells) – one step of undo. */
+export function updateSelectedCrossing(patch: { kind?: 'auto' | CrossingKind; widthCells?: number }): void {
+  const id = state.selectedCrossing;
+  const list = state.scene.map.intent?.crossings ?? [];
+  const i = list.findIndex((c) => c.id === id);
+  if (i < 0) return;
+  checkpoint();
+  const next = [...list];
+  next[i] = { ...list[i]!, ...(patch.kind ? { kind: patch.kind } : {}), ...(patch.widthCells ? { width: Math.max(0.25, Math.min(6, patch.widthCells)) * state.scene.map.grid.cellWidth } : {}) };
+  setCrossings(next);
+}
+
+/** Deletes the selected crossing – one step of undo. */
+export function deleteSelectedCrossing(): boolean {
+  const id = state.selectedCrossing;
+  const list = state.scene.map.intent?.crossings ?? [];
+  if (!id || !list.some((c) => c.id === id)) return false;
+  checkpoint();
+  state.selectedCrossing = null;
+  setCrossings(list.filter((c) => c.id !== id));
+  return true;
+}
+
+/** What the overlay shows of crossings in the Map Forge (with "Weg" or "Übergang"): proposals as ghosts, the selected one's outline. */
+export function crossingMarks(): { ghosts: { quad: Point[]; kind: CrossingKind }[]; selected: Point[] | null } | null {
+  if (state.ws !== 'forge' || (state.tool !== 'path' && state.tool !== 'crossing')) return null;
+  const sel = selectedCrossingNow();
+  return { ghosts: crossingProposals().map((x) => ({ quad: crossingQuad(x.fit), kind: x.fit.kind })), selected: sel ? crossingQuad(sel.fit, state.scene.map.grid.cellWidth * 0.08) : null };
 }
 
 /* ---------------------------------------------------------------- details: density and rolling anew (E-94) */
@@ -3518,9 +4050,16 @@ export function terrainShapeOf(sc: Scene, terrain: TerrainState | null): Terrain
     ...structureShapes(structuresOf(sc, terrain)),
     ...floorShapes(sc, terrain),
     ...flowShapes(sc),
+    ...crossingShapes(sc, terrain),
     area: mapArea(sc),
     overPicture: !sc.map.drawn,
   };
+}
+
+/** The crossings `sc` shows of `terrain`, for drawing (E-95). */
+function crossingShapes(sc: Scene, terrain: TerrainState | null): Pick<TerrainShape, 'crossings'> {
+  const crossings = crossingShapesOf(sc, terrain);
+  return crossings.length ? { crossings } : {};
 }
 
 /**
@@ -3558,14 +4097,16 @@ function scatterAreaShapes(sc: Scene): NonNullable<TerrainShape['scatterAreas']>
 }
 
 /** The arrows for the flow the terrain of `sc` is drawn with (E-93). */
-function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides' | 'scatterKeyPrefix'> {
+function flowShapes(sc: Scene): Pick<TerrainShape, 'flowHints' | 'waterSettings' | 'caveMouths' | 'scatterAreas' | 'scatterOverrides' | 'scatterKeyPrefix' | 'paths' | 'plazas'> {
   const areas = scatterAreaShapes(sc);
   const hints = flowHintsOf(sc);
   const settings = waterSettingsOf(sc);
   // A secret entrance not found shows no mouth, as a secret door shows none.
   const mouths = caveEntrancesOf(sc).filter((e) => !e.secret || e.found);
   const overrides = objectOverridesOf(sc);
+  const sampled = sampledPathsOf(sc);
   return {
+    ...(sampled.paths.length ? { paths: sampled.paths, plazas: sampled.plazas } : {}),
     ...(sc.map.storey ? { scatterKeyPrefix: scatterKeyPrefix(sc) } : {}),
     ...(overrides ? { scatterOverrides: overrides } : {}),
     ...(areas ? { scatterAreas: areas } : {}),
@@ -3601,13 +4142,14 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   const lines = structureShapes(structuresOf(scene, terrain)).walls;
   const areas = scatterAreaShapes(scene);
   const overrides = objectOverridesOf(scene);
-  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null]);
+  const crossings = crossingShapesOf(scene, terrain);
+  const look = JSON.stringify([scene.map.grid, terrain.biomePalette, terrain.stepFt, area, rock, lines ?? null, areas, overrides ?? null, pathsOf(scene), crossings]);
   const hit = scatterMemo.get(blocks);
   if (hit?.look === look) return hit;
   const view = JSON.stringify(terrainView(scene));
   let cache = scatterCaches.get(view);
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
-  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
+  const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines, [...sampledPathsOf(scene).paths, ...crossings.map(crossingKeepOff)]), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
   const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
@@ -3664,7 +4206,7 @@ const terrainWallsMemo = new WeakMap<readonly Wall[], { rock: readonly Wall[]; a
 
 /** The walls of the terrain `scene` shows: its cliffs' one-way walls and its rock's (E-92); the same list while they stay. */
 function terrainWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
-  const cliffs = cliffWallsOf(scene, terrain);
+  const cliffs = openedCliffsOf(scene, terrain);
   const rock = joinWalls(joinWalls(rockWallsOf(scene, terrain), structuresOf(scene, terrain).walls), scatterWallsOf(scene, terrain));
   if (!rock.length) return cliffs;
   if (!cliffs.length) return rock;
@@ -3673,6 +4215,20 @@ function terrainWallsOf(scene: Scene, terrain: TerrainState | null): readonly Wa
   const all = [...cliffs, ...rock];
   terrainWallsMemo.set(cliffs, { rock, all });
   return all;
+}
+
+const openedMemo = new WeakMap<readonly Wall[], { fitted: readonly FittedCrossing[]; out: readonly Wall[] }>();
+
+/** The cliffs' one-way walls of `scene`, open where stairs or a ramp cross them (E-95); the same list while both stay. */
+function openedCliffsOf(scene: Scene, terrain: TerrainState | null): readonly Wall[] {
+  const cliffs = cliffWallsOf(scene, terrain);
+  const fitted = fittedCrossingsOf(scene, terrain);
+  if (!cliffs.length || !fitted.length) return cliffs;
+  const hit = openedMemo.get(cliffs);
+  if (hit?.fitted === fitted) return hit.out;
+  const out = openCliffs(cliffs, fitted.map((c) => c.fit));
+  openedMemo.set(cliffs, { fitted, out });
+  return out;
 }
 
 const joinedMemo = new WeakMap<readonly Wall[], { b: readonly Wall[]; all: readonly Wall[] }>();
@@ -5497,6 +6053,8 @@ function frameOf(tv: TvView, now: number, activeTokenId: string | null, raster: 
     structures: tvStructuresOf(tv.scene),
     water: tvWaterOf(tv.scene),
     entrances: caveEntrancesOf(tv.scene),
+    paths: sampledPathsOf(tv.scene),
+    crossings: crossingShapesOf(tv.scene, tvTerrainNow()),
     scatterAreas: scatterAreaShapes(tv.scene),
     scatterOverrides: tvScatterOverridesOf(tv.scene),
   });

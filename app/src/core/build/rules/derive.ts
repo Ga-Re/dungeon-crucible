@@ -16,6 +16,8 @@ import { inRange, scatterBlock, siteAt, type KeepOff, type Placed, type ScatterC
 import { GROUND_CLASSES } from '../terrain/groundTool';
 import { cliffObjects, type CliffRun } from './cliffRules';
 import { FORTIFIED_THICKNESS } from '../wallLines';
+import type { PathKind } from '../intent';
+import { PATH_HEM } from '../paths';
 
 export interface RuleInput {
   readonly blocks: ReadonlyMap<string, RasterBlock>;
@@ -34,10 +36,15 @@ export interface RuleInput {
   readonly reseeds?: ScatterContext['reseeds'];
 }
 
-/** What nothing stands on (cells): wall lines (`thickness` in cells) with half a cell to spare, towers. */
-export function keepOffOf(grid: GridConfig, walls: { readonly lines: readonly { readonly points: readonly { x: number; y: number }[]; readonly thickness: number; readonly fortified: boolean }[]; readonly towers: readonly { x: number; y: number }[] } | undefined): KeepOff[] {
-  if (!walls) return [];
+/** What nothing stands on (cells): wall lines (`thickness` in cells) with half a cell to spare, towers, paths with their hem. */
+export function keepOffOf(grid: GridConfig, walls: { readonly lines: readonly { readonly points: readonly { x: number; y: number }[]; readonly thickness: number; readonly fortified: boolean }[]; readonly towers: readonly { x: number; y: number }[] } | undefined, paths: readonly { readonly kind: PathKind; readonly points: readonly { x: number; y: number; w: number }[] }[] = []): KeepOff[] {
   const out: KeepOff[] = [];
+  // Paths (E-95): small things keep off their width and their trampled hem (sampled lines are thinned already).
+  for (const p of paths) {
+    const pts = p.points.map((q) => ({ ...toCellSpace(grid, q), r: (q.w * (1 + 2 * PATH_HEM[p.kind])) / grid.cellWidth / 2 + 0.15 }));
+    for (let i = 1; i < pts.length; i++) out.push({ ax: pts[i - 1]!.x, ay: pts[i - 1]!.y, bx: pts[i]!.x, by: pts[i]!.y, r: Math.max(pts[i - 1]!.r, pts[i]!.r) });
+  }
+  if (!walls) return out;
   for (const l of walls.lines) {
     const r = (l.fortified ? FORTIFIED_THICKNESS : l.thickness) / 2 + 0.5;
     const pts = l.points.map((p) => toCellSpace(grid, p));

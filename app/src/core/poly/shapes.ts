@@ -149,7 +149,7 @@ function segmentDistance(p: Point, a: Point, b: Point): number {
  * Douglas–Peucker: drops points that lie within `tolerance` of the line through their kept
  * neighbours. A capsule covers its whole segment, so fewer points lose no coverage.
  */
-function simplify(input: readonly Point[], tolerance: number): Point[] {
+export function simplify(input: readonly Point[], tolerance: number): Point[] {
   // Repeated points first (pointer events without movement): they would make zero-length
   // segments, and must never cost a kept point its place.
   const points = input.filter((point, index) => {

@@ -12,6 +12,9 @@ import { WALL_LINE_LOOKS } from '../core/build/wallLines';
 import { brushPoints } from '../core/build/terrain/stepTool';
 import { emptyTerrain, shownStack, type TerrainState } from '../core/build/terrain/state';
 import { paintWater } from '../core/build/terrain/water';
+import { pathPlazas, samplePath } from '../core/build/paths';
+import type { PathShape } from '../render/pixi/pathLayer';
+import type { CrossingShape } from '../render/pixi/crossingLayer';
 import { applyStroke, lassoPoints } from '../core/build/terrain/stepTool';
 import { brushWeights, paintGround, type GroundClass } from '../core/build/terrain/groundTool';
 import { paintRelief, paintSlope } from '../core/build/terrain/heightTool';
@@ -35,6 +38,11 @@ export interface VisualScene {
   readonly wallLines?: readonly WallLine[];
   readonly openings?: readonly Opening[];
   readonly openingState?: Readonly<Record<string, boolean>>;
+  /** Paths (E-95): sampled, with plazas. */
+  readonly paths?: readonly PathShape[];
+  readonly plazas?: readonly { x: number; y: number; r: number }[];
+  /** Crossings (E-95): fitted. */
+  readonly crossings?: readonly CrossingShape[];
   /** The density brush's areas (E-94). */
   readonly scatterAreas?: { readonly density: readonly { readonly shape: readonly { outer: [number, number][]; holes: [number, number][][] }[]; readonly group?: string; readonly factor: number }[]; readonly reseeds: readonly { readonly shape: readonly { outer: [number, number][]; holes: [number, number][][] }[]; readonly seed: number }[] };
   /** Cave mouths (E-94): entrances at cliffs, map px. */
@@ -108,6 +116,46 @@ function ponds(biome: TerrainBiome = 'temperate'): TerrainState {
 }
 const PONDS = [[3, 3.5], [7, 3.5], [11, 3.5], [3, 10], [7, 10], [11, 10]] as const;
 const KINDS: WaterKind[] = ['clear', 'murky', 'bog', 'frozen', 'dry', 'clear'];
+
+/** Paths (E-95): each kind once, a trail ending on the track (a plaza). */
+function pathScene(): VisualScene {
+  const node = (x: number, y: number, ox = 0, oy = 0) => ({ x: x * CELL, y: y * CELL, inX: -ox * CELL, inY: -oy * CELL, outX: ox * CELL, outY: oy * CELL });
+  const mk = (kind: 'trail' | 'track' | 'cobblestone' | 'flagstone' | 'boardwalk', w: number, nodes: ReturnType<typeof node>[]) => ({ kind, width: w * CELL, points: samplePath({ width: w * CELL, nodes }, CELL * 0.25) });
+  const paths = [
+    mk('track', 1.6, [node(0, 3), node(7, 2.5, 2, 0), node(14, 3.5)]),
+    mk('trail', 0.9, [node(6, 13), node(6.5, 8, 0, -1.5), node(7, 2.7)]),
+    mk('cobblestone', 1.5, [node(0, 6.5), node(14, 6.5)]),
+    mk('flagstone', 0.9, [node(10, 13), node(10.5, 10, 0.5, -1), node(10, 7.3)]),
+    mk('boardwalk', 1.2, [node(1, 10), node(4.5, 10)]),
+  ];
+  return { ...small(emptyTerrain(['temperate'])), paths, plazas: pathPlazas(paths, CELL * 0.5) };
+}
+
+/**
+ * Crossings (E-95): a terrace of 10 ft along the top, a river across the middle; three paths come
+ * down – cobbled (stone stairs, stone bridge), a track (ramp, wooden bridge), a narrow trail
+ * (ladder, ford) – and a jetty runs into the river.
+ */
+function crossingScene(): VisualScene {
+  let t = emptyTerrain(['temperate']);
+  t = applyStroke(t, 'map', poly([[-1, -1], [15, -1], [15, 5], [-1, 5]]), 'raise', 1);
+  t = paintWater(t, 'map', brushWeights([c(-1, 10), c(15, 10)], 3.2, 0.2, GRID), false);
+  const line = (kind: 'trail' | 'track' | 'cobblestone' | 'boardwalk', w: number, x: number) => ({ kind, width: w * CELL, points: samplePath({ width: w * CELL, nodes: [{ x: x * CELL, y: 0, inX: 0, inY: 0, outX: 0, outY: 0 }, { x: x * CELL, y: 14 * CELL, inX: 0, inY: 0, outX: 0, outY: 0 }] }, CELL * 0.25) });
+  const cross = (kind: CrossingShape['kind'], style: string | undefined, w: number, x: number, y0: number, y1: number): CrossingShape => ({ kind, ...(style ? { style } : {}), width: w * CELL, points: [{ x: x * CELL, y: y0 * CELL, w: w * CELL, d: 0 }, { x: x * CELL, y: y1 * CELL, w: w * CELL, d: Math.abs(y1 - y0) * CELL }] });
+  return {
+    ...small(t),
+    paths: [line('cobblestone', 1.2, 2.5), line('track', 1.5, 6.5), line('trail', 0.45, 10.5)],
+    crossings: [
+      cross('stairs', 'stone', 1.2, 2.5, 5.7, 4.65),
+      cross('ramp', 'track', 1.5, 6.5, 5.7, 4.65),
+      cross('ladder', undefined, 0.45, 10.5, 5.7, 4.65),
+      cross('bridge', 'stone', 1.2, 2.5, 8, 12),
+      cross('bridge', 'wood', 1.5, 6.5, 8, 12),
+      cross('ford', undefined, 1, 10.5, 8.2, 11.8),
+      cross('jetty', undefined, 1, 13, 7.6, 9.8),
+    ],
+  };
+}
 
 /** The river of `falls` steered to the right on flat ground (E-93). */
 const FLOW_RIGHT = [{ x: 2 * CELL, y: 10 * CELL, angle: 0 }, { x: 12 * CELL, y: 10 * CELL, angle: 0 }];
@@ -208,6 +256,10 @@ export const VISUAL_SCENES: Record<string, () => VisualScene> = {
   'cliff-plants': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 4 * CELL, centerY: 7 * CELL, zoom: 512 / (5 * CELL), rotation: 0 } }),
   // A cave mouth (E-94) where an entrance meets the 40 ft plateau's southern cliff.
   'cave-mouth': () => ({ terrain: plateaus('temperate', null), grid: GRID, map: SMALL, camera: { centerX: 6 * CELL, centerY: 12 * CELL, zoom: 512 / (5 * CELL), rotation: 0 }, caveMouths: [{ x: 6 * CELL, y: 11.9 * CELL, width: 1.6 * CELL }] }),
+  'paths': () => pathScene(),
+  'crossings': () => crossingScene(),
+  'crossings-close': () => ({ ...crossingScene(), camera: { centerX: 4.5 * CELL, centerY: 7 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
+  'paths-close': () => ({ ...pathScene(), camera: { centerX: 7 * CELL, centerY: 4.5 * CELL, zoom: 512 / (5 * CELL), rotation: 0 } }),
   'meadow': () => small(waters()),
   'meadow-close': () => ({ terrain: waters(), grid: GRID, map: SMALL, camera: { centerX: 7 * CELL, centerY: 9 * CELL, zoom: 512 / (6 * CELL), rotation: 0 } }),
   // Wall lines (E-92): every style, a castle wall with towers.

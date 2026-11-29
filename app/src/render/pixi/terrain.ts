@@ -38,6 +38,11 @@ import { createWaterfallLayer, WET_CELLS, type FallShape } from './waterfallLaye
 import { waterTextures, type WaterTextures } from '../build/waterTextures';
 import { scatterTextures, type ScatterTextures } from '../build/scatterTextures';
 import { createScatterLayer } from './scatterLayer';
+import { createPathLayer, type PathShape, type PathTextures } from './pathLayer';
+import { createCrossingLayer, type CrossingShape, type CrossingTextures } from './crossingLayer';
+import { crossingTextures } from '../build/crossingTextures';
+import { crossingKeepOff } from '../../core/build/crossings';
+import { pathTextures } from '../build/pathTextures';
 import { autoGetter, cliffRuleObjects, keepOffOf, objectsOver, RuleCache, type RuleInput } from '../../core/build/rules/derive';
 import type { Placed } from '../../core/build/rules/scatter';
 import { applyOverrides, type ObjectOverrides } from '../../core/build/rules/overrides';
@@ -79,6 +84,11 @@ export interface TerrainShape {
   readonly flowHints?: readonly FlowHintAt[];
   /** The density brush's areas and the areas rolled anew (E-94; map px): the DM's of the storey, the TV's cut to what it may know. */
   readonly scatterAreas?: { readonly density: NonNullable<RuleInput['regions']>; readonly reseeds: NonNullable<RuleInput['reseeds']> };
+  /** Paths sampled (E-95), and plazas where they meet: the DM's of the storey, the TV's cut to what it may know. */
+  readonly paths?: readonly PathShape[];
+  readonly plazas?: readonly { readonly x: number; readonly y: number; readonly r: number }[];
+  /** Crossings fitted (E-95): the DM's of the storey, the TV's cut to what it may know. */
+  readonly crossings?: readonly CrossingShape[];
   /** How scattered objects' keys begin (E-94): on a storey the DM's carry it; the TV's never do. */
   readonly scatterKeyPrefix?: string;
   /** The DM's overrides of single scattered objects (E-51, E-94): the DM's all, the TV's those it may know. */
@@ -310,7 +320,7 @@ function smoothRange(e0: number, e1: number, v: number): number {
 function same(a: TerrainShape | null, b: TerrainShape | null): boolean {
   if (!a || !b) return a === b;
   if (a.palette.join() !== b.palette.join() || a.overPicture !== b.overPicture || a.erosion !== b.erosion || a.stepFt !== b.stepFt || a.perspective !== b.perspective || a.lightAngle !== b.lightAngle || a.rockGround !== b.rockGround || a.rockLook !== b.rockLook || !!a.rockVoid !== !!b.rockVoid) return false;
-  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null, a.scatterKeyPrefix ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null, b.scatterKeyPrefix ?? null])) return false;
+  if (JSON.stringify([a.walls ?? null, a.openings ?? null, a.floors ?? null, a.waterLevels ?? null, a.flowHints ?? null, a.waterSettings ?? null, a.caveMouths ?? null, a.scatterAreas ?? null, a.scatterOverrides ?? null, a.scatterKeyPrefix ?? null, a.paths ?? null, a.plazas ?? null, a.crossings ?? null]) !== JSON.stringify([b.walls ?? null, b.openings ?? null, b.floors ?? null, b.waterLevels ?? null, b.flowHints ?? null, b.waterSettings ?? null, b.caveMouths ?? null, b.scatterAreas ?? null, b.scatterOverrides ?? null, b.scatterKeyPrefix ?? null, b.paths ?? null, b.plazas ?? null, b.crossings ?? null])) return false;
   if (a.source.missingIsUnknown !== b.source.missingIsUnknown || a.source.blocks.size !== b.source.blocks.size) return false;
   if (JSON.stringify([a.grid, a.area]) !== JSON.stringify([b.grid, b.area])) return false;
   for (const [k, v] of a.source.blocks) if (b.source.blocks.get(k) !== v) return false;
@@ -337,12 +347,16 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
   const floors = createFloorLayer();
   // Water over the ground and floors, under the cliffs that fall into it (E-93).
   const water = createWaterLayer();
+  // Paths over the ground and floors, under water and cliffs (E-95).
+  const pathLayer = createPathLayer();
+  // Crossings over water and cliffs, under what is scattered (E-95).
+  const crossingLayer = createCrossingLayer();
   // Waterfalls over the cliffs and the ground hanging over their edge (E-93).
   const falls = createWaterfallLayer();
   // What the rules scatter (E-94): on the ground with the terrain; crowns go over the figures.
   const scatter = createScatterLayer();
   const ruleCache = new RuleCache();
-  live.addChild(ground.view, floors.view, water.view, cliffs, shade.view, above, falls.view, scatter.view, rock.view, wallLines.view, openings.view);
+  live.addChild(ground.view, floors.view, pathLayer.view, water.view, cliffs, shade.view, above, falls.view, crossingLayer.view, scatter.view, rock.view, wallLines.view, openings.view);
   /** The foam's picture, for the spray at waterfalls. */
   let waterFoam: Texture | null = null;
   /** The cliff lines shown, as planned: where water falls over them. */
@@ -506,7 +520,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
 
   /** What the rules read of `s` (none over a picture: only what is painted shows there). */
   const ruleInput = (s: TerrainShape): RuleInput | null =>
-    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls), ...(s.scatterAreas ? { regions: s.scatterAreas.density, reseeds: s.scatterAreas.reseeds } : {}), ...(s.scatterKeyPrefix ? { keyPrefix: s.scatterKeyPrefix } : {}) };
+    s.overPicture ? null : { blocks: s.source.blocks, grid: s.grid, palette: s.palette.map((b) => b ?? null), stepFt: s.stepFt, rockGround: s.rockGround, seed: 1, keepOff: keepOffOf(s.grid, s.walls, [...(s.paths ?? []), ...(s.crossings ?? []).map(crossingKeepOff)]), ...(s.scatterAreas ? { regions: s.scatterAreas.density, reseeds: s.scatterAreas.reseeds } : {}), ...(s.scatterKeyPrefix ? { keyPrefix: s.scatterKeyPrefix } : {}) };
 
   /** The waterfalls where water lies at the top of the cliffs shown (E-93); true if that changed what is drawn. */
   const buildFalls = (s: TerrainShape, bodies: WaterBodies): boolean => {
@@ -529,18 +543,20 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
     return falls.set(shapes, cell, s.lightAngle, waterFoam);
   };
 
-  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures, scatterPictures: ScatterTextures) => {
+  const build = (s: TerrainShape, textures: ReadonlyMap<TerrainBiome, TerrainTextures>, cliffPlan: CliffPlan | null, atlases: ReadonlyMap<string, BandAtlas>, rockPictures: { textures: RockTextures; cave: BandAtlas }, linePictures: WallLineTextures, openingPictures: OpeningTextures, floorPictures: FloorTextures, waterPictures: WaterTextures, scatterPictures: ScatterTextures, pathPictures: PathTextures, crossingPictures: CrossingTextures) => {
     if (floors.set(s.overPicture ? null : { source: s.source, rockGround: s.rockGround, grid: s.grid, area: s.area, choices: s.floors ?? [] }, floorPictures)) wallBuilds++;
     const waterInput = { source: s.source, stepFt: s.stepFt, grid: s.grid, area: s.area, lightAngle: s.lightAngle, ...(s.waterLevels ? { levels: s.waterLevels } : {}), ...(s.flowHints?.length ? { flowHints: s.flowHints } : {}), ...(s.waterSettings?.length ? { settings: s.waterSettings } : {}), palette: s.palette };
     const bodies = waterBodiesOf(waterInput);
     if (water.set(waterInput, bodies, waterPictures)) wallBuilds++;
+    if (pathLayer.set(s.overPicture ? [] : (s.paths ?? []), s.overPicture ? [] : (s.plazas ?? []), s.grid.cellWidth, pathPictures)) wallBuilds++;
+    if (crossingLayer.set(s.overPicture ? [] : (s.crossings ?? []), s.grid.cellWidth, { own: crossingPictures, paths: pathPictures })) wallBuilds++;
     waterFoam = waterPictures.foam;
     if (openings.set(s.openings?.length ? s.openings : null, s.grid.cellWidth, openingPictures)) wallBuilds++;
     buildRock(s, rockPictures.textures, rockPictures.cave, [...textures.values()][0]!.patches);
     if (wallLines.set(s.walls ? { ...s.walls, cell: s.grid.cellWidth, pxPerFt: s.grid.cellWidth / s.grid.feetPerCell, lightAngle: s.lightAngle, sun: !s.rockGround } : null, linePictures)) wallBuilds++;
     // The details by the rules follow a moment after the last change (Teil B §4.9): painting stays fluid.
     const rules = settle(s);
-    rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
+    rebuild = () => build(s, textures, null, atlases, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures);
     ground.set({ blocks: s.source.blocks, grid: s.grid, palette: s.palette, textures, area: s.area, overPicture: s.overPicture, ...(rules ? { auto: { at: insideArea(s, autoGetter(rules, ruleCache)), blocks: rules.blocks } } : {}) });
     // After the cliff lines are known: some rules go along them.
     const setScatter = () => scatter.set(rules ? applyOverrides(withCliffObjects(s, rules, objectsOver(rules, ruleCache, s.area, s.source.missingIsUnknown)), s.scatterOverrides, s.grid) : null, scatterPictures, s.grid.cellWidth);
@@ -684,6 +700,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         water.set(null);
         falls.set([], 0, 0, null);
         scatter.set(null, null, 0);
+        pathLayer.set([], [], 0, null);
+        crossingLayer.set([], 0, null);
         shownLines = [];
         bake.update(null);
         clearCliffs();
@@ -693,7 +711,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       }
       const stale = () => destroyed || wanted !== next || same(next, shown);
       building = (async () => {
-        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures] = await Promise.all([
+        const [loaded, rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures] = await Promise.all([
           Promise.all(next.palette.flatMap((b) => (b ? [terrainTextures(b).then((t) => [b, t] as const)] : []))),
           Promise.all([rockTextures(), bandAtlas('caveRock', 'low')]).then(([textures, cave]) => ({ textures, cave })),
           wallLineTextures(),
@@ -701,6 +719,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
           floorTextures(),
           waterTextures(),
           scatterTextures(),
+          pathTextures(),
+          crossingTextures(),
         ]);
         // A newer shape may have come while the textures loaded.
         if (stale()) return;
@@ -713,7 +733,7 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
         );
         if (stale()) return;
         shown = next;
-        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures);
+        build(next, new Map(loaded), cliffPlan, new Map(atlases), rockPictures, linePictures, openingPictures, floorPictures, waterPictures, scatterPictures, pathPictures, crossingPictures);
       })().catch((e: unknown) => console.error('The terrain could not be drawn.', e));
     },
     ready: () => building,
@@ -728,6 +748,8 @@ export function createTerrainLayer(redraw: () => void, renderer: Renderer): Terr
       water.destroy();
       falls.destroy();
       scatter.destroy();
+      pathLayer.destroy();
+      crossingLayer.destroy();
       clearCliffs();
       rock.destroy();
       wallLines.destroy();

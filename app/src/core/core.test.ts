@@ -340,6 +340,34 @@ describe('player projection (fail-closed)', () => {
     expect(frame.map.scatterOverrides.suppressed).toEqual(['scatter:t:1_1:0']);
   });
 
+  it('paths reach the TV cut to what was explored, never inside an undiscovered secret area; a plaza only where all of it is known (E-95)', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 1000, 400)], remembered: [] };
+    scene.zones = [...scene.zones, { id: 'vault', name: 'Vault', shape: [rectPolygon(500, 0, 700, 400)], secret: true, discovered: false, color: '#ffffff' } as (typeof scene.zones)[number]];
+    const road = { kind: 'track' as const, width: 60, points: [{ x: 0, y: 200, w: 60, d: 0 }, { x: 1200, y: 200, w: 60, d: 1200 }] };
+    // A branch running off into the fog from (300, 200), and one from (900, 200) whose plaza reaches past the explored area.
+    const plazas = [{ x: 300, y: 200, r: 54 }, { x: 900, y: 380, r: 54 }];
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), paths: { paths: [road], plazas } });
+    expect(frame.map.paths.map((p) => p.points.map((q) => q.x))).toEqual([[0, 500], [700, 1000]]);
+    expect(frame.map.paths[1]!.points[0]).toEqual({ x: 700, y: 200, w: 60, d: 700 });
+    expect(frame.map.plazas).toEqual([{ x: 300, y: 200, r: 54 }]);
+    expect(JSON.stringify(frame.map.paths)).not.toContain('"id"');
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
+  it('crossings reach the TV cut to what was explored, only with looks it knows (E-95)', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 500, 400)], remembered: [] };
+    const bridge = { kind: 'bridge' as const, style: 'wood', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 900, y: 200, w: 70, d: 800 }] };
+    const odd = { ...bridge, style: 'x'.repeat(60) };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), crossings: [bridge, odd] });
+    expect(frame.map.crossings).toEqual([
+      { kind: 'bridge', style: 'wood', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 500, y: 200, w: 70, d: 400 }] },
+      { kind: 'bridge', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 500, y: 200, w: 70, d: 400 }] },
+    ]);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

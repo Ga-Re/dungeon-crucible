@@ -111,6 +111,7 @@ export type Opening = z.infer<typeof openingSchema>;
 
 /** Teil B §14.2; in dungeons the ground class does what a path would. */
 export const PATH_KINDS = ['trail', 'track', 'cobblestone', 'flagstone', 'boardwalk'] as const;
+export type PathKind = (typeof PATH_KINDS)[number];
 
 /** A node of a path: its handles relative to it (none: a corner) and, if it differs, its width. */
 const pathNodeSchema = z.object({
@@ -137,6 +138,7 @@ export type MapPath = z.infer<typeof pathSchema>;
 
 /** "Übergang" (A.4, A.5): not the stairs between storeys (E-44). */
 export const CROSSING_KINDS = ['stairs', 'ramp', 'ladder', 'bridge', 'jetty', 'ford'] as const;
+export type CrossingKind = (typeof CROSSING_KINDS)[number];
 
 /** A crossing stores intent, not geometry: it is fitted to the terrain on every derivation (Teil B §15). */
 export const crossingSchema = z.object({

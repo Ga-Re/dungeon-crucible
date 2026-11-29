@@ -64,7 +64,6 @@ import { waterSounds } from '../core/build/terrain/waterSound';
 import { riverFrom, riverWater, type River } from '../core/build/terrain/river';
 import { explainRule, keepOffOf, objectsOver, RuleCache, scatterSightWalls, type RuleExplained } from '../core/build/rules/derive';
 import { applyOverrides, hasOverrides, orphanedOverrides, type ObjectOverrides } from '../core/build/rules/overrides';
-import { forestSounds, withForests } from '../core/build/rules/forest';
 import { builtinObjectInfo } from './builtinObjects';
 import { BUILTIN_OBJECT, builtinObjectOf, objectGroupOf, OBJECT_GROUPS, SCATTER_ASSETS } from '../core/build/rules/assets';
 import type { Placed } from '../core/build/rules/scatter';
@@ -2366,7 +2365,7 @@ export function moveSelectedScatter(p: Point, undo: boolean): void {
 export function pinSelectedScatter(on: boolean): void {
   const key = state.selectedScatter;
   if (!key) return;
-  // The size as its rule made it (and as moved), not as a forest grew it.
+  // The size as its rule made it (and as moved).
   const raw = [...(scatterOf(state.scene, ownTerrain())?.raw.values() ?? [])].flat().find((x) => x.key === key);
   const movedScale = state.scene.map.intent?.derived?.moved[key]?.scale ?? 1;
   changeScatter((d, o) => {
@@ -3610,7 +3609,7 @@ function scatterOf(scene: Scene, terrain: TerrainState | null): { raw: ReadonlyM
   if (!cache) scatterCaches.set(view, (cache = new RuleCache()));
   const input = { blocks, grid: scene.map.grid, palette: terrain.biomePalette, stepFt: terrain.stepFt, rockGround: rock, seed: 1, keepOff: keepOffOf(scene.map.grid, lines), keyPrefix: scatterKeyPrefix(scene), ...(areas ? { regions: areas.density, reseeds: areas.reseeds } : {}) };
   const raw = objectsOver(input, cache, area, false);
-  const shown = withForests(applyOverrides(raw, overrides ?? undefined, scene.map.grid), scene.map.grid);
+  const shown = applyOverrides(raw, overrides ?? undefined, scene.map.grid);
   const out = { look, raw, shown, walls: scatterSightWalls(shown) };
   scatterMemo.set(blocks, out);
   return out;
@@ -5111,20 +5110,6 @@ export function waterSoundsOf(scene: Scene): readonly SoundSource[] {
 
 const waterSoundMemo = new WeakMap<ReadonlyMap<string, RasterBlock>, { key: string; sounds: SoundSource[] }>();
 const soundCliffCache = new CliffCache();
-
-/** The sounds the rules bring in `scene` (E-72, E-94): each forest's, from its middle. */
-export function ruleSoundsOf(scene: Scene): readonly SoundSource[] {
-  const terrain = scene === tvView()?.scene ? tvTerrainNow() : ownTerrain();
-  const s = scatterOf(scene, terrain);
-  if (!s) return [];
-  const hit = forestSoundMemo.get(s.shown);
-  if (hit) return hit;
-  const sounds = forestSounds(s.shown, scene.map.grid).map((x) => (scene.map.storey ? { ...x, storey: scene.map.storey } : x));
-  forestSoundMemo.set(s.shown, sounds);
-  return sounds;
-}
-
-const forestSoundMemo = new WeakMap<ReadonlyMap<string, readonly Placed[]>, readonly SoundSource[]>();
 
 export function soundView(): Scene | null {
   const tv = tvView();

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { setWorkingStorey, orphanedScatterOverrides, dropOrphanedScatterOverrides, selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, cycleScatterVariant, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
+import { setWorkingStorey, orphanedScatterOverrides, dropOrphanedScatterOverrides, selectScatterAt, selectedScatterNow, deleteSelectedScatter, moveSelectedScatter, pinSelectedScatter, resetSelectedScatter, addDensityStroke, addReseed, removeScatterAreaAt, startDetailCommand, undo, updateDetailCommand, cycleAssetVariant, placeAsset, produceFrame, setTvScene, setWorkspace, sightWalls, state } from './store';
 import { newSceneOnMap, saveCampaign } from './campaign';
 import { terrainOf } from './terrain';
 import { DRAWN_RESOURCE, mapSidecarFromScene } from '../core/persistence';
@@ -32,19 +32,22 @@ afterEach(async () => {
   delete window.dc;
 });
 
+/** A scattered object somewhere on the map: its key, selected (the tool "Objekt" must run). */
+function findScattered(): string | null {
+  for (let y = 100; y < 1500; y += 15) for (let x = 100; x < 1500; x += 15) if (selectScatterAt({ x, y })) return state.selectedScatter;
+  return null;
+}
+
 describe('scattered objects (E-94)', () => {
-  it('on a drawn temperate map, trunks and boulders block sight; ground details do not', async () => {
+  it('on a drawn temperate map only small things are scattered (DM 2026-11-29): nothing scattered blocks sight', async () => {
     const scene = createSampleScene();
-    const t = emptyTerrain(['temperate']);
-    files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], terrain: await encodeTerrain(t, new EncodeCache()) }));
+    files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
     await newCampaign('C', false);
     await openMapTab(MAP);
-    expect(state.scene.map.drawn).toBe(true);
-    const walls = sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith('scatter:'));
-    expect(walls.some((w) => w.id.startsWith('scatter:temperate.tree:'))).toBe(true);
-    expect(walls.some((w) => w.id.startsWith('scatter:temperate.grass-tuft:'))).toBe(false);
-    // Six sides round each.
-    expect(walls.length % 6).toBe(0);
+    expect(sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith('scatter:'))).toEqual([]);
+    startDetailCommand('object');
+    const key = findScattered()!;
+    expect(key).toMatch(/^scatter:temperate\.(grass-tuft|pebbles|flowers|mushrooms|twigs|fern|moss-patch|leaf-litter|puddle):/);
   });
 
   it('a built-in object placed by hand: a tree blocks sight at its trunk and its crown goes to the TV as a crown; a fern does neither', async () => {
@@ -72,23 +75,18 @@ describe('scattered objects (E-94)', () => {
     expect(assets).toHaveLength(2);
   });
 
-  it('"Dichte": a stroke makes trees go there – their walls of sight go with them; Alt+click removes it; "Neu würfeln" an area; one step of undo each', async () => {
+  it('"Dichte": a stroke records its group and amount; Alt+click removes it; "Neu würfeln" an area; one step of undo each', async () => {
     const scene = createSampleScene();
     files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
     await newCampaign('C', false);
     await openMapTab(MAP);
-    const trees = () => sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith('scatter:temperate.tree:')).length;
-    const before = trees();
-    expect(before).toBeGreaterThan(0);
     startDetailCommand('density');
-    updateDetailCommand({ group: 'trees', factor: 0, sizeCells: 40 });
+    updateDetailCommand({ group: 'flowers', factor: 0, sizeCells: 40 });
     const cell = state.scene.map.grid.cellWidth;
     const id = addDensityStroke([{ x: 0, y: 10 * cell }, { x: 40 * cell, y: 10 * cell }], false)!;
-    expect(state.scene.map.intent?.derived?.regions).toEqual([expect.objectContaining({ id, group: 'trees', factor: 0 })]);
-    expect(trees()).toBeLessThan(before);
+    expect(state.scene.map.intent?.derived?.regions).toEqual([expect.objectContaining({ id, group: 'flowers', factor: 0 })]);
     expect(removeScatterAreaAt({ x: 10 * cell, y: 10 * cell })).toBe(true);
     expect(state.scene.map.intent?.derived).toBeUndefined();
-    expect(trees()).toBe(before);
     undo();
     expect(state.scene.map.intent?.derived?.regions).toHaveLength(1);
     startDetailCommand('reroll');
@@ -96,29 +94,23 @@ describe('scattered objects (E-94)', () => {
     expect(state.scene.map.intent?.derived?.reseeds).toHaveLength(1);
   });
 
-  it('"Objekt": a tree selected tells its rule; moved, its walls go along; its variant changed; pinned; deleted it stays gone; reset brings it back', async () => {
+  it('"Objekt": a scattered thing selected tells its rule; moved; pinned; deleted it stays gone; reset brings it back; orphans', async () => {
     const scene = createSampleScene();
     files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
     await newCampaign('C', false);
     await openMapTab(MAP);
-    const wallsOf = (key: string) => sightWalls(state.scene, terrainOf(MAP)).filter((w) => w.id.startsWith(`${key}~`));
-    const tree = sightWalls(state.scene, terrainOf(MAP)).find((w) => w.id.startsWith('scatter:temperate.tree:'))!;
-    const key = tree.id.split('~')[0]!;
-    const at = { x: (tree.x1 + tree.x2) / 2, y: (tree.y1 + tree.y2) / 2 };
     startDetailCommand('object');
-    expect(selectScatterAt(at)).toBe(key);
+    const key = findScattered()!;
     const sel = selectedScatterNow()!;
-    expect(sel.explained?.rule).toBe('temperate.tree');
-    expect(sel.explained?.checks.some((c) => c.name === 'slope')).toBe(true);
+    expect(sel.explained?.rule).toBe(sel.object.rule);
+    const at = { x: sel.object.x, y: sel.object.y };
     moveSelectedScatter({ x: at.x + 500, y: at.y }, true);
-    expect(Math.abs(wallsOf(key)[0]!.x1 - at.x - 500)).toBeLessThan(40);
-    cycleScatterVariant();
-    expect(selectedScatterNow()!.variant).toBe(true);
+    expect(selectedScatterNow()!.object.x).toBeCloseTo(at.x + 500, 5);
+    expect(selectedScatterNow()!.moved).toBe(true);
     pinSelectedScatter(true);
     expect(state.scene.map.intent?.derived?.pinned[key]).toBeTruthy();
     expect(state.scene.map.intent?.derived?.moved[key]).toBeUndefined();
     expect(deleteSelectedScatter()).toBe(true);
-    expect(wallsOf(key)).toEqual([]);
     expect(state.scene.map.intent?.derived?.suppressed[key]).toBe(true);
     undo();
     expect(state.scene.map.intent?.derived?.pinned[key]).toBeTruthy();
@@ -126,22 +118,20 @@ describe('scattered objects (E-94)', () => {
     resetSelectedScatter();
     expect(state.scene.map.intent?.derived).toBeUndefined();
     // An override of an object the rules no longer put: kept, told, removable.
-    state.scene.map.intent = { ...state.scene.map.intent, derived: { pinned: {}, suppressed: { 'scatter:temperate.tree:999_999:0': true }, moved: {}, variant: {}, regions: [], reseeds: [] } };
-    expect(orphanedScatterOverrides()).toEqual(['scatter:temperate.tree:999_999:0']);
+    state.scene.map.intent = { ...state.scene.map.intent, derived: { pinned: {}, suppressed: { 'scatter:temperate.fern:999_999:0': true }, moved: {}, variant: {}, regions: [], reseeds: [] } };
+    expect(orphanedScatterOverrides()).toEqual(['scatter:temperate.fern:999_999:0']);
     dropOrphanedScatterOverrides();
     expect(orphanedScatterOverrides()).toEqual([]);
   });
 
-  it('changes to objects stay on their storey: a tree deleted on the map itself is still there in the cave, and nothing there counts as orphaned', async () => {
+  it('changes to objects stay on their storey: a thing deleted on the map itself is still there in the cave, and nothing there counts as orphaned', async () => {
     const scene = createSampleScene();
     const storeys = [{ id: 'cave', name: 'Cave', level: 1, footprint: [] }];
     files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(scene, DRAWN_RESOURCE, 'map'), name: 'Meadow', walls: [], storeys, terrain: await encodeTerrain(emptyTerrain(['temperate']), new EncodeCache()) }));
     await newCampaign('C', false);
     await openMapTab(MAP);
-    const tree = sightWalls(state.scene, terrainOf(MAP)).find((w) => w.id.startsWith('scatter:temperate.tree:'))!;
-    const key = tree.id.split('~')[0]!;
     startDetailCommand('object');
-    state.selectedScatter = key;
+    const key = findScattered()!;
     deleteSelectedScatter();
     expect(state.scene.map.intent?.derived?.suppressed[key]).toBe(true);
     expect(orphanedScatterOverrides()).toEqual([]);

@@ -96,16 +96,6 @@ export function createScatterLayer(): ScatterLayer {
         const ground = new Container();
         const crownView = new Container();
         const crownList: Crown[] = [];
-        // A forest's shadow first (S8): under its closed canopy the ground lies darker.
-        for (const o of objects) {
-          if (!o.forest) continue;
-          const shade = new Sprite(textures.shadow);
-          shade.anchor.set(0.5);
-          shade.position.set(o.x, o.y);
-          shade.width = shade.height = o.size * 1.15;
-          shade.alpha = 0.9;
-          ground.addChild(shade);
-        }
         // Decals first, flat on the ground; then larger ones first: small ones lie over their feet.
         const order = (o: Placed) => (o.layer === 'decal' ? 0 : o.hang ? 2 : 1);
         for (const o of [...objects].sort((a, b) => order(a) - order(b) || b.size - a.size)) {

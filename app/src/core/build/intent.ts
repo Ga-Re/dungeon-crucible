@@ -208,7 +208,7 @@ const transformSchema = z.object({ x: z.number(), y: z.number(), rotation: z.num
 const pinSchema = transformSchema.extend({ assetPath: z.string().min(1), variant: z.string().optional() });
 
 /** The groups the density brush steers (E-94): as `core/build/rules/schema.ts` names them, and all at once. */
-export const DENSITY_GROUPS = ['all', 'trees', 'bushes', 'deadwood', 'stones', 'flowers', 'ground'] as const;
+export const DENSITY_GROUPS = ['all', 'bushes', 'deadwood', 'stones', 'flowers', 'ground'] as const;
 
 /**
  * A rule – or (version 18, E-94) a group of rules – weakened or strengthened inside an area (e.g.

@@ -51,8 +51,6 @@ export interface Placed {
   readonly canopy: boolean;
   /** Radius (map px) of the circle at its foot that blocks sight; none: it does not. */
   readonly sight?: number;
-  /** A crown in a forest (E-94): grown to close the canopy, a forest's shadow under it. */
-  readonly forest?: boolean;
   /** Hanging over a cliff's face (E-94): it hangs from (x, y) `length` px down, `rotation` the way down. */
   readonly hang?: { readonly length: number };
 }

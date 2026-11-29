@@ -17,6 +17,7 @@ import { OpeningCommandPanel } from './OpeningCommandPanel';
 import { SourceCommandPanel } from './SourceCommandPanel';
 import { DetailCommandPanel } from './DetailCommandPanel';
 import { PathCommandPanel } from './PathCommandPanel';
+import { CrossingCommandPanel } from './CrossingCommandPanel';
 import { supportPointPx } from '../core/build/terrain/groundTool';
 import type { River } from '../core/build/terrain/river';
 import type { GridConfig } from '../core/grid';
@@ -67,6 +68,7 @@ import {
   acceptSource, cancelSource, rerollSource, sourceGhost, updateSourceCommand, selectWaterAt, selectedWaterNow,
   addDensityStroke, addReseed, removeScatterAreaAt, scatterAreaMarks, endDetailCommand,
   addPath, pathAt, selectPath, selectedPathNow, movePathNode, insertPathNode, deleteSelectedPathPart, setPathNodeWidth, pathEditMarks, endPathCommand,
+  acceptProposalAt, addCrossing, crossingAt, crossingMarks, deleteSelectedCrossing, endCrossingCommand, selectCrossing,
   selectScatterAt, moveSelectedScatter, deleteSelectedScatter, cycleScatterVariant, selectedScatterMark,
   addWallLinePoint, finishWallLine, dropWallLinePoint, cancelWallLineCommand, finishWallLineCommand, nextWallLinePoint, wallLineAt, selectWallLine, selectedWallLineNow, moveWallLinePoint, insertWallLinePoint, deleteSelectedWallLine,
 } from '../app/store';
@@ -83,7 +85,7 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
-  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path',
+  stair: 'hint.stair', entrance: 'hint.entrance', terrain: 'hint.terrain', 'wall-line': 'hint.wallLine', opening: 'hint.opening', flow: 'hint.flow', source: 'hint.source', 'water-body': 'hint.waterBody', detail: 'hint.detail', path: 'hint.path', crossing: 'hint.crossing',
 };
 
 type Drag =
@@ -100,6 +102,7 @@ type Drag =
   /** "Weg" (E-95): a stroke drawn, or a node (or its handle) of the selected path dragged. */
   | { kind: 'path-draw'; path: Point[]; moved: boolean }
   | { kind: 'path-node'; node: number; handle: boolean; moved: boolean }
+  | { kind: 'crossing-draw'; a: Point; b: Point }
   /** "Objekt" (E-94): the selected scattered object dragged. */
   | { kind: 'scatter-move'; moved: boolean }
   | { kind: 'flow'; id: string | null; from: Point; down: Point; start: number; moved: boolean }
@@ -374,6 +377,10 @@ function DmMap() {
           if (state.selectedPath) selectPath(null);
           else endPathCommand();
           return;
+        } else if (state.crossingCommand && !drag.current) {
+          if (state.selectedCrossing) selectCrossing(null);
+          else endCrossingCommand();
+          return;
         } else if (state.detailCommand && !drag.current) {
           endDetailCommand();
           return;
@@ -415,6 +422,7 @@ function DmMap() {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         // "Weg" (E-95): with the tool on, Delete acts on the selected path only.
         if (state.tool === 'path' && state.selectedPath) deleteSelectedPathPart();
+        else if (state.tool === 'crossing' && state.selectedCrossing) deleteSelectedCrossing();
         else if (state.wallCommand) undoWallPoint();
         else if (state.wallLineCommand) dropWallLinePoint();
         else if (state.selectedOpening) deleteSelectedOpening();
@@ -486,6 +494,7 @@ function DmMap() {
       scatterMark: state.ws === 'forge' ? selectedScatterMark() : null,
       pathEdit: state.ws === 'forge' ? pathEditMarks() : null,
       pathDraft: d?.kind === 'path-draw' && d.moved ? d.path : null,
+      crossings: crossingOverlay(d?.kind === 'crossing-draw' ? d : null),
       scatterAreas: state.ws === 'forge' ? scatterAreaMarks().map((m) => ({ shape: m.shape, label: m.factor === undefined ? '' : `${m.group ? t(`detail.group.${m.group}` as MessageKey) : m.rule} ${m.factor === 0 ? t('detail.factor.none') : `×${m.factor}`}` })) : [],
       detailPath: d?.kind === 'detail-path' ? d.path : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
@@ -527,6 +536,17 @@ function DmMap() {
   };
 
   /** "Draw walls": the pieces so far and the one following the pointer (snapped as it will be). */
+  /** "Übergang" (E-95): proposals as ghosts with their kind, the selected crossing, one being dragged. */
+  const crossingOverlay = (draft: { a: Point; b: Point } | null): OverlayState['crossings'] => {
+    const marks = crossingMarks();
+    if (!marks) return null;
+    const c = state.crossingCommand;
+    return {
+      ghosts: marks.ghosts.map((g) => ({ quad: g.quad, label: t(`crossing.kind.${g.kind}` as MessageKey) })),
+      selected: marks.selected,
+      draft: draft && c ? { a: draft.a, b: draft.b, width: c.widthCells * state.scene.map.grid.cellWidth } : null,
+    };
+  };
   const wallDraftOf = (): OverlayState['wallDraft'] => {
     const c = state.wallCommand;
     if (!c) return null;
@@ -679,6 +699,17 @@ function DmMap() {
           }
         }
         drag.current = { kind: 'path-draw', path: [p], moved: false };
+        return;
+      }
+      case 'crossing': {
+        // "Übergang" (E-95): a proposal clicked is taken; a crossing clicked selected; else one dragged from end to end.
+        if (acceptProposalAt(p)) return;
+        const hit = crossingAt(p);
+        if (hit) {
+          selectCrossing(hit);
+          return;
+        }
+        drag.current = { kind: 'crossing-draw', a: p, b: p };
         return;
       }
       case 'detail': {
@@ -1006,6 +1037,8 @@ function DmMap() {
     } else if (d.kind === 'path-node') {
       movePathNode(d.node, p, d.handle, !d.moved);
       d.moved = true;
+    } else if (d.kind === 'crossing-draw') {
+      d.b = p;
     } else if (d.kind === 'scatter-move') {
       moveSelectedScatter(p, !d.moved);
       d.moved = true;
@@ -1074,9 +1107,12 @@ function DmMap() {
       const q = toWorld(e);
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
     } else if (d.kind === 'path-draw') {
-      // Drawn: a new path; a click: the path there selected (or none).
+      // Drawn: a new path; a click: a proposed crossing there taken (E-95), else the path there selected (or none).
       if (d.moved && d.path.length > 2) addPath(d.path);
-      else selectPath(pathAt(d.path[0]!, Math.max(state.scene.map.grid.cellWidth * 0.2, 10 / view.current.zoom)));
+      else if (!acceptProposalAt(d.path[0]!)) selectPath(pathAt(d.path[0]!, Math.max(state.scene.map.grid.cellWidth * 0.2, 10 / view.current.zoom)));
+    } else if (d.kind === 'crossing-draw') {
+      // Dragged: a crossing by hand; a click on nothing: none selected.
+      if (!addCrossing(d.a, toWorld(e))) selectCrossing(null);
     } else if (d.kind === 'detail-path') {
       addDensityStroke(d.path, d.invert);
     } else if (d.kind === 'detail-rect') {
@@ -1224,6 +1260,7 @@ function DmMap() {
       {ws === 'forge' && <SourceCommandPanel />}
       {ws === 'forge' && <DetailCommandPanel />}
       {ws === 'forge' && <PathCommandPanel />}
+      {ws === 'forge' && <CrossingCommandPanel />}
       {ws === 'forge' && !otherCommand && <LeakCheckPanel />}
       {ws === 'forge' && <LookPanel />}
       {ws === 'forge' && <CalibrationPanel />}

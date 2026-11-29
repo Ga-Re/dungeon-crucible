@@ -169,7 +169,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
       {
         // Paths and crossings (E-63, E-95).
         label: 'tab.paths',
-        groups: [{ label: 'group.paths', buttons: [{ id: 'path:draw', icon: 'contour', label: 'tool.path' }] }],
+        groups: [{ label: 'group.paths', buttons: [{ id: 'path:draw', icon: 'contour', label: 'tool.path' }, { id: 'crossing:draw', icon: 'ramp', label: 'tool.crossing' }] }],
       },
       {
         // Details the rules scatter (E-94).

@@ -355,6 +355,19 @@ describe('player projection (fail-closed)', () => {
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
 
+  it('crossings reach the TV cut to what was explored, only with looks it knows (E-95)', () => {
+    const scene = createSampleScene();
+    scene.fog = { revealed: [rectPolygon(0, 0, 500, 400)], remembered: [] };
+    const bridge = { kind: 'bridge' as const, style: 'wood', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 900, y: 200, w: 70, d: 800 }] };
+    const odd = { ...bridge, style: 'x'.repeat(60) };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), crossings: [bridge, odd] });
+    expect(frame.map.crossings).toEqual([
+      { kind: 'bridge', style: 'wood', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 500, y: 200, w: 70, d: 400 }] },
+      { kind: 'bridge', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 500, y: 200, w: 70, d: 400 }] },
+    ]);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
   it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
     const scene = createSampleScene();
     expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();

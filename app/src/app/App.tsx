@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, startCrossingCommand, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -160,6 +160,8 @@ function Ribbon() {
     if (b.id === 'walls:draw') return tool === 'wall';
     if (b.id === 'wallline:draw') return tool === 'wall-line';
     if (b.id === 'opening:place') return tool === 'opening';
+    if (b.id === 'path:draw') return tool === 'path';
+    if (b.id === 'crossing:draw') return tool === 'crossing';
     if (b.id.startsWith('terrain:')) return flags.terrainTool === b.id.slice(8);
     if (b.id === 'toggle:quarter') return flags.quarter;
     if (b.id === 'toggle:heightLines') return flags.heightLines;
@@ -208,6 +210,7 @@ function Ribbon() {
       case 'terrain:source': return startSourceCommand();
       case 'terrain:waterBody': return startWaterBodyTool();
       case 'path:draw': return startPathCommand();
+      case 'crossing:draw': return startCrossingCommand();
       case 'detail:density': return startDetailCommand('density');
       case 'detail:reroll': return startDetailCommand('reroll');
       case 'detail:object': return startDetailCommand('object');

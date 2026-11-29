@@ -77,3 +77,7 @@ leaves, puddle).
 The five path pictures (E-95, DC-132a) were generated the same way on 2026-11-29: four strips (trail, track,
 cobblestone, boardwalk) seen from above, made seamless along their length offline by a cross-fade of their ends and
 scaled to 1024 × 256 WebP, and one flagstone on a plain white background, cut out offline.
+The seven crossing pictures (E-95, DC-132b) were generated the same way on 2026-11-29: six strips (stone and earth
+stairs, wood and stone bridge decks, a jetty, a ford) seen from above, made seamless along their length offline and
+scaled to 1024 × 256 WebP; the ladder on a plain white background (a second time, the first had numbers on it), cut
+out offline and made seamless the same way.

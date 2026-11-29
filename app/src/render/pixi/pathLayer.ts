@@ -25,7 +25,7 @@ export interface PathTextures {
 /** How ragged a kind's edges are (0 straight … 1 very). */
 const FRAY: Record<PathKind, number> = { trail: 1, track: 0.6, cobblestone: 0.12, flagstone: 0.5, boardwalk: 0 };
 
-const VERTEX = `in vec2 aPosition;
+export const VERTEX = `in vec2 aPosition;
 in vec2 aUV;
 out vec2 vUV;
 out vec2 vWorld;
@@ -48,7 +48,7 @@ float n(vec2 p) {
 }`;
 
 /** The path: its picture along it (u along, v across), its edges frayed by noise at the world place. */
-const BAND = `#version 300 es
+export const BAND = `#version 300 es
 precision highp float;
 in vec2 vUV;
 in vec2 vWorld;
@@ -56,13 +56,14 @@ out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform float uFray;
 uniform float uCell;
+uniform float uAlpha;
 ${NOISE}
 void main() {
   vec4 c = texture(uTexture, vUV);
   vec2 w = vWorld / uCell;
   float edge = min(vUV.y, 1.0 - vUV.y);
   float rag = (n(w * 2.5) * 0.65 + n(w * 7.0) * 0.35 - 0.5) * 0.35 * uFray;
-  float a = smoothstep(0.0, 0.04 + 0.12 * uFray, edge + rag) * c.a;
+  float a = smoothstep(0.0, 0.04 + 0.12 * uFray, edge + rag) * c.a * uAlpha;
   finalColor = vec4(c.rgb * a, a);
 }`;
 
@@ -108,7 +109,7 @@ void main() {
  * A band along `pts`: `scale` of their widths, u along (per `uLength` px of the distance along the
  * whole path, so a piece shows the picture where the whole path would), v across.
  */
-function band(pts: readonly PathPoint[], scale: number, uLength: number): Geometry | null {
+export function band(pts: readonly PathPoint[], scale: number, uLength: number): Geometry | null {
   if (pts.length < 2) return null;
   const pos: number[] = [];
   const uv: number[] = [];
@@ -216,7 +217,7 @@ export function createPathLayer(): PathLayer {
         }
         if (!strip) continue;
         const g = band(p.points, 1, uLength);
-        if (g) bands.addChild(mesh(g, BAND, strip, { uFray: { value: FRAY[p.kind], type: 'f32' }, uCell: { value: cell, type: 'f32' } }));
+        if (g) bands.addChild(mesh(g, BAND, strip, { uFray: { value: FRAY[p.kind], type: 'f32' }, uCell: { value: cell, type: 'f32' }, uAlpha: { value: 1, type: 'f32' } }));
       }
       // Plazas: cobbled where a cobbled road meets, else trodden earth (a track's ruts do not lie in a plaza).
       for (const pl of plazas) {

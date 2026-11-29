@@ -138,6 +138,7 @@ export type MapPath = z.infer<typeof pathSchema>;
 
 /** "Übergang" (A.4, A.5): not the stairs between storeys (E-44). */
 export const CROSSING_KINDS = ['stairs', 'ramp', 'ladder', 'bridge', 'jetty', 'ford'] as const;
+export type CrossingKind = (typeof CROSSING_KINDS)[number];
 
 /** A crossing stores intent, not geometry: it is fitted to the terrain on every derivation (Teil B §15). */
 export const crossingSchema = z.object({

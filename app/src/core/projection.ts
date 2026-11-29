@@ -22,7 +22,7 @@ import { clipWallLines, tvWallLines, type TvWallLine } from './build/wallLines';
 import { tvOpenings, type PlacedOpening } from './build/openings';
 import type { FloorChoice } from './build/floors';
 import { ROOM_FLOORS, WATER_KINDS, type WaterKind } from './build/terrainKeys';
-import { PATH_KINDS } from './build/intent';
+import { CROSSING_KINDS, PATH_KINDS } from './build/intent';
 import { clipPaths, type PathPoint } from './build/paths';
 
 export const FRAME_VERSION = 11;
@@ -149,6 +149,8 @@ export const StoreyFrameSchema = z.object({
     /** Paths (E-95): their pieces inside what was explored, outside undiscovered secret areas, sampled with their widths; plazas there; no ids. */
     paths: z.array(z.object({ kind: z.enum(PATH_KINDS), width: z.number().positive(), points: z.array(z.object({ x: z.number(), y: z.number(), w: z.number().positive(), d: z.number() })).max(20000) })).max(2000).default([]),
     plazas: z.array(z.object({ x: z.number(), y: z.number(), r: z.number().positive() })).max(500).default([]),
+    /** Crossings (E-95): their pieces inside what was explored, outside undiscovered secret areas, with kind and look; no ids. */
+    crossings: z.array(z.object({ kind: z.enum(CROSSING_KINDS), style: z.string().max(40).optional(), width: z.number().positive(), points: z.array(z.object({ x: z.number(), y: z.number(), w: z.number().positive(), d: z.number() })).max(50) })).max(1000).default([]),
     /** Cave mouths on cliffs (E-94): entrances to an underground that the players may know – not secret or found, explored, outside undiscovered secret areas; no ids. */
     caveMouths: z.array(z.object({ x: z.number(), y: z.number(), width: z.number().positive() })).max(200).default([]),
     /** Openings (E-92): those inside what the players explored, never a secret door not found, no ids. */
@@ -257,6 +259,8 @@ export interface ProjectionOptions {
   } | null;
   /** The paths sampled and their plazas (E-95), as the DM's side worked them out. */
   paths?: { paths: readonly { kind: (typeof PATH_KINDS)[number]; width: number; points: readonly PathPoint[] }[]; plazas: readonly { x: number; y: number; r: number }[] } | null;
+  /** The crossings fitted (E-95), as the DM's side worked them out. */
+  crossings?: readonly { kind: (typeof CROSSING_KINDS)[number]; style?: string; width: number; points: readonly PathPoint[] }[] | null;
   /** Entrances to undergrounds on the map itself (E-94): where a cave mouth would show, whether secret and found. */
   entrances?: readonly { x: number; y: number; width: number; secret: boolean; found: boolean }[] | null;
   /** The water bodies as the DM worked them out (E-93): points spread over each (map px), its level (none: flowing), the arrows for the flow in it. */
@@ -362,6 +366,25 @@ function tvPaths(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame['map'], '
   return out;
 }
 
+/** The crossing looks the TV knows (E-95): stairs and bridges by material, a ramp by its path's kind. */
+const CROSSING_STYLES: ReadonlySet<string> = new Set(['stone', 'earth', 'wood', ...PATH_KINDS]);
+
+const tvCrossingMemo = new WeakMap<object, { revealed: object; remembered: object; visible: object; locked: string; out: PlayerFrame['map']['crossings'] }>();
+
+/** Crossings as the TV may know them (E-95): cut to what was explored, outside undiscovered secret areas. */
+function tvCrossings(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['crossings'] {
+  const c = o.crossings;
+  if (!c?.length) return [];
+  const locked = [...scene.zones, ...scene.hidden.zones, ...scene.inactive.zones].filter((z) => z.secret && !z.discovered).flatMap((z) => z.shape);
+  const lockedKey = JSON.stringify(locked);
+  const known = tvCrossingMemo.get(c);
+  if (known && known.revealed === scene.fog.revealed && known.remembered === scene.fog.remembered && known.visible === o.visible && known.locked === lockedKey) return known.out;
+  // Only looks the TV draws: anything else from a file would only make the frame invalid.
+  const out = clipPaths(c, openArea(scene.fog, o.visible), locked).slice(0, 1000).map((x) => ({ kind: x.kind, ...(x.style && CROSSING_STYLES.has(x.style) ? { style: x.style } : {}), width: x.width, points: x.points.slice(0, 50) }));
+  tvCrossingMemo.set(c, { revealed: scene.fog.revealed, remembered: scene.fog.remembered, visible: o.visible, locked: lockedKey, out });
+  return out;
+}
+
 /** Cave mouths the TV may know (E-94): of entrances not secret or found, whose middle was explored, outside undiscovered secret areas. */
 function tvCaveMouths(scene: Scene, o: ProjectionOptions): PlayerFrame['map']['caveMouths'] {
   if (!o.entrances?.length) return [];
@@ -445,6 +468,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       water: tvWater(scene, o),
       caveMouths: tvCaveMouths(scene, o),
       ...tvPaths(scene, o),
+      crossings: tvCrossings(scene, o),
       scatterAreas: tvScatterAreas(scene, o),
       scatterOverrides: tvScatterOverrides(scene, o),
       raster: o.raster ? { stepFt: o.raster.stepFt, palette: [...o.raster.palette], perspective: o.raster.perspective, erosion: o.raster.erosion, lightAngle: o.raster.lightAngle, rockGround: o.raster.rockGround, rockVoid: o.raster.rockVoid, rockLook: o.raster.rockLook, blocks: { ...o.raster.blocks } } : null,

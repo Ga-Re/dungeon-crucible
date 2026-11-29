@@ -1621,6 +1621,20 @@ Branch: `feature/procedural-forge-phase-0`.
   werden ausgedünnt; das Zuschneiden ist zwischengespeichert und sucht Kanten über ein Raster. Liegt ein Weg im Fels,
   verdeckt ihn der Fels. Geprüft: 1065 Tests, Build mit Tisch-Bundle-Prüfung, 33 Bildvergleiche (neu: Wege, Wege nah),
   echte App. Bohlenweg als durchgehendes Band (DM 2026-11-29, Nachtrag E-95). **Abgenommen vom DM (2026-11-29).**
+  ◐ b) **Übergänge**: Werkzeug „Übergang“ in WEGE (von Ende zu Ende ziehen; Art automatisch oder fest, Breite) und
+  Vorschläge aus Wegen: kreuzt ein Weg eine Klippe oder Wasser, zeigt der Editor dort einen gestrichelten Ghost mit der
+  Art, ein Klick übernimmt ihn (`crossings` mit `path`, Art auto); er folgt seinem Weg, solange er in 2 Feldern bleibt.
+  Typwahl: Klippe → Treppe (Stein; Erde am Trampelpfad), Feldweg über eine Stufe → Rampe, schmaler als ½ Feld → Leiter;
+  Wasser bis 1,5 ft tief, ruhig und höchstens 4 Felder breit → Furt (ein Bach ja, ein Fluss nicht), sonst Brücke (Stein an Kopfstein und Steinplatten, sonst Holz); endet oder beginnt
+  der Weg im Wasser → Steg. Treppen reichen vom Fuß des Klippenbands bis knapp über die Kante. Treppen und Rampen öffnen die
+  Einweg-Sichtwand der Klippe auf ihrer Breite, Leitern nicht. Gestreuter Kleinkram hält Abstand. Bilder: sieben
+  Higgsfield-Bänder (Stein- und Erdtreppe, Leiter, Holz- und Steinbrücke, Steg, Furt), die Rampe im Bild ihres Wegs;
+  Brücken, Stege und Leitern werfen einen weichen Schatten, die Furt ist halb durchsichtig. TV: Übergänge zugeschnitten
+  aufs Erkundete, außerhalb unentdeckter geheimer Bereiche, ohne IDs (Frame `crossings`). Nach dem Review: Steg auch, wenn ein Weg weit
+  draußen im Wasser beginnt; ein Übergang ohne Länge (aus einer Datei) öffnet keine Sicht und fängt keine Klicks; der TV
+  bekommt nur Stile, die er kennt. Geprüft: 1075 Tests, Build mit
+  Tisch-Bundle-Prüfung, 35 Bildvergleiche (neu: Übergänge, Übergänge nah), echte App (Vorschläge per Mausklick
+  übernommen). Offen: Abnahme per Vergleichsbild, Bench in 4K, PR.
 - **DC-133 Bearbeitung** (E-58, E-65, E-68): Auswahl, Kopieren und Einfügen der Absicht, Raster-Patches je Ebene,
   Asset-Sidecar v4, Dateiart `prefab`, Stempel, Verlauf-Panel.
 - **DC-134 Stimmung und Klang** (E-71, E-72): Sonnenhöhe, Tageszeit, Jahreszeit, Wetter, Dunst, Wolken, Nacht;

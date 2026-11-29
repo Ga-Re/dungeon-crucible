@@ -10,7 +10,7 @@
  */
 import { EMPTY_LEVEL_FOG } from './fogModel';
 import type { LevelFog, Polygon } from './poly/types';
-import { DEFAULT_TABLE, type HiddenElements, type MapAssetPlacement, type Scene, type Zone } from './scene';
+import { DEFAULT_TABLE, type HiddenElements, type LegacyElements, type MapAssetPlacement, type Scene, type Zone } from './scene';
 import { diffElements, resolveElements, type MapElements, type SceneLayer } from './mapLayers';
 import { MAP_VERSION, SCENE_VERSION, SCHEMA_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride } from './sidecar';
 
@@ -111,18 +111,19 @@ export function resetToStart(ov: SceneOverride): SceneOverride {
 }
 
 /** The map elements of a view, shown and hidden, without state (door open, light on, discovered). */
-export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights' | 'sounds'> & Partial<Pick<Scene, 'hidden'>>): MapElements {
-  // Shown and hidden: both are elements of the map.
+export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights' | 'sounds'> & Partial<Pick<Scene, 'hidden' | 'legacy'>>): MapElements {
+  // Shown and hidden: both are elements of the map; those kept aside go back as they were read.
+  const kept = view.legacy;
   const parts = [view, view.hidden].filter((x): x is Pick<Scene, 'walls' | 'zones' | 'lights' | 'sounds'> => !!x);
   const walls = parts.flatMap((p) => p.walls);
   const zones = parts.flatMap((p) => p.zones);
   const lights = parts.flatMap((p) => p.lights);
   const sounds = parts.flatMap((p) => p.sounds);
   return {
-    walls: walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })),
-    zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}) })),
-    lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color })),
-    sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade })),
+    walls: [...walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })), ...structuredClone(kept?.walls ?? [])],
+    zones: [...zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}) })), ...structuredClone(kept?.zones ?? [])],
+    lights: [...lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color })), ...structuredClone(kept?.lights ?? [])],
+    sounds: [...sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade })), ...structuredClone(kept?.sounds ?? [])],
   };
 }
 
@@ -167,9 +168,8 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
     walls: elements.walls,
     zones: elements.zones,
     pois: m.pois.map((p) => ({ ...p })),
-    // Placed assets and prefabs are edited in the Map Forge only; a scene's view may leave some out.
-    assets: (fromView ? m.assets : previous.assets).map((a) => ({ ...a })),
-    ...((fromView ? m.prefabs : previous.prefabs)?.length ? { prefabs: structuredClone((fromView ? m.prefabs : previous.prefabs)!) } : {}),
+    // Placed assets are edited in the Map Forge only; a scene's view may leave some out.
+    assets: (fromView ? [...m.assets, ...(scene.legacy?.assets ?? [])] : previous.assets).map((a) => ({ ...a })),
     lights: elements.lights,
     sounds: elements.sounds,
     ambient: scene.ambient,
@@ -185,7 +185,7 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
  * of `previous` that belong to nothing the app shows (openings and derived sounds of files from before
  * E-99) are kept as they were.
  */
-export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: string, combat: { round: number; turn: number }, map: Pick<MapSidecar, 'walls' | 'zones' | 'lights' | 'sounds' | 'assets'>, previous?: SceneLayer & { hidden?: string[]; doors?: Record<string, boolean>; soundLevels?: Record<string, number> }): SceneOverride {
+export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: string, combat: { round: number; turn: number }, map: Pick<MapSidecar, 'walls' | 'zones' | 'lights' | 'sounds' | 'assets'>, previous?: SceneLayer & { hidden?: string[]; doors?: Record<string, boolean>; lights?: Record<string, boolean>; discoveredZones?: string[]; soundLevels?: Record<string, number> }): SceneOverride {
   const base = elementsFromSidecar(map);
   const current = elementsFromScene(scene);
   const layer = diffElements(base, current, previous);
@@ -196,7 +196,9 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
   const mapAssets = new Set(map.assets.map((a) => a.id));
   const own = [...scene.ownAssets, ...off.filter((a) => !mapAssets.has(a.id))];
   const all = <K extends 'walls' | 'zones' | 'lights' | 'sounds'>(k: K) => [...scene[k], ...scene.hidden[k]] as Scene[K];
-  const orphanedHidden = (previous?.hidden ?? []).filter((id) => !known.has(id));
+  // Hidden ids of elements kept aside stay as well.
+  const aside = new Set(legacyIds(scene));
+  const orphanedHidden = (previous?.hidden ?? []).filter((id) => !known.has(id) || aside.has(id));
   // Door and interior states of placements that are gone are left out (E-29).
   const placements = new Set([...map.assets.map((a) => a.id), ...own.map((a) => a.id)]);
   const ofPlacement = (key: string) => placements.has(key.replace(/:(door|in\d+)$/, ''));
@@ -205,8 +207,13 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
   // Kept from the file: doors of no wall here and not of an asset (those of placements gone go on purpose), levels of no source here.
   const wallIds = new Set(all('walls').map((w) => w.id));
   const keptDoors = Object.fromEntries(Object.entries(previous?.doors ?? {}).filter(([k]) => !wallIds.has(k) && !/:(door|in\d+)$/.test(k)));
+  const lightIds = new Set(all('lights').map((l) => l.id));
+  const keptLights = Object.fromEntries(Object.entries(previous?.lights ?? {}).filter(([k]) => !lightIds.has(k) && !k.endsWith(':light')));
+  const keptDiscovered = (previous?.discoveredZones ?? []).filter((id) => aside.has(id));
   const soundIds = new Set(all('sounds').map((x) => x.id));
-  const keptLevels = Object.fromEntries(Object.entries(previous?.soundLevels ?? {}).filter(([k]) => !soundIds.has(k)));
+  const keptLevels = Object.fromEntries(Object.entries(previous?.soundLevels ?? {}).filter(([k]) => !soundIds.has(k) && !k.endsWith(':sound')));
+  // Levels of assets' sounds (E-96) of placements still there.
+  const assetLevels = Object.fromEntries(Object.entries(scene.assetSoundLevels ?? {}).filter(([k]) => placements.has(k.slice(0, -':sound'.length))));
   return {
     kind: 'scene',
     schemaVersion: SCENE_VERSION,
@@ -215,18 +222,18 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     fog: copyFog(scene.fog),
     ...(scene.fogEffect ? { fogEffect: { ...scene.fogEffect } } : {}),
     doors: { ...keptDoors, ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors },
-    lights: { ...Object.fromEntries(all('lights').map((l) => [l.id, l.on])), ...scene.assetLightsOn },
-    discoveredZones: all('zones').filter((z) => z.secret && z.discovered).map((z) => z.id),
+    lights: { ...keptLights, ...Object.fromEntries(all('lights').map((l) => [l.id, l.on])), ...scene.assetLightsOn },
+    discoveredZones: [...all('zones').filter((z) => z.secret && z.discovered).map((z) => z.id), ...keptDiscovered],
     hidden: [...hiddenIds(scene.hidden), ...orphanedHidden],
-    assets: own.map((a) => ({ ...a })),
+    assets: [...own, ...(scene.legacy?.ownAssets ?? [])].map((a) => ({ ...a })),
     effects: { ...scene.effectsOn },
     interiors,
-    tokens: scene.tokens.map((t) => ({ ...t, conditions: [...t.conditions] })),
+    tokens: [...scene.tokens, ...(scene.legacy?.tokens ?? [])].map((t) => ({ ...t, conditions: [...t.conditions] })),
     templates: scene.templates.map((t) => ({ ...t })),
     combat: { ...combat },
     ambience: [],
     ...copyAmbientSound(scene.ambientOverride),
-    soundLevels: { ...keptLevels, ...Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])) },
+    soundLevels: { ...keptLevels, ...assetLevels, ...Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])) },
     overrides: layer.overrides,
     added: layer.added,
   };
@@ -263,7 +270,9 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
   // The start's own sound everywhere, not the play state's (E-37).
   const state = st ? { ...override!, ...st, ambientSound: st.ambientSound, soundLevels: st.soundLevels ?? {}, templates: [], fogEffect: undefined } : override;
   const discovered = new Set(state?.discoveredZones ?? []);
-  const elements = onMap ? elementsFromSidecar(map) : resolveElements(elementsFromSidecar(map), layerOf(override)).elements;
+  const all = onMap ? elementsFromSidecar(map) : resolveElements(elementsFromSidecar(map), layerOf(override)).elements;
+  // What lies on a storey or layer (files from before E-99) is kept aside, never shown.
+  const elements = { walls: all.walls.filter(inUse), zones: all.zones.filter(inUse), lights: all.lights.filter(inUse), sounds: all.sounds.filter(inUse) };
   const zones: Zone[] = elements.zones.map((z) => ({ ...z, shape: copyShape(z.shape), discovered: !z.secret || (!onMap && discovered.has(z.id)) }));
   const startFog = map.startFog ? copyFog(map.startFog) : EMPTY_LEVEL_FOG;
   const fog: LevelFog = onMap || !state ? startFog : copyFog(state.fog);
@@ -274,9 +283,20 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
   const lights = elements.lights.map((l) => ({ ...l, on: lightsOn[l.id] ?? true }));
   const levels = onMap ? {} : (state?.soundLevels ?? {});
   const sounds = elements.sounds.map((x) => (levels[x.id] === undefined ? { ...x } : { ...x, level: levels[x.id] }));
+  const assetSoundLevels = Object.fromEntries(Object.entries(levels).filter(([k]) => k.endsWith(':sound')));
   const shown = <T extends { id: string }>(xs: T[]) => xs.filter((x) => !hide.has(x.id));
   const hiddenOf = <T extends { id: string }>(xs: T[]) => xs.filter((x) => hide.has(x.id));
-  const ownAssets = onMap ? [] : (state?.assets ?? []).map((a) => ({ ...a }));
+  const ownAssets = onMap ? [] : (state?.assets ?? []).filter(inUse).map((a) => ({ ...a }));
+  const mapAssets = map.assets.filter(inUse).map((a) => ({ ...a }));
+  const legacy: LegacyElements = {
+    walls: all.walls.filter((x) => !inUse(x)),
+    zones: all.zones.filter((x) => !inUse(x)),
+    lights: all.lights.filter((x) => !inUse(x)),
+    sounds: all.sounds.filter((x) => !inUse(x)),
+    assets: map.assets.filter((x) => !inUse(x)).map((a) => ({ ...a })),
+    ownAssets: onMap ? [] : (state?.assets ?? []).filter((x) => !inUse(x)).map((a) => ({ ...a })),
+    tokens: onMap ? [] : (state?.tokens ?? []).filter((x) => !inUse(x)).map((t) => ({ ...t, conditions: [...t.conditions] })),
+  };
   // Asset lights are stored with the map lights, by `<placement>:light`.
   const assetLightsOn = Object.fromEntries(Object.entries(lightsOn).filter(([id]) => id.endsWith(':light')));
   // Likewise doors of assets with the map doors, by `<placement>:door` and `<placement>:in<n>` (E-29).
@@ -296,8 +316,7 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
       region: map.biome,
       mapType: map.mapType,
       pois: map.pois.map((p) => ({ ...p })),
-      assets: shown(map.assets.map((a) => ({ ...a }))),
-      ...(map.prefabs?.length ? { prefabs: structuredClone(map.prefabs) } : {}),
+      assets: shown(mapAssets),
       ...(map.ambientSound ? { ambientSound: { ...map.ambientSound } } : {}),
       ...(map.transition ? { transition: { ...map.transition } } : {}),
     },
@@ -306,20 +325,33 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     lights: shown(lights),
     sounds: shown(sounds),
     interiorsOn: onMap ? {} : { ...(state?.interiors ?? {}) },
-    hidden: { walls: hiddenOf(walls), zones: hiddenOf(zones), lights: hiddenOf(lights), sounds: hiddenOf(sounds), assets: hiddenOf([...map.assets.map((a) => ({ ...a })), ...ownAssets]) },
+    hidden: { walls: hiddenOf(walls), zones: hiddenOf(zones), lights: hiddenOf(lights), sounds: hiddenOf(sounds), assets: hiddenOf([...mapAssets, ...ownAssets]) },
+    ...(Object.values(legacy).some((xs) => xs.length) ? { legacy } : {}),
     ownAssets: shown(ownAssets),
+    ...(Object.keys(assetSoundLevels).length ? { assetSoundLevels } : {}),
     assetLightsOn,
     assetDoorsOpen,
     effectsOn: onMap ? {} : { ...(state?.effects ?? {}) },
     ...(onMap || state?.ambientSound === undefined ? {} : { ambientOverride: copyAmbientSound(state.ambientSound).ambientSound }),
     ambient: map.ambient,
-    tokens: onMap ? [] : (state?.tokens ?? []).map((t) => ({ ...t, conditions: [...t.conditions] })),
+    tokens: onMap ? [] : (state?.tokens ?? []).filter(inUse).map((t) => ({ ...t, conditions: [...t.conditions] })),
     templates: onMap ? [] : (state?.templates ?? []).map((t) => ({ ...t })),
     pings: [],
     fog,
     fogEffect: !onMap && state?.fogEffect ? { ...state.fogEffect } : null,
     table: { ...DEFAULT_TABLE, centerX: map.widthPx / 2, centerY: map.heightPx / 2, ...table },
   };
+}
+
+/** Whether an element or figure counts: not on a storey or layer of a file from before E-99. */
+function inUse(x: { layer?: string | undefined; storey?: string | undefined }): boolean {
+  return !x.layer && !x.storey;
+}
+
+/** The ids of what a view keeps aside (E-99). */
+export function legacyIds(scene: Pick<Scene, 'legacy'>): string[] {
+  const l = scene.legacy;
+  return l ? [...l.walls, ...l.zones, ...l.lights, ...l.sounds, ...l.assets, ...l.ownAssets, ...l.tokens].map((x) => x.id) : [];
 }
 
 /**

@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
-import { prefabPlacementSchema } from './prefab';
 
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
@@ -36,11 +35,13 @@ export const GridSchema = z.object({
   feetPerCell: z.number().positive(),
 });
 
+/** Map elements as built in the Map Forge (`open` of doors is scene state, kept only for old files). */
 /**
- * Map elements as built in the Map Forge (`open` of doors is scene state, kept only for old files).
- * Layers (E-28) and storeys (E-40) are gone (E-99): their fields stay in old files, unread.
+ * The layer (E-28) or storey (E-40) of an element or figure in a file from before E-99. Both are
+ * gone: such elements are kept aside – never shown, never on the TV – and written back unchanged.
  */
-export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional() });
+const legacyRef = z.string().optional();
+export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional(), layer: legacyRef, storey: legacyRef });
 /** An area (DC-013): polygons with holes in map pixels, possibly several parts; secret or not. */
 export const mapAreaSchema = z.object({
   id,
@@ -49,8 +50,10 @@ export const mapAreaSchema = z.object({
   secret: z.boolean().default(false),
   color,
   biome: biome.optional(),
+  layer: legacyRef,
+  storey: legacyRef,
 });
-export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color });
+export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, layer: legacyRef, storey: legacyRef });
 
 /** A sound: a library audio file (relative to the root folder) or a built-in one (`builtin:<key>`). */
 const soundRef = z.string().min(1);
@@ -58,7 +61,7 @@ const soundRef = z.string().min(1);
  * A sound source on the map (E-37, DC-104): heard within `radiusFt` of a player character,
  * quieter towards the edge when `fade`. Plays only in the Orchestrator, never on the TV.
  */
-export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true) });
+export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true), layer: legacyRef, storey: legacyRef });
 /** How the TV changes to a scene on this map (DC-105, E-38): fade, through black or a hard cut, and how long. */
 export const transitionSchema = z.object({ kind: z.enum(['fade', 'black', 'cut']), seconds: z.number().min(0).max(10) });
 /** A map's sound everywhere (E-37): wind, a snowstorm. */
@@ -88,7 +91,7 @@ export type InteriorTrigger = z.infer<typeof interiorTriggerSchema>;
  * An asset placed on a map or in a scene (DC-041, DC-110): its file, centre, turn and scale; a
  * house may trigger its interior differently from its asset (E-29).
  */
-export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
+export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional(), layer: legacyRef, storey: legacyRef });
 
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
@@ -122,8 +125,6 @@ export const MapSidecarSchema = z.object({
   /** Dark (darkvision and light matter) or lit (daylight: line of sight is enough). */
   ambient: z.enum(['dark', 'lit']).default('dark'),
   assets: z.array(placementSchema).default([]),
-  /** Prefabs placed as linked instances (E-96). */
-  prefabs: z.array(prefabPlacementSchema).optional(),
 });
 export type MapSidecar = z.infer<typeof MapSidecarSchema>;
 
@@ -277,6 +278,7 @@ export function creatureIdFromName(name: string): string {
 
 const tokenSchema = z.object({
   id,
+  storey: legacyRef,
   name: z.string(),
   label: z.string().max(4),
   kind: z.enum(['pc', 'npc', 'monster']),

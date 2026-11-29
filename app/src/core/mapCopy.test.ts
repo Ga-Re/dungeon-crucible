@@ -13,28 +13,25 @@ const map = MapSidecarSchema.parse({
   sounds: [{ id: 'brook', sound: 'library/brook.ogg', x: 2, y: 2, radiusFt: 20, volume: 0.5 }],
   ambientSound: { sound: 'builtin:wind', volume: 0.3 },
   assets: [{ id: 'a1', assetPath: 'library/barrel.png', x: 5, y: 5 }],
-  prefabs: [{ id: 'pf1', prefab: 'library/camp.prefab.json', x: 0, y: 0 }],
   startFog: { revealed: [{ outer: [[0, 0], [1, 0], [1, 1]], holes: [] }], remembered: [] },
 });
 let n = 0;
 const fresh = (prefix: string) => `${prefix}-n${++n}`;
 
 describe('duplicating a map', () => {
-  it('"only the map": picture, grid, type, tags, landscape – no walls, areas, lights, assets, prefabs, start fog', () => {
+  it('"only the map": picture, grid, type, tags, landscape – no walls, areas, lights, assets, start fog', () => {
     const c = duplicateMap(map, 'Camp (copy)', false, fresh);
     expect(c).toMatchObject({ name: 'Camp (copy)', resource: 'library/camp.png', grid: { cellWidth: 100 }, tags: ['woods'], biome: 'Forest', mapType: 'region', walls: [], zones: [], lights: [], sounds: [], assets: [] });
     expect(c.startFog).toBeUndefined();
-    expect(c.prefabs).toBeUndefined();
     // The map's sound belongs to its look, like the fog's (E-37).
     expect(c.ambientSound).toEqual({ sound: 'builtin:wind', volume: 0.3 });
   });
 
   it('"with everything": all of it under new ids, references between them following', () => {
     const c = duplicateMap(map, 'Camp 2', true, fresh);
-    const ids = [...c.walls, ...c.zones, ...c.lights, ...c.sounds, ...c.assets, ...c.prefabs!].map((x) => x.id);
-    expect(ids.some((id) => ['w1', 'tent', 'lamp', 'brook', 'a1', 'pf1'].includes(id))).toBe(false);
+    const ids = [...c.walls, ...c.zones, ...c.lights, ...c.sounds, ...c.assets].map((x) => x.id);
+    expect(ids.some((id) => ['w1', 'tent', 'lamp', 'brook', 'a1'].includes(id))).toBe(false);
     expect(c.sounds[0]).toMatchObject({ sound: 'library/brook.ogg' });
-    expect(c.prefabs![0]).toMatchObject({ prefab: 'library/camp.prefab.json' });
     expect(c.startFog!.revealed).toHaveLength(1);
     // The original is untouched.
     expect(map.walls[0].id).toBe('w1');

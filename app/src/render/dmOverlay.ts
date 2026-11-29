@@ -47,8 +47,6 @@ export interface OverlayState {
   areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null } | null;
   /** Outline of a fog tool's shape while drawing. */
   fogDraft: { polygon: Polygon | null; path: Point[]; mode: 'reveal' | 'hide' } | null;
-  /** Prefab instances (E-96): every one faint (linked), the selected one, where placing would put one. */
-  prefabs?: readonly { outline: readonly Polygon[]; kind: 'instance' | 'selected' | 'ghost' }[];
   /** "Auswahl" and "Einfügen" (E-96): the area selected, the copy's ghost at the pointer, an area being drawn. */
   selection?: { shape: readonly Polygon[]; ghost: { outline: readonly Point[][]; lines: readonly Point[][] } | null; draft: readonly Point[] | null } | null;
 }
@@ -334,7 +332,6 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     label(g, `${ft} ft`, b.x + 14 * px, b.y - 14 * px, px);
     g.restore();
   }
-  if (o.prefabs?.length) drawPrefabs(g, o.prefabs, px);
   if (o.selection) drawSelection(g, o.selection, px);
   if (o.brush) {
     g.strokeStyle = 'rgba(226,160,60,.9)';
@@ -644,38 +641,6 @@ function drawPlacement(g: CanvasRenderingContext2D, a: { fp: Footprint; name: st
     g.font = `600 ${12 * px}px 'Barlow Semi Condensed', sans-serif`;
     g.textAlign = 'center';
     g.fillText(a.name, 0, 4 * px);
-  }
-  g.restore();
-}
-
-/** Outlines of prefab instances: faint dots for each (it is linked), the selected one solid, a placing preview dashed. */
-function drawPrefabs(g: CanvasRenderingContext2D, marks: NonNullable<OverlayState['prefabs']>, px: number): void {
-  g.save();
-  for (const m of marks) {
-    for (const poly of m.outline) {
-      g.beginPath();
-      poly.outer.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.closePath();
-      if (m.kind === 'instance') {
-        g.lineWidth = 1 * px;
-        g.setLineDash([2 * px, 4 * px]);
-        g.strokeStyle = 'rgba(226,160,60,.55)';
-        g.stroke();
-        continue;
-      }
-      g.lineWidth = 2 * px;
-      g.setLineDash(m.kind === 'ghost' ? [6 * px, 4 * px] : []);
-      g.strokeStyle = 'rgba(20,24,30,.8)';
-      g.lineWidth = 3.5 * px;
-      g.stroke();
-      g.lineWidth = 2 * px;
-      g.strokeStyle = 'rgba(226,160,60,.95)';
-      g.stroke();
-      if (m.kind === 'ghost') {
-        g.fillStyle = 'rgba(226,160,60,.12)';
-        g.fill();
-      }
-    }
   }
   g.restore();
 }

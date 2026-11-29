@@ -9,7 +9,8 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { previewSound } from '../app/mapSound';
-import { removeSound, selectSound, setMapSoundsMuted, setSceneAmbientSound, setSoundLevel, setSoundPlaying, updateSound, useStore } from '../app/store';
+import { assetSoundsOf, removeSound, selectSound, setAssetSoundLevel, setMapSoundsMuted, setSceneAmbientSound, setSoundLevel, setSoundPlaying, updateSound, useStore } from '../app/store';
+import { allPlacements } from '../core/persistence';
 import type { SoundSource } from '../core/scene';
 import { refreshVault } from '../app/vault';
 
@@ -152,6 +153,46 @@ export function MapSoundPanel() {
       {shown.length + off.length === 0 && <p className="hint">{t('sound.noSources')}</p>}
       {shown.map((x) => <SourceRow key={x.id} source={x} on />)}
       {off.map((x) => <SourceRow key={x.id} source={x} on={false} />)}
+      <AssetSounds />
+    </div>
+  );
+}
+
+/** The sounds placed assets make (E-96), each at this scene's level or silent. */
+function AssetSounds() {
+  const { t } = useI18n();
+  const scene = useStore((st) => st.scene);
+  const info = useStore((st) => st.assetInfo);
+  const sources = assetSoundsOf(scene);
+  if (!sources.length) return null;
+  const placements = new Map(allPlacements(scene).map((a) => [`${a.id}:sound`, a]));
+  return (
+    <>
+      <div className="sec">{t('sound.assetSounds')}</div>
+      {sources.map((x) => {
+        const a = placements.get(x.id);
+        return <AssetSoundRow key={x.id} source={x} name={(a && info[a.assetPath]?.name) ?? t('panel.asset')} />;
+      })}
+    </>
+  );
+}
+
+function AssetSoundRow({ source, name }: { source: SoundSource; name: string }) {
+  const { t } = useI18n();
+  const volume = source.level ?? source.volume;
+  const silent = source.level === 0;
+  const [vol, setVol] = useState(Math.round(volume * 100));
+  useEffect(() => setVol(Math.round(volume * 100)), [volume]);
+  const commit = () => {
+    if (vol !== Math.round(volume * 100)) setAssetSoundLevel(source.id, vol / 100);
+  };
+  return (
+    <div className="amb">
+      <button className={`play ${silent ? '' : 'on'}`} title={t(silent ? 'sound.switchOn' : 'sound.switchOff')} aria-label={`${t(silent ? 'sound.switchOn' : 'sound.switchOff')}: ${name}`} aria-pressed={!silent} onClick={() => setAssetSoundLevel(source.id, silent ? null : 0)}>
+        <Icon name={silent ? 'play' : 'pause'} />
+      </button>
+      <span className="nm">{name}</span>
+      <input type="range" min={0} max={100} value={vol} disabled={silent} aria-label={`${name}: ${t('sound.volume')}`} onChange={(e) => setVol(Number(e.target.value))} onMouseUp={commit} onTouchEnd={commit} onKeyUp={commit} onBlur={commit} />
     </div>
   );
 }

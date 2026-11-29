@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, startSavePrefab, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -198,7 +198,6 @@ function Ribbon() {
       case 'edit:copy': return void copySelection();
       case 'edit:cut': return void cutSelection();
       case 'edit:paste': return void startPasteCommand();
-      case 'edit:savePrefab': return void startSavePrefab();
       case 'grid:calibrate': return startCalibration();
       case 'vault:import': return void importVaultAssets();
       case 'vault:pack': return void startPackImport();

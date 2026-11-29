@@ -2,7 +2,7 @@
  * Duplicating a map (E-32, DC-118): a copy is its own map file `library/<name>.map.json` on the
  * same picture. "Only the map" takes the picture, grid, type, tags and landscape (and the fog's
  * look and the map's sound); "with everything" also walls, areas, lights, sound sources, assets,
- * prefabs, points and the start fog – all under new ids. Pure.
+ * points and the start fog – all under new ids. Pure.
  */
 import { slugId } from './documents';
 import type { MapSidecar } from './sidecar';
@@ -20,7 +20,7 @@ export function duplicateMap(map: MapSidecar, name: string, withContent: boolean
   const copy = structuredClone(map);
   copy.name = name;
   if (!withContent) {
-    const { startFog: _f, prefabs: _pf, ...rest } = copy;
+    const { startFog: _f, ...rest } = copy;
     return { ...rest, walls: [], zones: [], lights: [], sounds: [], assets: [], pois: [] };
   }
   const renew = <T extends { id: string }>(xs: T[], prefix: string) => xs.map((x) => ({ ...x, id: fresh(prefix) }));
@@ -30,6 +30,5 @@ export function duplicateMap(map: MapSidecar, name: string, withContent: boolean
   copy.sounds = renew(copy.sounds, 'sound');
   copy.assets = renew(copy.assets, 'asset');
   copy.pois = renew(copy.pois, 'poi');
-  if (copy.prefabs) copy.prefabs = renew(copy.prefabs, 'prefab');
   return copy;
 }

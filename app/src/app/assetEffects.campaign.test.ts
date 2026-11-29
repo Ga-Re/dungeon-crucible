@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { applyFogArea, beginStamp, endStamp, moveStamp, setPlacing, startPlacing, stopPlacing, undo, updatePasteCommand, assetSoundsOf, copySelection, fogAll, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, type AssetInfo } from './store';
+import { applyFogArea, setAssetSoundLevel, beginStamp, endStamp, moveStamp, setPlacing, startPlacing, stopPlacing, undo, updatePasteCommand, assetSoundsOf, copySelection, fogAll, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, type AssetInfo } from './store';
 import { mapSidecarFromScene } from '../core/persistence';
 import { createSampleScene } from '../sample/crypt';
 import { rectPolygon } from '../core/fogModel';
@@ -63,6 +63,14 @@ describe('placed assets with Asset-Sidecar v4 (E-96)', () => {
     expect(f.assets).toHaveLength(1);
     expect(Math.abs(f.assets[0]!.tint!.hue)).toBeLessThanOrEqual(8);
     expect(JSON.stringify(f)).not.toContain('builtin:fire');
+    // Its level in this scene: silenced, kept in the scene file, given back.
+    const id = assetSoundsOf(state.scene)[0]!.id;
+    setAssetSoundLevel(id, 0);
+    expect(assetSoundsOf(state.scene)[0]!.level).toBe(0);
+    await saveCampaign();
+    expect(JSON.parse(files.get(`campaigns/c/${state.scenePath}`)!).soundLevels).toEqual({ [id]: 0 });
+    setAssetSoundLevel(id, null);
+    expect(assetSoundsOf(state.scene)[0]!.level).toBeUndefined();
   });
 
   it('the Stempel: dragging places one every spacing along the stroke; one step of undo', async () => {

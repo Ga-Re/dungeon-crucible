@@ -3,9 +3,8 @@ import type { Point, Segment } from './geometry';
 import type { GridConfig, DisplaySpec } from './grid';
 import type { FogEffect, LevelFog, Polygon } from './poly/types';
 import type { Condition } from './rules/rules2024';
-import type { InteriorTrigger } from './sidecar';
+import type { InteriorTrigger, MapSidecar, SceneOverride } from './sidecar';
 import type { Transition } from './transition';
-import type { PrefabPlacement } from './prefab';
 
 /** A cliff or gallery is one way: one sees down from its upper side, not up from below (DC-014). */
 export type WallKind = 'wall' | 'door' | 'secret-door' | 'window' | 'cliff';
@@ -159,8 +158,6 @@ export interface MapInfo {
   ambientSound?: { sound: string; volume: number };
   /** How the TV changes to a scene on this map (E-38); none: the default fade. */
   transition?: Transition;
-  /** Prefabs placed as linked instances (E-96). */
-  prefabs?: PrefabPlacement[];
 }
 
 export type MapType = 'dungeon' | 'building' | 'region' | 'world' | 'arena';
@@ -202,12 +199,31 @@ export function noHidden(): HiddenElements {
   return { walls: [], zones: [], lights: [], sounds: [], assets: [] };
 }
 
+/**
+ * Elements and figures of a file from before E-99 on a storey or layer: kept aside as read – never
+ * shown, never on the TV, never sight or sound – and written back unchanged.
+ */
+export interface LegacyElements {
+  walls: MapSidecar['walls'];
+  zones: MapSidecar['zones'];
+  lights: MapSidecar['lights'];
+  sounds: MapSidecar['sounds'];
+  /** The map's placed assets, and the scene's own. */
+  assets: MapSidecar['assets'];
+  ownAssets: SceneOverride['assets'];
+  tokens: SceneOverride['tokens'];
+}
+
 export interface Scene {
   map: MapInfo;
   walls: Wall[];
   zones: Zone[];
   /** Map elements this scene hides (none in the Map Forge). */
   hidden: HiddenElements;
+  /** What lies on a storey or layer in files from before E-99; none: nothing. */
+  legacy?: LegacyElements;
+  /** Levels of placed assets' sounds in this scene (E-96), by `<placement>:sound`; 0: silent. Not listed: the asset's. */
+  assetSoundLevels?: Record<string, number>;
   /** Assets placed in this scene only (DC-110); none in the Map Forge. */
   ownAssets: MapAssetPlacement[];
   /** Lights of placed assets by light id (`<placement>:light`) → on. Not listed: on. */

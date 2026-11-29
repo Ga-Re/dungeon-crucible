@@ -1,8 +1,7 @@
 /**
  * The Map Forge's "Assets" panel (E-27, DC-041): the library's placeable assets – recently used
  * first, searchable, by kind – to drag onto the map. New files can be imported right here. Sounds
- * become sound sources (E-37); the built-in ones are offered too, so it works without files. The
- * library's prefabs (E-96) are placed from here as well.
+ * become sound sources (E-37); the built-in ones are offered too, so it works without files.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { filterAssets } from '../core/assets';
@@ -43,9 +42,6 @@ export function AssetPicker() {
   const soundName = useSoundName();
   // The built-in sounds, found by their name like the library's.
   const q = query.trim().toLowerCase();
-  // The library's prefabs (E-96), found by name.
-  const prefabs = useStore((s) => s.prefabs);
-  const prefabList = kind ? [] : Object.entries(prefabs).flatMap(([path, doc]) => (doc && (!q || doc.name.toLowerCase().includes(q)) ? [{ path, name: doc.name }] : [])).sort((a, b) => a.name.localeCompare(b.name));
   const builtins = kind && kind !== 'sound' ? [] : BUILTIN_SOUNDS.map((k) => `${BUILTIN_SOUND}${k}`).filter((ref) => !q || soundName(ref).toLowerCase().includes(q));
   const recent = useMemo(() => {
     const byPath = new Map(entries.flatMap((e) => e.variants.map((v) => [v.relPath, e] as const)));
@@ -75,14 +71,6 @@ export function AssetPicker() {
         <p className="hint">{t('picker.empty')}</p>
       ) : (
         <ul className="picker-grid">{shown.map((e) => <PickerTile key={e.key} entry={e} />)}</ul>
-      )}
-      {prefabList.length > 0 && (
-        <>
-          <div className="sec">{t('picker.prefabs')}</div>
-          <ul className="picker-grid">
-            {prefabList.map((p) => <PrefabTile key={p.path} name={p.name} onPick={() => startPlacing(p.path, p.name)} />)}
-          </ul>
-        </>
       )}
       {builtins.length > 0 && (
         <>
@@ -165,30 +153,6 @@ function SoundTile({ sound, name }: { sound: string; name: string }) {
       }}
     >
       <div className="vault-thumb"><Icon name="music" /></div>
-      <span>{name}</span>
-    </li>
-  );
-}
-
-/** A prefab (E-96): a click starts placing linked instances of it. */
-function PrefabTile({ name, onPick }: { name: string; onPick: () => void }) {
-  const { t } = useI18n();
-  return (
-    <li
-      className="picker-tile"
-      tabIndex={0}
-      role="button"
-      aria-label={`${name}: ${t('picker.placeKey')}`}
-      title={name}
-      onClick={onPick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onPick();
-        }
-      }}
-    >
-      <div className="vault-thumb"><Icon name="prefab" /></div>
       <span>{name}</span>
     </li>
   );

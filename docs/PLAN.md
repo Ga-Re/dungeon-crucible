@@ -60,7 +60,7 @@ mit vergleichbaren Tools, Architekturvorschlag und Roadmap. Offene Entscheidunge
 
 **Rückbau (E-99, 2026-11-29):** Der Karteneditor wird neu gedacht. Bis dahin kann die Kartenschmiede nur Bild- und
 Videokarten importieren, Raster und Einstellungen setzen, Wände, Türen, Licht und Bereiche zeichnen, auswählen,
-kopieren, Prefabs speichern und Assets platzieren. Die folgenden Punkte zu Ebenen und gezeichneten Karten ruhen; der
+kopieren und Assets platzieren; Prefabs kommen mit dem neuen Editor wieder. Die folgenden Punkte zu Ebenen und gezeichneten Karten ruhen; der
 bisherige Stand liegt im Branch `archive/kartenschmiede-v1`.
 
 - Eigenschaften: Name, Kartendatei, Tags, Biom, Typ, Nebel-Art

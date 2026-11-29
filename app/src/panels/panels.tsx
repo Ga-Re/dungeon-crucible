@@ -17,7 +17,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, selectedPrefabNow, turnPrefab, flipPrefab, dissolvePrefab, deletePrefab, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, updateTable, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -242,7 +242,6 @@ function MapProperties() {
   const selLight = useStore((s) => s.selectedLightId);
   const light = useStore((s) => s.scene.lights.find((l) => l.id === selLight));
   const selSound = useStore((s) => s.selectedSoundId);
-  const selPrefab = useStore((s) => s.selectedPrefab);
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
@@ -280,8 +279,6 @@ function MapProperties() {
       <div className="sec">{t('props.selection')}</div>
       {placedAsset ? (
         <PlacedAssetProperties id={placedAsset} />
-      ) : selPrefab ? (
-        <PrefabProperties />
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />
       ) : zone ? (
@@ -292,33 +289,6 @@ function MapProperties() {
         </>
       ) : <p className="hint">{t('props.noSelection')}</p>}
     </div>
-  );
-}
-
-/**
- * The prefab instance selected (Map Forge, E-96): its file, and what may be done with it as a
- * whole – turn, mirror, dissolve into the map, delete. Its parts are changed in its file.
- */
-function PrefabProperties() {
-  const { t } = useI18n();
-  useStore((s) => [s.selectedPrefab, s.scene.map.prefabs, s.prefabs]);
-  const sel = selectedPrefabNow();
-  if (!sel) return null;
-  const { placement: pl, prefab, name } = sel;
-  return (
-    <>
-      <div className="row"><label>{t('prefab.title')}</label><span>{name}</span></div>
-      <div className="row"><label>{t('vault.file')}</label><span className="mono hint">{pl.prefab.slice('library/'.length)}</span></div>
-      <div className="row"><label>{t('prefab.turn')}</label><span className="hint">{pl.rotation}°{pl.flip ? ` · ${t('prefab.mirrored')}` : ''}</span></div>
-      {!prefab && <p className="hint">{t('prefab.missing')}</p>}
-      <div className="cmd-row">
-        <button className="btn sm" title={t('prefab.turnHint')} onClick={() => turnPrefab(pl.id)}><Icon name="rotate" />{t('paste.rotate')}</button>
-        <button className="btn sm" title={t('prefab.flipHint')} onClick={() => flipPrefab(pl.id)}><Icon name="flip" />{t('paste.flip')}</button>
-      </div>
-      <button className="btn sm" disabled={!prefab} onClick={() => dissolvePrefab(pl.id)}><Icon name="unlink" />{t('prefab.dissolve')}</button>
-      <p className="hint">{t('prefab.dissolveHint')}</p>
-      <button className="btn sm danger" onClick={() => deletePrefab(pl.id)}><Icon name="trash" />{t('prefab.delete')}</button>
-    </>
   );
 }
 

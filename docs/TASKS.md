@@ -407,13 +407,20 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   erneute Prüfung durch den DM; Ebenen und Ebenen-Panel
   später; Verschieben/Drehen/Löschen fertiger Muster mit dem Auswahlwerkzeug (DC-150); Dungeondrafts „reine Farbe“
   als Muster.
-- **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
+- ◐ **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
   T-/X-Kreuzungen; jede Wand Sichtwand (abschaltbar). Entscheidungen DM 2026-11-30: neue Wände **immer mit Textur**
   (wie Dungeondraft; „Nur Sicht“ als Stil wählbar); **Stärke im Panel**; **Lage links/mittig/rechts** vom gezeichneten
   Strich als Feld `align` (Kartendatei **Version 20**; Karten der Version 19 werden nach E-103 nicht mehr gelesen);
   Türen, Fenster, Geheimtüren und Klippen **sofort heraus** aus dem Wand-Werkzeug (Öffnungen mit DC-149, Klippen als
   Pfad in Stufe 2); Punkte bearbeiten über das Auswahlwerkzeug (DC-150). Sichtwände entstehen für die Sicht aus allen
-  Wandlinien (auch gebogenen), nicht nur aus einfachen Strecken.
+  Wandlinien (auch gebogenen), nicht nur aus einfachen Strecken. Stand: das Wand-Werkzeug zeichnet Wandlinien wie
+  Dungeondraft (Punkte klicken, Shift biegt die letzte Strecke, auf dem ersten Punkt schließt sich die Wand, Enter/
+  Doppel-/Rechtsklick beendet, Rücktaste nimmt den letzten Punkt zurück, Strg an einem Ende setzt fort bzw. verbindet;
+  Punkte rasten an Wandenden und Rasterecken, ohne Einrasten auch auf Wände für T-/X-Kreuzungen, Alt frei); Panel mit
+  Stärke, Lage, Farbe, Reihenfolge, Schatten, runden Ecken, Sicht und den Wandstilen samt „Nur Sicht“; Wände gleichen
+  Aussehens werden als eine Fläche gezeichnet (nahtlose Ecken und Kreuzungen), „Nur Sicht“-Wände zeigt die Kartenschmiede
+  als Linie; jede Wand blockiert Sicht und Licht entlang ihrer Mitte (auch auf dem TV). Offen: Prüfung durch den DM;
+  Öffnungen in Wänden (DC-149); Bearbeiten über die Auswahl (DC-150); die Wände auf dem TV als Bild (DC-152).
 - **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
   den Werkzeugen: ein ausgewähltes Element (Muster, Wand, Bereich …) zeigt seine Punkte – ziehen, Klick auf eine Kante
   fügt einen hinzu, Entf löscht den gewählten Punkt bzw. das ganze Element; die Zeichenwerkzeuge zeichnen nur noch

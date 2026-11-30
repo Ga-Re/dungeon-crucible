@@ -20,7 +20,7 @@ import { refreshVault, requestAssetUrls } from '../app/vault';
 import { endsAt, nearestEnd, wallAt, type WallEnd } from '../core/walls';
 import type { Polygon } from '../core/poly/types';
 import { rectPolygon } from '../core/fogModel';
-import type { MapAssetPlacement, TemplateShape } from '../core/scene';
+import type { MapAssetPlacement, TemplateShape, Wall } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import { hasMap } from '../core/emptyScene';
 import { importMapIntoCampaign, putOnTv } from '../app/campaign';
@@ -42,6 +42,8 @@ import {
   previewPatternStroke, removePatternPoint, selectPatternPoint, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
 import type { Pattern } from '../core/sidecar';
+import { shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
+import { flattenWall } from '../core/wallLines';
 import { bendThrough, edgeAt, freeformOutline, freeformPart, type FreePoint } from '../core/patterns';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
@@ -50,7 +52,7 @@ import {
   addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
-  addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
+  addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey,
 } from '../app/store';
 
@@ -146,6 +148,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; key: string } = { list: null, key: '' };
+    let pushedWalls: { list: unknown; key: string } = { list: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
@@ -277,6 +280,12 @@ function DmMap() {
           pushedPatterns = { list: patterns, key: patternKey };
           r.setPatterns(patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns));
         }
+        // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed.
+        const wallLines = shownWallLines();
+        if (wallLines !== pushedWalls.list || patternKey !== pushedWalls.key) {
+          pushedWalls = { list: wallLines, key: patternKey };
+          r.setWalls(shownWallGroups());
+        }
         const v2 = view.current;
         const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}`;
         if (camKey !== lastCam) {
@@ -292,7 +301,8 @@ function DmMap() {
       }
       const g = overlay.getContext('2d');
       // Doors of placed assets are drawn like other doors (E-29); in a scene with their gaps.
-      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene)] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
+      // Walls without a picture show as their sight lines to the DM in the Map Forge (DC-148).
+      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene), ...sightOnlyWallSegments()] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
     };
     raf = requestAnimationFrame(tick);
     return () => {
@@ -350,11 +360,8 @@ function DmMap() {
         polygonDraft.current = [];
         freeDraft.current = [];
         if (state.calibration) cancelCalibration();
-        else if (state.wallCommand) {
-          // A chain being drawn ends first; then the command.
-          if (state.wallCommand.start) endWallChain();
-          else cancelWallCommand();
-        } else if (!drawing && state.areaCommand) cancelAreaCommand();
+        else if (state.wallCommand) cancelWallCommand();
+        else if (!drawing && state.areaCommand) cancelAreaCommand();
       }
       if (e.key === 'Enter') {
         if (freeDraft.current.length > 0) finishFree(e.altKey);
@@ -381,7 +388,7 @@ function DmMap() {
         return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (state.wallCommand) undoWallPoint();
+        if (state.wallCommand?.points.length) undoWallPoint();
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
         else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
@@ -452,23 +459,26 @@ function DmMap() {
     };
   };
 
-  /** "Draw walls": the pieces so far and the one following the pointer (snapped as it will be). */
+  /** "Draw walls" (DC-148): the line drawn so far, its bends, and the section following the pointer (snapped as it will be). */
   const wallDraftOf = (): OverlayState['wallDraft'] => {
     const c = state.wallCommand;
-    if (!c) return null;
-    // Shown as they will be saved: flipped cliffs the other way round (the arrow points below).
-    const turn = c.flip && c.kind === 'cliff';
-    const walls = c.walls.map((w) => (c.flip && w.kind === 'cliff' ? { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 } : w));
-    const b = c.start ? wallTarget(mouse.current, altHeld.current) : null;
-    return { kind: c.kind, walls, next: c.start && b ? (turn ? { a: b, b: c.start } : { a: c.start, b }) : null };
+    if (!c || c.points.length === 0) return null;
+    const pts = flattenWall({ points: c.points });
+    const walls = pts.slice(1).map((b, i) => ({ kind: 'wall' as const, x1: pts[i]!.x, y1: pts[i]!.y, x2: b.x, y2: b.y }));
+    const last = c.points.at(-1)!;
+    return { kind: 'wall', walls, next: { a: last, b: wallTarget(mouse.current, altHeld.current) } };
   };
 
-  /** Where a wall end goes: onto a nearby wall end, else the grid corner; exactly the pointer with Alt. */
+  /**
+   * Where a wall point goes: onto a nearby wall end, else the grid corner (snapping on: a wall meets
+   * another at a corner, so it stays straight), else onto a wall nearby (a T or X junction);
+   * exactly the pointer with Alt.
+   */
   const wallTarget = (p: Point, free: boolean, skip?: ReadonlySet<string>): Point => {
     if (free) return p;
-    const drafted = state.wallCommand?.walls.map((w, i) => ({ ...w, id: `draft-${i}` })) ?? [];
-    const others = [...state.scene.walls, ...drafted].filter((w) => !skip?.has(w.id));
-    return nearestEnd(others, p, HANDLE_PX / view.current.zoom) ?? snapCorner(p);
+    const tol = HANDLE_PX / view.current.zoom;
+    const others = [...state.scene.walls, ...wallLineSegments()].filter((w) => !skip?.has(w.id));
+    return nearestEnd(others, p, tol) ?? (state.snap ? snapCorner(p) : (pointOnWall(others, p, tol) ?? p));
   };
 
   /** "Create area": the shape so far and the part being drawn (snapped as it will be). */
@@ -539,6 +549,11 @@ function DmMap() {
         beginStamp(p);
         drag.current = { kind: 'stamp' };
       }
+      return;
+    }
+    // A right click finishes the wall being drawn (Dungeondraft).
+    if (e.button === 2 && state.tool === 'wall' && state.wallCommand?.points.length) {
+      finishWallCommand();
       return;
     }
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
@@ -739,9 +754,16 @@ function DmMap() {
         if (z) revealZone(z);
         return;
       }
-      case 'wall':
-        addWallPoint(wallTarget(p, e.altKey));
+      case 'wall': {
+        const target = wallTarget(p, e.altKey);
+        // Ctrl (Dungeondraft): go on from a wall's end, or join another wall's end and be done.
+        if (e.ctrlKey || e.metaKey) {
+          const tol = HANDLE_PX / view.current.zoom;
+          if (state.wallCommand?.points.length ? mergeWallAt(target, tol) : continueWallAt(target, tol)) return;
+        }
+        addWallPoint(target);
         return;
+      }
       case 'calibrate': {
         // Inside the box: move it with the grid; elsewhere: drag a new box.
         const b = state.calibration?.box;
@@ -763,6 +785,11 @@ function DmMap() {
     const p = toWorld(e);
     mouse.current = p;
     const d = drag.current;
+    // A wall being drawn: Shift bends the section drawn last toward the pointer (Dungeondraft).
+    const wd = state.wallCommand;
+    if (!d && e.shiftKey && state.tool === 'wall' && wd && wd.points.length >= 2) {
+      bendLastWallSection(bendThrough(wd.points[wd.points.length - 2]!, wd.points[wd.points.length - 1]!, p));
+    }
     // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
     const free = freeDraft.current;
     if (!d && e.shiftKey && state.tool === 'patterns' && free.length >= 2) {
@@ -962,7 +989,7 @@ function DmMap() {
         onPointerLeave={() => state.placing && previewPlacing(null)}
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
-          else if (state.tool === 'wall') endWallChain();
+          else if (state.tool === 'wall') finishWallCommand();
           // Map Forge: a double-click on a wall selects its chain, on an area edits it.
           else if (state.tool === 'select' && state.layer === 'map') {
             const p = toWorld(e);
@@ -1085,6 +1112,26 @@ const HANDLE_PX = 8;
 
 
 /** Where a dragged corner goes: the nearest grid corner, or exactly the pointer with Alt. */
+/** The nearest point on a wall within `tol` of `p` (a new wall meets it there), or null. */
+function pointOnWall(walls: readonly Wall[], p: Point, tol: number): Point | null {
+  let best: Point | null = null;
+  let bestD = tol;
+  for (const w of walls) {
+    const dx = w.x2 - w.x1;
+    const dy = w.y2 - w.y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) continue;
+    const t = Math.max(0, Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / len2));
+    const q = { x: w.x1 + t * dx, y: w.y1 + t * dy };
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d <= bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return best;
+}
+
 function cornerTarget(p: Point, free: boolean): Point {
   const grid = areaGrid(free);
   return grid ? snapToCorner(grid, p) : p;

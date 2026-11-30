@@ -11,7 +11,7 @@ import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, S
 import { hearingPoints, isSoundRef } from '../core/sound';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
-import type { InteriorTrigger } from '../core/sidecar';
+import type { InteriorTrigger, WallLine } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
@@ -24,6 +24,8 @@ import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
 import { asideIds, lockedAreas } from '../core/persistence';
+import { lineSightWalls, wallThickness } from '../core/wallLines';
+import { withLineWalls } from '../core/storeys';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
 import { addShape, areaContains, distanceToArea, moveVertex, normalizeShape, subtractShape, type AreaTool, type VertexRef } from '../core/areas';
@@ -116,9 +118,9 @@ export interface AppState {
   /** "Calibrate grid" while it runs (Map Forge, E-7). */
   calibration: CalibrationCommand | null;
   /** "Draw walls" while it runs (Map Forge, DC-014). */
-  wallCommand: WallCommand | null;
+  wallCommand: WallDraft | null;
   /** The wall tool's options (E-102): kept while it is not in use; a new command draws with them. */
-  wallOptions: Pick<WallCommand, 'kind' | 'chain' | 'flip'>;
+  wallOptions: WallOptions;
   /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
   groundOptions: { slot: number; size: number; intensity: number };
   /**
@@ -274,7 +276,7 @@ function initial(): AppState {
     calibration: null,
     wallCommand: null,
     areaOptions: { tool: 'rect' },
-    wallOptions: { kind: 'wall', chain: true, flip: false },
+    wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2, editPoints: false },
     patternEdit: null,
@@ -1034,7 +1036,7 @@ export function setTool(tool: ToolId): void {
   // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
   if (tool !== 'wall' && state.wallCommand) {
-    commitWalls(state.wallCommand);
+    commitWallDraft();
     state.wallCommand = null;
   }
   if (tool !== 'selection') state.selectionCommand = null;
@@ -1144,26 +1146,28 @@ export function toggleDoor(id: string): void {
 
 /* ---------- "Draw walls" command and editing walls (DC-014) ---------- */
 
-/** The running "draw walls" command: options and the walls drawn so far (not saved yet). */
-export interface WallCommand {
-  kind: WallKind;
-  /** Each click continues from the last point; off: two clicks per piece. */
-  chain: boolean;
-  /** Cliffs: saved the other way round, so the upper side is right of the drawing direction. */
-  flip: boolean;
-  /** Drawn pieces; they get their ids on OK. */
-  walls: Omit<Wall, 'id'>[];
-  /** Where the next piece starts, if one was begun. */
-  start: Point | null;
+/**
+ * The wall tool's options (E-102, DC-148), as Dungeondraft's: kept while the tool is not in use. `style`
+ * a wall texture, `'sight'` a sight line without a picture, null the first wall texture of the library
+ * (DM 2026-11-30: new walls always with a texture); `thickness` in cells; `align` where the wall lies
+ * to the line drawn.
+ */
+export interface WallOptions {
+  style: string | null;
+  thickness: number;
+  align: 'left' | 'center' | 'right';
+  color: string | null;
+  shadow: boolean;
+  rounded: boolean;
+  order: 'over' | 'under';
+  /** Blocks sight (E-102: every wall does unless switched off). */
+  sight: boolean;
 }
 
-/** Walls, windows and cliffs run on; doors are placed one by one. */
-function chainsByDefault(kind: WallKind): boolean {
-  return kind === 'wall' || kind === 'window' || kind === 'cliff';
-}
-
-function reversed<T extends Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>>(w: T): T {
-  return { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 };
+/** The wall being drawn: its points (`bend` bows the section after a point), and the wall it continues (Ctrl). */
+export interface WallDraft {
+  points: WallLine['points'];
+  continues: string | null;
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
@@ -1410,9 +1414,9 @@ export function pasteAt(p: Point): boolean {
   return true;
 }
 
-/** Starts "draw walls" in the Map Forge (one command at a time: another tool ends it). */
-function freshWallCommand(): WallCommand {
-  return { ...state.wallOptions, walls: [], start: null };
+/** Nothing drawn yet. */
+function freshWallCommand(): WallDraft {
+  return { points: [], continues: null };
 }
 
 /** The wall tool (E-102): ready to draw with its options. */
@@ -1421,86 +1425,164 @@ export function startWallCommand(): void {
   setTool('wall');
 }
 
-/**
- * Changes the wall tool's options; a new kind brings its own chain default unless `chain` is given.
- * Changing one while another tool is in use makes the wall tool active.
- */
-export function updateWallCommand(patch: Partial<Pick<WallCommand, 'kind' | 'chain' | 'flip'>>): void {
-  const o = state.wallOptions;
-  const chain = patch.chain ?? (patch.kind && patch.kind !== o.kind ? chainsByDefault(patch.kind) : o.chain);
-  state.wallOptions = { ...o, ...patch, chain };
+/** Changes the wall tool's options; changing one while another tool is in use makes the wall tool active. */
+export function setWallOption(patch: Partial<WallOptions>): void {
+  const o = { ...state.wallOptions, ...patch };
+  o.thickness = Math.max(1 / 16, Math.min(2, o.thickness));
+  state.wallOptions = o;
   if (state.tool !== 'wall') {
     startWallCommand();
     return;
   }
-  const c = state.wallCommand;
-  if (c) state.wallCommand = { ...c, ...state.wallOptions, start: chain ? c.start : null };
   emit();
 }
 
-/** A click on the map: starts a piece, or ends it there (and goes on from there in a chain). */
+/** The walls drawn as lines on the storey shown. */
+function shownLines(): readonly WallLine[] {
+  return state.scene.mapAside?.walls ?? [];
+}
+
+function setLines(lines: readonly WallLine[]): void {
+  state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, lines) };
+}
+
+/** A click on the map while drawing walls: the next point (on the first point again: the wall closes and is done). */
 export function addWallPoint(p: Point): void {
   const c = state.wallCommand;
   if (!c) return;
-  if (!c.start) {
-    state.wallCommand = { ...c, start: p };
-  } else if (Math.hypot(c.start.x - p.x, c.start.y - p.y) >= 2) {
-    const piece: Omit<Wall, 'id'> = { kind: c.kind, x1: c.start.x, y1: c.start.y, x2: p.x, y2: p.y, ...(c.kind === 'door' || c.kind === 'secret-door' ? { open: false } : {}) };
-    state.wallCommand = { ...c, walls: [...c.walls, piece], start: c.chain ? p : null };
+  const first = c.points[0];
+  const last = c.points.at(-1);
+  if (last && Math.hypot(last.x - p.x, last.y - p.y) < 2) return;
+  if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) < 2) {
+    finishWallCommand(true);
+    return;
   }
+  state.wallCommand = { ...c, points: [...c.points, { x: p.x, y: p.y }] };
   emit();
 }
 
-/** Esc, double-click: the chain ends; the next click starts a new one. */
-export function endWallChain(): void {
+/** Shift while drawing (Dungeondraft): the section drawn last bows by `bend` (map px, + to the left). */
+export function bendLastWallSection(bend: number): void {
   const c = state.wallCommand;
-  if (!c?.start) return;
-  state.wallCommand = { ...c, start: null };
+  if (!c || c.points.length < 2) return;
+  const i = c.points.length - 2;
+  state.wallCommand = { ...c, points: c.points.map((q, k) => (k === i ? { ...q, bend } : q)) };
   emit();
 }
 
-/** Takes the last drawn piece back (its start is where drawing goes on). */
+/**
+ * Ctrl on a wall's end (Dungeondraft): drawing goes on from there – the new points are added to
+ * that wall, which keeps its look. False: no wall ends there.
+ */
+export function continueWallAt(p: Point, tolerance: number): boolean {
+  const c = state.wallCommand;
+  if (!c || c.points.length > 0) return false;
+  for (const w of shownLines()) {
+    if (w.closed) continue;
+    const a = w.points[0]!;
+    const b = w.points.at(-1)!;
+    if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
+      state.wallCommand = { points: [...w.points], continues: w.id };
+      emit();
+      return true;
+    }
+    if (Math.hypot(a.x - p.x, a.y - p.y) <= tolerance) {
+      state.wallCommand = { points: reversedLine(w.points), continues: w.id };
+      emit();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A line the other way round (bends move with their sections and turn side). */
+function reversedLine(points: WallLine['points']): WallLine['points'] {
+  const n = points.length;
+  return points.map((_, i) => {
+    const q = points[n - 1 - i]!;
+    const bend = points[n - 2 - i]?.bend;
+    return bend ? { x: q.x, y: q.y, bend: -bend } : { x: q.x, y: q.y };
+  });
+}
+
+/**
+ * Ctrl on another wall's end while drawing: that wall joins this one (Dungeondraft's merge) and
+ * the wall is done. False: no wall ends there.
+ */
+export function mergeWallAt(p: Point, tolerance: number): boolean {
+  const c = state.wallCommand;
+  if (!c || c.points.length === 0) return false;
+  for (const w of shownLines()) {
+    if (w.closed || w.id === c.continues) continue;
+    const a = w.points[0]!;
+    const b = w.points.at(-1)!;
+    const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;
+    if (!tail) continue;
+    checkpoint('tool.drawWalls');
+    setLines(shownLines().filter((x) => x.id !== w.id));
+    state.wallCommand = { ...c, points: [...c.points, ...tail] };
+    commitWallDraft(false);
+    state.wallCommand = freshWallCommand();
+    emit();
+    return true;
+  }
+  return false;
+}
+
+/** Backspace while drawing: the last point goes (Dungeondraft). */
 export function undoWallPoint(): void {
   const c = state.wallCommand;
-  if (!c) return;
-  const last = c.walls.at(-1);
-  if (!last) {
-    state.wallCommand = { ...c, start: null };
-  } else {
-    state.wallCommand = { ...c, walls: c.walls.slice(0, -1), start: c.chain ? { x: last.x1, y: last.y1 } : null };
-  }
+  if (!c || c.points.length === 0) return;
+  const points = c.points.slice(0, -1);
+  // The section after the new last point is gone: so is its bend.
+  const last = points.at(-1);
+  if (last?.bend !== undefined) points[points.length - 1] = { x: last.x, y: last.y };
+  state.wallCommand = { ...c, points };
   emit();
 }
 
-/** OK: adds the drawn walls to the map under new random ids, as one undoable step; the tool stays for the next ones. */
-export function finishWallCommand(): boolean {
+/** Enter, double click, right click (Dungeondraft): the wall is done; the tool stays for the next one. */
+export function finishWallCommand(closed = false): boolean {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map') return false;
-  commitWalls(c);
+  commitWallDraft(true, closed);
   state.wallCommand = freshWallCommand();
   emit();
   return true;
 }
 
-/** The drawn pieces into the map, as one undoable step (nothing when none). */
-function commitWalls(c: WallCommand): void {
-  if (state.layer !== 'map') return;
-  if (c.walls.length > 0) {
-    checkpoint();
-    const ids: string[] = [];
-    for (const w of c.walls) {
-      const id = freshId('wall');
-      // Pieces are kept in click order while drawing; "flip" applies to the cliffs on OK.
-      state.scene.walls.push({ ...(c.flip && w.kind === 'cliff' ? reversed(w) : w), id });
-      ids.push(id);
-    }
-    state.selectedWallIds = ids;
-    log('log.wallsAdded', { n: ids.length });
-    recomputeVision();
-  }
+/** The wall drawn into the storey shown, as one undoable step (nothing with fewer than two points). */
+function commitWallDraft(step = true, closed = false): void {
+  const c = state.wallCommand;
+  if (!c || state.layer !== 'map' || c.points.length < 2) return;
+  if (step) checkpoint('tool.drawWalls');
+  const before = c.continues ? shownLines().find((w) => w.id === c.continues) : undefined;
+  const o = state.wallOptions;
+  const cell = state.scene.map.grid.cellWidth;
+  const firstTexture = state.textures.entries.find((e) => e.art === 'walls')?.ref ?? null;
+  const style = o.style === 'sight' ? null : (o.style ?? firstTexture);
+  // A wall continued keeps its look (Dungeondraft joins walls of one type).
+  const line: WallLine = before
+    ? { ...before, points: c.points, ...(closed ? { closed: true } : {}) }
+    : {
+        id: freshId('wall'),
+        style,
+        thickness: o.thickness * cell,
+        ...(o.align !== 'center' ? { align: o.align } : {}),
+        ...(o.color ? { color: o.color } : {}),
+        shadow: o.shadow,
+        rounded: o.rounded,
+        order: o.order,
+        sight: o.sight ? 'block' : 'none',
+        ...(closed ? { closed: true } : {}),
+        points: c.points,
+      };
+  setLines(before ? shownLines().map((w) => (w.id === before.id ? line : w)) : [...shownLines(), line]);
+  log('log.wallsAdded', { n: 1 });
+  recomputeVision();
 }
 
-/** Cancel: the pieces drawn since the last OK go; the tool stays. */
+/** Escape: the wall being drawn goes; the tool stays. */
 export function cancelWallCommand(): void {
   if (!state.wallCommand) return;
   state.wallCommand = freshWallCommand();
@@ -1555,6 +1637,10 @@ export function setWallKind(kind: WallKind): void {
   });
   recomputeVision();
   emit();
+}
+
+function reversed<T extends Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>>(w: T): T {
+  return { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 };
 }
 
 /** Turns the selected cliffs round (one step): their upper and lower sides swap. */
@@ -1819,7 +1905,19 @@ function applyInteriorTriggers(): void {
 export function sightWalls(scene: Scene): readonly Wall[] {
   const placed = allPlacements(scene);
   const inner = interiorWalls(placed, state.assetInfo, scene.map.grid, scene.interiorsOn, scene.assetDoorsOpen);
-  return wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner);
+  return wallsWithAssetDoors(sightWithLines(scene), placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner);
+}
+
+/** The walls drawn as lines (E-102, DC-148) as sight segments, added to the plain ones – the same list while nothing changed. */
+let lineWallsCache: { walls: readonly Wall[]; lines: unknown; cell: number; out: readonly Wall[] } | null = null;
+function sightWithLines(scene: Scene): readonly Wall[] {
+  const lines = scene.mapAside?.walls ?? [];
+  if (lines.length === 0) return scene.walls;
+  const cell = scene.map.grid.cellWidth;
+  if (lineWallsCache && lineWallsCache.walls === scene.walls && lineWallsCache.lines === lines && lineWallsCache.cell === cell) return lineWallsCache.out;
+  const out = [...scene.walls, ...lineSightWalls(lines, (l) => wallThickness(l, cell))];
+  lineWallsCache = { walls: scene.walls, lines, cell, out };
+  return out;
 }
 
 /** The scene with the walls sight and light use (itself if nothing adds any). */

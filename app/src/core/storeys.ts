@@ -85,6 +85,12 @@ export function withGround(aside: MapAside | undefined, paint: GroundPaint): Map
 /** No patterns: always the same list, so "unchanged" can be told by identity (the map view draws on change only). */
 const NO_PATTERNS: readonly Pattern[] = Object.freeze([]);
 
+/** `aside` with the walls drawn as lines on the storey shown replaced (DC-148; the plain sight lines stay in the flat form). */
+export function withLineWalls(aside: MapAside | undefined, walls: readonly WallLine[]): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  return { ...base, walls: [...walls] };
+}
+
 /** The pattern areas of the storey shown (DC-147), in drawing order. */
 export function patternsOf(aside: MapAside | undefined): readonly Pattern[] {
   return aside?.storeys.find((s) => s.id === aside.storey)?.patterns ?? NO_PATTERNS;

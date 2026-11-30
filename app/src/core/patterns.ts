@@ -83,7 +83,7 @@ function bentLine(a: Point, b: FreePoint): Point[] {
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
   // The quadratic curve whose middle lies `bend` off the straight line.
-  const c = { x: (a.x + b.x) / 2 - (dy / len) * b.bend * 2, y: (a.y + b.y) / 2 + (dx / len) * b.bend * 2 };
+  const c = { x: (a.x + b.x) / 2 + (dy / len) * b.bend * 2, y: (a.y + b.y) / 2 - (dx / len) * b.bend * 2 };
   const steps = Math.max(4, Math.min(32, Math.ceil(Math.abs(b.bend) / 4) + 4));
   const out: Point[] = [];
   for (let i = 1; i <= steps; i++) {
@@ -100,8 +100,8 @@ export function bendThrough(a: Point, b: Point, through: Point): number {
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy);
   if (len < 1) return 0;
-  // Signed distance of `through` from the line, to the left positive.
-  return ((through.x - a.x) * -dy + (through.y - a.y) * dx) / len;
+  // Signed distance of `through` from the line, to the left (of the direction a → b) positive.
+  return ((through.x - a.x) * dy - (through.y - a.y) * dx) / len;
 }
 
 /** The outline of a freeform shape, point by point (closed back to the first point by a straight line). */

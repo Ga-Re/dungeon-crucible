@@ -132,10 +132,10 @@ export interface AppState {
    */
   patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
   /**
-   * A pattern or wall drawn as a line, chosen with "Auswählen" (DC-150, DM 2026-11-30: the selection
-   * edits points): its points show and can be dragged, added and removed; it can be moved whole.
+   * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
+   * the selection edits points): its points show and can be dragged, added and removed; it can be moved whole.
    */
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -148,8 +148,10 @@ export interface AppState {
   selection: { mapFile: string | null; shape: Polygon[] } | null;
   /** "Einfügen" (E-96): how the clipboard goes in – turned, mirrored. */
   pasteCommand: PasteCommand | null;
-  /** Selected walls of the map (Map Forge): one, several (Shift) or a chain (double-click). */
+  /** Selected walls of the map (Map Forge): a chain (a click, DC-150) or single walls (Shift). */
   selectedWallIds: string[];
+  /** The point of the selected walls clicked last (DC-150): Delete removes it; none, Delete removes the walls. */
+  wallJoint: Point | null;
   log: LogEntry[];
   rolls: RollResult[];
   monitors: MonitorInfo[];
@@ -296,6 +298,7 @@ function initial(): AppState {
     selection: null,
     pasteCommand: null,
     selectedWallIds: [],
+    wallJoint: null,
     log: [],
     rolls: [],
     monitors: [],
@@ -1214,10 +1217,15 @@ function dropShapeSelection(): void {
 function keepShapeSelectionValid(): void {
   const sel = state.shapeSelection;
   state.shapePoint = null;
+  state.wallJoint = null;
   if (!sel) return;
   const aside = state.scene.mapAside;
   const shown = aside?.storeys.find((x) => x.id === aside.storey);
-  const there = sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id) : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id) : aside?.openings.some((x) => x.id === sel.id);
+  const there =
+    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id)
+    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
+    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
+    : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }
 
@@ -1225,6 +1233,7 @@ function keepShapeSelectionValid(): void {
 function clearWallEditing(): void {
   state.wallCommand = null;
   state.selectedWallIds = [];
+  state.wallJoint = null;
   state.selectedAssetId = null;
   dropShapeSelection();
   state.calibration = null;
@@ -1679,14 +1688,19 @@ export function selectWall(id: string | null, toggle = false): void {
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
+  state.wallJoint = null;
   emit();
 }
 
-/** Selects every wall joined to `id` end to end (double-click). */
+/** Selects every wall joined to `id` end to end (a click with "Auswählen", DC-150). */
 export function selectWallChain(id: string): void {
   if (state.layer !== 'map') return;
   dropShapeSelection();
+  state.selectedAssetId = null;
+  state.selectedSoundId = null;
+  state.selectedZoneId = null;
   state.selectedWallIds = chainOf(state.scene.walls, id);
+  state.wallJoint = null;
   emit();
 }
 
@@ -1701,6 +1715,8 @@ export function moveWallEnds(ends: readonly WallEnd[], to: Point, done: boolean)
   if (done) {
     const left = new Set(state.scene.walls.map((w) => w.id));
     state.selectedWallIds = state.selectedWallIds.filter((id) => left.has(id));
+    // The point dragged stays chosen where it is now (DC-150).
+    if (state.wallJoint) state.wallJoint = to;
   }
   markDirty();
   recomputeVision(done);
@@ -1742,6 +1758,7 @@ export function deleteSelectedWalls(): void {
   checkpoint();
   state.scene.walls = removeWalls(state.scene.walls, sel);
   state.selectedWallIds = [];
+  state.wallJoint = null;
   log('log.wallsDeleted', { n: sel.size });
   recomputeVision();
   emit();
@@ -3101,6 +3118,7 @@ export function selectZone(id: string | null): void {
     dropShapeSelection();
     state.selectedSoundId = null;
     state.selectedWallIds = [];
+    state.wallJoint = null;
     state.selectedAssetId = null;
   }
   emit();

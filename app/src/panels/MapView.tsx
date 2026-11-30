@@ -20,7 +20,7 @@ import { refreshVault, requestAssetUrls } from '../app/vault';
 import { endsAt, nearestEnd, wallAt, type WallEnd } from '../core/walls';
 import type { Polygon } from '../core/poly/types';
 import { rectPolygon } from '../core/fogModel';
-import type { MapAssetPlacement, TemplateShape, Wall } from '../core/scene';
+import type { MapAssetPlacement, TemplateShape, Wall, Zone } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import { hasMap } from '../core/emptyScene';
 import { importMapIntoCampaign, putOnTv } from '../app/campaign';
@@ -43,6 +43,7 @@ import {
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
+  chooseWallJoint, moveSelectedWalls, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall,
   selectedOpening, frameOf,
 } from '../app/shapeSelection';
 import type { Opening, Pattern, WallLine } from '../core/sidecar';
@@ -50,11 +51,11 @@ import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, 
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
 import { flattenWall, wallMiddle, wallThickness } from '../core/wallLines';
-import { bendThrough, freeformOutline, freeformPart, patternAt, type FreePoint } from '../core/patterns';
+import { bendThrough, freeformOutline, freeformPart, type FreePoint } from '../core/patterns';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
 import {
-  addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, startAreaCommand, getVersion, initiativeOrder, log, moveToken,
+  addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
@@ -108,7 +109,9 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | WallLine | Opening; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | WallLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
+  | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
@@ -396,9 +399,14 @@ function DmMap() {
         return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'select' && state.layer === 'map' && selectedShape()) {
-        // The point chosen goes; with none chosen, the whole pattern or wall (DM 2026-11-30).
+        // The point chosen goes; with none chosen, the whole pattern, wall or area (DM 2026-11-30).
         if (state.shapePoint) removeShapePoint(state.shapePoint);
         else deleteSelectedShape();
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'select' && state.layer === 'map' && state.wallJoint && state.selectedWallIds.length) {
+        // A simple wall's point chosen (DC-150): it goes; with none, the walls (below).
+        removeSelectedWallJoint();
         return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -542,12 +550,15 @@ function DmMap() {
     return { shape: [], part, path, color: MAP_ACCENT, subtract: cut, editing: null };
   };
 
-  /** The pattern chosen with "Auswählen" (DC-150): its outline and corners, the corner chosen marked. */
+  /** The pattern or area chosen with "Auswählen" (DC-150): its outline and corners, the corner chosen marked. */
   const selectedPatternDraft = (): OverlayState['areaDraft'] => {
-    const pattern = state.tool === 'select' && state.layer === 'map' ? selectedPattern() : null;
-    if (!pattern) return null;
+    const on = state.tool === 'select' && state.layer === 'map';
+    const pattern = on ? selectedPattern() : null;
+    const zone = on && !pattern ? selectedZone() : null;
+    const shape = pattern?.shape ?? zone?.shape;
+    if (!shape) return null;
     const corner = state.shapePoint ? shapePointPosition(state.shapePoint) : null;
-    return { shape: [...pattern.shape], part: null, path: [], color: MAP_ACCENT, subtract: false, editing: null, corner };
+    return { shape: [...shape], part: null, path: [], color: zone?.color ?? MAP_ACCENT, subtract: false, editing: null, corner };
   };
 
   /** The wall chosen with "Auswählen" (DC-150): its line and points, the point chosen marked. */
@@ -557,7 +568,8 @@ function DmMap() {
     const f = opening ? frameOf(opening) : null;
     if (f) return { line: [f.from, f.to], points: [], corner: null };
     const wall = state.tool === 'select' && state.layer === 'map' ? selectedWallLine() : null;
-    if (!wall) return null;
+    // A simple wall's point chosen (DC-150): marked; its walls show their ends anyway.
+    if (!wall) return state.tool === 'select' && state.layer === 'map' && state.wallJoint && state.selectedWallIds.length ? { line: [], points: [], corner: state.wallJoint } : null;
     return { line: flattenWall(wall), points: wall.points.map((q) => ({ x: q.x, y: q.y })), corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null };
   };
 
@@ -691,12 +703,20 @@ function DmMap() {
         }
         if (state.layer === 'map') {
           const tol = HANDLE_PX / view.current.zoom;
-          // Ctrl (DM 2026-11-30): a wall drawn as a line or a pattern dragged whole.
-          if ((e.ctrlKey || e.metaKey) && (pickWallLine(p, tol) || pickPattern(p))) {
-            selectWall(null);
-            selectPlacedAsset(null);
-            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
-            return;
+          // Ctrl (DM 2026-11-30): a wall drawn as a line, a simple wall's chain, a pattern or an area dragged whole.
+          if (e.ctrlKey || e.metaKey) {
+            const simple = pickWallLine(p, tol) ? null : wallAt(state.scene.walls, p, tol);
+            if (simple) {
+              selectWallChain(simple);
+              drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
+              return;
+            }
+            if (selectedWallLine() || pickPattern(p) || pickZone(p)) {
+              selectWall(null);
+              selectPlacedAsset(null);
+              drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
+              return;
+            }
           }
           // The pattern or wall chosen (DC-150): its points first – grabbed and dragged.
           const at = shapePointAt(p, tol);
@@ -720,18 +740,30 @@ function DmMap() {
             drag.current = { kind: 'shape-point', at: added, ox: 0, oy: 0, moved: true, to: edge.point };
             return;
           }
-          // An end is grabbed with every wall joined there; Shift takes only the selected walls' ends.
+          // A simple wall's point (DC-150) is grabbed with every wall joined there – its chain chosen,
+          // the point chosen; Shift takes only the selected walls' ends.
           const walls = state.scene.walls;
           const ends = endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined);
           if (ends.length) {
-            if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWall(ends[0].id);
-            drag.current = { kind: 'wall-ends', ends, to: p, moved: false };
+            if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWallChain(ends[0].id);
+            const w = walls.find((x) => x.id === ends[0].id)!;
+            const at = ends[0].end === 1 ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 };
+            chooseWallJoint(at);
+            drag.current = { kind: 'wall-ends', ends, to: at, moved: false };
             return;
           }
-          // Walls before assets: a floor tile under walls must not hide them from a click.
+          // A press on a selected simple wall: a point there, dragged on by the same press.
+          const split = e.shiftKey ? null : splitSelectedWall(p, tol);
+          if (split) {
+            drag.current = { kind: 'wall-ends', ends: split, to: state.wallJoint!, moved: true };
+            return;
+          }
+          // Walls before assets: a floor tile under walls must not hide them from a click. A click
+          // chooses the whole chain, as a wall drawn as a line; Shift adds or takes single walls.
           const wall = wallAt(walls, p, tol);
           if (wall || e.shiftKey) {
-            selectWall(wall, e.shiftKey);
+            if (wall && !e.shiftKey) selectWallChain(wall);
+            else selectWall(wall, e.shiftKey);
             selectZone(null);
             selectPlacedAsset(null);
             clearShapeSelection();
@@ -761,6 +793,8 @@ function DmMap() {
             drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
             return;
           }
+          // An area: chosen, its points show (it moves whole only with Ctrl – a room is easily dragged by mistake).
+          if (pickZone(p)) return;
           clearShapeSelection();
         }
         selectZone(zoneAt(p));
@@ -928,6 +962,19 @@ function DmMap() {
       else moveSelectedShape(d.base, d.dx, d.dy);
       return;
     }
+    if (d.kind === 'walls-move') {
+      if (!d.moved) {
+        if (Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.current.zoom < 3) return;
+        beginShapeEdit(true);
+        d.moved = true;
+      }
+      const g = state.scene.map.grid;
+      const step = (v: number, size: number) => (state.snap && !e.altKey ? Math.round(v / size) * size : v);
+      d.dx = step(p.x - d.start.x, g.cellWidth);
+      d.dy = step(p.y - d.start.y, g.cellHeight);
+      moveSelectedWalls(d.base, d.dx, d.dy);
+      return;
+    }
     if (d.kind === 'pan') {
       const r = glRef.current!.getBoundingClientRect();
       view.current = { ...view.current, x: d.vx + e.clientX - r.left - d.sx, y: d.vy + e.clientY - r.top - d.sy };
@@ -993,6 +1040,9 @@ function DmMap() {
     } else if (d?.kind === 'shape-point') {
       drag.current = null;
       if (d.moved) moveShapePoint(d.at, d.to, true);
+    } else if (d?.kind === 'walls-move') {
+      drag.current = null;
+      if (d.moved) moveSelectedWalls(d.base, d.dx, d.dy, true);
     } else if (d?.kind === 'shape-move') {
       drag.current = null;
       if (d.moved) {
@@ -1029,6 +1079,8 @@ function DmMap() {
       paintPatternStroke(d.path, d.cut);
     } else if (d.kind === 'shape-point') {
       if (d.moved) moveShapePoint(d.at, d.to, true);
+    } else if (d.kind === 'walls-move') {
+      if (d.moved) moveSelectedWalls(d.base, d.dx, d.dy, true);
     } else if (d.kind === 'shape-move') {
       if (d.moved) {
         if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true);
@@ -1102,15 +1154,6 @@ function DmMap() {
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
           else if (state.tool === 'wall') finishWallCommand();
-          // Map Forge: a double-click on a wall selects its chain, on an area edits it.
-          else if (state.tool === 'select' && state.layer === 'map') {
-            const p = toWorld(e);
-            const wall = wallAt(state.scene.walls, p, HANDLE_PX / view.current.zoom);
-            // A pattern lies over the areas (DC-150): a double click on it does not edit the area below.
-            const id = wall || patternAt(shownPatterns(), p, areaContains) ? null : zoneAt(p);
-            if (wall) selectWallChain(wall);
-            else if (id) startAreaCommand(id);
-          }
         }}
         onWheel={onWheel}
         onDragOver={(e) => {

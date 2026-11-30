@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Wall } from './scene';
-import { chainOf, endsAt, moveEnds, nearestEnd, removeWalls, wallAt, withoutDegenerate } from './walls';
+import { chainOf, endsAt, moveEnds, moveWalls, nearestEnd, removeJoint, removeWalls, splitWall, wallAt, withoutDegenerate } from './walls';
 
 const w = (id: string, x1: number, y1: number, x2: number, y2: number, kind: Wall['kind'] = 'wall'): Wall => ({ id, kind, x1, y1, x2, y2 });
 
@@ -91,5 +91,38 @@ describe('nearestEnd', () => {
 describe('removeWalls', () => {
   it('removes the given walls', () => {
     expect(removeWalls(walls, new Set(['a', 'd'])).map((q) => q.id)).toEqual(['b', 'c']);
+  });
+});
+
+/** Points of a chain edited through the selection (DC-150): split, a joint removed, moved whole. */
+describe('editing a chain point by point', () => {
+  it('a click on a wall splits it there: the first part keeps its id and kind, the second is new; not at an end', () => {
+    const r = splitWall(walls, 'd', { x: 120, y: 103 }, 'd2')!;
+    expect(r.at).toEqual({ x: 120, y: 100 });
+    expect(r.walls.filter((q) => q.id === 'd' || q.id === 'd2')).toEqual([w('d', 100, 100, 120, 100, 'door'), w('d2', 120, 100, 150, 100, 'door')]);
+    expect(r.ends).toEqual([{ id: 'd', end: 2 }, { id: 'd2', end: 1 }]);
+    expect(splitWall(walls, 'a', { x: 0.2, y: 0 }, 'x')).toBeNull();
+    expect(splitWall(walls, 'zz', { x: 0, y: 0 }, 'x')).toBeNull();
+  });
+
+  it('a joint of two walls removed: they become one straight wall (the first keeps its id); an end or a branch: its walls go', () => {
+    const chain = new Set(['a', 'b', 'd']);
+    const merged = removeJoint(walls, chain, { x: 100, y: 0 });
+    expect(merged.map((q) => q.id)).toEqual(['a', 'c', 'd']);
+    expect(merged[0]).toEqual(w('a', 0, 0, 100, 100));
+    // The free end of the L: the wall ending there goes.
+    expect(removeJoint(walls, chain, { x: 0, y: 0 }).map((q) => q.id)).toEqual(['b', 'c', 'd']);
+    // Three walls at one point: all of them go.
+    const t = [...walls, w('e', 100, 0, 200, 0)];
+    expect(removeJoint(t, new Set(['a', 'b', 'e']), { x: 100, y: 0 }).map((q) => q.id)).toEqual(['c', 'd']);
+    // Only the chain's walls count; a wall back onto itself goes.
+    expect(removeJoint([w('a', 0, 0, 100, 0), w('b', 100, 0, 0, 0)], new Set(['a', 'b']), { x: 100, y: 0 })).toEqual([]);
+    expect(removeJoint(walls, chain, { x: 999, y: 999 })).toBe(walls);
+  });
+
+  it('a chain moved whole; the others stay the same objects', () => {
+    const moved = moveWalls(walls, new Set(['a', 'b']), 10, -5);
+    expect(moved.slice(0, 2)).toEqual([w('a', 10, -5, 110, -5), w('b', 110, -5, 110, 95)]);
+    expect(moved[2]).toBe(walls[2]);
   });
 });

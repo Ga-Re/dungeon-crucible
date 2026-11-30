@@ -373,7 +373,7 @@ export const en = {
   'area.color': 'Colour',
   'tool.drawWalls': 'Draw walls',
   'hint.wall': 'Click points of the wall · Shift bends · Enter, double or right click finishes · Ctrl on an end goes on',
-  'hint.selectForge': 'Click a wall, pattern or area to select it (Shift: several) · drag its points, click an edge to add one, Delete removes the selected point or the whole element · drag a pattern, or Ctrl-drag a wall, to move it · double click: a wall\'s chain, or edit an area',
+  'hint.selectForge': 'Click a wall, pattern or area to select it (Shift: single walls) · drag its points, click an edge to add one, Delete removes the selected point or the whole element · drag a pattern to move it, Ctrl-drag a wall or area',
   'wall.cmd.kind': 'Kind',
   'wall.kind.wall': 'Wall',
   'wall.kind.door': 'Door',

@@ -433,8 +433,15 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   ein Ebenen-/Szenenwechsel oder ein Undo, das das Element entfernt, hebt die Wahl auf; „Punkte bearbeiten“ ist aus dem
   Muster-Panel heraus. Im Eigenschaften-Panel lassen sich Stil bzw. Textur und das Aussehen eines gewählten Musters
   oder einer gewählten Wand tauschen (dieselben Optionen wie im Werkzeug; ein gezogener Regler ist ein Undo-Schritt)
-  und das Element löschen. Offen: Drehen/Skalieren, Filter nach Art, Mehrfachauswahl und Kopieren/Einfügen für Muster und Wandlinien; Bereiche und die einfachen
-  Wände früherer Karten über dieselbe Punktbearbeitung (heute noch über Doppelklick bzw. Wandenden).
+  und das Element löschen. **Bereiche** gehen über dieselbe Punktbearbeitung: ein Klick wählt sie (Eigenschaften zeigen
+  den Bereich), Punkte ziehen, Klick auf eine Kante setzt einen, Entf löscht Punkt bzw. Bereich, **Strg + Ziehen**
+  verschiebt ihn (ein Raum wird sonst leicht versehentlich verschoben). **Einfache Wände früherer Karten** ebenso als
+  Kette: ein Klick wählt die ganze Kette (Umschalt: einzelne Wände), ein Endpunkt zieht alle dort verbundenen Enden und
+  ist danach gewählt, ein Druck auf die gewählte Kette setzt dort einen Punkt (die Wand wird geteilt) und zieht ihn,
+  Entf löscht den gewählten Punkt (zwei Wände dort werden eine gerade, ein freies Ende nimmt seine Wand mit), Strg +
+  Ziehen verschiebt die Kette. Der Doppelklick auf der Karte fällt weg (Bereich bearbeiten bleibt in den
+  Eigenschaften und im Browser). Mehrfachauswahl, Drehen/Skalieren und Kopieren/Einfügen für Muster und Wandlinien
+  sind vorerst nicht nötig (DM 2026-11-30). Offen: Filter nach Art.
 - ◐ **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
   umdrehen, Startzustand. Stand: Panel „Öffnungen“ (Ribbon DESIGN) wie Dungeondrafts Portale – Art, Aussehen (Bilder der
   Bibliothek oder „Ohne Bild“; eine Art bringt ihr passendes mit), Breite, Umdrehen, „Startet offen“, frei stehend

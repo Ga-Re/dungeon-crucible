@@ -245,8 +245,8 @@ function MapProperties() {
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
-  // A pattern or wall drawn as a line chosen with "Auswählen" (DC-150).
-  const shapeChosen = useStore((s) => s.layer === 'map' && !!s.shapeSelection);
+  // A pattern, wall drawn as a line or opening chosen with "Auswählen" (DC-150); an area chosen shows as the area below.
+  const shapeChosen = useStore((s) => s.layer === 'map' && !!s.shapeSelection && s.shapeSelection.kind !== 'zone');
   const editable = useStore((s) => s.layer === 'map');
   const allWalls = useStore((s) => s.scene.walls);
   const walls = allWalls.filter((w) => selWalls.includes(w.id));

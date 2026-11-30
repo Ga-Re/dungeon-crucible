@@ -373,7 +373,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'area.color': 'Farbe',
   'tool.drawWalls': 'Wände zeichnen',
   'hint.wall': 'Punkte der Wand klicken · Shift biegt · Enter, Doppel- oder Rechtsklick beendet · Strg am Ende setzt fort',
-  'hint.selectForge': 'Wand, Muster oder Bereich anklicken wählt aus (Umschalt: mehrere) · Punkte ziehen, Klick auf eine Kante setzt einen neuen, Entf löscht den gewählten Punkt oder das Ganze · Muster ziehen bzw. Wand mit Strg ziehen verschiebt · Doppelklick: Kette einer Wand oder Bereich bearbeiten',
+  'hint.selectForge': 'Wand, Muster oder Bereich anklicken wählt aus (Umschalt: einzelne Wände) · Punkte ziehen, Klick auf eine Kante setzt einen neuen, Entf löscht den gewählten Punkt oder das Ganze · Muster ziehen verschiebt, Wand und Bereich mit Strg',
   'wall.cmd.kind': 'Art',
   'wall.kind.wall': 'Wand',
   'wall.kind.door': 'Tür',

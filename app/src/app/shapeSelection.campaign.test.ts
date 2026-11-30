@@ -6,10 +6,11 @@ import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { state, undo } from './store';
 import { drawPatternPart, shownPatterns } from './patterns';
 import {
-  addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
-  selectedPattern, selectedWallLine, shapeEdgeAt, shapePointAt, updateSelectedPattern, updateSelectedWall,
+  addShapePoint, beginShapeEdit, chooseWallJoint, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveSelectedWalls, moveShapePoint, pickPattern, pickWallLine, pickZone,
+  removeSelectedWallJoint, removeShapePoint, selectedPattern, selectedShape, selectedWallLine, selectedZone, shapeEdgeAt, shapePointAt, splitSelectedWall, updateSelectedPattern,
+  updateSelectedWall, wallJointAt,
 } from './shapeSelection';
-import { addWallPoint, finishWallCommand, selectToken, setTool, setWorkspace, startWallCommand } from './store';
+import { addWallPoint, finishWallCommand, selectToken, selectWallChain, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
 
 /** Editing through the selection (DC-150): patterns and walls drawn as lines – points, edges, the whole element. */
@@ -205,5 +206,73 @@ describe('swapping style and look (Properties)', () => {
     expect(selectedWallLine()).toMatchObject({ style: 'pack:Grundset/walls/brick.webp', thickness: 35, align: 'left', sight: 'none' });
     updateSelectedWall({ align: 'center' });
     expect(selectedWallLine()!.align).toBeUndefined();
+  });
+});
+
+describe('areas (DC-150: through the same point editing)', () => {
+  it('chosen by a click: the Properties show the area; a corner dragged, one added, one removed, moved, deleted – each one step', async () => {
+    await openMap();
+    state.scene.zones.push({ id: 'raum', name: 'Raum', shape: [rectPolygon(0, 0, 140, 140)], secret: false, color: '#3366cc' });
+    setTool('select');
+    expect(pickZone({ x: 70, y: 70 })).toBe(true);
+    expect(state.selectedZoneId).toBe('raum');
+    expect(selectedShape()).toMatchObject({ id: 'raum' });
+    const at = shapePointAt({ x: 140, y: 140 }, 5)!;
+    beginShapeEdit();
+    moveShapePoint(at, { x: 210, y: 210 }, true);
+    expect(selectedZone()!.shape[0]!.outer).toContainEqual([210, 210]);
+    const edge = shapeEdgeAt({ x: 70, y: 0 }, 5)!;
+    addShapePoint(edge.at, edge.point);
+    expect(selectedZone()!.shape[0]!.outer).toHaveLength(5);
+    removeShapePoint(shapePointAt({ x: 70, y: 0 }, 5)!);
+    expect(selectedZone()!.shape[0]!.outer).toHaveLength(4);
+    const base = selectedZone()!;
+    beginShapeEdit(true);
+    moveSelectedShape(base, 70, 0, true);
+    expect(selectedZone()!.shape[0]!.outer.every(([x]) => x >= 70)).toBe(true);
+    deleteSelectedShape();
+    expect(state.scene.zones).toHaveLength(0);
+    expect(state.selectedZoneId).toBeNull();
+    undo();
+    expect(state.scene.zones.map((z) => z.id)).toEqual(['raum']);
+    undo();
+    undo();
+    undo();
+    undo();
+    expect(state.scene.zones[0]!.shape[0]!.outer).toContainEqual([140, 140]);
+  });
+});
+
+describe('simple walls of earlier maps (DC-150: a chain, point by point)', () => {
+  const plain = (id: string, x1: number, y1: number, x2: number, y2: number) => ({ id, kind: 'wall' as const, x1, y1, x2, y2 });
+
+  it('a point added on a selected wall, the chain moved, a point removed – each one step', async () => {
+    await openMap();
+    state.scene.walls.push(plain('a', 0, 0, 140, 0), plain('b', 140, 0, 140, 140), plain('frei', 500, 500, 600, 500));
+    setTool('select');
+    selectWallChain('a');
+    expect(state.selectedWallIds.sort()).toEqual(['a', 'b']);
+    expect(wallJointAt({ x: 141, y: 1 }, 5)).toEqual({ x: 140, y: 0 });
+    // A press on the chain away from its ends: split there, the new point chosen.
+    const ends = splitSelectedWall({ x: 70, y: 2 }, 5)!;
+    expect(ends).toHaveLength(2);
+    expect(state.wallJoint).toEqual({ x: 70, y: 0 });
+    expect(state.scene.walls.filter((w) => state.selectedWallIds.includes(w.id))).toHaveLength(3);
+    // Moved whole: the chain, not the loose wall.
+    const base = state.scene.walls;
+    beginShapeEdit(true);
+    moveSelectedWalls(base, 0, 70, true);
+    expect(state.scene.walls.find((w) => w.id === 'a')).toMatchObject({ y1: 70, y2: 70 });
+    expect(state.scene.walls.find((w) => w.id === 'frei')).toMatchObject({ y1: 500 });
+    // The point at the corner removed: the two walls there become one straight wall.
+    chooseWallJoint({ x: 140, y: 70 });
+    removeSelectedWallJoint();
+    const chain = state.scene.walls.filter((w) => state.selectedWallIds.includes(w.id));
+    expect(chain).toHaveLength(2);
+    expect(chain.some((w) => w.x1 === 70 && w.y1 === 70 && w.x2 === 140 && w.y2 === 210)).toBe(true);
+    undo();
+    undo();
+    undo();
+    expect(state.scene.walls.map((w) => w.id).sort()).toEqual(['a', 'b', 'frei']);
   });
 });

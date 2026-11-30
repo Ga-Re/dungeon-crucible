@@ -5,9 +5,10 @@ import { rectPolygon } from '../core/fogModel';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { state, undo } from './store';
 import {
-  addPatternPoint, beginPatternPointDrag, drawPatternPart, editedPattern, movePatternPoint, paintPatternStroke, pickPatternForEdit, removePatternPoint,
-  setPatternOption, shownPatterns,
+  addPatternPoint, beginPatternPointDrag, deleteEditedPattern, drawPatternPart, editedPattern, movePatternPoint, paintPatternStroke, pickPatternForEdit,
+  previewPatternStroke, removePatternPoint, setPatternOption, shownPatterns,
 } from './patterns';
+import { ringArea } from '../core/poly/shapes';
 
 /** The pattern tool (E-102, DC-147): drawn into the storey shown, every change one undo step, saved in the map file. */
 let files: Map<string, string>;
@@ -86,6 +87,20 @@ describe('drawing', () => {
     paintPatternStroke([{ x: 560, y: 600 }, { x: 700, y: 600 }], true);
     expect(shownPatterns()).toHaveLength(1);
   });
+
+  it('a stroke shown while painted changes nothing yet; a stroke inside a pattern of the same look is no step', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 700, 700), false);
+    setPatternOption({ shape: 'brush', brushSize: 1 });
+    const before = shownPatterns();
+    expect(previewPatternStroke([{ x: 800, y: 100 }, { x: 900, y: 100 }], false)).toHaveLength(2);
+    expect(shownPatterns()).toBe(before);
+    const undoable = state.canUndo;
+    const steps = (await import('./store')).historySteps().done.length;
+    paintPatternStroke([{ x: 200, y: 200 }, { x: 300, y: 200 }], false);
+    expect((await import('./store')).historySteps().done.length).toBe(steps);
+    expect(state.canUndo).toBe(undoable);
+  });
 });
 
 describe('editing points', () => {
@@ -98,7 +113,7 @@ describe('editing points', () => {
     movePatternPoint({ part: 0, ring: 0, index: 2 }, { x: 200, y: 200 }, false);
     movePatternPoint({ part: 0, ring: 0, index: 2 }, { x: 210, y: 210 }, true);
     expect(editedPattern()!.shape[0]!.outer).toContainEqual([210, 210]);
-    addPatternPoint({ part: 0, ring: 0, index: 1 }, { x: 70, y: -20 });
+    expect(addPatternPoint({ part: 0, ring: 0, index: 1 }, { x: 70, y: -20 })).toEqual(state.patternPoint);
     expect(editedPattern()!.shape[0]!.outer).toHaveLength(5);
     removePatternPoint({ part: 0, ring: 0, index: 1 });
     expect(editedPattern()!.shape[0]!.outer).toHaveLength(4);
@@ -107,5 +122,24 @@ describe('editing points', () => {
     undo();
     expect(editedPattern()!.shape[0]!.outer).not.toContainEqual([210, 210]);
     expect(pickPatternForEdit({ x: 1000, y: 600 })).toBe(false);
+    expect(editedPattern()).toBeNull();
+  });
+
+  it('Delete: a corner chosen goes alone, the shape stays valid; no corner chosen, the whole pattern goes', async () => {
+    await openMap();
+    // A notch: without corner (100,0) the edge (0,0)–(100,100) would cross the notch.
+    drawPatternPart({ outer: [[0, 0], [100, 0], [100, 100], [55, 100], [55, 10], [45, 10], [45, 100], [0, 100]], holes: [] }, false);
+    setPatternOption({ editPoints: true });
+    pickPatternForEdit({ x: 20, y: 50 });
+    removePatternPoint({ part: 0, ring: 0, index: 1 });
+    const shape = editedPattern()!.shape;
+    const area = shape.reduce((n, p) => n + Math.abs(ringArea(p.outer)), 0);
+    expect(area).toBeGreaterThan(0);
+    expect(state.patternPoint).toBeNull();
+    pickPatternForEdit({ x: 20, y: 60 });
+    deleteEditedPattern();
+    expect(shownPatterns()).toHaveLength(0);
+    undo();
+    expect(shownPatterns()).toHaveLength(1);
   });
 });

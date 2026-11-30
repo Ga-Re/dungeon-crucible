@@ -1,8 +1,8 @@
 /**
  * Panel "Muster" (E-102, DC-147), as Dungeondraft's pattern tool: the shape (rectangle, circle,
- * freeform, brush), "Punkte bearbeiten", the pattern textures to pick from, and what is set before
- * drawing – rotation, colour, opacity, outline – plus our soft edge. Changing anything makes the
- * tool active.
+ * freeform, brush), "Punkte bearbeiten", what is set before drawing – rotation, colour, opacity,
+ * outline, our soft edge – right under the shapes (DM 2026-11-30), then the pattern textures to
+ * pick from. Changing anything makes the tool active.
  */
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n/i18n';
@@ -53,27 +53,6 @@ export function PatternToolPanel() {
       </button>
       <p className="hint">{t(o.editPoints ? 'patterns.editHint' : o.shape === 'free' ? 'patterns.freeHint' : o.shape === 'brush' ? 'patterns.brushHint' : 'patterns.dragHint')}</p>
 
-      <div className="sec">{t('patterns.textures')}</div>
-      <div className="library-tools">
-        <input type="search" value={query} placeholder={t('textures.search')} aria-label={t('patterns.search')} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-      {shown.length === 0 ? <p className="hint">{t('patterns.noTextures')}</p> : (
-        <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('patterns.textures')}>
-          {shown.map((e) => {
-            const url = textureUrl(e);
-            const on = chosen === e.ref;
-            return (
-              <li key={e.ref} role="option" aria-selected={on}>
-                <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} title={`${e.pack} · ${e.path}`} onClick={() => setPatternOption({ texture: e.ref })}>
-                  <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</span>
-                  <span>{e.name}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
       <div className="sec">{t('patterns.look')}</div>
       {o.shape === 'brush' && !o.editPoints && (
         <div className="row">
@@ -116,6 +95,27 @@ export function PatternToolPanel() {
         <input type="checkbox" checked={o.outline} onChange={(e) => setPatternOption({ outline: e.target.checked })} />
         {t('patterns.outline')}
       </label>
+      <div className="sec">{t('patterns.textures')}</div>
+      <div className="library-tools">
+        <input type="search" value={query} placeholder={t('patterns.search')} aria-label={t('patterns.search')} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      {shown.length === 0 ? <p className="hint">{t('patterns.noTextures')}</p> : (
+        <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('patterns.textures')}>
+          {shown.map((e) => {
+            const url = textureUrl(e);
+            const on = chosen === e.ref;
+            return (
+              <li key={e.ref} role="option" aria-selected={on}>
+                <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} title={`${e.pack} · ${e.path}`} onClick={() => setPatternOption({ texture: e.ref })}>
+                  <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</span>
+                  <span>{e.name}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       <p className="hint">{t('toolHint.patterns')}</p>
     </div>
   );

@@ -29,12 +29,13 @@ describe('drawing patterns', () => {
     ps = addPattern(ps, rectPolygon(300, 0, 400, 100), look, 'p2');
     ps = addPattern(ps, rectPolygon(0, 200, 100, 300), wood, 'p3');
     // Touches p1 and p2 (same look) and p3 (other look).
-    const melted = paintPattern(ps, rectPolygon(50, 40, 350, 250), look, 'p4');
+    const { patterns: melted, id } = paintPattern(ps, rectPolygon(50, 40, 350, 250), look, 'p4');
     expect(melted.map((p) => p.id)).toEqual(['p2', 'p3']);
+    expect(id).toBe('p2');
     expect(melted[0]!.shape).toHaveLength(1);
     expect(area([melted[0]!])).toBe(10000 + 10000 + 300 * 210 - 50 * 60 - 50 * 60);
     // Touching none: a new pattern.
-    expect(paintPattern(ps, rectPolygon(1000, 1000, 1100, 1100), look, 'p5').map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p5']);
+    expect(paintPattern(ps, rectPolygon(1000, 1000, 1100, 1100), look, 'p5').patterns.map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p5']);
   });
 
   it('Alt cuts holes into every pattern it touches; what is cut away entirely goes', () => {

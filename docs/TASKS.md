@@ -400,7 +400,11 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   die die Form berührt (auch mit dem Pinsel), **Pinselstriche verschmelzen** mit berührenden Mustern gleichen
   Aussehens, **Punkte bearbeiten mit DC-147**. Jede Form, jeder Strich, jede Punktänderung ist ein Undo-Schritt; die
   Muster stehen im gezeigten Stockwerk der Kartendatei. Darstellung über dem Untergrund, unter dem Raster – nur im
-  DM-Fenster (TV mit DC-152). Eine Kachel deckt 2 Felder. Offen: Prüfung durch den DM; Ebenen und Ebenen-Panel
+  DM-Fenster (TV mit DC-152). Eine Kachel deckt 2 Felder. Nach dem ersten Test (DM 2026-11-30): der Pinsel malt
+  sofort sichtbar (das Muster wächst beim Malen, kein Pfad); in „Punkte bearbeiten“ wählt ein Klick einen Punkt
+  (Entf löscht nur ihn) oder ein Muster (Entf löscht es ganz), ein Klick auf eine Kante setzt einen Punkt, der sich
+  mit demselben Klick weiterziehen lässt; „Aussehen“ steht oben unter den Formen, die Texturen darunter. Offen:
+  erneute Prüfung durch den DM; Ebenen und Ebenen-Panel
   später; Verschieben/Drehen/Löschen fertiger Muster mit dem Auswahlwerkzeug (DC-150); Dungeondrafts „reine Farbe“
   als Muster.
 - **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,

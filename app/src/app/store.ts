@@ -129,6 +129,8 @@ export interface AppState {
   patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number; editPoints: boolean };
   /** The pattern whose corners "Punkte bearbeiten" edits: the one drawn last or clicked. */
   patternEdit: string | null;
+  /** Its corner clicked last: Delete removes that corner; none, Delete removes the pattern (DM 2026-11-30). */
+  patternPoint: { part: number; ring: number; index: number } | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
@@ -276,6 +278,7 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2, editPoints: false },
     patternEdit: null,
+    patternPoint: null,
     selectionCommand: null,
     selection: null,
     pasteCommand: null,

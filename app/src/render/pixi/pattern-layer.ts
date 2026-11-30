@@ -4,7 +4,7 @@
  * with a dark outline if it has one and a soft edge if asked (a blurred mask). Drawn in the order
  * given – the later on top. A pattern is built again only when it or its picture changes.
  */
-import { BlurFilter, Container, FillPattern, Graphics, ImageSource, Matrix, Sprite, Texture, type Renderer } from "pixi.js";
+import { BlurFilter, Container, FillPattern, Graphics, ImageSource, Matrix, Rectangle, Sprite, Texture, type Renderer } from "pixi.js";
 import type { Polygon } from "../../core/poly/types";
 
 export type PatternImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
@@ -79,7 +79,9 @@ export function createPatternLayer(renderer: Renderer): PatternLayer {
       const fill = new FillPattern(texture, "repeat");
       // One tile `tilePx` wide, turned about the map's origin (tiles line up across patterns).
       fill.setTransform(new Matrix().scale(input.tilePx / texture.width, input.tilePx / texture.height).rotate((p.rotation * Math.PI) / 180));
-      drawShape(g, p.shape, () => g.fill({ fill, color: p.color ?? 0xffffff, alpha: p.opacity }));
+      drawShape(g, p.shape, () => g.fill({ fill, alpha: p.opacity }));
+      // A pattern fill is always white in PixiJS: the colour tints the whole graphic instead.
+      if (p.color) g.tint = p.color;
     } else {
       drawShape(g, p.shape, () => g.fill({ color: 0x808080, alpha: 0.35 * p.opacity }));
     }
@@ -92,14 +94,15 @@ export function createPatternLayer(renderer: Renderer): PatternLayer {
       drawShape(shapeMask, p.shape, () => shapeMask.fill({ color: 0xffffff }));
       const pad = Math.ceil(p.softEdge * 2);
       const b = shapeMask.getLocalBounds();
-      shapeMask.filters = [new BlurFilter({ strength: p.softEdge * MASK_RESOLUTION, quality: 4 })];
+      // The blur at the mask's own (lower) resolution; the frame takes in the halo around the shape.
+      shapeMask.filters = [new BlurFilter({ strength: p.softEdge * MASK_RESOLUTION, quality: 4, resolution: MASK_RESOLUTION })];
       const holder = new Container();
       holder.addChild(shapeMask);
-      mask = renderer.generateTexture({ target: holder, resolution: MASK_RESOLUTION, clearColor: [0, 0, 0, 0] });
+      const frame = new Rectangle(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
+      mask = renderer.generateTexture({ target: holder, frame, resolution: MASK_RESOLUTION, clearColor: [0, 0, 0, 0] });
       const sprite = new Sprite(mask);
-      sprite.position.set(b.x - pad, b.y - pad);
-      sprite.width = b.width + 2 * pad;
-      sprite.height = b.height + 2 * pad;
+      // The texture covers the frame in map pixels (its resolution only thins it out).
+      sprite.position.set(frame.x, frame.y);
       holder.destroy({ children: true });
       node.addChild(sprite);
       node.mask = sprite;

@@ -8,6 +8,7 @@
 import { difference, intersection, union } from 'polyclip-ts';
 import type { Point } from './geometry';
 import { asGeom, fromClip } from './poly/polygon-clip';
+import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { Pattern } from './sidecar';
 import { normalizeShape, type VertexRef } from './areas';
@@ -38,16 +39,17 @@ function overlaps(shape: readonly Polygon[], part: Polygon): boolean {
 }
 
 /**
- * A brush stroke: it melts with every pattern of the same look it touches into one (on top, where
- * the topmost of them was); touching none, it is a new pattern on top.
+ * A brush stroke: it melts with every pattern of the same look it touches into one (where the
+ * topmost of them was); touching none, it is a new pattern `id` on top. Also says which pattern
+ * the stroke is now part of.
  */
-export function paintPattern(patterns: readonly Pattern[], part: Polygon, look: PatternLook, id: string): Pattern[] {
+export function paintPattern(patterns: readonly Pattern[], part: Polygon, look: PatternLook, id: string): { patterns: Pattern[]; id: string } {
   const touched = patterns.filter((p) => sameLook(p, look) && overlaps(p.shape, part));
-  if (touched.length === 0) return addPattern(patterns, part, look, id);
+  if (touched.length === 0) return { patterns: addPattern(patterns, part, look, id), id };
   const top = touched.at(-1)!;
   const shape = fromClip(union(asGeom([part]), ...touched.map((p) => asGeom(p.shape))));
   const gone = new Set(touched.map((p) => p.id));
-  return patterns.flatMap((p) => (p === top ? [{ ...p, shape }] : gone.has(p.id) ? [] : [p]));
+  return { patterns: patterns.flatMap((p) => (p === top ? [{ ...p, shape }] : gone.has(p.id) ? [] : [p])), id: top.id };
 }
 
 /** Holes (Alt): `part` cut out of every pattern it touches; a pattern with nothing left goes. */
@@ -102,7 +104,7 @@ export function bendThrough(a: Point, b: Point, through: Point): number {
   return ((through.x - a.x) * -dy + (through.y - a.y) * dx) / len;
 }
 
-/** The outline of a freeform shape (closed back to the first point, that line bent by the first point's bend). */
+/** The outline of a freeform shape, point by point (closed back to the first point by a straight line). */
 export function freeformOutline(points: readonly FreePoint[]): Point[] {
   if (points.length === 0) return [];
   const out: Point[] = [points[0]!];
@@ -115,18 +117,9 @@ export function freeformPart(points: readonly FreePoint[]): Polygon | null {
   if (points.length < 3) return null;
   const ring = freeformOutline(points).map((p) => [p.x, p.y] as [number, number]);
   const shape = normalizeShape([{ outer: ring, holes: [] }]);
-  return shape.length === 1 ? shape[0]! : shape.length > 1 ? shape.reduce((a, b) => (ringSize(a) >= ringSize(b) ? a : b)) : null;
-}
-
-function ringSize(p: Polygon): number {
-  let a = 0;
-  const r = p.outer;
-  for (let i = 0; i < r.length; i++) {
-    const [x1, y1] = r[i]!;
-    const [x2, y2] = r[(i + 1) % r.length]!;
-    a += x1 * y2 - x2 * y1;
-  }
-  return Math.abs(a) / 2;
+  // A shape crossing itself falls into parts: the largest one is the shape.
+  const size = (p: Polygon) => Math.abs(ringArea(p.outer));
+  return shape.length === 0 ? null : shape.reduce((a, b) => (size(a) >= size(b) ? a : b));
 }
 
 /* ---------- editing points (Dungeondraft's "Edit Points") ---------- */

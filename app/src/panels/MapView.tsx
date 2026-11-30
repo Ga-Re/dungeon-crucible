@@ -25,7 +25,7 @@ import { hasMap } from '../core/emptyScene';
 import { importMapIntoCampaign, putOnTv } from '../app/campaign';
 import { Icon } from '../ui/Icon';
 import type { MessageKey } from '../i18n/en';
-import { drawDmOverlay, rotateHandleAt, SOUND_HANDLE_PX, type OverlayState } from '../render/dmOverlay';
+import { drawDmOverlay, MAP_ACCENT, rotateHandleAt, SOUND_HANDLE_PX, type OverlayState } from '../render/dmOverlay';
 import { isSoundRef } from '../core/sound';
 import { fitView, toMap, viewAt, type View } from '../render/viewTransform';
 import { fogOptions } from '../render/fogOptions';
@@ -37,9 +37,10 @@ import { loadShownTerrain } from '../app/terrainFiles';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import {
-  addPatternPoint, beginPatternPointDrag, drawPatternPart, editedPattern, movePatternPoint, paintPatternStroke, pickPatternForEdit, removePatternPoint,
-  shownPatterns, shownPatternShapes,
+  addPatternPoint, beginPatternPointDrag, deleteEditedPattern, drawPatternPart, editedPattern, movePatternPoint, paintPatternStroke, pickPatternForEdit,
+  previewPatternStroke, removePatternPoint, selectPatternPoint, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
+import type { Pattern } from '../core/sidecar';
 import { bendThrough, edgeAt, freeformOutline, freeformPart, type FreePoint } from '../core/patterns';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
@@ -91,8 +92,10 @@ type Drag =
   | { kind: 'ground'; stroke: GroundStroke; last: Point; at: Point; time: number }
   /** The pattern tool (DC-147): a rectangle or circle dragged, a brush stroke, a corner dragged; `cut`: Alt, holes. */
   | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean }
-  | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
-  | { kind: 'pattern-point'; at: VertexRef }
+  /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
+  | { kind: 'pattern-brush'; path: Point[]; cut: boolean; preview: readonly Pattern[] | null; previewOf: number; previewAt: number }
+  /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
+  | { kind: 'pattern-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
@@ -259,12 +262,19 @@ function DmMap() {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
         }
-        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed.
-        const patterns = shownPatterns();
+        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed. A brush stroke
+        // being painted shows as what it makes (Dungeondraft paints at once), worked out every few frames.
+        const dp = drag.current;
+        if (dp?.kind === 'pattern-brush' && dp.path.length !== dp.previewOf && performance.now() - dp.previewAt > 40) {
+          dp.preview = previewPatternStroke(dp.path, dp.cut);
+          dp.previewOf = dp.path.length;
+          dp.previewAt = performance.now();
+        }
+        const patterns = dp?.kind === 'pattern-brush' && dp.preview ? dp.preview : shownPatterns();
         const patternKey = `${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
         if (patterns !== pushedPatterns.list || patternKey !== pushedPatterns.key) {
           pushedPatterns = { list: patterns, key: patternKey };
-          r.setPatterns(shownPatternShapes());
+          r.setPatterns(patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns));
         }
         const v2 = view.current;
         const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}`;
@@ -299,9 +309,10 @@ function DmMap() {
 
   // Another tool or pattern shape: a freeform shape half clicked is dropped.
   const patternShape = useStore((s) => s.patternOptions.shape);
+  const patternEditing = useStore((s) => s.patternOptions.editPoints);
   useEffect(() => {
     freeDraft.current = [];
-  }, [tool, patternShape, sceneVersion]);
+  }, [tool, patternShape, patternEditing, sceneVersion]);
 
   // Placed assets need the library's asset data (size, group, file): read when a scene opens.
   const root = useStore((s) => s.root?.root);
@@ -331,6 +342,9 @@ function DmMap() {
           else setTool('select');
           return;
         }
+        // A corner dragged so far stays where it is, as a valid shape.
+        const dd = drag.current;
+        if (dd?.kind === 'pattern-point' && dd.moved) movePatternPoint(dd.at, dd.to, true);
         drag.current = null;
         polygonDraft.current = [];
         freeDraft.current = [];
@@ -357,11 +371,11 @@ function DmMap() {
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'patterns') {
         // Dungeondraft: the last point of a freeform shape; in "Edit Points" the corner under the pointer.
+        // In "Edit Points" a chosen corner goes; with no corner chosen, the pattern clicked (DM 2026-11-30).
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
         else if (state.patternOptions.editPoints) {
-          const edited = editedPattern();
-          const at = edited ? vertexAt(edited.shape, mouse.current, HANDLE_PX / view.current.zoom) : null;
-          if (at) removePatternPoint(at);
+          if (state.patternPoint) removePatternPoint(state.patternPoint);
+          else deleteEditedPattern();
         }
         return;
       }
@@ -479,10 +493,13 @@ function DmMap() {
     const edited = o.editPoints ? editedPattern() : null;
     const part = d?.kind === 'pattern-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(false)) : null;
     const free = freeDraft.current;
-    const path = d?.kind === 'pattern-brush' ? d.path : free.length ? [...freeformOutline(free), mouse.current] : [];
+    // A brush stroke shows as its patterns (see the tick); only a freeform shape has a line to follow.
+    const path = free.length ? [...freeformOutline(free), mouse.current] : [];
     const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' ? d.cut : altHeld.current;
     if (!edited && !part && path.length < 2) return null;
-    return { shape: edited ? [...edited.shape] : [], part, path, color: PATTERN_DRAFT_COLOR, subtract: cut, editing: null };
+    const at = edited && state.patternPoint;
+    const corner = at ? [edited.shape[at.part]?.outer, ...(edited.shape[at.part]?.holes ?? [])][at.ring]?.[at.index] : undefined;
+    return { shape: edited ? [...edited.shape] : [], part, path, color: MAP_ACCENT, subtract: cut, editing: null, corner: corner ? { x: corner[0], y: corner[1] } : null };
   };
 
   const toWorld = (e: { clientX: number; clientY: number }): Point => {
@@ -690,18 +707,23 @@ function DmMap() {
           const edited = editedPattern();
           const tol = HANDLE_PX / view.current.zoom;
           const at = edited ? vertexAt(edited.shape, p, tol) : null;
-          if (at) {
-            beginPatternPointDrag();
-            drag.current = { kind: 'pattern-point', at };
+          if (at && edited) {
+            // A corner: chosen (Delete removes just it) and dragged from where it was grabbed.
+            selectPatternPoint(at);
+            const [vx, vy] = [edited.shape[at.part]!.outer, ...edited.shape[at.part]!.holes][at.ring]![at.index]!;
+            drag.current = { kind: 'pattern-point', at, ox: vx - p.x, oy: vy - p.y, moved: false, to: { x: vx, y: vy } };
             return;
           }
           const edge = edited ? edgeAt(edited.shape, p, tol) : null;
-          if (edge) addPatternPoint(edge.at, edge.point);
-          else pickPatternForEdit(p);
+          if (edge) {
+            // A new corner on the edge, dragged on by the same press (DM 2026-11-30).
+            const added = addPatternPoint(edge.at, edge.point);
+            drag.current = { kind: 'pattern-point', at: added, ox: 0, oy: 0, moved: true, to: edge.point };
+          } else pickPatternForEdit(p);
           return;
         }
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey };
-        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey };
+        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey, preview: null, previewOf: 0, previewAt: 0 };
         else {
           const pts = freeDraft.current;
           const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
@@ -768,7 +790,15 @@ function DmMap() {
       return;
     }
     if (d.kind === 'pattern-point') {
-      movePatternPoint(d.at, p, false);
+      const to = cornerTarget({ x: p.x + d.ox, y: p.y + d.oy }, e.altKey);
+      if (!d.moved) {
+        // Only a real move is a step: a click on a corner just chooses it.
+        if (Math.hypot(to.x - d.to.x, to.y - d.to.y) * view.current.zoom < 1) return;
+        beginPatternPointDrag();
+        d.moved = true;
+      }
+      d.to = to;
+      movePatternPoint(d.at, to, false);
       return;
     }
     if (d.kind === 'pan') {
@@ -823,12 +853,20 @@ function DmMap() {
     }
   };
 
-  /** A ground stroke ends however the pointer goes (up, cancelled, capture lost): never left painting. */
+  /**
+   * The pointer went without an up (cancelled, capture lost): a ground stroke ends, a corner dragged
+   * stays where it is as a valid shape, a pattern stroke or shape being drawn is dropped – nothing
+   * is left following the pointer.
+   */
   const endGround = () => {
     const d = drag.current;
-    if (d?.kind !== 'ground') return;
-    drag.current = null;
-    endGroundStroke(d.stroke);
+    if (d?.kind === 'ground') {
+      drag.current = null;
+      endGroundStroke(d.stroke);
+    } else if (d?.kind === 'pattern-point') {
+      drag.current = null;
+      if (d.moved) movePatternPoint(d.at, d.to, true);
+    } else if (d?.kind === 'pattern-brush' || d?.kind === 'pattern-drag') drag.current = null;
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -855,7 +893,7 @@ function DmMap() {
     } else if (d.kind === 'pattern-brush') {
       paintPatternStroke(d.path, d.cut);
     } else if (d.kind === 'pattern-point') {
-      movePatternPoint(d.at, toWorld(e), true);
+      if (d.moved) movePatternPoint(d.at, d.to, true);
     } else if (d.kind === 'area-drag') {
       drawAreaPart(partFromDrag(d.tool, d.a, d.b, areaGrid(e.altKey)));
     } else if (d.kind === 'area-path') {
@@ -1042,8 +1080,7 @@ function soundRadiusFt(px: number, free: boolean): number {
 
 /** Screen pixels within which a corner of the area is grabbed. */
 const HANDLE_PX = 8;
-/** The pattern tool's preview colour (the accent's warm gold, as on the canvas). */
-const PATTERN_DRAFT_COLOR = '#e0a040';
+
 
 /** Where a dragged corner goes: the nearest grid corner, or exactly the pointer with Alt. */
 function cornerTarget(p: Point, free: boolean): Point {

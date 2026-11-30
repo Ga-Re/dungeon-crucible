@@ -82,9 +82,12 @@ export function withGround(aside: MapAside | undefined, paint: GroundPaint): Map
   return withShownStorey(aside, (s) => ({ ...s, ground: { ...s.ground, slots: [...paint.slots], blend: paint.blend } }));
 }
 
+/** No patterns: always the same list, so "unchanged" can be told by identity (the map view draws on change only). */
+const NO_PATTERNS: readonly Pattern[] = Object.freeze([]);
+
 /** The pattern areas of the storey shown (DC-147), in drawing order. */
 export function patternsOf(aside: MapAside | undefined): readonly Pattern[] {
-  return aside?.storeys.find((s) => s.id === aside.storey)?.patterns ?? [];
+  return aside?.storeys.find((s) => s.id === aside.storey)?.patterns ?? NO_PATTERNS;
 }
 
 /** `aside` with the shown storey's pattern areas replaced. */

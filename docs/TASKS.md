@@ -408,7 +408,16 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   später; Verschieben/Drehen/Löschen fertiger Muster mit dem Auswahlwerkzeug (DC-150); Dungeondrafts „reine Farbe“
   als Muster.
 - **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
-  T-/X-Kreuzungen, Punkte bearbeiten; jede Wand Sichtwand (abschaltbar).
+  T-/X-Kreuzungen; jede Wand Sichtwand (abschaltbar). Entscheidungen DM 2026-11-30: neue Wände **immer mit Textur**
+  (wie Dungeondraft; „Nur Sicht“ als Stil wählbar); **Stärke im Panel**; **Lage links/mittig/rechts** vom gezeichneten
+  Strich als Feld `align` (Kartendatei **Version 20**; Karten der Version 19 werden nach E-103 nicht mehr gelesen);
+  Türen, Fenster, Geheimtüren und Klippen **sofort heraus** aus dem Wand-Werkzeug (Öffnungen mit DC-149, Klippen als
+  Pfad in Stufe 2); Punkte bearbeiten über das Auswahlwerkzeug (DC-150). Sichtwände entstehen für die Sicht aus allen
+  Wandlinien (auch gebogenen), nicht nur aus einfachen Strecken.
+- **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
+  den Werkzeugen: ein ausgewähltes Element (Muster, Wand, Bereich …) zeigt seine Punkte – ziehen, Klick auf eine Kante
+  fügt einen hinzu, Entf löscht den gewählten Punkt bzw. das ganze Element; die Zeichenwerkzeuge zeichnen nur noch
+  („Punkte bearbeiten“ im Muster-Panel fällt dann weg).
 - **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
   umdrehen, Startzustand.
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und

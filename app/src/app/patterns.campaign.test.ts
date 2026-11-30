@@ -18,7 +18,7 @@ const WOOD = 'pack:Grundset/patterns/floor-wood.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 19, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 20, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {

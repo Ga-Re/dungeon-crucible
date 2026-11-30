@@ -1,5 +1,5 @@
 /**
- * Storeys (E-102): between the files (map version 19, scene version 16) and the flat form the app
+ * Storeys (E-102): between the files (map version 20, scene version 16) and the flat form the app
  * works with – one storey shown, walls, doors, windows and cliffs as segments, its picture as
  * `resource`, its fog as `fog`. What the flat form cannot show (other storeys; walls with a style,
  * bends or more points; openings in a wall or with a picture; paths with a texture; patterns and
@@ -18,7 +18,7 @@ type Segment = MapSidecar['walls'][number];
 const noFog = () => ({ revealed: [], remembered: [] });
 
 /** Fields of a wall line the flat form has no place for. */
-const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'order', 'closed'] as const;
+const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'align', 'order', 'closed'] as const;
 
 /** A plain sight line of two points as a segment; anything more stays aside. */
 function segmentOfLine(w: WallLine): Segment | null {

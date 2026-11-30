@@ -59,7 +59,7 @@ describe('rescue copies (DC-003)', () => {
     expect(restoreCheck(mine, JSON.stringify({ schemaVersion: 4, a: 1 }))).toBe('newer');
     // A copy made before an update (map version 18) over the file the update saved (19): asked, not refused.
     const before = { text: JSON.stringify({ kind: 'map', schemaVersion: 18 }), base: 'other' };
-    expect(restoreCheck(before, JSON.stringify({ kind: 'map', schemaVersion: 19 }))).toBe('changed');
+    expect(restoreCheck(before, JSON.stringify({ kind: 'map', schemaVersion: 20 }))).toBe('changed');
     expect(restoreCheck(before, JSON.stringify({ kind: 'map', schemaVersion: 99 }))).toBe('newer');
   });
 });

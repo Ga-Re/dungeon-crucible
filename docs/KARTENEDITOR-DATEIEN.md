@@ -9,7 +9,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 <Wurzelordner>/
   library/
     testkarte.png                     Bild einer Bildkarte (unverändert)
-    testkarte.png.dm.json             Kartendatei, ab jetzt Version 19 (Stockwerke)
+    testkarte.png.dm.json             Kartendatei, Version 20 (Stockwerke; 20: Lage einer Wand)
     testkarte.png.dm.data/            neu: Dateien der Karte, die nicht ins JSON gehören
       eg.weights.png                    Untergrund-Gewichte von Stockwerk „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
@@ -27,7 +27,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
 
-## 2. Kartendatei, Version 19
+## 2. Kartendatei, Version 20
 
 Was für die ganze Karte gilt, bleibt oben: Name, Typ, Untertyp, Biom, Tags, Nebel-Art, Umgebungslicht, Übergang,
 Kartenklang, **Größe und Raster** (alle Stockwerke teilen Fläche und Raster, wie die Levels in Dungeondraft). Alles,
@@ -52,7 +52,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
       ],
       "walls": [
         { "id": "w-…", "style": "builtin:textures/walls/dungeon-stone", "thickness": 16, "shadow": true,
-          "rounded": false, "order": "over", "sight": "block", "closed": true,
+          "rounded": false, "align": "center", "order": "over", "sight": "block", "closed": true,
           "points": [{ "x": 350, "y": 150 }, { "x": 650, "y": 150, "bend": 0 }, { "x": 650, "y": 400 }] }
       ],
       "openings": [
@@ -74,7 +74,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   nehmen den `.data`-Ordner mit (im Archiv `library/<karte>.data/<stockwerk>.weights(2).png`).
 - **walls:** Linienzüge statt einzelner Strecken; `bend` biegt das Segment bis zum nächsten Punkt (Shift beim
   Zeichnen); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
-  `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar).
+  `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar); `align: "left" | "center" | "right"` sagt,
+  wo die Wand zum gezeichneten Strich liegt (fehlt es: mittig; Version 20, DM 2026-11-30).
 - **openings:** `kind` = `door | window | secret-door | hole`, `look` = Aussehen (getrennt wählbar). In einer Wand:
   `wall` + `at` (Abstand vom Wandanfang in px) + `width`; frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne
   Rundung; Mitte, Drehung und Breite leiten sich daraus ab).

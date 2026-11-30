@@ -360,8 +360,12 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   nicht wieder, neuere Versionen ergänzen); Panel „Texturen“ in der Kartenschmiede (Pakete, Suche, Art-Filter,
   Kacheln, Rechtsklick „Art ändern“). Offen: Vorschaubilder für sehr große Packs (heute die Bilder selbst, höchstens
   240 auf einmal), die Vault-Art „Textur“ als Muster zeigen.
-- **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Terrain · Objekte · Nebel, je Werkzeug ein Panel
-  rechts mit Optionen und Musterauswahl (Suche, Pack-Filter); Eigenschaften- und Ebenen-Panel.
+- ◐ **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Objekte · Nebel; je Werkzeug ein Panel
+  rechts (Auswählen, Wände, Bereiche, Licht, Raster einmessen, Assets, Texturen, Nebel) – ein Ribbon-Knopf oder ein
+  laufender Befehl öffnet sein Panel und klappt die anderen Werkzeug-Panels zu; die Befehle (Wand zeichnen, Bereich,
+  Einfügen, Einmessen, Platzieren) stehen im Panel statt über der Karte (im Spiel bleibt Platzieren über der Karte);
+  Browser und Eigenschaften links. Offen: der Reiter Terrain kommt mit seinem ersten Werkzeug (DC-146), das
+  Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je Werkzeug mit den neuen Werkzeugen.
 - **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
   Löcher mit Alt; weiche Ränder; Punkte bearbeiten.

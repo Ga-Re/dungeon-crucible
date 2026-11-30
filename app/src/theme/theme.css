@@ -549,3 +549,7 @@ fieldset.plain:disabled { opacity: 0.55; }
 .texture-packs .chip.add .ic { width: 11px; height: 11px; }
 .texture-tile { cursor: default; }
 .texture-tile .vault-thumb img { object-fit: cover; }
+
+/* Tools' panels of the Map Forge (E-102, DC-145): a command shows in its panel, not over the map. */
+.tool-panel .command-panel { position: static; width: auto; max-height: none; margin: -8px -8px 8px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; box-shadow: none; background: none; }
+.tool-panel .tool-start { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

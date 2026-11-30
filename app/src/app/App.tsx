@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon';
 import { mapCommands } from '../panels/MapView';
 import { MonitorMenu } from '../panels/panels';
 import { PANEL_TITLES, WORKSPACES, WORKSPACE_ORDER, layoutDef, layoutName, layoutOf, type LayoutId, type PanelId, type RibbonButton } from './workspaces';
-import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, dock, focusPanel, layoutPanels, offerPanel, removeLegacyLayouts } from './docking';
+import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, dock, focusPanel, layoutPanels, offerPanel, openToolPanel, removeLegacyLayouts } from './docking';
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
@@ -39,6 +39,11 @@ export function App() {
   useEffect(() => {
     if (rootDir) void loadTextureLibrary();
   }, [rootDir]);
+  // A command started in the Map Forge (ribbon, shortcut, double click) opens its tool's panel (E-102).
+  const command = useStore((s) => (s.ws !== 'forge' ? null : s.wallCommand ? 'toolWalls' : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
+  useEffect(() => {
+    if (command) openToolPanel(command);
+  }, [command]);
   // The Map Forge's library and its editor have layouts of their own (E-101); one canvas, kept.
   const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
   const home = useStore((s) => s.home);
@@ -194,6 +199,8 @@ function Ribbon() {
   };
 
   const run = (b: RibbonButton, el: HTMLElement) => {
+    // In the Map Forge a tool's panel opens on the right (E-102).
+    if (b.panel && state.ws === 'forge') openToolPanel(b.panel);
     if (b.tool) return setTool(b.tool);
     switch (b.id) {
       case 'toggle:snap': return toggle('snap');
@@ -233,6 +240,7 @@ function Ribbon() {
       // The table's calibration is a device setting now (E-101).
       case 'panel:table': return openSettings('table');
       case 'panel:encounter': return focusPanel('encounter', currentLayout());
+      case 'panel:assets': return;
       case 'map:import':
         void importMapIntoCampaign().then((handled) => { if (!handled) fileRef.current?.click(); });
         return;

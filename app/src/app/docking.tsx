@@ -18,6 +18,7 @@ import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
 import { HistoryPanel } from '../panels/HistoryPanel';
 import { TexturesPanel } from '../panels/TexturesPanel';
+import { AreasToolPanel, CalibrateToolPanel, LightToolPanel, SelectToolPanel, WallsToolPanel } from '../panels/ToolPanels';
 import { state } from './store';
 import { setPanelOpener } from './panelRequests';
 import { PANEL_TITLES, layoutDef, layoutOf, type LayoutId, type PanelId } from './workspaces';
@@ -44,6 +45,11 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   mapSound: () => <MapSoundPanel />,
   history: () => <HistoryPanel />,
   textures: () => <TexturesPanel />,
+  toolSelect: () => <SelectToolPanel />,
+  toolWalls: () => <WallsToolPanel />,
+  toolAreas: () => <AreasToolPanel />,
+  toolLight: () => <LightToolPanel />,
+  toolCalibrate: () => <CalibrateToolPanel />,
 };
 
 function storage(): Storage | null {
@@ -111,6 +117,16 @@ export function focusPanel(id: PanelId, layout?: LayoutId): void {
 }
 
 setPanelOpener((id) => focusPanel(id, currentLayout()));
+
+/** The tools' panels of the Map Forge (E-102): one of them open at a time. */
+export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolAreas', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'];
+
+/** Opens a tool's panel (offered again if the DM had left it out) and folds the other tools' panels away. */
+export function openToolPanel(id: PanelId): void {
+  const layout = currentLayout();
+  if (!offeredPanels(layout, storage()).includes(id)) offerPanel(layout, id, true);
+  dock.focusAmong(id, TOOL_PANELS);
+}
 
 /** The panels `layout` offers on this device (DC-120). */
 export function layoutPanels(layout: LayoutId): PanelId[] {

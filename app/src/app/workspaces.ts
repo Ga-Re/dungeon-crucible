@@ -8,6 +8,8 @@ export interface RibbonButton {
   icon: IconName;
   label: MessageKey;
   tool?: ToolId;
+  /** The tool's panel (E-102): opened when the button is used in the Map Forge. */
+  panel?: PanelId;
 }
 
 export interface RibbonGroup {
@@ -22,7 +24,8 @@ export interface RibbonTab {
 
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
-  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures';
+  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -111,6 +114,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     icon: 'anvil',
     name: 'ws.forge',
     desc: 'ws.forge.desc',
+    // E-102: tabs by theme, the tools below; each tool's panel opens on the right (DC-145).
     tabs: [
       {
         label: 'tab.map',
@@ -118,20 +122,9 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
           { label: 'group.create', buttons: [{ id: 'map:import', icon: 'import', label: 'tool.importMap' }] },
           { label: 'group.mapData', buttons: [{ id: 'map:settings', icon: 'sliders', label: 'tool.mapSettings' }] },
           {
-            // E-96: select an area, copy, cut and paste.
-            label: 'group.edit',
-            buttons: [
-              { id: 'selection:rect', icon: 'selection', label: 'tool.selectRect' },
-              { id: 'selection:lasso', icon: 'lasso', label: 'tool.selectLasso' },
-              { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
-              { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
-              { id: 'edit:paste', icon: 'paste', label: 'tool.paste' },
-            ],
-          },
-          {
             label: 'group.grid',
             buttons: [
-              { id: 'grid:calibrate', icon: 'calib', label: 'tool.calibrate' },
+              { id: 'grid:calibrate', icon: 'calib', label: 'tool.calibrate', panel: 'toolCalibrate' },
               { id: 'toggle:snap', icon: 'magnet', label: 'tool.snap' },
             ],
           },
@@ -139,25 +132,43 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         ],
       },
       {
-        label: 'tab.zones',
-        groups: [{ label: 'group.zones', buttons: [{ id: 'tool:select', icon: 'select', label: 'tool.select', tool: 'select' }, { id: 'area:create', icon: 'zone', label: 'tool.createArea' }] }],
-      },
-      {
-        label: 'tab.walls',
+        label: 'tab.design',
         groups: [
           {
-            label: 'group.draw',
+            // E-96: select an area, copy, cut and paste.
+            label: 'group.edit',
             buttons: [
-              { id: 'tool:select', icon: 'select', label: 'tool.select', tool: 'select' },
-              { id: 'walls:draw', icon: 'wall', label: 'tool.drawWalls' },
+              { id: 'selection:rect', icon: 'selection', label: 'tool.selectRect', panel: 'toolSelect' },
+              { id: 'selection:lasso', icon: 'lasso', label: 'tool.selectLasso', panel: 'toolSelect' },
+              { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
+              { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
+              { id: 'edit:paste', icon: 'paste', label: 'tool.paste', panel: 'toolSelect' },
             ],
           },
-          { label: 'group.light', buttons: [{ id: 'tool:light', icon: 'light', label: 'tool.light', tool: 'light' }] },
+          { label: 'group.build', buttons: [{ id: 'walls:draw', icon: 'wall', label: 'tool.drawWalls', panel: 'toolWalls' }] },
+        ],
+      },
+      {
+        label: 'tab.objects',
+        groups: [
+          {
+            label: 'group.place',
+            buttons: [
+              { id: 'panel:assets', icon: 'box', label: 'panel.assets', panel: 'assets' },
+              { id: 'tool:light', icon: 'light', label: 'tool.light', tool: 'light', panel: 'toolLight' },
+              { id: 'area:create', icon: 'zone', label: 'tool.createArea', panel: 'toolAreas' },
+            ],
+          },
         ],
       },
       fogTools,
     ],
-    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog', 'textures'], bottom: ['log', 'history'] },
+    layout: {
+      center: 'map',
+      left: ['browser', 'properties'],
+      right: ['toolSelect', 'toolWalls', 'toolAreas', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      bottom: ['log', 'history'],
+    },
   },
   vault: {
     id: 'vault',
@@ -314,4 +325,9 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   mapSound: 'panel.mapSound',
   history: 'panel.history',
   textures: 'panel.textures',
+  toolSelect: 'panel.toolSelect',
+  toolWalls: 'panel.toolWalls',
+  toolAreas: 'panel.toolAreas',
+  toolLight: 'panel.toolLight',
+  toolCalibrate: 'panel.toolCalibrate',
 };

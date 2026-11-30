@@ -15,6 +15,7 @@ import { mapCommands } from './MapView';
 import { thumbnailUrl } from '../app/thumbs';
 import { importVaultAssets, refreshVault, type VaultItem } from '../app/vault';
 import { ASSET_DRAG, KIND_ICONS } from './VaultPanels';
+import { PlacingPanel } from './PlacingPanel';
 import { useSoundName } from './SoundPanels';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS } from '../core/sound';
 
@@ -23,6 +24,7 @@ const PLACEABLE: readonly AssetKind[] = ['prop', 'tile', 'texture', 'effect', 'l
 
 export function AssetPicker() {
   const { t } = useI18n();
+  const ws = useStore((s) => s.ws);
   const items = useStore((s) => s.vault.items);
   const objects = useStore((s) => s.vault.objects);
   const root = useStore((s) => s.root?.root);
@@ -48,7 +50,9 @@ export function AssetPicker() {
     return [...new Set(recentAssets().map((p) => byPath.get(p)).filter((e): e is CatalogEntry<VaultItem> => !!e))];
   }, [entries]);
   return (
-    <div className="panel-body asset-picker">
+    <div className="panel-body asset-picker tool-panel">
+      {/* Placing in the Map Forge shows here, in the assets' tool panel (E-102). */}
+      {ws === 'forge' && <PlacingPanel />}
       <div className="library-tools">
         <input type="search" value={query} placeholder={t('vault.search')} aria-label={t('vault.search')} onChange={(e) => setQuery(e.target.value)} />
         <button className="ab-btn" title={t('vault.import')} aria-label={t('vault.import')} onClick={() => void importVaultAssets()}><Icon name="import" /></button>

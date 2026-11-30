@@ -9,9 +9,6 @@ import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
 import { clearArea, openArea } from '../core/fogModel';
 import { circleArea, ellipseArea, strokeArea } from '../core/poly/shapes';
 import { areaContains, partFromDrag, partFromPoints, vertexAt, type VertexRef } from '../core/areas';
-import { AreaCommandPanel } from './AreaCommandPanel';
-import { WallCommandPanel } from './WallCommandPanel';
-import { PasteCommandPanel } from './PasteCommandPanel';
 import { assetShapes, footprintOf, hitsPlacement, ROTATE_STEP } from '../core/placement';
 import { drawnPlacements } from '../core/interiors';
 import { PlacingPanel } from './PlacingPanel';
@@ -19,7 +16,6 @@ import { MapCatalogView } from './MapCatalog';
 import { allPlacements } from '../core/persistence';
 import { ASSET_DRAG } from './VaultPanels';
 import { refreshVault, requestAssetUrls } from '../app/vault';
-import { CalibrationPanel } from './CalibrationPanel';
 import { endsAt, nearestEnd, wallAt, type WallEnd } from '../core/walls';
 import type { Polygon } from '../core/poly/types';
 import { rectPolygon } from '../core/fogModel';
@@ -779,11 +775,8 @@ function DmMap() {
       {ws === 'play' && <InteriorAsks />}
       {ws === 'play' && <TvAsk />}
       <TvMapPending />
-      {ws === 'forge' && <AreaCommandPanel />}
-      {(ws === 'forge' || ws === 'play') && <PlacingPanel />}
-      {ws === 'forge' && <WallCommandPanel />}
-      {ws === 'forge' && <PasteCommandPanel />}
-      {ws === 'forge' && <CalibrationPanel />}
+      {/* In the Map Forge the commands show in their tools' panels (E-102); placing in play stays here. */}
+      {ws === 'play' && <PlacingPanel />}
       {!mapPresent && !catalog && (
         <div className="map-empty">
           <Icon name="map" />

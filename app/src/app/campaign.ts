@@ -52,7 +52,9 @@ export function creaturePath(c: Pick<Creature, 'name'>): string {
 }
 
 /** The URL the renderer loads a map picture from. */
-async function urlForResource(resource: string): Promise<string> {
+/** The picture's URL; a map built without a picture (E-102, DC-163) has none. */
+async function urlForResource(resource: string): Promise<string | null> {
+  if (!resource) return null;
   if (resource.startsWith(BUILTIN_PREFIX)) return resource;
   return assetUrl(await absolutePath(resource));
 }
@@ -825,15 +827,16 @@ export async function openMapResource(resource: string): Promise<void> {
 }
 
 /** Library map `resource` as in its sidecar, or a fresh sidecar for a picture that has none yet. */
-async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string }> {
+async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string | null }> {
   const url = await urlForResource(resource);
-  return { map: sidecar ?? (await freshMapSidecar(resource, url)), url };
+  return { map: sidecar ?? (await freshMapSidecar(resource, url ?? undefined)), url };
 }
 
 /** A new map file's content for library picture or video `resource`: its size, the default grid, nothing on it. */
 export async function freshMapSidecar(resource: string, url?: string): Promise<MapSidecar> {
   const isVideo = /\.(mp4|webm)$/i.test(resource);
-  const { w, h } = await mediaSize(url ?? (await urlForResource(resource)), isVideo);
+  // Always a picture or video of the library here: built maps get their file when made (DC-163).
+  const { w, h } = await mediaSize(url ?? (await urlForResource(resource)) ?? '', isVideo);
   const name = resource.split('/').pop()!.replace(/\.[^.]+$/, '');
   return {
     kind: 'map', schemaVersion: MAP_VERSION, name, resource, isVideo, widthPx: w, heightPx: h,

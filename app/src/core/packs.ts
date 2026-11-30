@@ -40,6 +40,9 @@ export interface PackEntry {
   readonly art: TextureKind;
 }
 
+/** The starter set's pack in `library/packs/` (E-102, DC-153). */
+export const STARTER_PACK = 'Grundset';
+
 export function textureRef(pack: string, path: string): string {
   return `pack:${pack}/${path}`;
 }

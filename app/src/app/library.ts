@@ -11,7 +11,8 @@ import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
 import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
 import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
-import { duplicateMap, mapFileFor } from '../core/mapCopy';
+import { builtMap, duplicateMap, mapFileFor } from '../core/mapCopy';
+import { biomeSlots, type TerrainBiome } from '../core/terrain';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
 
@@ -69,7 +70,8 @@ export async function refreshLibraryMaps(): Promise<void> {
     if (e.name.endsWith(MAP_COPY_SUFFIX)) {
       const mapFile = `library/${e.name}`;
       const side = await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true });
-      const pic = side ? pictures.get(side.resource) : undefined;
+      // A map built without a picture (DC-163): its file stands for it.
+      const pic = side ? (side.resource ? pictures.get(side.resource) : e) : undefined;
       if (!side || !pic) {
         log('log.mapUnreadable', { file: e.name });
         unreadableCopies++;
@@ -325,6 +327,37 @@ export async function importDroppedMaps(files: readonly File[]): Promise<string 
 export const openLibraryMap = openMapTab;
 
 /**
+ * A free map file for `name`: no file of the library has it, and no data folder is left of one
+ * (a map in the trash leaves its painted ground behind – a new map must not take it over).
+ */
+async function freeMapFile(name: string): Promise<string> {
+  const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
+  for (;;) {
+    const file = mapFileFor(name, taken);
+    if ((await listFiles(`${file.slice(0, -'.json'.length)}.data`)).length === 0) return file;
+    taken.add(file);
+  }
+}
+
+/**
+ * "Neue Karte → Leere Karte" (E-102, DC-163): a map without a picture, `cols` × `rows` cells, its
+ * ground filled with the biome's first texture. The new map is picked in the catalog.
+ */
+export async function createBuiltMap(name: string, cols: number, rows: number, biome: TerrainBiome): Promise<string | null> {
+  if (!isDesktop() || !state.root?.root) return null;
+  const title = name.trim();
+  if (!title) return null;
+  await saveCampaign();
+  const file = await freeMapFile(title);
+  await writeDoc(file, MapSidecarSchema, builtMap(title, cols, rows, biomeSlots(biome)));
+  log('log.mapBuilt', { name: title });
+  await refreshLibraryMaps();
+  state.mapSelected = file;
+  emit();
+  return file;
+}
+
+/**
  * Duplicates a map (E-32, DC-118) as a map file of its own on the same picture: "only the map"
  * (picture, grid, type, tags, landscape) or "with everything" (also its content, under new ids).
  * Changes not yet saved are saved first. The copy is picked in the catalog.
@@ -336,14 +369,13 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return null;
   const doc = latestMap(mapFile) ?? (await readDoc(mapFile, 'map', MapSidecarSchema));
   if (!doc) return null;
-  const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
   const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id), ...asideIds({ mapAside: (doc as MapSidecar).aside })]);
   const fresh = (prefix: string) => {
     const id = newId(prefix, (x) => ids.has(x));
     ids.add(id);
     return id;
   };
-  const file = mapFileFor(name.trim() || doc.name, taken);
+  const file = await freeMapFile(name.trim() || doc.name);
   await writeDoc(file, MapSidecarSchema, duplicateMap(doc, name.trim() || doc.name, withContent, fresh));
   log('log.mapDuplicated', { name: name.trim() || doc.name });
   await refreshLibraryMaps();

@@ -5,7 +5,7 @@
  * a newer app only adds the files the pack never had.
  */
 import { readDocument } from '../core/documents';
-import { PackSettingsSchema, packEntries, type PackArt, type PackEntry, type PackSettings, type PackSettingsFile } from '../core/packs';
+import { PackSettingsSchema, packEntries, STARTER_PACK, type PackArt, type PackEntry, type PackSettings, type PackSettingsFile } from '../core/packs';
 import { addTexturePack, installStarterPack, isDesktop, listTexturePacks, readText, removeTexturePack, scanTexturePack } from '../platform/bridge';
 import type { PackAddResult, TexturePack } from '../platform/desktop-api';
 import type { MessageKey } from '../i18n/en';
@@ -22,7 +22,6 @@ export interface TextureLibrary {
   loading: boolean;
 }
 
-export const STARTER_PACK = 'Grundset';
 
 const settingsPath = (pack: string) => `library/packs/${pack}.pack.json`;
 

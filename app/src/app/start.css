@@ -117,3 +117,5 @@
 .rescue-file { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .rescue-file b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .rescue-file span { color: var(--fg-dim); font-size: 12px; }
+/* Two fields side by side (a new empty map's width and height, DC-163). */
+.start-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

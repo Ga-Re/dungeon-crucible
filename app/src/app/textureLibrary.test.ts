@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi, TexturePack } from '../platform/desktop-api';
 import { STARTER_FILES } from '../textures/builtin';
 import { state } from './store';
-import { addPack, ensureStarterPack, refreshTextures, setTextureArt, STARTER_PACK, textureUrl } from './textureLibrary';
+import { STARTER_PACK } from '../core/packs';
+import { addPack, ensureStarterPack, refreshTextures, setTextureArt, textureUrl } from './textureLibrary';
 
 /** The texture library (E-102, DC-144), files and packs kept in memory. */
 let files: Map<string, string>;

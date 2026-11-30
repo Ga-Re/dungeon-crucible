@@ -5,6 +5,7 @@
  * weights add up to less than full, the map's picture shows (a picture map; Alt erases there).
  * Pure: the weights live in two RGBA buffers, slot k in channel k % 4 of buffer ⌊k / 4⌋.
  */
+import { STARTER_PACK, textureRef } from './packs';
 
 /** Texels of the weights per grid cell. */
 export const TERRAIN_TEXELS_PER_CELL = 8;
@@ -128,6 +129,14 @@ export const TERRAIN_BIOMES = {
 } as const;
 export type TerrainBiome = keyof typeof TERRAIN_BIOMES;
 export const TERRAIN_BIOME_IDS = Object.keys(TERRAIN_BIOMES) as TerrainBiome[];
+
+/** A texture of the starter set's ground (`terrain/<name>.webp` of the pack "Grundset"). */
+export const starterTerrainRef = (name: string) => textureRef(STARTER_PACK, `terrain/${name}.webp`);
+
+/** The first `count` slots of a biome set. */
+export function biomeSlots(biome: TerrainBiome, count: number = TERRAIN_SLOTS.start): string[] {
+  return TERRAIN_BIOMES[biome].slice(0, count).map(starterTerrainRef);
+}
 
 /** The biome whose textures fill slots (by the first slot's name; none known: temperate). */
 export function biomeOfSlots(slots: readonly string[], nameOf: (ref: string) => string): TerrainBiome {

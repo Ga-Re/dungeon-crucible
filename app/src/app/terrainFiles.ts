@@ -36,7 +36,7 @@ async function readWeightsFile(rel: string): Promise<RgbaImage> {
 
 /**
  * The weights of the storey shown, read once when the map shows; a map without files gets empty
- * weights (nothing to write until painted). Files that cannot be read, or slots 5–8 that do not fit
+ * weights – a map built without a picture its first slot everywhere – (nothing to write until painted). Files that cannot be read, or slots 5–8 that do not fit
  * slots 1–4, are never written over: the brush stays off for that storey.
  */
 export async function loadShownTerrain(): Promise<void> {
@@ -47,6 +47,8 @@ export async function loadShownTerrain(): Promise<void> {
   // The size now: the DM may show another map before the files are read.
   const m = state.scene.map;
   const size = terrainSize(m.widthPx, m.heightPx, m.grid.cellWidth);
+  // A map built without a picture has nothing below its ground: its first slot fills it (Dungeondraft).
+  const built = !state.mapResource;
   const names = weightsFileNames(storey);
   const dir = dataDir(mapFile);
   loading.add(key);
@@ -56,7 +58,7 @@ export async function loadShownTerrain(): Promise<void> {
     let weights: TerrainWeights;
     if (!has(names.a)) {
       if (has(names.b)) throw new Error(`${names.b} without ${names.a}`);
-      weights = emptyTerrain(size.width, size.height);
+      weights = emptyTerrain(size.width, size.height, built ? 0 : null);
     } else {
       const ia = await readWeightsFile(`${dir}/${names.a}`);
       weights = emptyTerrain(ia.width, ia.height);

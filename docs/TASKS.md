@@ -385,8 +385,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   IPC-Kanal `map:writeData`: nur Kartendateien direkt in der Bibliothek, feste Namen, Größengrenze, Ordner
   wirklich in der Bibliothek, atomar – DM 2026-11-30). Ein Strich, ein Slot-Wechsel, ein Biom und „Füllen“ sind je
   ein Undo-Schritt. Die Ebene liegt über dem Kartenbild, unter Raster, Assets, Licht und Nebel – nur im DM-Fenster.
-  Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152); Duplizieren und Papierkorb
-  einer Karte nehmen ihren `.data`-Ordner noch nicht mit; Undo kopiert die Gewichte je Strich ganz und das Malen
+  Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152); Duplizieren, Papierkorb und
+  Export einer Karte nehmen ihren `.data`-Ordner noch nicht mit (bei einer gebauten Karte, DC-163, ist das alles
+  Gemalte); Undo kopiert die Gewichte je Strich ganz und das Malen
   lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr großen Karten speicher- und zeithungrig – später nur den
   geänderten Ausschnitt).
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
@@ -400,9 +401,16 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
 - **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
-- **DC-163 Leere Karte** (E-102, DM 2026-11-30): im Katalog unter „Neue Karte“ eine Karte ohne Kartenbild anlegen, wie
-  Dungeondraft: Name, Breite × Höhe in Feldern, ein Biom-Set für den Untergrund; der erste Slot füllt den Boden. Nach dem
-  Kern des Untergrund-Pinsels (DC-146).
+- ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): im Katalog unter „Neue Karte → Leere Karte“ eine Karte ohne
+  Kartenbild anlegen, wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
+  Biom für den Untergrund. Es entsteht `library/<name>.map.json` ohne `ground.media`, mit den vier Slots des Bioms;
+  ohne Gewichte-Datei füllt der erste Slot den Boden (nichts geschrieben, bis gemalt wird). Der Katalog zeigt sie
+  ohne „Kopie“, mit Untergrund-Symbol; Szenen lassen sich darauf anlegen; „Duplizieren → nur die Karte“ behält
+  ihre Slots. Ein Name, dessen Karte im Papierkorb liegt, aber ihren `.data`-Ordner zurückließ, wird nicht neu
+  vergeben (sonst erbte die neue Karte das alte Gemalte). Offen: der TV zeigt eine solche Karte erst
+  mit dem Kartenbild beim Speichern (DC-152), bis dahin nur Nebel und Figuren; das Katalog-Vorschaubild ebenfalls
+  mit DC-152. Gefunden (vorhanden, nicht DC-163): aus dem Katalog geöffnet wird eine Karte nicht richtig eingepasst
+  (sie ragt unten aus der Ansicht).
 - ✓ **DC-153 Grundset** (E-102): 198 eigene Texturen aus `archive/kartenschmiede-v1` nach Art in
   `app/src/textures/<art>/` (Untergrund mit Biom-Sets, Muster, Wände, Öffnungen, Pfade, Materialien; die 156
   Klippen-Bänder bleiben im Archiv, DM 2026-11-30), Herkunft im README, Liste `builtin:textures/<art>/<name>` mit Varianten. Wasser wie Dungeondraft über

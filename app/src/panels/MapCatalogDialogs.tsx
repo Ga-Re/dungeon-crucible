@@ -1,11 +1,14 @@
 /**
- * Dialogs of the map catalog (E-32, E-100): duplicating a map – from its menu, its details or
+ * Dialogs of the map catalog (E-32, E-100, E-102): a new empty map, duplicating a map – from its menu, its details or
  * "Neue Karte → aus bestehender Karte", then with a choice of map – and moving one to the trash.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/i18n';
-import { useStore } from '../app/store';
-import { duplicateLibraryMap, mapIsOpen, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
+import { log, useStore } from '../app/store';
+import { createBuiltMap, duplicateLibraryMap, mapIsOpen, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
+import { BUILT_MAP_CELLS } from '../core/mapCopy';
+import { TERRAIN_BIOME_IDS, type TerrainBiome } from '../core/terrain';
+import type { MessageKey } from '../i18n/en';
 import '../app/start.css';
 
 /** Escape closes a dialog – in the window it is shown in (a panel may float in its own). */
@@ -16,6 +19,71 @@ function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void): voi
     win.addEventListener('keydown', esc);
     return () => win.removeEventListener('keydown', esc);
   }, [ref, onClose]);
+}
+
+/**
+ * "Neue Karte → Leere Karte" (DC-163), as Dungeondraft's new map: a name, the size in cells and the
+ * biome whose first texture fills the ground; the map is built with the tools, no picture needed.
+ */
+export function NewBuiltMapDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const [name, setName] = useState(t('mapCatalog.builtName'));
+  const [cols, setCols] = useState<number>(BUILT_MAP_CELLS.width);
+  const [rows, setRows] = useState<number>(BUILT_MAP_CELLS.height);
+  const [biome, setBiome] = useState<TerrainBiome>('temperate');
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(ref, onClose);
+  const fits = (n: number) => Number.isInteger(n) && n >= BUILT_MAP_CELLS.min && n <= BUILT_MAP_CELLS.max;
+  const ok = !!name.trim() && fits(cols) && fits(rows) && !busy;
+  return (
+    <div ref={ref} className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form
+        className="start-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="built-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ok) return;
+          setBusy(true);
+          createBuiltMap(name, cols, rows, biome).then(onClose, (err: unknown) => {
+            // Not made (the file could not be written): the dialog stays for another try.
+            log('log.mapBuildFailed', { name: name.trim(), error: String(err) });
+            setBusy(false);
+          });
+        }}
+      >
+        <h2 id="built-title">{t('mapCatalog.builtTitle')}</h2>
+        <p className="start-lead">{t('mapCatalog.builtLead')}</p>
+        <label className="start-field">
+          <span>{t('props.name')}</span>
+          <input value={name} required autoFocus onChange={(e) => setName(e.target.value)} />
+        </label>
+        <div className="start-row">
+          <label className="start-field">
+            <span>{t('mapCatalog.builtWidth')}</span>
+            <input type="number" min={BUILT_MAP_CELLS.min} max={BUILT_MAP_CELLS.max} step={1} value={cols} onChange={(e) => setCols(Number(e.target.value))} />
+          </label>
+          <label className="start-field">
+            <span>{t('mapCatalog.builtHeight')}</span>
+            <input type="number" min={BUILT_MAP_CELLS.min} max={BUILT_MAP_CELLS.max} step={1} value={rows} onChange={(e) => setRows(Number(e.target.value))} />
+          </label>
+        </div>
+        <label className="start-field">
+          <span>{t('mapCatalog.builtBiome')}</span>
+          <select value={biome} onChange={(e) => setBiome(e.target.value as TerrainBiome)}>
+            {TERRAIN_BIOME_IDS.map((b) => <option key={b} value={b}>{t(`terrainBiome.${b}` as MessageKey)}</option>)}
+          </select>
+        </label>
+        <p className="hint">{t('mapCatalog.builtHint', { min: BUILT_MAP_CELLS.min, max: BUILT_MAP_CELLS.max })}</p>
+        <div className="start-buttons">
+          <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
+          <button type="submit" className="btn pri" disabled={!ok}>{t('mapCatalog.builtCreate')}</button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 /**

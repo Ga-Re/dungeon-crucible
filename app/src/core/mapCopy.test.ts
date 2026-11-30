@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID } from './grid';
-import { duplicateMap, mapFileFor } from './mapCopy';
+import { builtMap, duplicateMap, mapFileFor } from './mapCopy';
 import { MapFileSchema, MapSidecarSchema, MAP_VERSION } from './sidecar';
 import { mapFromFile, mapToFile } from './storeys';
 
@@ -77,5 +77,20 @@ describe('duplicating a map with storeys (E-102)', () => {
     const file = mapToFile(duplicateMap(built, 'Turm 3', false, fresh));
     expect(file.storeys).toHaveLength(1);
     expect(file.storeys[0]).toMatchObject({ id: 'eg', ground: { media: { resource: 'library/turm.png' } }, walls: [], openings: [], patterns: [] });
+  });
+});
+
+describe('a map built without a picture (DC-163)', () => {
+  it('its size in cells of the default grid, its slots, no picture in the file; sizes kept within limits', () => {
+    const m = builtMap('Wachturm', 30, 20, ['a', 'b', 'c', 'd']);
+    expect(m).toMatchObject({ name: 'Wachturm', resource: '', widthPx: 30 * DEFAULT_GRID.cellWidth, heightPx: 20 * DEFAULT_GRID.cellHeight, walls: [] });
+    const file = mapToFile(m);
+    expect(MapFileSchema.safeParse(file).success).toBe(true);
+    expect(file.storeys).toHaveLength(1);
+    expect(file.storeys[0]!.ground).toEqual({ slots: ['a', 'b', 'c', 'd'], blend: 'organic' });
+    expect(mapFromFile(file).resource).toBe('');
+    expect(builtMap('X', 0, 999, []).widthPx).toBe(DEFAULT_GRID.cellWidth);
+    expect(builtMap('X', 0, 999, []).heightPx).toBe(200 * DEFAULT_GRID.cellHeight);
+    expect(builtMap('X', Number.NaN, 2, []).widthPx).toBe(DEFAULT_GRID.cellWidth);
   });
 });

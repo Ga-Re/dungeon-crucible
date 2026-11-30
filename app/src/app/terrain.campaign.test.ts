@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { encodePng } from '../core/png';
-import { emptyTerrain, fillTerrain, weightAt } from '../core/terrain';
+import { builtMap } from '../core/mapCopy';
+import { mapToFile } from '../core/storeys';
+import { emptyTerrain, fillTerrain, starterTerrainRef, weightAt } from '../core/terrain';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { addLight, setTool, state, undo } from './store';
 import {
   addGroundSlots, applyGroundBiome, beginGroundStroke, endGroundStroke, fillGround, paintGround, setGroundOption, setGroundSlot,
-  shownGround, shownTerrainLook, starterTerrainRef, stepGroundSize, type GroundStroke,
+  shownGround, shownTerrainLook, stepGroundSize, type GroundStroke,
 } from './terrain';
 import { loadShownTerrain, shownTerrainUnreadable } from './terrainFiles';
 import { clearTerrain } from './terrainState';
@@ -123,7 +125,7 @@ describe('painting', () => {
     expect(weightAt(shownTerrainLook()!.weights, 1, centre(look.weights))).toBe(0);
   });
 
-  it('Alt erases on a picture map; on a map without one there is nothing to erase', async () => {
+  it('Alt erases on a picture map, also one whose picture is gone', async () => {
     await openMap();
     fillGround(0);
     const s = stroke({ x: 350, y: 175 }, 0.1, true);
@@ -131,8 +133,9 @@ describe('painting', () => {
     for (let i = 0; i < 5; i++) paintGround(s, { x: 350, y: 175 }, { x: 350, y: 175 }, 0.1);
     const w = shownTerrainLook()!.weights;
     expect(weightAt(w, 0, 20 * w.width + 40)).toBe(0);
+    // A picture map whose picture is gone (trashed while used) is still one: Alt erases.
     state.scene = { ...state.scene, map: { ...state.scene.map, imageUrl: null } };
-    expect(beginGroundStroke(true)).toBeNull();
+    expect(beginGroundStroke(true)).not.toBeNull();
   });
 
   it('undone while held, the stroke stops: the weights an undo step holds are never painted', async () => {
@@ -237,6 +240,23 @@ describe('the files', () => {
     await loadShownTerrain();
     expect(shownTerrainLook()!.width).toBe(1400);
     expect(weightAt(shownTerrainLook()!.weights, 1, 0)).toBe(0);
+  });
+
+  it('a map built without a picture (DC-163) opens with its first slot everywhere; nothing written until painted', async () => {
+    const BUILT = 'library/wachturm.map.json';
+    files.set(BUILT, JSON.stringify(mapToFile(builtMap('Wachturm', 10, 5, ['a', 'b', 'c', 'd']))));
+    await newCampaign('C', false);
+    await openMapTab(BUILT);
+    await loadShownTerrain();
+    expect(state.scene.map.imageUrl).toBeNull();
+    const w = shownTerrainLook()!.weights;
+    expect(w.width).toBe(80);
+    expect(weightAt(w, 0, 0)).toBe(255);
+    expect(weightAt(w, 0, w.width * w.height - 1)).toBe(255);
+    // Nothing below to show: Alt does not erase.
+    expect(beginGroundStroke(true)).toBeNull();
+    await saveCampaign(true);
+    expect(data.size).toBe(0);
   });
 
   it('a weights file that cannot be read is never written over: the brush stays off', async () => {

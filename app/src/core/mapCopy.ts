@@ -6,7 +6,9 @@
  * openings following their walls' new ids. Pure.
  */
 import { slugId } from './documents';
-import type { MapAside, MapSidecar, Storey } from './sidecar';
+import { DEFAULT_GRID } from './grid';
+import { MAP_VERSION, type MapAside, type MapSidecar, type Storey } from './sidecar';
+import { groundOf, withGround } from './storeys';
 
 /** A free map file for `name` in the (flat) library. */
 export function mapFileFor(name: string, taken: ReadonlySet<string>): string {
@@ -16,14 +18,35 @@ export function mapFileFor(name: string, taken: ReadonlySet<string>): string {
   return p;
 }
 
+/** A map's size in cells when built without a picture (DC-163). */
+export const BUILT_MAP_CELLS = { min: 1, max: 200, width: 30, height: 20 } as const;
+
+/**
+ * A map built without a picture (E-102, DC-163), as Dungeondraft's new map: `cols` × `rows` cells
+ * of the default grid, its ground's slots set (the first fills the ground), nothing on it.
+ */
+export function builtMap(name: string, cols: number, rows: number, slots: readonly string[]): MapSidecar {
+  const cells = (n: number) => (Number.isFinite(n) ? Math.max(BUILT_MAP_CELLS.min, Math.min(BUILT_MAP_CELLS.max, Math.round(n))) : BUILT_MAP_CELLS.min);
+  const grid = { ...DEFAULT_GRID };
+  return {
+    kind: 'map', schemaVersion: MAP_VERSION, name, resource: '', isVideo: false,
+    widthPx: cells(cols) * grid.cellWidth, heightPx: cells(rows) * grid.cellHeight,
+    tags: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, grid,
+    walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], ambient: 'dark',
+    aside: withGround(undefined, { slots: [...slots], blend: 'organic' }),
+  };
+}
+
 /** A copy of `map` named `name`; `fresh(prefix)` gives a new id (random, never one in use). */
 export function duplicateMap(map: MapSidecar, name: string, withContent: boolean, fresh: (prefix: string) => string): MapSidecar {
   const copy = structuredClone(map);
   copy.name = name;
   if (!withContent) {
-    // Only the picture: one empty storey, nothing built on it.
-    const { startFog: _f, aside: _a, ...rest } = copy;
-    return { ...rest, walls: [], zones: [], lights: [], sounds: [], assets: [], pois: [] };
+    // Only the picture: one empty storey, nothing built on it. A map built without a picture keeps
+    // its ground's slots (its biome), as its picture.
+    const { startFog: _f, aside, ...rest } = copy;
+    const ground = rest.resource ? null : groundOf(aside);
+    return { ...rest, walls: [], zones: [], lights: [], sounds: [], assets: [], pois: [], ...(ground ? { aside: withGround(undefined, ground) } : {}) };
   }
   // Old id → new id, so an opening finds its wall again.
   const ids = new Map<string, string>();

@@ -3,7 +3,7 @@ import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { mapToFile, readMapFile } from '../core/storeys';
 import { MAP_VERSION, type MapSidecar } from '../core/sidecar';
-import { duplicateLibraryMap, importDroppedMaps, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
+import { createBuiltMap, duplicateLibraryMap, importDroppedMaps, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
 import { state } from './store';
 
 // Reading a picture's size needs a real browser: a fixed size here.
@@ -41,6 +41,7 @@ beforeEach(() => {
       return t;
     },
     writeText: async (rel: string, content: string) => void files.set(rel, content),
+    listFiles: async (dir: string) => [...files.keys()].filter((k) => k.startsWith(`${dir}/`)),
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
@@ -145,5 +146,35 @@ describe('a map file of an earlier development version (E-103)', () => {
     expect(state.libraryMaps.find((m) => m.name === 'kaputt')!.hasSidecar).toBe(true);
     expect(await updateLibraryMap('library/kaputt.png.dm.json', { mapType: 'region' })).toBe(false);
     expect(files.get('library/kaputt.png.dm.json')).toBe('{ not json');
+  });
+});
+
+describe('a new empty map (DC-163)', () => {
+  it('is its own map file without a picture, with the biome’s first slots; the catalog lists and picks it', async () => {
+    await refreshLibraryMaps();
+    const file = await createBuiltMap('Wachturm', 12, 8, 'winter');
+    expect(file).toBe('library/wachturm.map.json');
+    const doc = JSON.parse(files.get(file!)!);
+    expect(doc.storeys[0].ground).toEqual({ slots: ['winter-snow', 'winter-ground', 'winter-gravel', 'winter-rock'].map((n) => `pack:Grundset/terrain/${n}.webp`), blend: 'organic' });
+    expect(doc.storeys[0].ground.media).toBeUndefined();
+    expect(state.libraryMaps.find((m) => m.mapFile === file)).toMatchObject({ name: 'Wachturm', resource: '', copy: true, widthPx: 840, heightPx: 560 });
+    expect(state.mapSelected).toBe(file);
+    expect(state.log.some((l) => l.key === 'log.mapUnreadable')).toBe(false);
+    // A second one of the same name gets a file of its own.
+    expect(await createBuiltMap('Wachturm', 5, 5, 'dungeon')).toBe('library/wachturm-2.map.json');
+    expect(await createBuiltMap('  ', 5, 5, 'dungeon')).toBeNull();
+  });
+
+  it('a name whose map went to the trash but left its painted ground is not taken again', async () => {
+    files.set('library/turm.map.data/eg.weights.png', 'old paint');
+    await refreshLibraryMaps();
+    expect(await createBuiltMap('Turm', 5, 5, 'swamp')).toBe('library/turm-2.map.json');
+  });
+
+  it('"only the map" of a built map keeps its ground’s slots', async () => {
+    await refreshLibraryMaps();
+    const file = await createBuiltMap('Sumpfhütte', 5, 5, 'swamp');
+    const copy = await duplicateLibraryMap(file!, 'Sumpfhütte 2', false);
+    expect(JSON.parse(files.get(copy!)!).storeys[0].ground.slots[0]).toBe('pack:Grundset/terrain/swamp-grass.webp');
   });
 });

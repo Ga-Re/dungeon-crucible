@@ -6,24 +6,22 @@
  */
 import { groundOf, withGround, type GroundPaint } from '../core/storeys';
 import {
-  biomeOfSlots, copyTerrain, fillTerrain, paintTerrain, TERRAIN_BIOMES, TERRAIN_SLOTS, TERRAIN_TILE_CELLS, usesUpperSlots,
+  biomeOfSlots, biomeSlots, copyTerrain, starterTerrainRef, fillTerrain, paintTerrain, TERRAIN_BIOMES, TERRAIN_SLOTS, TERRAIN_TILE_CELLS, usesUpperSlots,
   type TerrainBiome, type TerrainWeights,
 } from '../core/terrain';
-import { textureRef } from '../core/packs';
 import type { TerrainImage, TerrainLook } from '../render/pixi/terrain-layer';
 import { checkpoint, emit, markDirty, shownTerrainKey, state } from './store';
-import { STARTER_PACK, textureUrl } from './textureLibrary';
+import { textureUrl } from './textureLibrary';
 import { nextTerrainRevision, terrainEntry, touchTerrain, type TerrainEntry } from './terrainState';
 
 /* ---------- slots ---------- */
 
-export const starterTerrainRef = (name: string) => textureRef(STARTER_PACK, `terrain/${name}.webp`);
 const nameOfRef = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
 
 /** The ground of the storey shown; a map not painted yet offers Dungeondraft's start: four slots of the temperate biome. */
 export function shownGround(): GroundPaint {
   const g = groundOf(state.scene.mapAside);
-  return g.slots.length ? g : { slots: TERRAIN_BIOMES.temperate.slice(0, TERRAIN_SLOTS.start).map(starterTerrainRef), blend: g.blend };
+  return g.slots.length ? g : { slots: biomeSlots('temperate'), blend: g.blend };
 }
 
 function setGround(paint: GroundPaint, label: Parameters<typeof checkpoint>[0] = 'tool.ground'): void {
@@ -43,7 +41,7 @@ export function setGroundSlot(slot: number, ref: string): void {
 /** A biome set fills the first four slots (Dungeondraft); slots 5–8 stay. */
 export function applyGroundBiome(biome: TerrainBiome): void {
   const g = shownGround();
-  const first = TERRAIN_BIOMES[biome].slice(0, TERRAIN_SLOTS.start).map(starterTerrainRef);
+  const first = biomeSlots(biome);
   setGround({ ...g, slots: [...first, ...g.slots.slice(TERRAIN_SLOTS.start)] });
 }
 
@@ -85,8 +83,8 @@ export function stepGroundSize(dir: 1 | -1): void {
 
 /* ---------- the weights ---------- */
 
-/** Whether the map shown has a picture (Alt erases only there: a built map has nothing below). */
-const hasPicture = () => !!state.scene.map.imageUrl;
+/** Whether the map shown has a picture (Alt erases only there: a built map has nothing below) – also one trashed meanwhile. */
+const hasPicture = () => !!state.mapResource;
 
 /** The ground of a map with weights, or none yet loaded / unreadable. */
 function shownEntry(): TerrainEntry | undefined {

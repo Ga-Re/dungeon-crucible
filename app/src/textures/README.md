@@ -10,7 +10,7 @@ The built-in pack "Grundset" of the texture library: the project's own textures 
 | `patterns/` | floors and surfaces for pattern areas, square and seamless; also water, ice and cliff faces (water itself is drawn with colours, as in Dungeondraft) | `floor-*`, `water-river`, `water-deep`, `water-ice`, `cliff-*` |
 | `walls/` | walls from above: blocks of stone, rock, brick, wood (square) and line structures cut out, seamless along their length (palisade, fence, drystone, hedge, castle) | `wall-*`, `line-*` |
 | `openings/` | doors (wood, iron, a door leaf), portcullis, window, rubble of a breach – from above, cut out | `door-*`, `part-door`, `part-rubble` |
-| `paths/` | strips seamless along their length: trail, track, cobblestone, boardwalk, flagstone, crossings (bridges, ford, jetty, ladder, stairs) and the faces of cliffs `cliff-<material>-<height>-<module>` (13 materials; modules a, b, c, crack, ledge join in any order) | `path-*`, `crossing-*`, `band-*` |
+| `paths/` | strips seamless along their length: trail, track, cobblestone, boardwalk, flagstone and crossings (bridges, ford, jetty, ladder, stairs); the archive's cliff bands (`band-*`) are not part of the set (DM 2026-11-30) | `path-*`, `crossing-*` |
 | `materials/` | shore hems per biome and shore details (reeds, stones) | `shore-hem-*`, `shore-*` |
 
 The archive's objects (scatter objects, growth, pillars, tower, cornerstone, foam) are assets, not textures; they

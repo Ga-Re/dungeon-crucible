@@ -8,7 +8,8 @@ import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import { buildPlayerFrame, type PlayerFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
-import { hearingPoints, isSoundRef } from '../core/sound';
+import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
+import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
@@ -69,7 +70,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds';
 
 export interface LogEntry {
   at: number;
@@ -227,6 +228,11 @@ export interface AppState {
   /** The placing mode while on (E-31, DC-116): an asset placed with each click, previewed under the pointer. */
   placing: Placing | null;
   /** The placing mode's options as last used (kept for the next time, this session). */
+  /** Scattering (DC-151): how, and the assets chosen in its panel. */
+  scatterOptions: ScatterOptions;
+  scatterPaths: string[];
+  /** The sounds tool (DC-151): the sound a click places, and how. */
+  soundOptions: { sound: string; radiusFt: number; volume: number; fade: boolean };
   placeOptions: Omit<PlaceOptions, 'variant'> & { snap: boolean; /** Cells between two of a Stempel stroke (E-96); 0: by the size of what is placed. */ spacing: number };
   /** Houses a player character came into whose interior waits for the DM's yes (E-29; not saved). */
   interiorAsks: { id: string; name: string }[];
@@ -353,6 +359,9 @@ function initial(): AppState {
     effectRuns: {},
     interiorAsks: [],
     placing: null,
+    scatterOptions: SCATTER_DEFAULTS,
+    scatterPaths: [],
+    soundOptions: { sound: `${BUILTIN_SOUND}${BUILTIN_SOUNDS[0]}`, radiusFt: 30, volume: 0.8, fade: true },
     placeOptions: { randomRotation: false, rotationStep: 90, rotation: 0, randomScale: false, scaleSpread: 0.1, randomFlip: false, flip: false, snap: true, spacing: 0 },
     tabs: [],
     activeTab: null,
@@ -2201,6 +2210,15 @@ export function editableAssets(): MapAssetPlacement[] {
   return state.layer === 'map' ? state.scene.map.assets : state.scene.ownAssets;
 }
 
+/** Takes the placed assets `ids` away (part of a step the caller began: scattering's eraser, DC-151). */
+export function removePlacedAssets(ids: ReadonlySet<string>): void {
+  if (!ids.size) return;
+  setEditableAssets(editableAssets().filter((x) => !ids.has(x.id)));
+  if (state.selectedAssetId && ids.has(state.selectedAssetId)) state.selectedAssetId = null;
+  recomputeVision();
+  emit();
+}
+
 function setEditableAssets(list: MapAssetPlacement[]): void {
   if (state.layer === 'map') state.scene.map.assets = list;
   else state.scene.ownAssets = list;
@@ -2952,10 +2970,10 @@ export function selectLight(id: string | null): void {
 /* ---------- Sound sources (E-37, DC-104) ---------- */
 
 /** Places a sound source (a library audio file or `builtin:<key>`) and selects it; returns its id. */
-export function addSound(p: Point, sound: string): string {
+export function addSound(p: Point, sound: string, how: { radiusFt?: number; volume?: number; fade?: boolean } = {}): string {
   checkpoint();
   const id = freshId('sound');
-  state.scene.sounds.push({ id, sound, x: p.x, y: p.y, radiusFt: 30, volume: 0.8, fade: true });
+  state.scene.sounds.push({ id, sound, x: p.x, y: p.y, radiusFt: how.radiusFt ?? 30, volume: how.volume ?? 0.8, fade: how.fade ?? true });
   selectSound(id);
   rememberRecentAsset(sound);
   log('log.soundPlaced');

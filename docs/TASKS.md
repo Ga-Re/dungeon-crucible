@@ -458,8 +458,20 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
   Stil tauschen, löschen, kopieren/einfügen.
-- **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
-  den neuen Panels.
+- ◐ **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
+  den neuen Panels. Entscheidungen (DM 2026-11-30): **Streuen** – im Panel mehrere Assets wählen, umschaltbar „Strich“
+  (wie Dungeondraft: Klick setzt eines, Ziehen setzt viele mit Abstand) oder „Fläche“ (Pinselkreis mit Dichte je Feld);
+  Drehung, Größe (von–bis) und Spiegeln zufällig; Alt löscht Gestreutes unter dem Pinsel. **Tasten** beim Platzieren
+  bleiben (R, +/−, F; das Mausrad zoomt). **Klänge** bekommen ein eigenes Panel (Geräusche der Bibliothek, Suche,
+  Vorhören; ein Klick setzt die Quelle; Reichweite, Lautstärke, Ein-/Ausblenden).
+  Stand: Werkzeug und Panel „Streuen“ (Ribbon OBJEKTE): Assets der Bibliothek mehrfach wählen, Art Strich/Fläche,
+  Pinselgröße, Dichte je Feld bzw. Abstand (0: nach Größe), Drehung und Größe von–bis, zufällig spiegeln; die Fläche
+  zählt, was schon steht (erneutes Übermalen fügt nichts hinzu), Objekte halten Abstand; Alt entfernt die gewählten
+  Assets unter dem Pinsel; ein Zug ist ein Rückgängig-Schritt. Werkzeug und Panel „Klänge“: eingebaute und
+  Bibliotheks-Klänge (ohne Einmal-Effekte), Suche, Probehören, Radius, Lautstärke, „Zum Rand leiser“; ein Klick setzt
+  die Quelle (rastet ein, Alt frei). Assets, Licht und Bereiche haben ihre Panels schon. Offen: Prüfung durch den DM;
+  Abstand nach der Größe der Objekte in der Fläche (heute nach Dichte); Licht-Optionen wie Dungeondraft (Stärke,
+  Schatten) erst mit Licht-Blockern.
 - ◐ **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
   Entscheidungen (DM 2026-11-30): Türen und Fenster zeichnet der TV live mit ihrem Zustand (nicht im Bild), eine
   Geheimtür ist im Bild Wand und erscheint auf dem TV erst offen; große Karten bekommen weniger px je Feld (höchstens

@@ -35,6 +35,7 @@ import { bindMap } from '../render/mapBinding';
 import { setPicturePainter } from '../app/mapPicture';
 import { draftPathShapes, pathPointSegments, shownPathLines, shownPathShapes } from '../app/paths';
 import { pathMiddle } from '../core/pathLines';
+import { beginScatter, endScatter, moveScatter } from '../app/scatter';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
@@ -59,7 +60,7 @@ import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
-  addCreatureToken, addLight, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -92,6 +93,8 @@ type Drag =
   | { kind: 'wall-ends'; ends: WallEnd[]; to: Point; moved: boolean }
   | { kind: 'asset-move'; id: string; ox: number; oy: number; moved: boolean; activate?: boolean }
   | { kind: 'stamp' }
+  /** A stroke of the scatter tool (DC-151). */
+  | { kind: 'scatter' }
   | { kind: 'asset-turn'; id: string; pivot: Point; from: number; start: number; moved: boolean }
   /** A sound source (E-37): moved, or its radius dragged at the handle on its edge. */
   | { kind: 'sound-move'; id: string; ox: number; oy: number; moved: boolean }
@@ -501,7 +504,9 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
-      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2 } : null,
+      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2 }
+        // Scattering (DC-151): the brush it fills, or erases with (Alt).
+        : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2 } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
@@ -679,7 +684,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns' && state.tool !== 'scatter' && state.tool !== 'sounds') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -859,6 +864,15 @@ function DmMap() {
       case 'light':
         addLight(snapPoint(p));
         return;
+      case 'scatter':
+        // Alt erases the chosen assets under the brush (DC-151).
+        if (beginScatter(p, e.altKey)) drag.current = { kind: 'scatter' };
+        return;
+      case 'sounds': {
+        const o = state.soundOptions;
+        addSound(state.snap && !e.altKey ? snapPoint(p) : p, o.sound, { radiusFt: o.radiusFt, volume: o.volume, fade: o.fade });
+        return;
+      }
       case 'hide': {
         // Shown and hidden elements alike: a click hides or shows it again.
         const id = elementAt(p, HANDLE_PX / view.current.zoom);
@@ -972,6 +986,10 @@ function DmMap() {
     if (!d) return;
     if (d.kind === 'stamp') {
       moveStamp(p);
+      return;
+    }
+    if (d.kind === 'scatter') {
+      moveScatter(p);
       return;
     }
     if (d.kind === 'ground') {
@@ -1092,7 +1110,10 @@ function DmMap() {
    */
   const endGround = () => {
     const d = drag.current;
-    if (d?.kind === 'ground') {
+    if (d?.kind === 'scatter') {
+      drag.current = null;
+      endScatter();
+    } else if (d?.kind === 'ground') {
       drag.current = null;
       endGroundStroke(d.stroke);
     } else if (d?.kind === 'shape-point') {
@@ -1118,6 +1139,11 @@ function DmMap() {
     if (drag.current?.kind === 'stamp') {
       drag.current = null;
       endStamp();
+      return;
+    }
+    if (drag.current?.kind === 'scatter') {
+      drag.current = null;
+      endScatter();
       return;
     }
     const d = drag.current;

@@ -270,9 +270,14 @@ describe('player projection (fail-closed)', () => {
     expect(closed.map.pictureUrl).toBe('dc-asset://file/pic?v=1');
     expect(closed.openings.map((o) => o.url)).toEqual(['dc-asset://file/pack:doors/oak']);
     expect(JSON.stringify(closed)).not.toContain('hidden-panel');
+    expect(closed.pictureCuts).toEqual([]);
     expect(parsePlayerFrame(closed, 0, 0).ok).toBe(true);
     scene.openingsOpen = { secret: true };
-    expect(buildPlayerFrame(scene, opts).openings.map((o) => o.url)).toContain('dc-asset://file/pack:doors/hidden-panel');
+    const open = buildPlayerFrame(scene, opts);
+    expect(open.openings.map((o) => o.url)).toContain('dc-asset://file/pack:doors/hidden-panel');
+    // Open, its gap is cut out of the picture, where it was wall.
+    expect(open.pictureCuts).toHaveLength(1);
+    expect(parsePlayerFrame(open, 0, 0).ok).toBe(true);
   });
   it('rejects stale, out-of-order and malformed frames', () => {
     const scene = createSampleScene();

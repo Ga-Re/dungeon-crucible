@@ -472,7 +472,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Scharnier geschwenkt, wie jetzt auch in der Ansicht des DM), eine Geheimtür erst offen; solange die Kartenänderungen
   auf den DM warten (E-30), bleibt auf dem TV das Bild, das er mit der Karte bekam. Der Katalog zeigt als Vorschau
   Kartenbild + gebautes Bild (eine gebaute Karte das gebaute allein); die Vorschau entsteht neu, wenn sich eines der
-  beiden ändert. Offen: Prüfung durch den DM (TV am echten Fernseher, große Karten); Stockwerke wählen (DC-160).
+  beiden ändert. Eine offene Geheimtür: der TV schneidet ihre Lücke aus dem Bild (DM 2026-11-30); bei einer gebauten
+  Karte ist sie vorerst schwarz (offen: dort den Untergrund zeigen). Offen: Prüfung durch den DM (TV am echten Fernseher, große Karten); Stockwerke wählen (DC-160).
 - ✓ **DC-164 Werkzeugleiste in der Karte** (DM 2026-11-30): eine kleine Leiste unten mittig über der Karte, wie die
   Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
   mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht

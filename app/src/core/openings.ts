@@ -236,3 +236,22 @@ export function tvOpenings(lines: readonly WallLine[], openings: readonly Openin
   }
   return out;
 }
+
+/**
+ * What the TV cuts out of the storey picture (DC-152, DM 2026-11-30): the gap of each open secret
+ * door. The picture shows a secret door as wall; open, its gap must show – it reveals no more than
+ * the open door itself. Just the wall's body there (half its thickness each side, and a pixel).
+ */
+export function pictureCuts(lines: readonly WallLine[], openings: readonly Opening[], thicknessPx: (line: WallLine) => number, cellPx: number, isOpen: (o: Opening) => boolean): Polygon[] {
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const out: Polygon[] = [];
+  for (const o of openings) {
+    if (o.kind !== 'secret-door' || o.wall === undefined || !isOpen(o)) continue;
+    const w = byId.get(o.wall);
+    if (!w?.style) continue;
+    const thick = thicknessPx(w);
+    const f = openingFrame(o, wallMiddle(w, thick), cellPx);
+    if (f) out.push(openingCut(f, thick / 2 + 1));
+  }
+  return out;
+}

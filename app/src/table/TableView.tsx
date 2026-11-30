@@ -219,6 +219,7 @@ export function TableView({ source }: { source: FrameSource }) {
         // A map built with the tools has no picture of its own: its size comes with the frame.
         r.setMapSize({ width: f.map.widthPx, height: f.map.heightPx });
         showPicture(r, f.map.pictureUrl);
+        r.setPictureCuts(f.pictureCuts);
         r.setWalls([], doorPictures(f));
         r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));

@@ -240,6 +240,8 @@ export interface Renderer {
    * scaled to the map. `null` removes it. The renderer owns its texture from now on.
    */
   setPicture(image: MapImage | null): void;
+  /** Gaps cut out of the storey picture (map px; DC-152: open secret doors, which it shows as wall). */
+  setPictureCuts(cuts: readonly Polygon[]): void;
   /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
@@ -708,6 +710,26 @@ export async function createRenderer(
   // The size without picture or video (`setMapSize`), and the built storey's picture over the map.
   let fallbackSize: Size | null = null;
   let picture: { node: Container; width: number; height: number } | null = null;
+  let pictureCuts: readonly Polygon[] = [];
+  let pictureCutsKey = "[]";
+  let cutMask: Graphics | null = null;
+  const dropCuts = () => {
+    if (!cutMask) return;
+    if (picture) picture.node.mask = null;
+    world.removeChild(cutMask);
+    cutMask.destroy();
+    cutMask = null;
+  };
+  // The cuts as an inverse mask of the picture, in map pixels (the picture's parent's space).
+  const applyCuts = () => {
+    dropCuts();
+    if (!picture || pictureCuts.length === 0) return;
+    const g = new Graphics();
+    for (const p of pictureCuts) g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill(0xffffff);
+    world.addChild(g);
+    picture.node.setMask({ mask: g, inverse: true });
+    cutMask = g;
+  };
   const placePicture = () => {
     if (!picture) return;
     picture.node.visible = mapSize !== null;
@@ -1144,6 +1166,7 @@ export async function createRenderer(
       requestDraw();
     },
     setPicture(image) {
+      dropCuts();
       if (picture) {
         world.removeChild(picture.node);
         picture.node.destroy({ children: true, texture: true, textureSource: true });
@@ -1155,7 +1178,16 @@ export async function createRenderer(
         world.addChildAt(node, world.getChildIndex(terrainLayer.container));
         picture = { node, width: image.width, height: image.height };
         placePicture();
+        applyCuts();
       }
+      requestDraw();
+    },
+    setPictureCuts(cuts) {
+      const key = JSON.stringify(cuts);
+      if (key === pictureCutsKey) return;
+      pictureCutsKey = key;
+      pictureCuts = cuts;
+      applyCuts();
       requestDraw();
     },
     setVideo(next) {

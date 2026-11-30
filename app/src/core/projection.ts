@@ -14,7 +14,7 @@ import type { TransitionPlay } from './transition';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
-import { tvOpenings } from './openings';
+import { pictureCuts, tvOpenings } from './openings';
 import { wallThickness } from './wallLines';
 
 export const FRAME_VERSION = 14;
@@ -125,6 +125,8 @@ export const PlayerFrameSchema = z.object({
    * while open. Under the fog like the map.
    */
   openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
+  /** Gaps of open secret doors (DC-152): cut out of the storey picture, where it shows them as wall. */
+  pictureCuts: z.array(polygonSchema).default([]),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });
@@ -158,6 +160,14 @@ export interface ProjectionOptions {
   pictureUrl?: string | null;
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
+}
+
+/** The gaps of open secret doors, cut out of the storey picture (DC-152); a closed one never goes. */
+function framePictureCuts(scene: Scene): Polygon[] {
+  const aside = scene.mapAside;
+  if (!aside) return [];
+  const cell = scene.map.grid.cellWidth;
+  return pictureCuts(aside.walls, aside.openings, (l) => wallThickness(l, cell), cell, (x) => scene.openingsOpen[x.id] ?? x.open ?? false);
 }
 
 /** The door and window pictures the TV draws (DC-152), by URL; what `tvOpenings` leaves out never goes. */
@@ -239,6 +249,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     pings: scene.pings.map((p) => ({ x: p.x, y: p.y, age: Math.max(0, o.now - p.at) })),
     checkSquarePx: o.checkSquarePx ?? null,
     openings: frameOpenings(scene, o),
+    pictureCuts: framePictureCuts(scene),
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
 }

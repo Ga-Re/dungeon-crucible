@@ -171,8 +171,9 @@ gehen über den Namen) – das Protokoll sagt jeweils, warum.
   höchstens 64 Mio. Pixel und 16 383 px je Seite (Grenze von WebP; DM 2026-11-30) – bis etwa 57 × 57 Felder bleibt es
   bei 140.
 - **Türen und Fenster** sind nicht im Bild, nur ihre Lücke in der Wand: der TV zeichnet sie selbst mit ihrem Zustand
-  (eine offene Tür sieht offen aus). Eine **Geheimtür ist im Bild Wand**; der TV zeigt sie erst, wenn sie offen ist
-  (DM 2026-11-30). Ein Loch bleibt eine Lücke.
+  (eine offene Tür sieht offen aus). Eine **Geheimtür ist im Bild Wand**; der TV zeigt sie erst, wenn sie offen ist,
+  und schneidet dann ihre Lücke aus dem Bild (DM 2026-11-30) – über einem Kartenbild oder -video sieht man dort den
+  Untergrund, bei einer gebauten Karte bleibt die Lücke vorerst schwarz. Ein Loch bleibt eine Lücke.
 - Gemalt wird **nach jedem Speichern, bei dem sich Gebautes geändert hat** (DM 2026-11-30), außerhalb des
   Bildschirms und in Kacheln, damit die Karte nicht hängt.
 - Der TV zeichnet `ground.media` (Bild oder **Video** – Videokarten bleiben bewegt) und darüber das Render-Bild; Nebel,

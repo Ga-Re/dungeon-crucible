@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
-import { lineLength, openingCut, openingFrame, openingPose, pointAlong, sightWithOpenings, sliceLine, straightRun, tvOpenings, wallPlaceAt } from './openings';
+import { lineLength, openingCut, openingFrame, openingPose, pictureCuts, pointAlong, sightWithOpenings, sliceLine, straightRun, tvOpenings, wallPlaceAt } from './openings';
 import type { Opening, WallLine } from './sidecar';
 
 /** Openings (E-102, DC-149): on a wall drawn as a line, or free-standing. */
@@ -96,5 +96,20 @@ describe('an opening\u2019s picture', () => {
     const open = tvOpenings([wall], list, thick, 70, (o) => o.id === 's' || o.id === 'd');
     expect(open.map((o) => o.look)).toEqual(['pack:door', 'pack:window', 'pack:secret']);
     expect(open[0]!.angle).toBeCloseTo(-Math.PI / 2);
+  });
+});
+
+/** An open secret door on the TV (DC-152, DM 2026-11-30): its gap cut out of the map's picture, where it is wall. */
+describe('the gaps cut out of the picture', () => {
+  it('only open secret doors on a wall with a picture; the cut covers the wall\u2019s body there, no more', () => {
+    const list: Opening[] = [door({ id: 's', kind: 'secret-door', look: null, at: 150 }), door({ id: 'd', at: 60 })];
+    expect(pictureCuts([wall], list, thick, 70, () => false)).toEqual([]);
+    const cuts = pictureCuts([wall], list, thick, 70, () => true);
+    expect(cuts).toHaveLength(1);
+    expect(areaContains(cuts, { x: 150, y: 9 })).toBe(true);
+    expect(areaContains(cuts, { x: 150, y: 14 })).toBe(false);
+    expect(areaContains(cuts, { x: 100, y: 0 })).toBe(false);
+    // A wall that is only a sight line is not in the picture: nothing to cut.
+    expect(pictureCuts([{ ...wall, style: null }], list, thick, 70, () => true)).toEqual([]);
   });
 });

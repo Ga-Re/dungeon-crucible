@@ -64,8 +64,10 @@ const originals = new Map<string, unknown>();
 const bases = new Map<string, string>();
 /** Documents from a newer app version: shown if possible, never written back. */
 const readOnly = new Set<string>();
+/** Files of an earlier development version (E-103): not read; the first write puts the old one in the trash. */
+const older = new Set<string>();
 
-/** Reads a JSON document (root-relative path): version check, migration, validation. Never throws. */
+/** Reads a JSON document (root-relative path): version check, validation. Never throws. */
 export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodType<T>, opts: { quiet?: boolean } = {}): Promise<T | null> {
   let text: string;
   try {
@@ -85,6 +87,10 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   if (r.reason === 'newer') {
     readOnly.add(rel);
     if (!opts.quiet) log('log.newerFile', { file: rel });
+  } else if (r.reason === 'older') {
+    // From an earlier development version: not read (E-103).
+    older.add(rel);
+    if (!opts.quiet) log('log.olderFile', { file: rel });
   } else if (!opts.quiet) {
     log('log.invalidFile', { file: rel, error: r.errors[0] ?? '' });
   }
@@ -104,6 +110,11 @@ export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): 
   const out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar)) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
   if (before !== undefined && JSON.stringify(before) === JSON.stringify(out)) return;
   const text = JSON.stringify(out, null, 2);
+  // A file of an earlier development version is replaced only after it went to the trash (E-103).
+  if (older.has(rel)) {
+    await trashFile(rel, false);
+    older.delete(rel);
+  }
   try {
     await writeText(rel, text);
   } catch (e) {

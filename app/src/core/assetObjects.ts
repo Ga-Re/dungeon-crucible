@@ -1,7 +1,7 @@
 /**
  * Asset objects with variants (E-31, DC-112): an object file bundles library files as variants of
  * one thing (a hut: roof, inside, burnt …) and holds what they share. Variants take the object's
- * shared fields; the catalog shows an object once. Groups of files from before (E-27) become
+ * shared fields; the catalog shows an object once. Variant groups (from a pack import) become
  * objects. Pure: no I/O.
  */
 import { readDocument, slugId, type ReadResult } from './documents';

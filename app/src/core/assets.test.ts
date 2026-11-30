@@ -27,24 +27,13 @@ describe('defaults from the file name', () => {
 });
 
 describe('reading sidecars', () => {
-  it('reads an asset sidecar of version 2', () => {
-    const r = parseAssetSidecar(JSON.stringify(asset({ tags: ['wood'], sizeCells: { w: 1, h: 1 } })), 'library/barrel.png');
+  it('reads an asset sidecar', () => {
+    const r = parseAssetSidecar(JSON.stringify(asset({ tags: ['wood'], sizeCells: { w: 1, h: 1 } })));
     expect(r.ok && r.value).toMatchObject({ name: 'Barrel', assetKind: 'prop', tags: ['wood'] });
   });
 
-  it('an audio sidecar becomes a sound asset (ambience or sound effect), tags kept', () => {
-    const r = parseAssetSidecar(JSON.stringify({ kind: 'audio', schemaVersion: 1, category: 'sfx', tags: ['door'] }), 'library/door-creak.ogg');
-    expect(r.ok && r.value).toEqual(asset({ name: 'door-creak', assetKind: 'sound', subkind: 'sfx', tags: ['door'] }));
-  });
-
-  it('an old asset sidecar (version 1) is migrated', () => {
-    const v1 = { kind: 'asset', schemaVersion: 1, name: 'Oak', tags: ['tree'], assetType: 'nature', sizeCells: { w: 2, h: 2 }, blocksSight: true, variants: [{ id: 'v', name: 'v', file: 'oak.png' }] };
-    const r = parseAssetSidecar(JSON.stringify(v1), 'library/oak.png');
-    expect(r.ok && r.value).toMatchObject({ name: 'Oak', assetKind: 'prop', subkind: 'nature', tags: ['tree'], sizeCells: { w: 2, h: 2 } });
-  });
-
   it('a map sidecar is no asset', () => {
-    expect(parseAssetSidecar(JSON.stringify({ kind: 'map', schemaVersion: 3 }), 'library/crypt.png').ok).toBe(false);
+    expect(parseAssetSidecar(JSON.stringify({ kind: 'map', schemaVersion: 3 })).ok).toBe(false);
   });
 });
 

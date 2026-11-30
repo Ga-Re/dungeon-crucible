@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from './anchor';
 import { DEFAULT_GRID } from './grid';
-import { AssetSidecarSchema } from './sidecar';
-import { readDocument } from './documents';
 
 /** The anchor of an asset (E-29, DC-042 step 1). Grid: 100 px cells from (0, 0). */
 const grid = { ...DEFAULT_GRID, cellWidth: 100, cellHeight: 100 };
@@ -11,13 +9,6 @@ const torch = { sizeCells: { w: 2, h: 1 }, anchor: { x: 1, y: 0, wallSnap: true 
 const at = (x: number, y: number, rotation = 0, scale = 1) => ({ x, y, rotation, scale });
 const round = <T extends { x: number; y: number }>(p: T | null): T => ({ ...p!, x: Math.round(p!.x * 1000) / 1000, y: Math.round(p!.y * 1000) / 1000 });
 
-describe('file', () => {
-  it('a version 2 asset has no anchor', () => {
-    const r = readDocument('asset', AssetSidecarSchema, JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'Barrel', assetKind: 'prop' }));
-    expect(r.ok && r.value).toMatchObject({ schemaVersion: 4 });
-    expect(r.ok && r.value.anchor).toBeUndefined();
-  });
-});
 
 describe('anchor point', () => {
   it('lies where the anchor is on the turned and scaled footprint', () => {

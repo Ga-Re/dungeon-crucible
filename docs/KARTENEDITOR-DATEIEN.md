@@ -1,4 +1,4 @@
-# Neuer Karteneditor – Dateien, Ordner und Migration (E-102)
+# Neuer Karteneditor – Dateien und Ordner (E-102)
 
 Stand: **vom DM freigegeben am 2026-11-30.** Grundlage ist E-102 in `docs/TASKS.md`. Feldnamen sind
 englisch wie im übrigen Code; Beispiele sind gekürzt.
@@ -152,52 +152,14 @@ Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken lieg
 - Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt oder veraltet es (z. B. von Hand gelöscht), entsteht es beim
   nächsten Öffnen neu.
 
-## 6. Migration 18 → 19 (Karte) und 15 → 16 (Szene)
+## 6. Ältere Dateien (E-103)
 
-Regeln (wie immer: beim Lesen im Speicher migriert, geschrieben erst beim Speichern; unbekannte Felder bleiben;
-Dateien einer neueren Version werden nie überschrieben):
-
-1. Ein Stockwerk `eg` „Erdgeschoss“ entsteht; `resource`/`isVideo` werden `ground.media`.
-2. Jede Wandstrecke wird ein **eigener** Linienzug mit zwei Punkten, `style: null`, `sight: "block"`. Strecken werden
-   **nicht** zusammengeführt, damit jede Id und jeder Szenen-Bezug darauf erhalten bleibt.
-3. Tür-, Geheimtür- und Fensterstrecken werden **frei stehende Öffnungen** mit gleicher Id, ohne Aussehen (`look:
-   null`), mit den Endpunkten der Strecke als `from`/`to`; ein gespeicherter Zustand `open` bleibt.
-4. Klippenstrecken werden Pfade `kind: "cliff"` ohne Textur.
-5. Bereiche, Orte, Licht, Klänge, Assets und Startnebel wandern unverändert ins Stockwerk.
-6. Elemente auf Stockwerken oder Ebenen der alten Kartenschmiede (seit E-99 beiseitegelegt) bleiben mit ihrem
-   `storey`/`layer`-Verweis in den Listen des Stockwerks „eg“ und werden beim Lesen weiter beiseitegelegt. Die alte
-   Stockwerk-Liste der Karte (`storeys` aus E-40) heißt danach `legacyStoreys`, das alte TV-Stockwerk einer Szene
-   (`tvStorey`, auch im Startzustand) `legacyTvStorey`; `storeyFog` bleibt als unbekanntes Feld. Nichts davon wählt
-   ein Stockwerk aus.
-7. Szene: `fog` → `fogs.eg`, `start.fog` → `start.fogs.eg`, `added` → `added.eg`, Figuren `storey: "eg"` (Figuren
-   auf Stockwerken der alten Kartenschmiede behalten ihres und bleiben beiseite).
-8. Die Vault-Art „Textur“: solche Bilder erscheinen in der Texturbibliothek als Muster (Art änderbar); ihre
-   Asset-Dateien bleiben unverändert liegen.
-
-**Beispiel – die Testkarte „testkarte“ (Version 18 → 19, gekürzt):**
-
-```json
-// vorher (18)
-{ "schemaVersion": 18, "name": "testkarte", "resource": "library/testkarte.png", "isVideo": false,
-  "walls": [ { "id": "wall-5iikgotv", "kind": "wall", "x1": 140, "y1": 140, "x2": 560, "y2": 140 }, … 3 weitere ],
-  "lights": [ { "id": "light-r7x73010", "x": 350, "y": 280, "brightFt": 20, "dimFt": 40, "color": "#ffb14a" }, … ],
-  "assets": [ { "id": "asset-n0o1rrfa", "assetPath": "library/holzstamm.webp", "x": 280, "y": 280 }, … ],
-  "prefabs": [ … ] }
-
-// nachher (19)
-{ "schemaVersion": 19, "name": "testkarte",
-  "prefabs": [ … ],                                       // unbekanntes Feld, bleibt erhalten
-  "storeys": [ {
-    "id": "eg", "name": "Erdgeschoss",
-    "ground": { "media": { "resource": "library/testkarte.png", "isVideo": false }, "slots": [], "blend": "organic" },
-    "walls": [ { "id": "wall-5iikgotv", "style": null, "sight": "block",
-                 "points": [ { "x": 140, "y": 140 }, { "x": 560, "y": 140 } ] }, … 3 weitere ],
-    "openings": [], "paths": [], "patterns": [],
-    "lights": [ { "id": "light-r7x73010", … } ], "assets": [ { "id": "asset-n0o1rrfa", … } ] } ] }
-```
-
-Die Karte sieht danach genauso aus wie vorher (Bild, unsichtbare Sichtwände, Licht, Assets); im neuen Editor lassen
-sich ihre Wände einen Stil geben und mit dem Wand-Werkzeug zu Linienzügen verbinden.
+Bis zur ersten Version gibt es keine Migration (DM 2026-11-30, E-103): Dateien einer älteren Version (z. B. Karten
+der Version 18) werden nicht gelesen und im Protokoll genannt; Testkampagnen werden neu angelegt. Im Kartenkatalog
+zählt die Kartendatei eines Bildes in älterer Version als nicht vorhanden: Legt die App eine neue an (z. B. beim
+Setzen von Typ oder Tags), wandert die alte vorher in den Papierkorb des Wurzelordners. Kaputte Dateien und Dateien
+einer neueren Version werden nie ersetzt. (Die zuerst geplante Migration 18 → 19 wurde am 2026-11-30 an der
+Testkarte gezeigt und mit E-103 wieder entfernt.)
 
 ## 7. Was gleich bleibt
 

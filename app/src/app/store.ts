@@ -23,7 +23,7 @@ import { placementCovers, placementLights } from '../core/cover';
 import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
-import { legacyIds, lockedAreas } from '../core/persistence';
+import { asideIds, lockedAreas } from '../core/persistence';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
 import { addShape, areaContains, distanceToArea, moveVertex, normalizeShape, subtractShape, type AreaTool, type VertexRef } from '../core/areas';
@@ -480,7 +480,7 @@ export function clearHistory(): void {
 /** A new element id that no wall, area, light, sound source, template or token of the scene has (lowercase, random). */
 export function freshId(prefix: string): string {
   const sc = state.scene;
-  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...legacyIds(sc)]);
+  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...asideIds(sc)]);
   return newId(slugId(prefix, 'el').slice(0, 40), (id) => taken.has(id));
 }
 
@@ -1268,7 +1268,7 @@ export function cutSelection(): boolean {
 /** New ids, none taken in the scene or by one made before. */
 function idMaker(): (prefix: string) => string {
   const sc = state.scene;
-  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...legacyIds(sc)]);
+  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...asideIds(sc)]);
   return (prefix) => {
     const id = newId(slugId(prefix, 'el').slice(0, 40), (x) => taken.has(x));
     taken.add(id);

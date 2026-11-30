@@ -1,31 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID } from './grid';
-import { addShape, areaBounds, moveVertex, normalizeShape, partFromDrag, partFromPoints, vertexAt, areaContains, distanceToArea, labelPoint, migrateArea, migrateAreaOverride, subtractShape } from './areas';
+import { addShape, areaBounds, moveVertex, normalizeShape, partFromDrag, partFromPoints, vertexAt, areaContains, distanceToArea, labelPoint, subtractShape } from './areas';
 import { rectPolygon } from './fogModel';
-import { readMapFile, readSceneFile } from './storeys';
 
 const square = (x: number, y: number, s: number) => rectPolygon(x, y, x + s, y + s);
-
-describe('area migration (version 1 → 2)', () => {
-  it('turns the rectangle into a shape and the kind into "secret"; unknown fields stay', () => {
-    const v1 = { id: 'area-a', name: 'Vault', kind: 'secret', rect: { x: 10, y: 20, w: 30, h: 40 }, color: '#ffffff', biome: 'asche', note: 'keep' };
-    expect(migrateArea(v1)).toEqual({ id: 'area-a', name: 'Vault', shape: [rectPolygon(10, 20, 40, 60)], secret: true, color: '#ffffff', biome: 'asche', note: 'keep' });
-    expect(migrateArea({ id: 'r', name: 'Hall', kind: 'room', rect: { x: 0, y: 0, w: 1, h: 1 }, color: '#000000' })).toMatchObject({ secret: false });
-  });
-
-  it('leaves an area that is already version 2 alone, and non-objects too', () => {
-    const v2 = { id: 'a', name: 'A', shape: [square(0, 0, 5)], secret: false, color: '#000000' };
-    expect(migrateArea(v2)).toEqual(v2);
-    expect(migrateArea(null)).toBeNull();
-  });
-
-  it('migrates scene overrides of an area: rect → shape, kind → secret; others untouched', () => {
-    expect(migrateAreaOverride({ rect: { x: 0, y: 0, w: 10, h: 10 }, name: 'Ruin' })).toEqual({ shape: [rectPolygon(0, 0, 10, 10)], name: 'Ruin' });
-    expect(migrateAreaOverride({ kind: 'room' })).toEqual({ secret: false });
-    expect(migrateAreaOverride({ hidden: true })).toEqual({ hidden: true });
-    expect(migrateAreaOverride({ x1: 5 })).toEqual({ x1: 5 });
-  });
-});
 
 describe('area shapes', () => {
   it('adds overlapping shapes into one part, separate ones as more parts', () => {
@@ -59,32 +37,6 @@ describe('area shapes', () => {
     // An L shape whose bounding box corner is outside it.
     const l = addShape([rectPolygon(50, 0, 100, 100)], rectPolygon(0, 50, 100, 100));
     expect(areaContains(l, labelPoint(l))).toBe(true);
-  });
-});
-
-describe('reading version 1 files', () => {
-  it('a map sidecar with rectangle areas is read as version 2 with polygons', async () => {
-    const { DEFAULT_GRID } = await import('./grid');
-    const v1 = { kind: 'map', schemaVersion: 1, name: 'Crypt', resource: 'library/crypt.webp', widthPx: 100, heightPx: 100, grid: DEFAULT_GRID,
-      zones: [{ id: 'vault', name: 'Vault', kind: 'secret', rect: { x: 10, y: 10, w: 20, h: 20 }, color: '#ffffff' }] };
-    const r = readMapFile(JSON.stringify(v1));
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.schemaVersion).toBe((await import('./sidecar')).MAP_VERSION);
-    expect(r.value.zones[0]).toEqual({ id: 'vault', name: 'Vault', shape: [rectPolygon(10, 10, 30, 30)], secret: true, color: '#ffffff' });
-  });
-
-  it('a scene with area overrides and own areas is read as the current version', async () => {
-    const v1 = { kind: 'scene', schemaVersion: 1, name: 'S', mapSidecar: 'library/crypt.webp.dm.json', fog: { revealed: [], remembered: [] },
-      overrides: { hall: { rect: { x: 0, y: 0, w: 5, h: 5 }, kind: 'secret' }, 'wall-a': { hidden: true } },
-      added: { walls: [], zones: [{ id: 'rubble', name: 'Rubble', kind: 'area', rect: { x: 1, y: 1, w: 2, h: 2 }, color: '#000000' }], lights: [] } };
-    const r = readSceneFile(JSON.stringify(v1));
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.overrides).toEqual({ hall: { shape: [rectPolygon(0, 0, 5, 5)], secret: true } });
-    // Version 4 keeps hiding as state (DC-103).
-    expect(r.value.hidden).toEqual(['wall-a']);
-    expect(r.value.added.zones[0]).toMatchObject({ id: 'rubble', shape: [rectPolygon(1, 1, 3, 3)], secret: false });
   });
 });
 

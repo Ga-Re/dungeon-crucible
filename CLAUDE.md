@@ -52,9 +52,11 @@ If several related decisions are open, work them out with `/topic-interviewer`. 
 - **The TV never sees hidden data.** The table window only receives the whitelisted projection
   (`app/src/core/projection.ts`); it fails closed (black on anything invalid). The table bundle must not contain DM
   code (`scripts/check-table-bundle.mjs`).
-- **File rules** (`app/src/core/documents.ts`): every document is read with version check and migration, written with
+- **File rules** (`app/src/core/documents.ts`): every document is read with a version check, written with
   `keepUnknown` (unknown fields survive), never written back when it comes from a newer version; ids are lowercase;
-  new ids are random and never reused.
+  new ids are random and never reused. **Until the first release (E-103) there are no old versions:** a file of an
+  older version is not read and no migration code is written; a format change just raises the version. No special
+  handling of earlier development states either.
 - **Root folder** (`app/electron/rootFolder.ts`): all file access is confined to it; the asset protocol serves the
   library only, never campaign data. Device settings stay in the app's data folder, never in the root folder.
 - **Pure core:** `app/src/core/` has no I/O, no React, no PixiJS; time and randomness are injected where it matters.

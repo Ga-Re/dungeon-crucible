@@ -50,8 +50,8 @@ export async function refreshAudioFiles(): Promise<void> {
   for (const f of files) {
     let category: 'ambience' | 'sfx' = 'ambience';
     try {
-      // Sound assets (E-27); older audio sidecars are read as such.
-      const r = parseAssetSidecar(await readText(`${f}.dm.json`), f);
+      // Sound assets (E-27).
+      const r = parseAssetSidecar(await readText(`${f}.dm.json`));
       if (r.ok && r.value.subkind === 'sfx') category = 'sfx';
     } catch {
       /* no sidecar: ambience */
@@ -129,7 +129,7 @@ export async function importAudio(sfx: boolean): Promise<void> {
   } catch {
     /* none yet */
   }
-  const r = text === null ? null : parseAssetSidecar(text, f.relPath);
+  const r = text === null ? null : parseAssetSidecar(text);
   const existing = r?.ok ? { asset: r.value, raw: r.raw } : null;
   // A sidecar that cannot be read (broken, or from a newer app version) is never written over.
   const writable = text === null || existing !== null;

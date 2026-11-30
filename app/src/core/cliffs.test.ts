@@ -3,9 +3,6 @@ import { isInside } from './poly/fog';
 import { belowCliff, sightBlockers, type Wall } from './scene';
 import { visiblePolygons, updateVision } from './vision';
 import { createSampleScene } from '../sample/crypt';
-import { MAP_VERSION } from './sidecar';
-import { DEFAULT_GRID } from './grid';
-import { readMapFile } from './storeys';
 
 /**
  * Cliffs and galleries (DC-014, T-193): one way. The upper side is left of the drawing direction;
@@ -79,23 +76,3 @@ describe('cliffs: sight and light', () => {
   });
 });
 
-describe('map files version 3', () => {
-  const v2 = {
-    kind: 'map', schemaVersion: 2, name: 'Old', resource: 'a.png', isVideo: false, widthPx: 100, heightPx: 100, grid: DEFAULT_GRID,
-    walls: [{ id: 'w', kind: 'wall', x1: 0, y1: 0, x2: 10, y2: 0 }],
-  };
-
-  it('reads a version 2 map as version 3, walls unchanged', () => {
-    const r = readMapFile(JSON.stringify(v2));
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.value.schemaVersion).toBe(MAP_VERSION);
-      expect(r.value.walls).toEqual(v2.walls);
-    }
-  });
-
-  it('keeps cliffs', () => {
-    const r = readMapFile(JSON.stringify({ ...v2, schemaVersion: 3, walls: [{ id: 'c', kind: 'cliff', x1: 0, y1: 0, x2: 10, y2: 0 }] }));
-    expect(r.ok && r.value.walls[0].kind).toBe('cliff');
-  });
-});

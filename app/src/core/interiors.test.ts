@@ -3,8 +3,6 @@ import { DEFAULT_GRID } from './grid';
 import { drawnPlacements, interiorChanges, interiorOf, interiorWalls, ROOF_SEE_THROUGH, shownAssetPath } from './interiors';
 import { commitStart, resetToStart, sceneFromDocuments, sceneOverrideFromScene, startOf } from './persistence';
 import { ASSET_VERSION, AssetSidecarSchema, MapSidecarSchema, SceneOverrideSchema, SCENE_VERSION, MAP_VERSION, type MapSidecar } from './sidecar';
-import { readMapFile, readSceneFile } from './storeys';
-import { readDocument } from './documents';
 
 /** Interiors as asset variants (E-29, DC-042 step 3). Grid: 70 px cells, 5 ft. */
 const grid = DEFAULT_GRID;
@@ -20,15 +18,6 @@ const info = {
 const house = { id: 'h1', assetPath: 'library/house_roof.png', x: 140, y: 140, rotation: 0, scale: 1 };
 
 describe('files', () => {
-  it('a version 2 asset, a version 4 map and a version 6 scene read without interiors', () => {
-    const a = readDocument('asset', AssetSidecarSchema, JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'House', assetKind: 'prop' }));
-    expect(a.ok && a.value.interior).toBeUndefined();
-    const m = readMapFile(JSON.stringify({ kind: 'map', schemaVersion: 4, name: 'M', resource: 'm.png', widthPx: 10, heightPx: 10, grid, assets: [{ id: 'h1', assetPath: 'x.png', x: 1, y: 1 }] }));
-    expect(m.ok && m.value).toMatchObject({ schemaVersion: MAP_VERSION });
-    expect(m.ok && m.value.assets[0].interiorTrigger).toBeUndefined();
-    const s = readSceneFile(JSON.stringify({ kind: 'scene', schemaVersion: 6, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] } }));
-    expect(s.ok && s.value).toMatchObject({ schemaVersion: SCENE_VERSION, interiors: {} });
-  });
 
   it('an interior keeps its trigger defaults', () => {
     const a = AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'House', assetKind: 'prop', interior: { asset: 'library/in.png' } });

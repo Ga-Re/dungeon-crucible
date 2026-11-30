@@ -8,7 +8,9 @@
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
 import type { MapFile, MapSidecar, Opening, PathLine, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
-import { FIRST_STOREY } from './storeyMigration';
+
+/** The storey a new map gets. */
+export const FIRST_STOREY = { id: 'eg', name: 'Erdgeschoss' } as const;
 
 type Segment = MapSidecar['walls'][number];
 
@@ -18,26 +20,24 @@ const noFog = () => ({ revealed: [], remembered: [] });
 /** Fields of a wall line the flat form has no place for. */
 const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'order', 'closed'] as const;
 
-const legacyOf = (x: { layer?: string | undefined; storey?: string | undefined }) => ({ ...(x.layer ? { layer: x.layer } : {}), ...(x.storey ? { storey: x.storey } : {}) });
-
 /** A plain sight line of two points as a segment; anything more stays aside. */
 function segmentOfLine(w: WallLine): Segment | null {
   const [a, b] = w.points;
   if (w.points.length !== 2 || !a || !b || w.style !== null || w.sight !== 'block' || a.bend !== undefined || b.bend !== undefined || STYLE_FIELDS.some((k) => w[k] !== undefined)) return null;
-  return { id: w.id, kind: 'wall', x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...legacyOf(w) };
+  return { id: w.id, kind: 'wall', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
 
 /** A free-standing door, secret door or window without a picture as a segment. */
 function segmentOfOpening(o: Opening): Segment | null {
   if (o.kind === 'hole' || o.look !== null || !o.from || !o.to || o.wall !== undefined || o.at !== undefined || o.width !== undefined || o.flipped !== undefined) return null;
-  return { id: o.id, kind: o.kind, x1: o.from.x, y1: o.from.y, x2: o.to.x, y2: o.to.y, ...(o.open === undefined ? {} : { open: o.open }), ...legacyOf(o) };
+  return { id: o.id, kind: o.kind, x1: o.from.x, y1: o.from.y, x2: o.to.x, y2: o.to.y, ...(o.open === undefined ? {} : { open: o.open }) };
 }
 
 /** A cliff of two points without a texture as a segment. */
 function segmentOfPath(p: PathLine): Segment | null {
   const [a, b] = p.points;
   if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || p.width !== undefined) return null;
-  return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...legacyOf(p) };
+  return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
 
 /** Segments as the file keeps them: lines, openings and paths. */
@@ -48,9 +48,9 @@ function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings:
   for (const w of walls) {
     const from = { x: w.x1, y: w.y1 };
     const to = { x: w.x2, y: w.y2 };
-    if (w.kind === 'wall') lines.push({ id: w.id, style: null, sight: 'block', points: [from, to], ...legacyOf(w) });
-    else if (w.kind === 'cliff') paths.push({ id: w.id, kind: 'cliff', texture: null, points: [from, to], ...legacyOf(w) });
-    else openings.push({ id: w.id, kind: w.kind, look: null, from, to, ...(w.open === undefined ? {} : { open: w.open }), ...legacyOf(w) });
+    if (w.kind === 'wall') lines.push({ id: w.id, style: null, sight: 'block', points: [from, to] });
+    else if (w.kind === 'cliff') paths.push({ id: w.id, kind: 'cliff', texture: null, points: [from, to] });
+    else openings.push({ id: w.id, kind: w.kind, look: null, from, to, ...(w.open === undefined ? {} : { open: w.open }) });
   }
   return { lines, openings, paths };
 }
@@ -174,7 +174,7 @@ export function sceneForStorey(ov: SceneOverride, storey: string): SceneOverride
 export function sceneToFile(ov: SceneOverride): SceneFile {
   const { fog, start, added, tokens, aside, ...rest } = ov;
   const storey = aside?.storey ?? FIRST_STOREY.id;
-  // A figure without a storey stands on the shown one; one that has its own (an old storey) keeps it.
+  // A figure without a storey stands on the shown one; one that has its own keeps it.
   const onStorey = (t: Token) => (t.storey ? t : { ...t, storey });
   let fileStart: SceneFile['start'];
   if (start) {
@@ -192,13 +192,13 @@ export function sceneToFile(ov: SceneOverride): SceneFile {
   };
 }
 
-/** Reads a map file (any version, migrated) into the flat form. */
+/** Reads a map file of the current version into the flat form (E-103: an older one is not read). */
 export function readMapFile(json: string): ReadResult<MapSidecar> {
   const r = readDocument('map', MapFileSchema, json);
   return r.ok ? { ...r, value: mapFromFile(r.value) } : r;
 }
 
-/** Reads a scene file (any version, migrated) into the flat form. */
+/** Reads a scene file of the current version into the flat form (E-103: an older one is not read). */
 export function readSceneFile(json: string): ReadResult<SceneOverride> {
   const r = readDocument('scene', SceneFileSchema, json);
   return r.ok ? { ...r, value: sceneFromFile(r.value) } : r;

@@ -788,6 +788,8 @@ export const en = {
   'library.unused': 'Not used by any scene. The map and its data go to the trash.',
   'library.trashConfirm': 'Move to trash',
   'log.newerFile': '{file} was saved by a newer version of Dungeon Crucible. It is shown as far as possible but not changed.',
+  'log.olderFile': '{file} was saved by an earlier development version of Dungeon Crucible and is not read. Create it anew.',
+  'log.olderAssets': '{n} asset files were saved by an earlier development version of Dungeon Crucible and are not shown. Set them up anew.',
   'start.error.newer': 'This campaign was saved by a newer version of Dungeon Crucible. Update the app to open it.',
   'start.home': 'Start screen (closes the campaign)',
   'start.title': 'Campaigns',

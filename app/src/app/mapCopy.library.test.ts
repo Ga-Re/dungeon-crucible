@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
-import { readMapFile } from '../core/storeys';
-import type { MapSidecar } from '../core/sidecar';
+import { mapToFile, readMapFile } from '../core/storeys';
+import { MAP_VERSION, type MapSidecar } from '../core/sidecar';
 import { duplicateLibraryMap, importDroppedMaps, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
 import { state } from './store';
 
@@ -22,7 +22,7 @@ function flatOf(text: string): MapSidecar {
 /** Map copies in the library (E-32, DC-118), files kept in memory. */
 let files: Map<string, string>;
 const hall = {
-  kind: 'map', schemaVersion: 18, name: 'Hall', resource: 'library/hall.png', isVideo: false, widthPx: 700, heightPx: 490, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: MAP_VERSION, name: 'Hall', resource: 'library/hall.png', isVideo: false, widthPx: 700, heightPx: 490, grid: DEFAULT_GRID,
   tags: ['inn'], mapType: 'building',
   walls: [{ id: 'w1', kind: 'wall', x1: 0, y1: 0, x2: 70, y2: 0 }],
 };
@@ -30,7 +30,7 @@ const hall = {
 beforeEach(() => {
   files = new Map([
     ['library/hall.png', ''],
-    ['library/hall.png.dm.json', JSON.stringify(hall)],
+    ['library/hall.png.dm.json', JSON.stringify(mapToFile(hall as unknown as MapSidecar))],
   ]);
   const entries = (): LibraryEntry[] => [...files.keys()].filter((k) => k.startsWith('library/') && !k.endsWith('.dm.json')).map((k) => ({ name: k.slice(8), size: 1, mtimeMs: 1, sidecar: files.get(`${k}.dm.json`) ?? null }));
   const api: Partial<DcApi> = {
@@ -126,5 +126,24 @@ describe('a picture without its map file yet (loaded by an older version)', () =
     expect(state.libraryMaps.find((m) => m.name === 'old')!.hasSidecar).toBe(false);
     expect(await updateLibraryMap('library/old.png.dm.json', { mapType: 'region', subtype: 'Nordmark' })).toBe(true);
     expect(flatOf(files.get('library/old.png.dm.json')!)).toMatchObject({ kind: 'map', mapType: 'region', subtype: 'Nordmark' });
+  });
+});
+
+describe('a map file of an earlier development version (E-103)', () => {
+  it('counts as none: setting catalog data makes a new one, the old goes to the trash first; a broken one is never replaced', async () => {
+    const trashed: string[] = [];
+    window.dc!.trash = async (rel: string) => void trashed.push(rel);
+    files.set('library/alt.png', '');
+    files.set('library/alt.png.dm.json', JSON.stringify({ kind: 'map', schemaVersion: MAP_VERSION - 1, name: 'Alt' }));
+    files.set('library/kaputt.png', '');
+    files.set('library/kaputt.png.dm.json', '{ not json');
+    await refreshLibraryMaps();
+    expect(state.libraryMaps.find((m) => m.name === 'alt')!.hasSidecar).toBe(false);
+    expect(await updateLibraryMap('library/alt.png.dm.json', { mapType: 'region' })).toBe(true);
+    expect(trashed).toEqual(['library/alt.png.dm.json']);
+    expect(flatOf(files.get('library/alt.png.dm.json')!)).toMatchObject({ kind: 'map', mapType: 'region' });
+    expect(state.libraryMaps.find((m) => m.name === 'kaputt')!.hasSidecar).toBe(true);
+    expect(await updateLibraryMap('library/kaputt.png.dm.json', { mapType: 'region' })).toBe(false);
+    expect(files.get('library/kaputt.png.dm.json')).toBe('{ not json');
   });
 });

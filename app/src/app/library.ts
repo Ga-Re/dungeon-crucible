@@ -6,7 +6,7 @@ import { readDocument } from '../core/documents';
 import { mapSidecarPath } from '../core/persistence';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
 import { readMapFile, readSceneFile } from '../core/storeys';
-import { legacyIds } from '../core/persistence';
+import { asideIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
 import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
@@ -81,14 +81,17 @@ export async function refreshLibraryMaps(): Promise<void> {
     if (!MAP_FILE.test(e.name)) continue;
     const resource = `library/${e.name}`;
     const text = e.sidecar;
-    // Files the Asset Vault holds (asset or audio sidecar) are no maps (E-27).
+    // Files the Asset Vault holds (an asset sidecar) are no maps (E-27).
     if (text !== null && isAssetSidecar(text)) continue;
     let side: MapSidecar | null = null;
+    // A map file of an earlier development version counts as none (E-103): a new one replaces it.
+    let current = text;
     if (text !== null) {
       const r = readMapFile(text);
       if (r.ok) side = r.value;
+      else if (r.reason === 'older') current = null;
     }
-    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes, text));
+    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes, current));
   }
   state.libraryMaps = maps.sort((a, b) => a.name.localeCompare(b.name));
   state.mapScenes = scenes;
@@ -182,7 +185,7 @@ export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapS
 function isAssetSidecar(text: string): boolean {
   try {
     const kind = (JSON.parse(text) as { kind?: unknown }).kind;
-    return kind === 'asset' || kind === 'audio';
+    return kind === 'asset';
   } catch {
     return false;
   }
@@ -242,25 +245,28 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
   await refreshLibraryMaps();
 }
 
-/**
- * The map file of library picture or video `resource` (E-100): made at once, so its catalog data
- * can be set before it is ever opened. An existing one stays; false if the picture cannot be read.
- */
-/** Whether a file is there (readable or not). */
-async function fileExists(rel: string): Promise<boolean> {
+/** Whether a map file that cannot be read may be replaced: none there, or one of an earlier development version (E-103). */
+async function replaceable(rel: string): Promise<boolean> {
+  let text: string;
   try {
-    await readText(rel);
-    return true;
+    text = await readText(rel);
   } catch {
-    return false;
+    return true;
   }
+  const r = readMapFile(text);
+  return !r.ok && r.reason === 'older';
 }
 
+/**
+ * The map file of library picture or video `resource` (E-100): made at once, so its catalog data
+ * can be set before it is ever opened. An existing one stays – a broken one or one of a newer app
+ * is never replaced, one of an earlier development version goes to the trash first (in `writeDoc`);
+ * false if the picture cannot be read.
+ */
 async function createMapFile(resource: string): Promise<boolean> {
   const mapFile = mapSidecarPath(resource);
   if (await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true })) return true;
-  // A file that is there but cannot be read (broken, or from a newer app) is never replaced.
-  if (await fileExists(mapFile)) return false;
+  if (!(await replaceable(mapFile))) return false;
   try {
     await writeDoc(mapFile, MapSidecarSchema, await freshMapSidecar(resource));
     return true;
@@ -331,7 +337,7 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   const doc = latestMap(mapFile) ?? (await readDoc(mapFile, 'map', MapSidecarSchema));
   if (!doc) return null;
   const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
-  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id), ...legacyIds({ mapAside: (doc as MapSidecar).aside })]);
+  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id), ...asideIds({ mapAside: (doc as MapSidecar).aside })]);
   const fresh = (prefix: string) => {
     const id = newId(prefix, (x) => ids.has(x));
     ids.add(id);

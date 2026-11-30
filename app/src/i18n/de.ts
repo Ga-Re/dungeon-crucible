@@ -788,6 +788,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'library.unused': 'Von keiner Szene benutzt. Karte und Kartendaten kommen in den Papierkorb.',
   'library.trashConfirm': 'In den Papierkorb',
   'log.newerFile': '{file} stammt aus einer neueren Version von Dungeon Crucible. Sie wird soweit möglich gezeigt, aber nicht verändert.',
+  'log.olderFile': '{file} stammt aus einer früheren Entwicklungsversion von Dungeon Crucible und wird nicht gelesen. Lege sie neu an.',
+  'log.olderAssets': '{n} Asset-Dateien stammen aus einer früheren Entwicklungsversion von Dungeon Crucible und werden nicht gezeigt. Lege sie neu an.',
   'start.error.newer': 'Diese Kampagne stammt aus einer neueren Version von Dungeon Crucible. Aktualisiere die App, um sie zu öffnen.',
   'start.home': 'Startbildschirm (schließt die Kampagne)',
   'start.title': 'Kampagnen',

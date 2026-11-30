@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
-import { closeCampaign, newCampaign, openMapTab, saveCampaign, switchScene } from './campaign';
+import { closeCampaign, newCampaign, openMapTab, readDoc, saveCampaign, switchScene, writeDoc } from './campaign';
+import { MapFileSchema, MapSidecarSchema } from '../core/sidecar';
+import { mapFromFile } from '../core/storeys';
 import { addLight, setWorkspace, state } from './store';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
@@ -85,5 +87,22 @@ describe('a scene with storeys', () => {
     const saved = JSON.parse(files.get(SCENE)!);
     expect(saved.fogs.og).toEqual(fog(140));
     expect(saved.tokens.map((t: { id: string; storey: string }) => [t.id, t.storey])).toEqual([['t9', 'og']]);
+  });
+});
+
+describe('a file of an earlier development version (E-103)', () => {
+  it('is not read; the first save over it puts the old one in the trash first', async () => {
+    const trashed: string[] = [];
+    window.dc!.trash = async (rel: string) => void trashed.push(rel);
+    const OLD = 'library/alt.png.dm.json';
+    files.set('library/alt.png', '');
+    files.set(OLD, JSON.stringify({ kind: 'map', schemaVersion: 18, name: 'Alt' }));
+    expect(await readDoc(OLD, 'map', MapSidecarSchema, { quiet: true })).toBeNull();
+    await writeDoc(OLD, MapSidecarSchema, { ...mapFromFile(MapFileSchema.parse(mapFile)), name: 'Neu' });
+    expect(trashed).toEqual([OLD]);
+    expect(JSON.parse(files.get(OLD)!)).toMatchObject({ schemaVersion: 19, name: 'Neu' });
+    // Only once: a later save just writes.
+    await writeDoc(OLD, MapSidecarSchema, { ...mapFromFile(MapFileSchema.parse(mapFile)), name: 'Neuer' });
+    expect(trashed).toEqual([OLD]);
   });
 });

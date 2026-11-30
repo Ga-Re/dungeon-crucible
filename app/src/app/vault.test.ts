@@ -19,13 +19,13 @@ function entries(): LibraryEntry[] {
 beforeEach(() => {
   files = new Map([
     ['library/oak.png', ''],
-    ['library/oak.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'Oak', assetKind: 'prop', collections: ['Forest'], plugin: { x: 1 } })],
+    ['library/oak.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Oak', assetKind: 'prop', collections: ['Forest'], plugin: { x: 1 } })],
     ['library/crypt.png', ''],
     ['library/crypt.png.dm.json', JSON.stringify({ kind: 'map', schemaVersion: 3, name: 'Crypt' })],
     ['library/plain.png', ''],
     ['library/wind.ogg', ''],
     ['library/door.ogg', ''],
-    ['library/door.ogg.dm.json', JSON.stringify({ kind: 'audio', schemaVersion: 1, category: 'sfx', tags: [] })],
+    ['library/door.ogg.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'door', assetKind: 'sound', subkind: 'sfx' })],
     ['library/broken.png', ''],
     ['library/broken.png.dm.json', '{ not json'],
   ]);
@@ -59,6 +59,14 @@ afterEach(() => {
 const names = () => state.vault.items.map((i) => i.asset.name).sort();
 
 describe('the Asset Vault', () => {
+  it('an asset file of an earlier development version is not shown and said so once (E-103); a map file is no asset', async () => {
+    files.set('library/old.png', '');
+    files.set('library/old.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION - 1, name: 'Old', assetKind: 'prop' }));
+    await refreshVault();
+    expect(state.vault.items.some((i) => i.relPath === 'library/old.png')).toBe(false);
+    expect(state.log.filter((l) => l.key === 'log.olderAssets')).toEqual([expect.objectContaining({ params: { n: 1 } })]);
+  });
+
   it('shows assets and sounds; maps, images without a sidecar and unreadable files stay out', async () => {
     await refreshVault();
     expect(names()).toEqual(['Oak', 'door', 'wind']);
@@ -224,9 +232,9 @@ describe('the asset editor (DC-109)', () => {
 
   it('a light source starts with a light in its middle, an effect with a loop; Cancel discards', async () => {
     files.set('library/torch.png', '');
-    files.set('library/torch.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'Torch', assetKind: 'light', sizeCells: { w: 1, h: 2 } }));
+    files.set('library/torch.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Torch', assetKind: 'light', sizeCells: { w: 1, h: 2 } }));
     files.set('library/portal.webm', '');
-    files.set('library/portal.webm.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: 2, name: 'Portal', assetKind: 'effect' }));
+    files.set('library/portal.webm.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Portal', assetKind: 'effect' }));
     await refreshVault();
     openAssetEditor('library/torch.png');
     expect(state.vault.editor!.draft.light).toMatchObject({ x: 0.5, y: 1, brightFt: 20, dimFt: 40 });

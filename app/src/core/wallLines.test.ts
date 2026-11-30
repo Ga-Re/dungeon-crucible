@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
-import { alignOffset, flattenWall, lineSightWalls, offsetLine, wallBody, wallMiddle } from './wallLines';
+import { alignOffset, flattenWall, insertWallPoint, lineSightWalls, moveWall, moveWallPoint, offsetLine, removeWallPoint, wallBody, wallLineAt, wallMiddle, wallPointAt, wallSectionAt } from './wallLines';
 import type { WallLine } from './sidecar';
 import { ringArea } from './poly/shapes';
 
@@ -81,5 +81,34 @@ describe('sight', () => {
     expect(lineSightWalls([{ ...w, sight: 'none' }], () => 20)).toEqual([]);
     const ids = lineSightWalls([wall({ id: 'a' }), wall({ id: 'b' })], () => 10).map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('editing through the selection (DC-150)', () => {
+  it('finds a point, a section (also a bent one) and the topmost wall under the pointer', () => {
+    const w = wall({ points: [{ x: 0, y: 0, bend: 20 }, { x: 100, y: 0 }, { x: 100, y: 100 }] });
+    expect(wallPointAt(w, { x: 98, y: 3 }, 5)).toBe(1);
+    expect(wallPointAt(w, { x: 50, y: 50 }, 5)).toBeNull();
+    // The bent section bows 20 to the left (up): its middle is near (50, -20).
+    expect(wallSectionAt(w, { x: 50, y: -19 }, 4)?.index).toBe(0);
+    expect(wallSectionAt(w, { x: 102, y: 50 }, 4)?.index).toBe(1);
+    const under = wall({ id: 'under', points: [{ x: 0, y: 200 }, { x: 100, y: 200 }] });
+    const over = wall({ id: 'over', points: [{ x: 50, y: 150 }, { x: 50, y: 250 }] });
+    expect(wallLineAt([under, over], { x: 51, y: 200 }, 3, () => 10)?.id).toBe('over');
+    expect(wallLineAt([under, over], { x: 20, y: 204 }, 3, () => 10)?.id).toBe('under');
+    expect(wallLineAt([under, over], { x: 20, y: 230 }, 3, () => 10)).toBeNull();
+  });
+
+  it('moves, adds and removes points; too few left, the wall goes; a closed wall opens at two', () => {
+    const w = wall();
+    expect(moveWallPoint(w, 1, { x: 120, y: 10 }).points[1]).toMatchObject({ x: 120, y: 10 });
+    const four = insertWallPoint(wall({ points: [{ x: 0, y: 0, bend: 9 }, { x: 100, y: 0 }] }), 0, { x: 50, y: 0 });
+    expect(four.points).toEqual([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }]);
+    expect(removeWallPoint(wall({ points: [{ x: 0, y: 0 }, { x: 9, y: 0 }] }), 0)).toBeNull();
+    const tri = wall({ closed: true, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }] });
+    const opened = removeWallPoint(tri, 2)!;
+    expect(opened.closed).toBeUndefined();
+    expect(opened.points).toHaveLength(2);
+    expect(moveWall(w, 5, -5).points[0]).toMatchObject({ x: 5, y: -5 });
   });
 });

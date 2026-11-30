@@ -125,14 +125,16 @@ export interface AppState {
   groundOptions: { slot: number; size: number; intensity: number };
   /**
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
-   * is not in use; `texture` null: the first pattern texture of the library. `editPoints`: the tool
-   * edits the corners of `patternEdit` instead of drawing.
+   * is not in use; `texture` null: the first pattern texture of the library.
    */
-  patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number; editPoints: boolean };
-  /** The pattern whose corners "Punkte bearbeiten" edits: the one drawn last or clicked. */
-  patternEdit: string | null;
-  /** Its corner clicked last: Delete removes that corner; none, Delete removes the pattern (DM 2026-11-30). */
-  patternPoint: { part: number; ring: number; index: number } | null;
+  patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
+  /**
+   * A pattern or wall drawn as a line, chosen with "Auswählen" (DC-150, DM 2026-11-30: the selection
+   * edits points): its points show and can be dragged, added and removed; it can be moved whole.
+   */
+  shapeSelection: { kind: 'pattern' | 'wall'; id: string } | null;
+  /** Its point clicked last: Delete removes that point; none, Delete removes the whole element. A wall's points are ring 0 of part 0. */
+  shapePoint: { part: number; ring: number; index: number } | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
@@ -278,9 +280,9 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
-    patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2, editPoints: false },
-    patternEdit: null,
-    patternPoint: null,
+    patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
+    shapeSelection: null,
+    shapePoint: null,
     selectionCommand: null,
     selection: null,
     pasteCommand: null,

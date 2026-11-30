@@ -136,3 +136,87 @@ export function lineSightWalls(lines: readonly WallLine[], thicknessPx: (line: W
   }
   return out;
 }
+
+/* ---------- editing walls through the selection (DC-150) ---------- */
+
+function nearestOnSegment(a: Point, b: Point, p: Point): { q: Point; d: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  const q = { x: a.x + t * dx, y: a.y + t * dy };
+  return { q, d: Math.hypot(q.x - p.x, q.y - p.y) };
+}
+
+/** The point of the line within `tol` of `p` (the nearest), or null. */
+export function wallPointAt(line: WallLine, p: Point, tol: number): number | null {
+  let best: number | null = null;
+  let bestD = tol;
+  line.points.forEach((q, i) => {
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d <= bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** The section of the line within `tol` of `p` (section i runs from point i to the next), and where on it. */
+export function wallSectionAt(line: WallLine, p: Point, tol: number): { index: number; point: Point } | null {
+  const pts = line.points;
+  const n = line.closed && pts.length > 2 ? pts.length : pts.length - 1;
+  let best: { index: number; point: Point } | null = null;
+  let bestD = tol;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]!;
+    const along = [{ x: a.x, y: a.y }, ...section(a, pts[(i + 1) % pts.length]!)];
+    for (let k = 1; k < along.length; k++) {
+      const { q, d } = nearestOnSegment(along[k - 1]!, along[k]!, p);
+      if (d <= bestD) {
+        bestD = d;
+        best = { index: i, point: q };
+      }
+    }
+  }
+  return best;
+}
+
+/** The topmost wall whose body or line is within `tol` of `p`, or null. */
+export function wallLineAt(lines: readonly WallLine[], p: Point, tol: number, thicknessPx: (line: WallLine) => number): WallLine | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const w = lines[i]!;
+    const mid = wallMiddle(w, thicknessPx(w));
+    const reach = Math.max(tol, thicknessPx(w) / 2);
+    for (let k = 1; k < mid.length; k++) if (nearestOnSegment(mid[k - 1]!, mid[k]!, p).d <= reach) return w;
+  }
+  return null;
+}
+
+/** The wall with point `i` at `to`. */
+export function moveWallPoint(line: WallLine, i: number, to: Point): WallLine {
+  return { ...line, points: line.points.map((q, k) => (k === i ? { ...q, x: to.x, y: to.y } : q)) };
+}
+
+/** The wall with a point at `point` in section `index`; that section turns straight (its bend no longer fits). */
+export function insertWallPoint(line: WallLine, index: number, point: Point): WallLine {
+  const pts = line.points.map((q, k) => (k === index ? { x: q.x, y: q.y } : q));
+  return { ...line, points: [...pts.slice(0, index + 1), { x: point.x, y: point.y }, ...pts.slice(index + 1)] };
+}
+
+/** The wall without point `i`; null when too few are left (a closed wall needs three, an open one two). */
+export function removeWallPoint(line: WallLine, i: number): WallLine | null {
+  const pts = line.points.filter((_, k) => k !== i);
+  // The section ending at the removed point is gone: the one before it runs straight to the next.
+  const before = (i - 1 + line.points.length) % line.points.length;
+  const fixed = pts.map((q) => (q === line.points[before] ? { x: q.x, y: q.y } : q));
+  if (line.closed && fixed.length >= 3) return { ...line, points: fixed };
+  if (fixed.length < 2) return null;
+  const { closed: _closed, ...open } = line;
+  return { ...open, points: fixed };
+}
+
+/** The wall moved by (dx, dy). */
+export function moveWall(line: WallLine, dx: number, dy: number): WallLine {
+  return { ...line, points: line.points.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })) };
+}

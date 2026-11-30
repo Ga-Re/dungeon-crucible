@@ -1,8 +1,8 @@
 /**
  * Panel "Muster" (E-102, DC-147), as Dungeondraft's pattern tool: the shape (rectangle, circle,
- * freeform, brush), "Punkte bearbeiten", what is set before drawing – rotation, colour, opacity,
- * outline, our soft edge – right under the shapes (DM 2026-11-30), then the pattern textures to
- * pick from. Changing anything makes the tool active.
+ * freeform, brush), what is set before drawing – rotation, colour, opacity, outline, our soft edge –
+ * right under the shapes (DM 2026-11-30), then the pattern textures to pick from. Changing anything
+ * makes the tool active. Corners are edited with "Auswählen" (DC-150).
  */
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n/i18n';
@@ -40,21 +40,18 @@ export function PatternToolPanel() {
     <div className="panel-body tool-panel pattern-panel">
       <div className="cmd-row" role="radiogroup" aria-label={t('patterns.shape')}>
         {SHAPES.map((s) => {
-          const on = !o.editPoints && o.shape === s.id;
+          const on = o.shape === s.id;
           return (
-            <button key={s.id} type="button" role="radio" aria-checked={on} className={`cmd-icon ${on ? 'on' : ''}`} title={t(s.label)} aria-label={t(s.label)} onClick={() => setPatternOption({ shape: s.id, editPoints: false })}>
+            <button key={s.id} type="button" role="radio" aria-checked={on} className={`cmd-icon ${on ? 'on' : ''}`} title={t(s.label)} aria-label={t(s.label)} onClick={() => setPatternOption({ shape: s.id })}>
               <Icon name={s.icon} />
             </button>
           );
         })}
       </div>
-      <button type="button" className={`btn sm ${o.editPoints ? 'on' : ''}`} aria-pressed={o.editPoints} onClick={() => setPatternOption({ editPoints: !o.editPoints })}>
-        <Icon name="poi" />{t('patterns.editPoints')}
-      </button>
-      <p className="hint">{t(o.editPoints ? 'patterns.editHint' : o.shape === 'free' ? 'patterns.freeHint' : o.shape === 'brush' ? 'patterns.brushHint' : 'patterns.dragHint')}</p>
+      <p className="hint">{t(o.shape === 'free' ? 'patterns.freeHint' : o.shape === 'brush' ? 'patterns.brushHint' : 'patterns.dragHint')}</p>
 
       <div className="sec">{t('patterns.look')}</div>
-      {o.shape === 'brush' && !o.editPoints && (
+      {o.shape === 'brush' && (
         <div className="row">
           <label htmlFor="p-brush">{t('ground.size')}</label>
           <span className="range-value">

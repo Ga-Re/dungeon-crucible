@@ -1,0 +1,182 @@
+/**
+ * Editing through the selection (DC-150, DM 2026-11-30: "Auswählen" replaces "Punkte bearbeiten"):
+ * a pattern or a wall drawn as a line, once chosen, shows its points – a point is dragged, a click on
+ * an edge adds one there (dragged on by the same press), Delete removes the point chosen or, with
+ * none chosen, the whole element; dragging the element itself moves it. Every change is one undo step.
+ */
+import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } from '../core/areas';
+import type { Point } from '../core/geometry';
+import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
+import type { Polygon } from '../core/poly/types';
+import type { Pattern, WallLine } from '../core/sidecar';
+import { patternsOf, withLineWalls, withPatterns } from '../core/storeys';
+import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
+import { checkpoint, emit, recomputeVision, state } from './store';
+
+const patterns = () => patternsOf(state.scene.mapAside);
+const walls = (): readonly WallLine[] => state.scene.mapAside?.walls ?? [];
+
+export function selectedPattern(): Pattern | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'pattern' ? (patterns().find((p) => p.id === s.id) ?? null) : null;
+}
+
+export function selectedWallLine(): WallLine | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'wall' ? (walls().find((w) => w.id === s.id) ?? null) : null;
+}
+
+export function clearShapeSelection(): void {
+  if (!state.shapeSelection && !state.shapePoint) return;
+  state.shapeSelection = null;
+  state.shapePoint = null;
+  emit();
+}
+
+/** A wall drawn as a line under the pointer: chosen (its points show). */
+export function pickWallLine(p: Point, tol: number): boolean {
+  const cell = state.scene.map.grid.cellWidth;
+  const w = wallLineAt(walls(), p, tol, (l) => wallThickness(l, cell));
+  if (!w) return false;
+  state.shapeSelection = { kind: 'wall', id: w.id };
+  state.shapePoint = null;
+  emit();
+  return true;
+}
+
+/** The topmost pattern under the pointer: chosen. */
+export function pickPattern(p: Point): boolean {
+  const hit = patternAt(patterns(), p, areaContains);
+  if (!hit) return false;
+  state.shapeSelection = { kind: 'pattern', id: hit.id };
+  state.shapePoint = null;
+  emit();
+  return true;
+}
+
+/** The point of the element chosen under the pointer, or null. */
+export function shapePointAt(p: Point, tol: number): VertexRef | null {
+  const pattern = selectedPattern();
+  if (pattern) return vertexAt(pattern.shape, p, tol);
+  const wall = selectedWallLine();
+  const i = wall ? wallPointAt(wall, p, tol) : null;
+  return i === null ? null : { part: 0, ring: 0, index: i };
+}
+
+/** Where a point of the element chosen is (for dragging it from where it was grabbed). */
+export function shapePointPosition(at: VertexRef): Point | null {
+  const pattern = selectedPattern();
+  if (pattern) {
+    const q = [pattern.shape[at.part]?.outer, ...(pattern.shape[at.part]?.holes ?? [])][at.ring]?.[at.index];
+    return q ? { x: q[0], y: q[1] } : null;
+  }
+  const q = selectedWallLine()?.points[at.index];
+  return q ? { x: q.x, y: q.y } : null;
+}
+
+/** An edge of the element chosen under the pointer: where a new point would go. */
+export function shapeEdgeAt(p: Point, tol: number): { at: VertexRef; point: Point } | null {
+  const pattern = selectedPattern();
+  if (pattern) return edgeAt(pattern.shape, p, tol);
+  const wall = selectedWallLine();
+  const hit = wall ? wallSectionAt(wall, p, tol) : null;
+  return hit ? { at: { part: 0, ring: 0, index: hit.index + 1 }, point: hit.point } : null;
+}
+
+export function selectShapePoint(at: VertexRef | null): void {
+  state.shapePoint = at;
+  emit();
+}
+
+function setPattern(next: Pattern | null, id: string): void {
+  const list = next ? patterns().map((p) => (p.id === id ? next : p)) : patterns().filter((p) => p.id !== id);
+  state.scene = { ...state.scene, mapAside: withPatterns(state.scene.mapAside, list) };
+}
+
+function setWall(next: WallLine | null, id: string): void {
+  const list = next ? walls().map((w) => (w.id === id ? next : w)) : walls().filter((w) => w.id !== id);
+  state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, list) };
+  recomputeVision();
+}
+
+/** A drag of a point or the whole element really begins (its first move): one undo step for all of it. */
+export function beginShapeEdit(): void {
+  checkpoint('history.points');
+}
+
+/** A point dragged to `to` (live; `done`: a pattern's shape is made valid again, the point found again where it is). */
+export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
+  const pattern = selectedPattern();
+  if (pattern) {
+    const moved = moveVertex(pattern.shape, at, to);
+    const shape = done ? normalizeShape(moved) : moved;
+    setPattern(shape.length ? { ...pattern, shape } : null, pattern.id);
+    if (done) state.shapePoint = shape.length ? vertexAt(shape, to, 0.5) : null;
+  } else {
+    const wall = selectedWallLine();
+    if (wall) setWall(moveWallPoint(wall, at.index, to), wall.id);
+  }
+  emit();
+}
+
+/** A click on an edge: a point there (one step), chosen – the same press drags it on. */
+export function addShapePoint(at: VertexRef, point: Point): VertexRef {
+  checkpoint('history.points');
+  const pattern = selectedPattern();
+  if (pattern) setPattern({ ...pattern, shape: insertVertex(pattern.shape, at, point) }, pattern.id);
+  const wall = selectedWallLine();
+  if (wall) setWall(insertWallPoint(wall, at.index - 1, point), wall.id);
+  state.shapePoint = at;
+  emit();
+  return at;
+}
+
+/** Delete with a point chosen: that point goes (an element left with too few goes too). */
+export function removeShapePoint(at: VertexRef): void {
+  checkpoint('history.points');
+  const pattern = selectedPattern();
+  if (pattern) {
+    // Without the corner an edge may cross another: made valid again.
+    const shape = normalizeShape(removeVertex(pattern.shape, at));
+    setPattern(shape.length ? { ...pattern, shape } : null, pattern.id);
+    if (!shape.length) state.shapeSelection = null;
+  }
+  const wall = selectedWallLine();
+  if (wall) {
+    const next = removeWallPoint(wall, at.index);
+    setWall(next, wall.id);
+    if (!next) state.shapeSelection = null;
+  }
+  state.shapePoint = null;
+  emit();
+}
+
+/** Delete with no point chosen: the whole element goes. */
+export function deleteSelectedShape(): void {
+  const pattern = selectedPattern();
+  const wall = selectedWallLine();
+  if (!pattern && !wall) return;
+  checkpoint('history.delete');
+  if (pattern) setPattern(null, pattern.id);
+  if (wall) setWall(null, wall.id);
+  state.shapeSelection = null;
+  state.shapePoint = null;
+  emit();
+}
+
+/** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging. */
+export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: number): void {
+  if ('shape' in base) {
+    const shape: Polygon[] = base.shape.map((poly) => ({
+      outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
+      holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])),
+    }));
+    setPattern({ ...base, shape }, base.id);
+  } else setWall(moveWall(base, dx, dy), base.id);
+  emit();
+}
+
+/** The element chosen itself (to move it from how it was). */
+export function selectedShape(): Pattern | WallLine | null {
+  return selectedPattern() ?? selectedWallLine();
+}

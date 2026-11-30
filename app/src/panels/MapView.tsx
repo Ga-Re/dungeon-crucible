@@ -12,6 +12,7 @@ import { areaContains, partFromDrag, partFromPoints, vertexAt, type VertexRef } 
 import { assetShapes, footprintOf, hitsPlacement, ROTATE_STEP } from '../core/placement';
 import { drawnPlacements } from '../core/interiors';
 import { PlacingPanel } from './PlacingPanel';
+import { MapToolbar } from './MapToolbar';
 import { MapCatalogView } from './MapCatalog';
 import { allPlacements } from '../core/persistence';
 import { ASSET_DRAG } from './VaultPanels';
@@ -995,6 +996,7 @@ function DmMap() {
         aria-label={t('panel.map')}
       />
       {hintKey && mapPresent && !catalog && <div className="map-hint">{t(hintKey)}</div>}
+      {mapPresent && !catalog && <MapToolbar onFit={() => mapCommands.fit()} />}
       {/* The Map Forge without a map open: the map catalog over the canvas (E-32, DC-117). */}
       {catalog && <MapCatalogView />}
       {ws === 'play' && <InteriorAsks />}

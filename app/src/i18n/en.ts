@@ -447,6 +447,8 @@ export const en = {
   'toolHint.areas': 'Areas for fog and exploration: start and draw shapes on the map.',
   'toolHint.light': 'Click on the map to place a light. Change its values in the properties.',
   'toolHint.calibrate': 'Drag a square over N × N cells of the printed grid; cell size and offset follow.',
+  'mapbar.label': 'Map tools',
+  'mapbar.grid': 'Grid',
   'panel.toolPatterns': 'Patterns',
   'tool.patternPoints': 'Pattern corners',
   'hint.patterns': 'Draw a pattern · Alt cuts holes · freeform: Shift bends, Enter closes',

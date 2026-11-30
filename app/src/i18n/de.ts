@@ -447,6 +447,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'toolHint.areas': 'Bereiche für Nebel und Erkundung: Starten und Formen auf die Karte zeichnen.',
   'toolHint.light': 'Klicke auf die Karte, um ein Licht zu setzen. Seine Werte änderst du in den Eigenschaften.',
   'toolHint.calibrate': 'Ziehe ein Quadrat über N × N Felder des gedruckten Rasters; Zellgröße und Versatz folgen.',
+  'mapbar.label': 'Kartenwerkzeuge',
+  'mapbar.grid': 'Raster',
   'panel.toolPatterns': 'Muster',
   'tool.patternPoints': 'Musterpunkte',
   'hint.patterns': 'Muster zeichnen · Alt schneidet Löcher · Freiform: Shift biegt, Enter schließt',

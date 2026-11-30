@@ -33,6 +33,7 @@ import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { setPicturePainter } from '../app/mapPicture';
+import { shownPathLines, shownPathShapes } from '../app/paths';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
@@ -163,6 +164,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; key: string } = { list: null, key: '' };
+    let pushedPaths: { list: unknown; key: string } = { list: null, key: '' };
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
@@ -304,6 +306,12 @@ function DmMap() {
         if (patterns !== pushedPatterns.list || patternKey !== pushedPatterns.key) {
           pushedPatterns = { list: patterns, key: patternKey };
           r.setPatterns(patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns));
+        }
+        // Paths (DC-156): changed, their pictures loaded, the grid changed.
+        const pathList = shownPathLines();
+        if (pathList !== pushedPaths.list || patternKey !== pushedPaths.key) {
+          pushedPaths = { list: pathList, key: patternKey };
+          r.setPaths(shownPathShapes());
         }
         // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed, a door opened or closed.
         const wallLines = shownWallLines();
@@ -626,7 +634,7 @@ function DmMap() {
       return;
     }
     // A right click finishes the wall being drawn (Dungeondraft).
-    if (e.button === 2 && state.tool === 'wall' && state.wallCommand?.points.length) {
+    if (e.button === 2 && (state.tool === 'wall' || state.tool === 'paths') && state.wallCommand?.points.length) {
       finishWallCommand();
       return;
     }
@@ -642,7 +650,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'selection' && state.tool !== 'patterns') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -880,6 +888,8 @@ function DmMap() {
         if (z) revealZone(z);
         return;
       }
+      // Paths are drawn as walls are (DC-156).
+      case 'paths':
       case 'wall': {
         const target = wallTarget(p, e.altKey);
         // Ctrl (Dungeondraft): go on from a wall's end, or join another wall's end and be done.
@@ -913,7 +923,7 @@ function DmMap() {
     const d = drag.current;
     // A wall being drawn: Shift bends the section drawn last toward the pointer (Dungeondraft).
     const wd = state.wallCommand;
-    if (!d && e.shiftKey && state.tool === 'wall' && wd && wd.points.length >= 2) {
+    if (!d && e.shiftKey && (state.tool === 'wall' || state.tool === 'paths') && wd && wd.points.length >= 2) {
       bendLastWallSection(bendThrough(wd.points[wd.points.length - 2]!, wd.points[wd.points.length - 1]!, p));
     }
     // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
@@ -1167,7 +1177,7 @@ function DmMap() {
         onPointerLeave={() => state.placing && previewPlacing(null)}
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
-          else if (state.tool === 'wall') finishWallCommand();
+          else if (state.tool === 'wall' || state.tool === 'paths') finishWallCommand();
         }}
         onWheel={onWheel}
         onDragOver={(e) => {

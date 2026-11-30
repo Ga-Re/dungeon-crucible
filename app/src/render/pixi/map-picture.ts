@@ -8,6 +8,7 @@ import { Container, Rectangle, type Renderer } from "pixi.js";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createWallLayer, type WallGroup } from "./wall-layer";
+import { createPathLayer, type PathShape } from "./path-layer";
 
 export interface PictureInput {
   /** The picture's size in pixels. */
@@ -17,6 +18,7 @@ export interface PictureInput {
   readonly scale: number;
   readonly terrain: TerrainLook | null;
   readonly patterns: readonly PatternShape[];
+  readonly paths: readonly PathShape[];
   readonly walls: readonly WallGroup[];
 }
 
@@ -28,9 +30,10 @@ const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 export async function paintMapPicture(renderer: Renderer, input: PictureInput): Promise<HTMLCanvasElement> {
   const terrain = createTerrainLayer();
   const patterns = createPatternLayer(renderer);
+  const paths = createPathLayer();
   const walls = createWallLayer(renderer);
   const built = new Container();
-  built.addChild(terrain.container, patterns.container, walls.container);
+  built.addChild(terrain.container, patterns.container, paths.container, walls.container);
   built.scale.set(input.scale);
   // The frame is taken in this holder's space: picture pixels.
   const holder = new Container();
@@ -38,6 +41,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   try {
     terrain.set(input.terrain);
     patterns.set(input.patterns);
+    paths.set(input.paths);
     walls.set(input.walls, []);
     const out = document.createElement("canvas");
     out.width = input.width;
@@ -56,6 +60,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   } finally {
     terrain.destroy();
     patterns.destroy();
+    paths.destroy();
     walls.destroy();
     holder.destroy({ children: true });
   }

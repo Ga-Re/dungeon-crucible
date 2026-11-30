@@ -11,7 +11,7 @@
  * to the TV. A picture that failed is painted again on the next save.
  */
 import { pictureSize } from '../core/mapPicture';
-import type { Opening, Pattern, WallLine } from '../core/sidecar';
+import type { Opening, PathLine, Pattern, WallLine } from '../core/sidecar';
 import type { TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
 import { absolutePath, isDesktop, listFiles, listLibrary, writeMapData } from '../platform/bridge';
@@ -19,6 +19,7 @@ import { mapDataDirOf, renderFileOf } from '../platform/map-data';
 import type { PictureInput } from '../render/pixi/map-picture';
 import type { TerrainLook } from '../render/pixi/terrain-layer';
 import { shapesOfPatterns, shownPatterns } from './patterns';
+import { shapesOfPaths, shownPathLines } from './paths';
 import { emit, log, shownTerrainKey, state, tvMapWaits } from './store';
 import { shownGround, shownTerrainLook } from './terrain';
 import { terrainEntry } from './terrainState';
@@ -109,6 +110,7 @@ function contentKey(): string {
   return JSON.stringify([
     m.widthPx, m.heightPx, m.grid.cellWidth, g.slots, g.blend, terrain?.revision ?? null,
     shownPatterns(),
+    shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
     shownOpenings().filter((o) => o.wall !== undefined && o.kind !== 'secret-door').map((o) => [o.id, o.wall, o.at, o.width]),
@@ -120,7 +122,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return shownPatterns().length > 0 || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return shownPatterns().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -167,6 +169,7 @@ interface Job {
   /** The ground without its pictures (looked up once loaded), its weights copied. */
   readonly terrain: Omit<TerrainLook, 'textures'> & { slots: readonly string[] };
   readonly patterns: readonly Pattern[];
+  readonly paths: readonly PathLine[];
   readonly lines: readonly WallLine[];
   readonly openings: readonly Opening[];
   readonly cell: number;
@@ -196,6 +199,7 @@ function jobNow(mapFile: string): Job | null {
     size: pictureSize(m.widthPx, m.heightPx, m.grid.cellWidth),
     terrain: { ...ground, weights: { ...look.weights, a: look.weights.a.slice(), b: look.weights.b.slice() }, slots: [...shownGround().slots] },
     patterns: shownPatterns(),
+    paths: shownPathLines(),
     lines: shownWallLines(),
     openings: shownOpenings(),
     cell: m.grid.cellWidth,
@@ -204,7 +208,12 @@ function jobNow(mapFile: string): Job | null {
 
 async function paint(job: Job): Promise<void> {
   try {
-    const refs = [...job.terrain.slots, ...job.patterns.map((p) => p.texture), ...job.lines.flatMap((w) => (w.style ? [w.style] : []))];
+    const refs = [
+      ...job.terrain.slots,
+      ...job.patterns.map((p) => p.texture),
+      ...job.paths.flatMap((p) => (p.texture ? [p.texture] : [])),
+      ...job.lines.flatMap((w) => (w.style ? [w.style] : [])),
+    ];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const loaded = await Promise.race([
       Promise.all(refs.map(loadTextureImage)).then(() => true),
@@ -218,6 +227,7 @@ async function paint(job: Job): Promise<void> {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
       patterns: shapesOfPatterns(job.patterns, job.cell),
+      paths: shapesOfPaths(job.paths, job.cell),
       walls: pictureWallGroups(job.lines, job.openings, job.cell),
     };
     const bytes = await job.paint(input);

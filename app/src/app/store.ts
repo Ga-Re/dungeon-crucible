@@ -12,7 +12,7 @@ import { hearingPoints, isSoundRef } from '../core/sound';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
-import type { InteriorTrigger, WallLine } from '../core/sidecar';
+import type { InteriorTrigger, PathLine, WallLine } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
@@ -27,7 +27,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { withLineWalls, withOpenings } from '../core/storeys';
+import { withLineWalls, withOpenings, withPaths } from '../core/storeys';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -69,7 +69,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths';
 
 export interface LogEntry {
   at: number;
@@ -150,6 +150,8 @@ export interface AppState {
   selection: { mapFile: string | null; shape: Polygon[] } | null;
   /** "Einfügen" (E-96): how the clipboard goes in – turned, mirrored. */
   pasteCommand: PasteCommand | null;
+  /** The path tool's options (DC-156). */
+  pathOptions: PathOptions;
   /** Selected walls of the map (Map Forge): a chain (a click, DC-150) or single walls (Shift). */
   selectedWallIds: string[];
   /** The point of the selected walls clicked last (DC-150): Delete removes it; none, Delete removes the walls. */
@@ -299,6 +301,7 @@ function initial(): AppState {
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
+    pathOptions: { kind: 'path', texture: null, width: 1, smooth: 0.5, start: 'hard', end: 'hard', order: 'over', blockLight: false },
     selectedWallIds: [],
     wallJoint: null,
     log: [],
@@ -1065,7 +1068,8 @@ export function setTool(tool: ToolId): void {
   if (state.forgeCatalog && state.activeTab) state.forgeCatalog = false;
   // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
-  if (tool !== 'wall' && state.wallCommand) {
+  const draws = tool === 'wall' ? 'wall' : tool === 'paths' ? 'path' : null;
+  if (state.wallCommand && state.wallCommand.target !== draws) {
     commitWallDraft();
     state.wallCommand = null;
   }
@@ -1074,7 +1078,7 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
   // Choosing a drawing tool makes it ready at once (E-102): no further click to start it.
-  if (tool === 'wall' && !state.wallCommand && state.layer === 'map') state.wallCommand = freshWallCommand();
+  if (draws && !state.wallCommand && state.layer === 'map') state.wallCommand = freshWallCommand(draws);
   if (tool === 'area' && !state.areaCommand && state.layer === 'map') state.areaCommand = freshAreaCommand();
   if (tool === 'selection' && !state.selectionCommand && state.layer === 'map') state.selectionCommand = { shape: 'rect' };
   emit();
@@ -1212,6 +1216,8 @@ export interface WallOptions {
  * continued from its start (`reversed`: turned back when saved, so its left stays its left).
  */
 export interface WallDraft {
+  /** What is drawn: a wall, or a path (DC-156: drawn as walls are). */
+  target: 'wall' | 'path';
   points: WallLine['points'];
   continues: string | null;
   kept: number;
@@ -1490,8 +1496,8 @@ export function pasteAt(p: Point): boolean {
 }
 
 /** Nothing drawn yet. */
-function freshWallCommand(): WallDraft {
-  return { points: [], continues: null, kept: 0, reversed: false };
+function freshWallCommand(target: WallDraft['target'] = state.wallCommand?.target ?? 'wall'): WallDraft {
+  return { target, points: [], continues: null, kept: 0, reversed: false };
 }
 
 /** The wall tool (E-102): ready to draw with its options. */
@@ -1512,13 +1518,50 @@ export function setWallOption(patch: Partial<WallOptions>): void {
   emit();
 }
 
-/** The walls drawn as lines on the storey shown. */
-function shownLines(): readonly WallLine[] {
-  return state.scene.mapAside?.walls ?? [];
+/** The lines of the storey shown the drawing goes into: walls drawn as lines, or paths (DC-156). */
+function shownLines(): readonly (WallLine | PathLine)[] {
+  return state.wallCommand?.target === 'path' ? (state.scene.mapAside?.paths ?? []) : (state.scene.mapAside?.walls ?? []);
 }
 
-function setLines(lines: readonly WallLine[]): void {
-  state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, lines) };
+function setLines(lines: readonly (WallLine | PathLine)[]): void {
+  state.scene = {
+    ...state.scene,
+    mapAside: state.wallCommand?.target === 'path' ? withPaths(state.scene.mapAside, lines as PathLine[]) : withLineWalls(state.scene.mapAside, lines as WallLine[]),
+  };
+}
+
+const isClosed = (w: WallLine | PathLine) => 'closed' in w && !!w.closed;
+
+/** The path tool's options (DC-156): the next path's kind and look. */
+export interface PathOptions {
+  kind: 'path' | 'cliff';
+  /** A path texture of the library; none: the first there is. */
+  texture: string | null;
+  /** Cells. */
+  width: number;
+  smooth: number;
+  start: 'hard' | 'fade' | 'grow';
+  end: 'hard' | 'fade' | 'grow';
+  order: 'over' | 'under';
+  blockLight: boolean;
+}
+
+/** The path tool (DC-156): ready to draw with its options. */
+export function startPathCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('paths');
+}
+
+/** Changes the path tool's options; changing one while another tool is in use makes the path tool active. */
+export function setPathOption(patch: Partial<PathOptions>): void {
+  const o = { ...state.pathOptions, ...patch };
+  o.width = Math.max(0.25, Math.min(8, o.width));
+  state.pathOptions = o;
+  if (state.tool !== 'paths') {
+    startPathCommand();
+    return;
+  }
+  emit();
 }
 
 /**
@@ -1531,7 +1574,8 @@ export function addWallPoint(p: Point, closeTolerance = 2): void {
   const first = c.points[0];
   const last = c.points.at(-1);
   if (last && Math.hypot(last.x - p.x, last.y - p.y) < 2) return;
-  if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
+  // A wall closes on its first point; a path does not close.
+  if (c.target === 'wall' && first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
     finishWallCommand(true);
     return;
   }
@@ -1556,16 +1600,16 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length > 0) return false;
   for (const w of shownLines()) {
-    if (w.closed) continue;
+    if (isClosed(w)) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
-      state.wallCommand = { points: [...w.points], continues: w.id, kept: w.points.length, reversed: false };
+      state.wallCommand = { target: c.target, points: [...w.points], continues: w.id, kept: w.points.length, reversed: false };
       emit();
       return true;
     }
     if (Math.hypot(a.x - p.x, a.y - p.y) <= tolerance) {
-      state.wallCommand = { points: reversedLine(w.points), continues: w.id, kept: w.points.length, reversed: true };
+      state.wallCommand = { target: c.target, points: reversedLine(w.points), continues: w.id, kept: w.points.length, reversed: true };
       emit();
       return true;
     }
@@ -1591,12 +1635,12 @@ export function mergeWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length === 0 || state.layer !== 'map') return false;
   for (const w of shownLines()) {
-    if (w.closed || w.id === c.continues) continue;
+    if (isClosed(w) || w.id === c.continues) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;
     if (!tail) continue;
-    checkpoint('tool.drawWalls');
+    checkpoint(c.target === 'path' ? 'tool.paths' : 'tool.drawWalls');
     // Its openings come along onto the wall drawn (re-measured when it is saved).
     // Where it starts on the wall drawn: after the section that joins the two.
     const merged = { id: w.id, tailStart: lineLength(flattenWall({ points: [...c.points, tail[0]!] })), wallLength: lineLength(flattenWall(w)), tailReversed: tail !== w.points };
@@ -1640,8 +1684,12 @@ export function finishWallCommand(closed = false): boolean {
 function commitWallDraft(step = true, closed = false, merged?: { id: string; tailStart: number; wallLength: number; tailReversed: boolean }): void {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map' || c.points.length < 2) return;
-  if (step) checkpoint('tool.drawWalls');
-  const before = c.continues ? shownLines().find((w) => w.id === c.continues) : undefined;
+  if (step) checkpoint(c.target === 'path' ? 'tool.paths' : 'tool.drawWalls');
+  if (c.target === 'path') {
+    commitPathDraft(c);
+    return;
+  }
+  const before = c.continues ? (shownLines() as readonly WallLine[]).find((w) => w.id === c.continues) : undefined;
   const o = state.wallOptions;
   const cell = state.scene.map.grid.cellWidth;
   const firstTexture = state.textures.entries.find((e) => e.art === 'walls')?.ref ?? null;
@@ -1682,6 +1730,32 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
     state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings) };
   }
   log('log.wallsAdded', { n: 1 });
+  recomputeVision();
+}
+
+/** The path drawn into the storey shown (DC-156): a path continued keeps its look and direction (a cliff's high side stays). */
+function commitPathDraft(c: WallDraft): void {
+  const paths = shownLines() as readonly PathLine[];
+  const before = c.continues ? paths.find((w) => w.id === c.continues) : undefined;
+  const o = state.pathOptions;
+  const cell = state.scene.map.grid.cellWidth;
+  const points = before && c.reversed ? reversedLine(c.points) : c.points;
+  const line: PathLine = before
+    ? { ...before, points }
+    : {
+        id: freshId('path'),
+        kind: o.kind,
+        texture: o.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null,
+        points,
+        width: o.width * cell,
+        ...(o.smooth > 0 ? { smooth: o.smooth } : {}),
+        ...(o.start !== 'hard' ? { start: o.start } : {}),
+        ...(o.end !== 'hard' ? { end: o.end } : {}),
+        ...(o.order === 'under' ? { order: 'under' as const } : {}),
+        ...(o.blockLight ? { blockLight: true } : {}),
+      };
+  setLines(before ? paths.map((w) => (w.id === before.id ? line : w)) : [...paths, line]);
+  log('log.pathAdded');
   recomputeVision();
 }
 

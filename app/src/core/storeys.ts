@@ -86,6 +86,12 @@ export function withLineWalls(aside: MapAside | undefined, walls: readonly WallL
   return { ...base, walls: [...walls] };
 }
 
+/** `aside` with the paths of the storey shown replaced (DC-156). */
+export function withPaths(aside: MapAside | undefined, paths: readonly PathLine[]): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  return { ...base, paths: [...paths] };
+}
+
 /** `aside` with the openings kept aside on the storey shown replaced (DC-149: on walls drawn as lines, or with a look). */
 export function withOpenings(aside: MapAside | undefined, openings: readonly Opening[]): MapAside {
   const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };

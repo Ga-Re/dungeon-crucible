@@ -32,6 +32,7 @@ import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
+import { createPathLayer, type PathShape } from "./path-layer";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -280,6 +281,8 @@ export interface Renderer {
   setPatterns(patterns: readonly PatternShape[]): void;
   /** Dungeon Crucible (E-102, DC-148): walls drawn as lines, over the patterns, under the grid. DM view only. */
   setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
+  /** Paths (DC-156): drawn over the patterns, under the walls; the TV gets them through the storey picture. */
+  setPaths(paths: readonly PathShape[]): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
   paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
@@ -348,6 +351,9 @@ export async function createRenderer(
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
   world.addChild(patternLayer.container);
+  // Paths (DC-156): over the patterns, under the walls.
+  const pathLayer = createPathLayer();
+  world.addChild(pathLayer.container);
   // Walls drawn as lines (DC-148): over the patterns, below the grid.
   const wallLayer = createWallLayer(app.renderer);
   world.addChild(wallLayer.container);
@@ -1253,6 +1259,10 @@ export async function createRenderer(
       wallLayer.set(groups, openings);
       requestDraw();
     },
+    setPaths(paths) {
+      pathLayer.set(paths);
+      requestDraw();
+    },
     paintPicture(input) {
       return paintMapPicture(app.renderer, input);
     },
@@ -1335,6 +1345,8 @@ export async function createRenderer(
       glowTexture?.destroy(true);
       world.removeChild(wallLayer.container);
       wallLayer.destroy();
+      world.removeChild(pathLayer.container);
+      pathLayer.destroy();
       world.removeChild(patternLayer.container);
       patternLayer.destroy();
       world.removeChild(terrainLayer.container);

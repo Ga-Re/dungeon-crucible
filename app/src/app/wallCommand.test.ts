@@ -42,7 +42,7 @@ describe('drawing walls as lines (DC-148)', () => {
     expect(w).toMatchObject({ style: 'pack:Grundset/walls/brick.webp', thickness: 0.5 * state.scene.map.grid.cellWidth, align: 'left', color: '#806040', shadow: false, rounded: true, order: 'under', sight: 'block' });
     expect(w.points).toEqual([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }]);
     expect(/^wall-/.test(w.id)).toBe(true);
-    expect(state.wallCommand).toEqual({ points: [], continues: null, kept: 0, reversed: false });
+    expect(state.wallCommand).toEqual({ target: 'wall', points: [], continues: null, kept: 0, reversed: false });
     expect(state.tool).toBe('wall');
     commitView();
     expect(state.mapDoc!.aside!.walls.some((x) => x.id === w.id)).toBe(true);

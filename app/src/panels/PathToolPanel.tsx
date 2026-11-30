@@ -32,9 +32,9 @@ export function PathToolPanel() {
   const chosen = o.texture ?? entries.find((e) => e.art === 'paths')?.ref ?? null;
   const cliff = o.kind === 'cliff';
 
-  if (!onMap) return <p className="hint">{t('walls.noMap')}</p>;
+  if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('walls.noMap')}</p></div>;
   return (
-    <div className="wall-panel">
+    <div className="panel-body tool-panel wall-panel">
       {drawing > 0 && (
         <div className="cmd-line">
           <span className="hint" role="status">{t('walls.points', { n: drawing })}</span>
@@ -95,7 +95,7 @@ export function PathToolPanel() {
       {textures.length === 0 ? (
         <p className="hint">{t('paths.none')}</p>
       ) : (
-        <ul className="picker-grid pattern-grid path-grid" role="listbox" aria-label={t('paths.textures')}>
+        <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('paths.textures')}>
           {textures.map((e) => {
             const url = textureUrl(e);
             const on = chosen === e.ref;

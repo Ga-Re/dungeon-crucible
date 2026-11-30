@@ -38,6 +38,7 @@ void main() {
 }`;
 
 // The texture repeats along the path (its source repeats); premultiplied, so the fade scales it all.
+// No tint or container alpha: paths are drawn as they are (the storey picture takes them so too).
 const FRAGMENT = `in vec2 vUV;
 in float vAlpha;
 out vec4 finalColor;
@@ -61,7 +62,8 @@ export function createPathLayer(): PathLayer {
   const sourceOf = (image: PathImage): ImageSource => {
     let src = sources.get(image);
     if (!src) {
-      src = new ImageSource({ resource: image, addressMode: "repeat", scaleMode: "linear", autoGenerateMipmaps: true });
+      // Repeated along the path only: across it the picture's edges must not bleed into each other.
+      src = new ImageSource({ resource: image, addressModeU: "repeat", addressModeV: "clamp-to-edge", scaleMode: "linear", autoGenerateMipmaps: true });
       sources.set(image, src);
     }
     return src;

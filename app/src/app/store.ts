@@ -1737,6 +1737,12 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
 /** The path drawn into the storey shown (DC-156): a path continued keeps its look and direction (a cliff's high side stays). */
 function commitPathDraft(c: WallDraft): void {
   const paths = shownLines() as readonly PathLine[];
+  // Without a path texture it could not be seen: none is drawn (the panel says how to get one).
+  const texture = state.pathOptions.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null;
+  if (!c.continues && !texture) {
+    log('log.pathNoTexture');
+    return;
+  }
   const before = c.continues ? paths.find((w) => w.id === c.continues) : undefined;
   const o = state.pathOptions;
   const cell = state.scene.map.grid.cellWidth;
@@ -1746,14 +1752,15 @@ function commitPathDraft(c: WallDraft): void {
     : {
         id: freshId('path'),
         kind: o.kind,
-        texture: o.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null,
+        texture,
         points,
         width: o.width * cell,
         ...(o.smooth > 0 ? { smooth: o.smooth } : {}),
         ...(o.start !== 'hard' ? { start: o.start } : {}),
         ...(o.end !== 'hard' ? { end: o.end } : {}),
         ...(o.order === 'under' ? { order: 'under' as const } : {}),
-        ...(o.blockLight ? { blockLight: true } : {}),
+        // A cliff always blocks from below: the option left on from a path is not written.
+        ...(o.blockLight && o.kind !== 'cliff' ? { blockLight: true } : {}),
       };
   setLines(before ? paths.map((w) => (w.id === before.id ? line : w)) : [...paths, line]);
   log('log.pathAdded');

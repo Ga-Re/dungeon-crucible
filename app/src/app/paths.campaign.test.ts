@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { addWallPoint, continueWallAt, finishWallCommand, setPathOption, setTool, sightWalls, startPathCommand, state, undo } from './store';
+import { addWallPoint, continueWallAt, finishWallCommand, mergeWallAt, setPathOption, setTool, sightWalls, startPathCommand, startWallCommand, state, undo } from './store';
 import { addShapePoint, beginShapeEdit, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPathLine, removeShapePoint, selectedPathLine, shapeEdgeAt, shapePointAt, updateSelectedPath } from './shapeSelection';
 
 /** The path tool (DC-156): drawn as walls are, with its options; cliffs block sight from below. */
@@ -113,5 +113,46 @@ describe('drawing paths', () => {
     expect(paths()).toHaveLength(0);
     undo();
     expect(paths()).toHaveLength(1);
+  });
+
+  it('switching between walls and paths mid-drawing keeps what was drawn as what it was drawn as', async () => {
+    await openMap();
+    startWallCommand();
+    addWallPoint({ x: 0, y: 100 });
+    addWallPoint({ x: 300, y: 100 });
+    startPathCommand();
+    expect(state.scene.mapAside?.walls).toHaveLength(1);
+    expect(state.wallCommand).toMatchObject({ target: 'path', points: [] });
+    addWallPoint({ x: 0, y: 300 });
+    addWallPoint({ x: 300, y: 300 });
+    startWallCommand();
+    expect(paths()).toHaveLength(1);
+    expect(state.wallCommand?.target).toBe('wall');
+  });
+
+  it('Ctrl on another path\u2019s end joins it on: one path', async () => {
+    await openMap();
+    setPathOption({ kind: 'path' });
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 200, y: 350 });
+    finishWallCommand();
+    addWallPoint({ x: 400, y: 350 });
+    addWallPoint({ x: 600, y: 350 });
+    finishWallCommand();
+    expect(continueWallAt({ x: 200, y: 350 }, 5)).toBe(true);
+    expect(mergeWallAt({ x: 400, y: 350 }, 5)).toBe(true);
+    expect(paths()).toHaveLength(1);
+    expect(paths()[0]!.points.map((p) => p.x)).toEqual([0, 200, 400, 600]);
+  });
+
+  it('without a path texture in the library no path is drawn (it could not be seen)', async () => {
+    await openMap();
+    state.textures = { ...state.textures, entries: [] };
+    setPathOption({ texture: null });
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 200, y: 350 });
+    finishWallCommand();
+    expect(paths()).toHaveLength(0);
+    expect(state.log[0]!.key).toBe('log.pathNoTexture');
   });
 });

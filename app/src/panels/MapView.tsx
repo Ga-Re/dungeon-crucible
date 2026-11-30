@@ -33,7 +33,7 @@ import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { setPicturePainter } from '../app/mapPicture';
-import { shownPathLines, shownPathShapes } from '../app/paths';
+import { pathPointSegments, shownPathLines, shownPathShapes } from '../app/paths';
 import { pathMiddle } from '../core/pathLines';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
@@ -74,7 +74,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -538,7 +538,8 @@ function DmMap() {
   const wallTarget = (p: Point, free: boolean, skip?: ReadonlySet<string>): Point => {
     if (free) return p;
     const tol = HANDLE_PX / view.current.zoom;
-    const others = [...state.scene.walls, ...wallLineSegments()].filter((w) => !skip?.has(w.id));
+    // Paths snap to path ends (so Ctrl finds the end it continues), walls to walls.
+    const others = (state.tool === 'paths' ? pathPointSegments() : [...state.scene.walls, ...wallLineSegments()]).filter((w) => !skip?.has(w.id));
     // The wall being drawn closes on its first point: that point is a target too.
     const first = state.tool === 'wall' ? state.wallCommand?.points[0] : undefined;
     if (first && Math.hypot(first.x - p.x, first.y - p.y) <= tol) return { x: first.x, y: first.y };

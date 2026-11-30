@@ -3,6 +3,7 @@
  * worked out once while the path, the cell size and its picture stay the same.
  */
 import { pathMiddle, pathStrip, pathWidth, type PathStrip } from '../core/pathLines';
+import type { Wall } from '../core/scene';
 import type { PathLine } from '../core/sidecar';
 import type { PathShape } from '../render/pixi/path-layer';
 import { state } from './store';
@@ -45,6 +46,11 @@ export function shapesOfPaths(lines: readonly PathLine[], cell = state.scene.map
     }
     return [{ key: `${key}|${image ? 1 : 0}`, strip: hit.strip, image }];
   });
+}
+
+/** The drawn lines of the paths shown, as segments between their points: their ends to snap onto. */
+export function pathPointSegments(): Wall[] {
+  return shownPathLines().flatMap((l) => l.points.slice(1).map((b, i) => ({ id: `${l.id}~${String(i)}`, kind: 'wall' as const, x1: l.points[i]!.x, y1: l.points[i]!.y, x2: b.x, y2: b.y })));
 }
 
 export function shownPathShapes(): PathShape[] {

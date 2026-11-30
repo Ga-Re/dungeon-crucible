@@ -278,8 +278,8 @@ export function moveSelectedShape(base: Pattern | WallLine | PathLine | Zone, dx
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
     else setZone({ ...base, shape }, base.id, done);
-  } else if ('sight' in base) setWall(moveWall(base, dx, dy), base.id, done);
-  else setPath(moveWall(base, dx, dy), base.id, done);
+  } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
+  else setWall(moveWall(base, dx, dy), base.id, done);
   emit();
 }
 

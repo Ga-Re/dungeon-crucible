@@ -28,18 +28,23 @@ function curve(from: Point, corner: Point, to: Point): Point[] {
 }
 const CURVE_STEPS = 8;
 
+/** The line without a point that lies on the one before it (a repeated point has no direction). */
+function distinct(line: readonly Point[]): Point[] {
+  return line.filter((p, i) => i === 0 || Math.hypot(p.x - line[i - 1]!.x, p.y - line[i - 1]!.y) > 1e-6).map((p) => ({ x: p.x, y: p.y }));
+}
+
 /**
  * The line with its corners rounded by `smooth` (0: as it is, 1: each corner cut back along both its
  * sections by half the shorter one, a curve between); its ends stay where they are.
  */
-export function smoothLine(line: readonly Point[], smooth: number, closed: boolean): Point[] {
-  const pts = closed ? line.slice(0, -1) : line;
-  if (smooth <= 0 || pts.length < 3) return line.map((p) => ({ x: p.x, y: p.y }));
+export function smoothLine(line: readonly Point[], smooth: number): Point[] {
+  const pts = distinct(line);
+  if (smooth <= 0 || pts.length < 3) return pts;
   const n = pts.length;
   const corner = (i: number): Point[] => {
     const p = pts[i]!;
-    const a = pts[(i - 1 + n) % n]!;
-    const b = pts[(i + 1) % n]!;
+    const a = pts[i - 1]!;
+    const b = pts[i + 1]!;
     const la = Math.hypot(a.x - p.x, a.y - p.y);
     const lb = Math.hypot(b.x - p.x, b.y - p.y);
     const cut = smooth * 0.5 * Math.min(la, lb);
@@ -48,16 +53,13 @@ export function smoothLine(line: readonly Point[], smooth: number, closed: boole
     const to = { x: p.x + ((b.x - p.x) * cut) / lb, y: p.y + ((b.y - p.y) * cut) / lb };
     return curve(from, p, to);
   };
-  if (closed) {
-    const ring = pts.flatMap((_, i) => corner(i));
-    return [...ring, { ...ring[0]! }];
-  }
-  return [{ ...pts[0]! }, ...pts.slice(1, -1).flatMap((_, i) => corner(i + 1)), { ...pts[n - 1]! }];
+  // Two corners cut back to the same middle of a section meet there: the point once.
+  return distinct([{ ...pts[0]! }, ...pts.slice(1, -1).flatMap((_, i) => corner(i + 1)), { ...pts[n - 1]! }]);
 }
 
 /** The middle of a path as drawn: its bends flattened, its corners smoothed. */
 export function pathMiddle(line: Pick<PathLine, 'points' | 'smooth'>): Point[] {
-  return smoothLine(flattenWall({ points: line.points }), line.smooth ?? 0, false);
+  return smoothLine(flattenWall({ points: line.points }), line.smooth ?? 0);
 }
 
 /** A mesh along a path: two vertices per point of its middle (left edge, right edge). */
@@ -97,8 +99,9 @@ export function pathStrip(middle: readonly Point[], width: number, tileLength: n
   const ramp = (kind: End, d: number) => (kind === 'hard' || span <= 0 ? 1 : Math.max(0, Math.min(1, d / span)));
   // The left normal of a section (map coordinates, y down: left of the direction of travel).
   const normal = (a: Point, b: Point) => {
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: (b.y - a.y) / len, y: -(b.x - a.x) / len };
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    // A section of no length has no direction: it does not count.
+    return len === 0 ? null : { x: (b.y - a.y) / len, y: -(b.x - a.x) / len };
   };
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -113,8 +116,8 @@ export function pathStrip(middle: readonly Point[], width: number, tileLength: n
     const m = { x: a.x + b.x, y: a.y + b.y };
     const ml = Math.hypot(m.x, m.y) || 1;
     const dir = { x: m.x / ml, y: m.y / ml };
-    // A mitre, kept from reaching far out at a sharp turn.
-    const reach = 1 / Math.max(0.25, dir.x * a.x + dir.y * a.y);
+    // A mitre, kept from reaching far out at a sharp turn (at most twice the half width).
+    const reach = 1 / Math.max(0.5, dir.x * a.x + dir.y * a.y);
     const narrow = Math.min(start === 'grow' ? ramp(start, s[i]!) : 1, end === 'grow' ? ramp(end, total - s[i]!) : 1);
     const half = (width / 2) * reach * narrow;
     positions.push(p.x + dir.x * half, p.y + dir.y * half, p.x - dir.x * half, p.y - dir.y * half);

@@ -9,8 +9,8 @@ const r = (v: number) => Math.round(v * 100) / 100;
 describe('the line of a path', () => {
   it('sharp: as drawn; smoothed: the corner rounded, the ends where they were', () => {
     const line = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
-    expect(smoothLine(line, 0, false)).toEqual(line);
-    const round = smoothLine(line, 1, false);
+    expect(smoothLine(line, 0)).toEqual(line);
+    const round = smoothLine(line, 1);
     expect(round[0]).toEqual({ x: 0, y: 0 });
     expect(round.at(-1)).toEqual({ x: 100, y: 100 });
     expect(round.length).toBeGreaterThan(5);
@@ -42,6 +42,25 @@ describe('the strip', () => {
     expect(fade.alphas.at(-1)).toBe(1);
     const grow = pathStrip(middle, 40, 80, 'hard', 'grow');
     expect(grow.positions.slice(-4).map(r)).toEqual([400, 0, 400, 0]);
+  });
+});
+
+describe('the strip keeps its width', () => {
+  it('fully smoothed over equal sections (two corners meet in the middle): no point twice, no flare', () => {
+    const middle = pathMiddle(path({ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 200, y: 100 }], smooth: 1 }));
+    for (let i = 1; i < middle.length; i++) expect(Math.hypot(middle[i]!.x - middle[i - 1]!.x, middle[i]!.y - middle[i - 1]!.y)).toBeGreaterThan(0);
+    const s = pathStrip(middle, 40, 80, 'hard', 'hard');
+    for (let i = 0; i < s.positions.length; i += 4) {
+      const half = Math.hypot(s.positions[i]! - s.positions[i + 2]!, s.positions[i + 1]! - s.positions[i + 3]!) / 2;
+      expect(half).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it('a point dragged onto its neighbour, a hairpin: at most twice the half width out', () => {
+    const doubled = pathStrip([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }], 40, 80, 'hard', 'hard');
+    expect(doubled.positions.every((v, i) => (i % 2 === 1 ? Math.abs(v) <= 20 + 1e-9 : true))).toBe(true);
+    const hairpin = pathStrip([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 5 }], 40, 80, 'hard', 'hard');
+    expect(Math.max(...hairpin.positions.filter((_, i) => i % 2 === 0))).toBeLessThanOrEqual(100 + 40);
   });
 });
 

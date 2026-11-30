@@ -40,7 +40,7 @@ export function App() {
     if (rootDir) void loadTextureLibrary();
   }, [rootDir]);
   // A command started in the Map Forge (ribbon, shortcut, double click) opens its tool's panel (E-102).
-  const command = useStore((s) => (s.ws !== 'forge' ? null : s.wallCommand ? 'toolWalls' : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
+  const command = useStore((s) => (s.ws !== 'forge' ? null : s.wallCommand ? (s.wallCommand.target === 'path' ? 'toolPaths' : 'toolWalls') : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
   useEffect(() => {
     if (command) openToolPanel(command);
   }, [command]);

@@ -87,7 +87,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Pfad-Streifen im Format von Dungeondraft (entlang des Pfads wiederholt, über die Breite gestreckt), `width` in px
   (fehlt: ein Feld). Version 21 (DC-156): `smooth` (0–1, Ecken gerundet), `start`/`end` (`hard` | `fade` | `grow`:
   abgeschnitten, ausgeblendet, schmal zulaufend; fehlt: hart), `order` (`over` | `under` unter den Pfaden; fehlt:
-  über), `blockLight` (wirkt wie eine Wand; eine Klippe blockiert immer von unten). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
+  über), `blockLight` (wirkt wie eine Wand für Sicht, Licht und Klang; eine Klippe blockiert immer von unten). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
   als weitere Listen dazu (optional, die Version bleibt dann 19).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.

@@ -1,5 +1,5 @@
 /**
- * Storeys (E-102): between the files (map version 20, scene version 16) and the flat form the app
+ * Storeys (E-102): between the files (map version 21, scene version 16) and the flat form the app
  * works with – one storey shown, walls, doors, windows and cliffs as segments, its picture as
  * `resource`, its fog as `fog`. What the flat form cannot show (other storeys; walls with a style,
  * bends or more points; openings in a wall or with a picture; paths with a texture; patterns and

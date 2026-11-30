@@ -103,6 +103,14 @@ describe('a map with storeys', () => {
     expect(file.storeys[1]).toEqual(built.storeys[1]);
   });
 
+  it('a cliff with any version-21 field stays aside and goes back unchanged (DC-156)', () => {
+    const file = MapFileSchema.parse({ ...built, storeys: [{ ...built.storeys[0], paths: [{ id: 'c2', kind: 'cliff', texture: null, points: [{ x: 0, y: 0 }, { x: 9, y: 0 }], smooth: 0.5 }] }, built.storeys[1]] });
+    const flat = mapFromFile(file);
+    expect(flat.walls.some((w) => w.id === 'c2')).toBe(false);
+    expect(flat.aside?.paths.map((p) => p.id)).toEqual(['c2']);
+    expect(mapToFile(flat)).toEqual(file);
+  });
+
   it('can show the other storey', () => {
     const flat = mapFromFile(built, 'og');
     expect(flat.walls.map((w) => w.id)).toEqual(['w9']);

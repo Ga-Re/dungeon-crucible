@@ -1,10 +1,9 @@
 /**
- * Which panels a workspace offers (DC-120, E-39): a sensible default per workspace that the DM
- * changes in the "Windows" menu. A device setting (local storage of the app, never the root
- * folder), kept per workspace. Panels a workspace does not offer are not in its layout at all.
+ * Which panels a layout offers (DC-120, E-39, E-101): a sensible default per workspace – and for the
+ * Map Forge's map library – that the DM changes in the "Windows" menu. A device setting (local storage
+ * of the app, never the root folder), kept per layout. Panels a layout does not offer are not in it at all.
  */
-import { PANEL_TITLES, WORKSPACES, type PanelId } from './workspaces';
-import type { WorkspaceId } from './store';
+import { PANEL_TITLES, layoutDef, type LayoutId, type PanelId } from './workspaces';
 
 export interface PanelStorage {
   getItem(key: string): string | null;
@@ -12,52 +11,53 @@ export interface PanelStorage {
   removeItem(key: string): void;
 }
 
-/** What each workspace offers until the DM chooses: its layout's panels and those that fit its work. */
-export const DEFAULT_PANELS: Record<WorkspaceId, PanelId[]> = {
+/** What each layout offers until the DM chooses: its own panels and those that fit its work. */
+export const DEFAULT_PANELS: Record<LayoutId, PanelId[]> = {
   forge: ['browser', 'assets', 'properties', 'fog', 'log', 'history', 'preview', 'table'],
+  catalog: ['browser', 'properties'],
   vault: ['browser', 'asset', 'log'],
   creatures: ['browser', 'dice', 'log', 'party', 'encounter'],
   atlas: ['browser', 'encounter', 'party', 'log'],
   play: ['browser', 'assets', 'fog', 'initiative', 'party', 'mapSound', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
 };
 
-export const panelsKey = (ws: WorkspaceId): string => `dc.panels.${ws}`;
+export const panelsKey = (layout: LayoutId): string => `dc.panels.${layout}`;
 
-/** Every panel the DM may offer in `ws`: all but its canvas. */
-export function choosablePanels(ws: WorkspaceId): PanelId[] {
-  return (Object.keys(PANEL_TITLES) as PanelId[]).filter((id) => id !== WORKSPACES[ws].layout.center);
+/** Every panel the DM may offer in `layout`: all but its canvas. */
+export function choosablePanels(layout: LayoutId): PanelId[] {
+  return (Object.keys(PANEL_TITLES) as PanelId[]).filter((id) => id !== layoutDef(layout).center);
 }
 
-/** The panels `ws` offers on this device. */
-export function offeredPanels(ws: WorkspaceId, storage: PanelStorage | null): PanelId[] {
+/** The panels `layout` offers on this device. */
+export function offeredPanels(layout: LayoutId, storage: PanelStorage | null): PanelId[] {
   let raw: unknown = null;
   try {
-    const text = storage?.getItem(panelsKey(ws));
+    const text = storage?.getItem(panelsKey(layout));
     raw = text ? JSON.parse(text) : null;
   } catch {
     raw = null;
   }
-  if (!Array.isArray(raw)) return [...DEFAULT_PANELS[ws]];
-  const choosable = new Set<string>(choosablePanels(ws));
+  if (!Array.isArray(raw)) return [...DEFAULT_PANELS[layout]];
+  const choosable = new Set<string>(choosablePanels(layout));
   return raw.filter((id): id is PanelId => typeof id === 'string' && choosable.has(id));
 }
 
-/** Offers panel `id` in `ws` or not; `id` null with `on` true: back to the default. */
-export function setOffered(ws: WorkspaceId, id: PanelId | null, on: boolean, storage: PanelStorage | null): void {
+/** Offers panel `id` in `layout` or not; `id` null with `on` true: back to the default. */
+export function setOffered(layout: LayoutId, id: PanelId | null, on: boolean, storage: PanelStorage | null): void {
   try {
     if (id === null) {
-      storage?.removeItem(panelsKey(ws));
+      storage?.removeItem(panelsKey(layout));
       return;
     }
-    const now = offeredPanels(ws, storage).filter((x) => x !== id);
-    storage?.setItem(panelsKey(ws), JSON.stringify(on ? [...now, id] : now));
+    const now = offeredPanels(layout, storage).filter((x) => x !== id);
+    storage?.setItem(panelsKey(layout), JSON.stringify(on ? [...now, id] : now));
   } catch {
-    // Storage unavailable (blocked): the choice is not kept; the workspace offers what it did.
+    // Storage unavailable (blocked): the choice is not kept; the layout offers what it did.
   }
 }
 
-/** What `ws` leaves out of its layout: its canvas and the panels it does not offer. */
-export function excludedPanels(ws: WorkspaceId, storage: PanelStorage | null): PanelId[] {
-  const offered = new Set(offeredPanels(ws, storage));
-  return [WORKSPACES[ws].layout.center, ...choosablePanels(ws).filter((id) => !offered.has(id))];
+/** What `layout` leaves out: its canvas and the panels it does not offer. */
+export function excludedPanels(layout: LayoutId, storage: PanelStorage | null): PanelId[] {
+  const offered = new Set(offeredPanels(layout, storage));
+  return [layoutDef(layout).center, ...choosablePanels(layout).filter((id) => !offered.has(id))];
 }

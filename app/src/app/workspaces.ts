@@ -269,6 +269,30 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
 
 export const WORKSPACE_ORDER: WorkspaceId[] = ['forge', 'vault', 'creatures', 'atlas', 'play'];
 
+/**
+ * A docking layout (E-101): one per workspace, and a second one in the Map Forge for its map library,
+ * which needs only the browser and the properties. Each keeps its own adjustments and panel choice.
+ */
+export type LayoutId = WorkspaceId | 'catalog';
+
+export const LAYOUT_ORDER: LayoutId[] = [...WORKSPACE_ORDER, 'catalog'];
+
+const CATALOG_LAYOUT: DefaultLayout = { center: 'map', left: ['browser'], right: ['properties'], bottom: [] };
+
+export function layoutDef(id: LayoutId): DefaultLayout {
+  return id === 'catalog' ? CATALOG_LAYOUT : WORKSPACES[id].layout;
+}
+
+/** The layout shown: the map library's while the Map Forge shows its catalog. */
+export function layoutOf(ws: WorkspaceId, forgeCatalog: boolean): LayoutId {
+  return ws === 'forge' && forgeCatalog ? 'catalog' : ws;
+}
+
+/** How the "Windows" menu names a layout: the Map Forge's two by their view. */
+export function layoutName(id: LayoutId): MessageKey {
+  return id === 'catalog' ? 'layout.catalog' : id === 'forge' ? 'layout.mapEditor' : WORKSPACES[id].name;
+}
+
 export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   map: 'panel.map',
   browser: 'panel.browser',

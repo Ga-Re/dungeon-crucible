@@ -1,6 +1,7 @@
 /**
  * The app's docking setup: every panel is registered once; each workspace has its own layout
- * (stored as `dc.dock.<workspace>`) whose canvas is the workspace's central panel.
+ * (stored as `dc.dock.<layout>`) whose canvas is the workspace's central panel – the Map Forge two,
+ * one for its map library and one for editing a map (E-101).
  */
 import type { ReactNode } from 'react';
 import { MapSoundPanel } from '../panels/SoundPanels';
@@ -16,9 +17,9 @@ import { PartyPanel } from '../panels/PartyPanel';
 import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
 import { HistoryPanel } from '../panels/HistoryPanel';
-import { state, type WorkspaceId } from './store';
+import { state } from './store';
 import { setPanelOpener } from './panelRequests';
-import { PANEL_TITLES, WORKSPACES, type PanelId } from './workspaces';
+import { PANEL_TITLES, layoutDef, layoutOf, type LayoutId, type PanelId } from './workspaces';
 import { excludedPanels, offeredPanels, setOffered } from './panelChoice';
 
 export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
@@ -74,18 +75,18 @@ const GROUP_SIZES = { left: 270, right: 320, bottom: 200 };
  */
 export const BOTTOM_SPANS_FULL_WIDTH = false;
 
-export function workspaceDefaults(ws: WorkspaceId): DefaultSpec {
-  const l = WORKSPACES[ws].layout;
+export function layoutDefaults(layout: LayoutId): DefaultSpec {
+  const l = layoutDef(layout);
   return { left: l.left, right: l.right, bottom: l.bottom, floating: l.floating ?? [], sizes: GROUP_SIZES };
 }
 
-/** Activates a workspace's layout. Default floating panels start near the main window's top right. */
-export function activateWorkspaceLayout(ws: WorkspaceId): void {
+/** Activates a layout. Default floating panels start near the main window's top right. */
+export function activateLayout(layout: LayoutId): void {
   dock.useWorkspace({
-    key: `dc.dock.${ws}`,
-    defaults: workspaceDefaults(ws),
-    // The canvas, and the panels the DM does not want in this workspace (DC-120).
-    exclude: excludedPanels(ws, storage()),
+    key: `dc.dock.${layout}`,
+    defaults: layoutDefaults(layout),
+    // The canvas, and the panels the DM does not want in this layout (DC-120).
+    exclude: excludedPanels(layout, storage()),
     place: (i, width) => ({
       x: window.screenX + window.outerWidth - GROUP_SIZES.right - width - 40 - 40 * i,
       y: window.screenY + 180 + 40 * i,
@@ -93,26 +94,31 @@ export function activateWorkspaceLayout(ws: WorkspaceId): void {
   });
 }
 
+/** The layout shown now. */
+export function currentLayout(): LayoutId {
+  return layoutOf(state.ws, state.forgeCatalog);
+}
+
 /**
  * Shows a panel: brings a closed one back, expands it and its zone. The canvas is always shown.
- * Asked for by a ribbon button in `ws`, a panel the workspace does not offer is offered again.
+ * Asked for by a ribbon button in `layout`, a panel the layout does not offer is offered again.
  */
-export function focusPanel(id: PanelId, ws?: WorkspaceId): void {
-  if (ws && !offeredPanels(ws, storage()).includes(id)) offerPanel(ws, id, true);
+export function focusPanel(id: PanelId, layout?: LayoutId): void {
+  if (layout && !offeredPanels(layout, storage()).includes(id)) offerPanel(layout, id, true);
   dock.focus(id);
 }
 
-setPanelOpener((id) => focusPanel(id, state.ws));
+setPanelOpener((id) => focusPanel(id, currentLayout()));
 
-/** The panels workspace `ws` offers on this device (DC-120). */
-export function workspacePanels(ws: WorkspaceId): PanelId[] {
-  return offeredPanels(ws, storage());
+/** The panels `layout` offers on this device (DC-120). */
+export function layoutPanels(layout: LayoutId): PanelId[] {
+  return offeredPanels(layout, storage());
 }
 
-/** Offers panel `id` in workspace `ws` or not; `id` null: its default again. The active layout follows. */
-export function offerPanel(ws: WorkspaceId, id: PanelId | null, on: boolean): void {
-  setOffered(ws, id, on, storage());
-  if (dock.workspaceKey() === `dc.dock.${ws}`) dock.setExcluded(excludedPanels(ws, storage()));
+/** Offers panel `id` in `layout` or not; `id` null: its default again. The active layout follows. */
+export function offerPanel(layout: LayoutId, id: PanelId | null, on: boolean): void {
+  setOffered(layout, id, on, storage());
+  if (dock.workspaceKey() === `dc.dock.${layout}`) dock.setExcluded(excludedPanels(layout, storage()));
 }
 
 /** Layouts of the former dockview-based docking; no longer read. */

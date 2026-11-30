@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { exploredShare } from '../core/fogModel';
 import { DockHost } from '../dock/DockHost';
 import { floatingBackend } from '../platform/bridge';
@@ -8,12 +8,12 @@ import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { mapCommands } from '../panels/MapView';
 import { MonitorMenu } from '../panels/panels';
-import { PANEL_TITLES, WORKSPACES, WORKSPACE_ORDER, type PanelId, type RibbonButton } from './workspaces';
-import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, focusPanel, offerPanel, removeLegacyLayouts, workspacePanels } from './docking';
+import { PANEL_TITLES, WORKSPACES, WORKSPACE_ORDER, layoutDef, layoutName, layoutOf, type LayoutId, type PanelId, type RibbonButton } from './workspaces';
+import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, dock, focusPanel, layoutPanels, offerPanel, removeLegacyLayouts } from './docking';
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -22,18 +22,22 @@ import { closeCampaign, closeTab, importMapIntoCampaign, newCreature, newSceneOn
 import { ResetSceneDialog } from './ResetSceneDialog';
 import { MapSettingsDialog } from './MapSettingsDialog';
 import { ExportDialog } from './ExportDialog';
-import { AppearanceControls } from './Appearance';
+import { SettingsDialog } from './SettingsDialog';
+import { CheckSquarePanel } from './CheckSquarePanel';
 import { StartScreen } from './StartScreen';
 import { isDesktop } from '../platform/bridge';
-import { openTable, refreshMonitors, startFrameLoop } from './tableOutput';
+import { closeTable, moveTableTo, openTable, refreshMonitors, startFrameLoop } from './tableOutput';
 import { importMapFile } from './importMap';
 import { startRunMarker } from './rescue';
 import { RescueDialog } from './RescueDialog';
 
 export function App() {
   const ws = useStore((s) => s.ws);
+  // The Map Forge's library and its editor have layouts of their own (E-101); one canvas, kept.
+  const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
   const home = useStore((s) => s.home);
   useEffect(() => {
+    applyDeviceCalibration();
     startFrameLoop();
     startAutosave();
     unlockAudioOnGesture();
@@ -56,8 +60,8 @@ export function App() {
     const keys = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       if ((e.target as HTMLElement).closest('input,textarea,select')) return;
-      // The rescue dialog is modal: nothing behind it changes or closes the campaign.
-      if (state.rescueOffer.length) return;
+      // The rescue and settings dialogs are modal: nothing behind them changes or closes the campaign.
+      if (state.rescueOffer.length || state.settingsOpen) return;
       const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
@@ -76,16 +80,18 @@ export function App() {
       flush();
     };
   }, []);
-  if (home) return <StartScreen />;
+  if (home) return <><StartScreen /><SettingsDialog /><CheckSquarePanel /></>;
   return (
     <div className="app">
       <AppBar />
       <Ribbon />
       <div className="dock-area">
-        <DockArea key={ws} ws={ws} />
+        <DockArea key={ws} layout={layout} />
       </div>
       <StatusBar />
       <RescueDialog />
+      <SettingsDialog />
+      <CheckSquarePanel />
     </div>
   );
 }
@@ -97,6 +103,7 @@ function AppBar() {
   const rotation = useStore((s) => s.scene.table.rotation);
   const monitor = useStore((s) => s.monitors.find((m) => m.index === s.tableMonitor));
   const [menu, setMenu] = useState<DOMRect | null>(null);
+  const [tableMenu, setTableMenu] = useState<{ x: number; y: number } | null>(null);
   const [panelsMenu, setPanelsMenu] = useState<DOMRect | null>(null);
   const campaign = useStore((s) => s.campaign);
   const dirty = useStore((s) => s.dirty);
@@ -122,13 +129,24 @@ function AppBar() {
       <button className="ab-btn" title={t('panels.menu')} onClick={(e) => setPanelsMenu(panelsMenu ? null : e.currentTarget.getBoundingClientRect())}><Icon name="list" /><span>{t('panels.menu')}</span></button>
       {panelsMenu && <PanelsMenu anchor={panelsMenu} onClose={() => setPanelsMenu(null)} />}
       <div className="ab-right">
-        <button className={`pill ${!tableOpen ? 'off' : blackout ? 'black' : ''}`} onClick={(e) => setMenu(menu ? null : e.currentTarget.getBoundingClientRect())}>
+        <button
+          className={`pill ${!tableOpen ? 'off' : blackout ? 'black' : ''}`}
+          onClick={(e) => { setTableMenu(null); setMenu(menu ? null : e.currentTarget.getBoundingClientRect()); }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenu(null);
+            // From the keyboard (context menu key, Shift+F10) there is no mouse position: under the status.
+            const r = e.currentTarget.getBoundingClientRect();
+            setTableMenu(e.clientX === 0 && e.clientY === 0 ? { x: r.right, y: r.bottom } : { x: e.clientX, y: e.clientY });
+          }}
+        >
           <span className="dot" />
           {tableOpen ? `${monitor?.name ?? t('table.monitor')} · ${rotation}°${blackout ? ` · ${t('tool.blackout')}` : ''}` : t('status.tableOff')}
         </button>
-        <AppearanceControls />
+        <button className="ab-btn" title={t('settings.open')} aria-label={t('settings.open')} onClick={() => openSettings('appearance')}><Icon name="gear" /></button>
       </div>
       {menu && <MonitorMenu anchor={menu} onClose={() => setMenu(null)} />}
+      {tableMenu && <TableMenu at={tableMenu} onClose={() => setTableMenu(null)} />}
     </header>
   );
 }
@@ -187,9 +205,9 @@ function Ribbon() {
       case 'fog:dmHide': return toggleDmFog();
       case 'fogmode:reveal': return setFogMode('reveal');
       case 'fogmode:hide': return setFogMode('hide');
-      case 'panel:fog': return focusPanel('fog', state.ws);
-      case 'panel:sound': return focusPanel('sound', state.ws);
-      case 'panel:mapSound': return focusPanel('mapSound', state.ws);
+      case 'panel:fog': return focusPanel('fog', currentLayout());
+      case 'panel:sound': return focusPanel('sound', currentLayout());
+      case 'panel:mapSound': return focusPanel('mapSound', currentLayout());
       case 'audio:stop': return stopAll();
       case 'fog:revealAll': return fogAll(true);
       case 'walls:draw': return startWallCommand();
@@ -206,8 +224,9 @@ function Ribbon() {
       case 'table:open': return void openTable();
       case 'table:rotate': return rotateTable();
       case 'table:move': return setMenu(el.getBoundingClientRect());
-      case 'panel:table': return focusPanel('table', state.ws);
-      case 'panel:encounter': return focusPanel('encounter', state.ws);
+      // The table's calibration is a device setting now (E-101).
+      case 'panel:table': return openSettings('table');
+      case 'panel:encounter': return focusPanel('encounter', currentLayout());
       case 'map:import':
         void importMapIntoCampaign().then((handled) => { if (!handled) fileRef.current?.click(); });
         return;
@@ -262,15 +281,61 @@ function Ribbon() {
 }
 
 /**
+ * Right click on the table status (E-101): the table's most used commands – open or close it,
+ * blackout, rotation, the monitor it is on, and its calibration.
+ */
+function TableMenu({ at, onClose }: { at: { x: number; y: number }; onClose: () => void }) {
+  const { t } = useI18n();
+  const tableOpen = useStore((s) => s.tableOpen);
+  const blackout = useStore((s) => s.scene.table.blackout);
+  const rotation = useStore((s) => s.scene.table.rotation);
+  const monitors = useStore((s) => s.monitors);
+  const current = useStore((s) => s.tableMonitor);
+  const ref = useRef<HTMLDivElement>(null);
+  // Set up once: the title bar renders often, and the menu keeps its focus meanwhile.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) closeRef.current(); };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
+    const id = setTimeout(() => { document.addEventListener('mousedown', close); document.addEventListener('contextmenu', close); }, 0);
+    document.addEventListener('keydown', esc);
+    ref.current?.querySelector('button')?.focus();
+    return () => { clearTimeout(id); document.removeEventListener('mousedown', close); document.removeEventListener('contextmenu', close); document.removeEventListener('keydown', esc); };
+  }, []);
+  const run = (fn: () => unknown) => () => { void fn(); onClose(); };
+  return (
+    <div ref={ref} className="menu" role="menu" aria-label={t('table.menu')} style={{ left: Math.max(8, Math.min(at.x - 250, innerWidth - 288)), top: at.y + 4 }}>
+      <div className="mh">{t('table.menu')}</div>
+      <button role="menuitem" onClick={run(() => (tableOpen ? closeTable().catch((err: unknown) => { log('log.tableCloseFailed', { error: String(err) }); emit(); }) : openTable()))}><Icon name="monitor" /><span>{t(tableOpen ? 'table.close' : 'table.open')}</span></button>
+      <button role="menuitemcheckbox" aria-checked={blackout} className={blackout ? 'on' : ''} onClick={run(toggleBlackout)}><Icon name="blackout" /><span>{t('tool.blackout')}</span></button>
+      <div className="mh">{t('table.rotation')}</div>
+      <div className="seg menu-seg" role="group" aria-label={t('table.rotation')}>
+        {([0, 90, 180, 270] as const).map((r) => <button key={r} role="menuitemradio" aria-checked={rotation === r} className={rotation === r ? 'on' : ''} onClick={() => setTableRotation(r)}>{r}°</button>)}
+      </div>
+      {monitors.length > 0 && <div className="mh">{t('table.moveTo')}</div>}
+      {monitors.map((m) => (
+        <button key={m.index} role="menuitemradio" aria-checked={tableOpen && m.index === current} className={tableOpen && m.index === current ? 'on' : ''} onClick={run(() => (tableOpen ? moveTableTo(m.index) : openTable(m.index)))}>
+          <Icon name="monmove" /><span><b>{m.name}</b><small>{m.width}×{m.height}</small></span>
+        </button>
+      ))}
+      <div className="mh" />
+      <button role="menuitem" disabled={!tableOpen} title={tableOpen ? undefined : t('checkSquare.needsTable')} onClick={run(() => showCheckSquare(true))}><Icon name="ruler" /><span>{t('settings.tableLink')}</span></button>
+      <button role="menuitem" onClick={run(() => openSettings('table'))}><Icon name="gear" /><span>{t('settings.tableSettings')}</span></button>
+    </div>
+  );
+}
+
+/**
  * Menu "Windows": the panels this workspace offers, with their state – a click shows a closed one
  * or closes an open one. "Choose panels …" sets which panels the workspace offers (DC-120).
  */
 function PanelsMenu({ anchor, onClose }: { anchor: DOMRect; onClose: () => void }) {
   const { t } = useI18n();
-  const ws = useStore((s) => s.ws);
+  const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
   useSyncExternalStore(dock.subscribe, dock.getLayout);
   const [choosing, setChoosing] = useState(false);
-  const offered = workspacePanels(ws);
+  const offered = layoutPanels(layout);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('.menu')) onClose(); };
     const id = setTimeout(() => document.addEventListener('click', close), 0);
@@ -287,15 +352,15 @@ function PanelsMenu({ anchor, onClose }: { anchor: DOMRect; onClose: () => void 
   if (choosing) {
     return (
       <div className="menu" style={{ left: Math.max(8, anchor.left), top: anchor.bottom + 4 }}>
-        <div className="mh">{t('panels.chooseTitle', { ws: t(WORKSPACES[ws].name) })}</div>
-        {choosablePanels(ws).map((id) => (
+        <div className="mh">{t('panels.chooseTitle', { ws: t(layoutName(layout)) })}</div>
+        {choosablePanels(layout).map((id) => (
           <label key={id} className="menu-check">
-            <input type="checkbox" checked={offered.includes(id)} onChange={(e) => offerPanel(ws, id, e.target.checked)} />
+            <input type="checkbox" checked={offered.includes(id)} onChange={(e) => offerPanel(layout, id, e.target.checked)} />
             <span>{t(PANEL_TITLES[id])}</span>
           </label>
         ))}
         <div className="mh" />
-        <button onClick={() => offerPanel(ws, null, true)}><Icon name="undo" /><span>{t('panels.chooseDefault')}</span></button>
+        <button onClick={() => offerPanel(layout, null, true)}><Icon name="undo" /><span>{t('panels.chooseDefault')}</span></button>
         <button onClick={() => setChoosing(false)}><Icon name="check" /><span>{t('panels.chooseDone')}</span></button>
       </div>
     );
@@ -311,16 +376,27 @@ function PanelsMenu({ anchor, onClose }: { anchor: DOMRect; onClose: () => void 
   );
 }
 
-function DockArea({ ws }: { ws: keyof typeof WORKSPACES }) {
+function DockArea({ layout }: { layout: LayoutId }) {
   const { t } = useI18n();
-  // Before the first render, so the workspace never shows the previous layout.
-  useMemo(() => activateWorkspaceLayout(ws), [ws]);
+  // The first layout before the first render, so a workspace never shows the previous one; a switch
+  // between the Map Forge's two layouts (E-101) after rendering, before the screen shows it – the dock's
+  // subscribers then update outside another component's render.
+  const shown = useRef<LayoutId | null>(null);
+  if (shown.current === null) {
+    activateLayout(layout);
+    shown.current = layout;
+  }
+  useLayoutEffect(() => {
+    if (shown.current === layout) return;
+    activateLayout(layout);
+    shown.current = layout;
+  }, [layout]);
   const labels = useMemo(
     () => ({ collapse: t('panels.collapse'), expand: t('panels.expand'), close: t('panels.close'), collapseZone: t('panels.collapseZone'), expandZone: t('panels.expandZone'), pin: t('panels.pin'), resize: t('panels.resize') }),
     [t],
   );
   const titleOf = useMemo(() => (id: string) => t(PANEL_TITLES[id as PanelId] ?? 'panel.map'), [t]);
-  return <DockHost manager={dock} canvas={PANEL_CONTENT[WORKSPACES[ws].layout.center]()} labels={labels} titleOf={titleOf} floating={floatingBackend()} bottomSpansFullWidth={BOTTOM_SPANS_FULL_WIDTH} />;
+  return <DockHost manager={dock} canvas={PANEL_CONTENT[layoutDef(layout).center]()} labels={labels} titleOf={titleOf} floating={floatingBackend()} bottomSpansFullWidth={BOTTOM_SPANS_FULL_WIDTH} />;
 }
 
 function StatusBar() {

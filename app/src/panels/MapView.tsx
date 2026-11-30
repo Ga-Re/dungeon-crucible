@@ -251,8 +251,8 @@ function DmMap() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
-      // The map catalog covers the map (E-32): its keys do not reach the map hidden behind.
-      if (state.ws === 'forge' && state.forgeCatalog) return;
+      // The map catalog covers the map (E-32), the settings dialog everything (E-101): their keys do not reach the map behind.
+      if ((state.ws === 'forge' && state.forgeCatalog) || state.settingsOpen) return;
       if (e.code === 'Space') space.current = true;
       if (e.key === 'Escape' && state.placing) {
         // The placing mode ends (DC-116).

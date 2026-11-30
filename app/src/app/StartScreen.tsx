@@ -6,9 +6,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
-import { AppearanceControls } from './Appearance';
 import { importCampaign, listCampaigns, newCampaign, openCampaign, refreshRoot, setRootFolder, trashCampaign, type CampaignEntry } from './campaign';
-import { emit, state, useStore } from './store';
+import { emit, openSettings, state, useStore } from './store';
 import './start.css';
 
 export function StartScreen() {
@@ -45,7 +44,7 @@ export function StartScreen() {
   const top = (
     <header className="start-top">
       <div className="brand"><span className="mark"><Icon name="anvil" /></span>{t('app.name')}</div>
-      <div className="ab-right"><AppearanceControls /></div>
+      <div className="ab-right"><button className="ab-btn" title={t('settings.open')} aria-label={t('settings.open')} onClick={() => openSettings('appearance')}><Icon name="gear" /></button></div>
     </header>
   );
 

@@ -4,6 +4,7 @@
  * Layout:
  *   campaign/…          the campaign folder (campaign.dm.json, scenes/, …)
  *   library/<file>      optional: library files the campaign uses (flat, sidecars included)
+ *   library/<map>.data/<storey>.weights(2).png   the painted ground of a map file among them (E-102)
  * Older archives (the campaign folder at the top, or in one top-level folder) are read as
  * campaign-only archives.
  *
@@ -17,10 +18,11 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
+import { SIDECAR_SUFFIX } from './files';
+import { DATA_NAME, mapDataDirOf } from './mapData';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
 export const CAMPAIGN_FILE_NAME = 'campaign.dm.json';
-export const SIDECAR_SUFFIX = '.dm.json';
 /** A map of its own on a library picture (E-32): `library/<name>.map.json`. */
 export const MAP_COPY_SUFFIX = '.map.json';
 
@@ -42,6 +44,8 @@ export interface ExtractionPlan {
   campaign: Map<string, string>;
   /** Archive file name → file name in the library (flat). */
   library: Map<string, string>;
+  /** Archive file name → a map file's data: the map file (flat name) and the data file's name. */
+  mapData: Map<string, { map: string; file: string }>;
   totalBytes: number;
 }
 
@@ -79,13 +83,18 @@ export function planExtraction(entries: readonly ArchiveEntryInfo[]): Extraction
 
   const campaign = new Map<string, string>();
   const library = new Map<string, string>();
+  const mapData = new Map<string, { map: string; file: string }>();
   if (files.some((f) => f.rel === `campaign/${CAMPAIGN_FILE_NAME}`)) {
     for (const f of files) {
       if (f.rel.startsWith('campaign/')) campaign.set(f.name, f.rel.slice('campaign/'.length));
-      // Library files are flat; anything deeper is not ours and is left out.
+      // Library files are flat; deeper only a map file's data (fixed names); anything else is not ours and is left out.
       else if (/^library\/[^/]+$/.test(f.rel)) library.set(f.name, f.rel.slice('library/'.length));
+      else {
+        const m = /^library\/([^/]+)\.data\/([^/]+)$/.exec(f.rel);
+        if (m && !m[1]!.startsWith('.') && DATA_NAME.test(m[2]!)) mapData.set(f.name, { map: `${m[1]!}.json`, file: m[2]! });
+      }
     }
-    return { campaign, library, totalBytes };
+    return { campaign, library, mapData, totalBytes };
   }
   // Older archives: the campaign at the top or in one top-level folder.
   let prefix: string | null = null;
@@ -97,7 +106,7 @@ export function planExtraction(entries: readonly ArchiveEntryInfo[]): Extraction
   }
   if (prefix === null) throw new ArchiveError('notCampaign');
   for (const f of files) if (f.rel.startsWith(prefix)) campaign.set(f.name, f.rel.slice(prefix.length));
-  return { campaign, library, totalBytes };
+  return { campaign, library, mapData, totalBytes };
 }
 
 /* ---------------------------------------------------------------- zip reading */
@@ -191,6 +200,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
       if (c !== undefined) await extract(e, path.join(work, 'campaign', ...c.split('/')));
       const l = plan.library.get(e.fileName);
       if (l !== undefined) await extract(e, path.join(work, 'library', l));
+      const d = plan.mapData.get(e.fileName);
+      if (d !== undefined) await extract(e, path.join(work, 'data', d.map, d.file));
     }
 
     // Library files: media first, so their sidecars can follow them.
@@ -199,6 +210,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
     const result: ImportResult['library'] = { added: 0, reused: 0, renamed: 0, kept: 0 };
     const renames = new Map<string, string>();
     const reused = new Set<string>();
+    /** Map files (sidecars, copies) that went in new, by their name in the archive → their name now. */
+    const placed = new Map<string, string>();
     const names = [...plan.library.values()];
     const media = names.filter((n) => !n.endsWith(SIDECAR_SUFFIX) && !n.endsWith(MAP_COPY_SUFFIX));
     for (const name of media) {
@@ -230,6 +243,7 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
         continue;
       }
       await fs.promises.rename(path.join(work, 'library', name), dest);
+      placed.set(name, target);
     }
     // Map copies (E-32), after their pictures: a renamed picture is followed inside the copy; a copy
     // with the same name but other content gets a free name, and the campaign follows it.
@@ -239,6 +253,7 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
       const dest = path.join(libraryDir, name);
       if (!fs.existsSync(dest)) {
         await fs.promises.rename(src, dest);
+        placed.set(name, name);
         result.added++;
       } else if ((await sha256(src)) === (await sha256(dest))) {
         result.reused++;
@@ -246,8 +261,18 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
         const free = freeName(libraryDir, name);
         await fs.promises.rename(src, path.join(libraryDir, free));
         renames.set(name, free);
+        placed.set(name, free);
         result.renamed++;
       }
+    }
+    // The painted ground follows its map file where that went in new; a map file the library
+    // already had keeps its own.
+    for (const [map, now] of placed) {
+      const from = path.join(work, 'data', map);
+      if (!fs.existsSync(from)) continue;
+      const dir = path.join(libraryDir, mapDataDirOf(now)!);
+      await fs.promises.mkdir(dir, { recursive: true });
+      for (const file of await fs.promises.readdir(from)) await fs.promises.rename(path.join(from, file), path.join(dir, file));
     }
 
     // The campaign, with references to renamed library files rewritten.
@@ -321,6 +346,17 @@ export async function filesUnder(dir: string, base = dir): Promise<string[]> {
   return out.sort();
 }
 
+/** The weights files in a map's data folder: regular files of the fixed names; none for a link or nothing there. */
+async function mapDataFiles(dir: string): Promise<string[]> {
+  try {
+    if (!(await fs.promises.lstat(dir)).isDirectory()) return [];
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    return entries.filter((d) => d.isFile() && DATA_NAME.test(d.name)).map((d) => d.name).sort();
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Writes a campaign folder as an archive, with `libraryFiles` (names in the flat library;
  * their sidecars come along) or campaign-only (`[]`). Written to a temporary file first, so a
@@ -343,6 +379,13 @@ export async function writeArchive(campaignDir: string, libraryDir: string, libr
       zip.addFile(file, `library/${n}`, { compress: compress(n) });
       added.add(n);
       count++;
+      // A map file's painted ground comes along (E-102).
+      const data = mapDataDirOf(n);
+      if (!data) continue;
+      for (const f of await mapDataFiles(path.join(libraryDir, data))) {
+        zip.addFile(path.join(libraryDir, data, f), `library/${data}/${f}`, { compress: compress(f) });
+        count++;
+      }
     }
   }
   zip.end();

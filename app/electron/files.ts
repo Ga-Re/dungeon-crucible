@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
+/** A library file's sidecar: `<file>.dm.json`. */
+export const SIDECAR_SUFFIX = '.dm.json';
+
 /** Joins `rel` onto `root`, rejecting empty, absolute paths, drive letters and `..`. */
 export function safeJoin(root: string, rel: string): string {
   if (rel.length === 0) throw new Error('Empty path');

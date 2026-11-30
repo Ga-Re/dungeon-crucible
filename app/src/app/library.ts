@@ -13,6 +13,7 @@ import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFil
 import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { builtMap, duplicateMap, mapFileFor } from '../core/mapCopy';
 import { biomeSlots, type TerrainBiome } from '../core/terrain';
+import { copyMapData } from './terrainFiles';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
 
@@ -377,6 +378,8 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   };
   const file = await freeMapFile(name.trim() || doc.name);
   await writeDoc(file, MapSidecarSchema, duplicateMap(doc, name.trim() || doc.name, withContent, fresh));
+  // With everything: the painted ground too (storeys keep their ids, so their files their names).
+  if (withContent) await copyMapData(mapFile, file);
   log('log.mapDuplicated', { name: name.trim() || doc.name });
   await refreshLibraryMaps();
   state.mapSelected = file;

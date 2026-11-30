@@ -385,11 +385,11 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   IPC-Kanal `map:writeData`: nur Kartendateien direkt in der Bibliothek, feste Namen, Größengrenze, Ordner
   wirklich in der Bibliothek, atomar – DM 2026-11-30). Ein Strich, ein Slot-Wechsel, ein Biom und „Füllen“ sind je
   ein Undo-Schritt. Die Ebene liegt über dem Kartenbild, unter Raster, Assets, Licht und Nebel – nur im DM-Fenster.
-  Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152); Duplizieren, Papierkorb und
-  Export einer Karte nehmen ihren `.data`-Ordner noch nicht mit (bei einer gebauten Karte, DC-163, ist das alles
-  Gemalte); Undo kopiert die Gewichte je Strich ganz und das Malen
-  lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr großen Karten speicher- und zeithungrig – später nur den
-  geänderten Ausschnitt).
+  Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export nehmen den `.data`-Ordner einer Karte mit, der
+  Import legt ihn zur Kartendatei (umbenannt mit ihr; behält die Bibliothek ihre eigene Karte, bleibt deren
+  Gemaltes) – DM 2026-11-30. Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152);
+  Undo kopiert die Gewichte je Strich ganz und das Malen lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr
+  großen Karten speicher- und zeithungrig – später nur den geänderten Ausschnitt).
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
   Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
 - **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,

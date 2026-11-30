@@ -10,7 +10,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LibraryEntry } from '../src/platform/desktop-api';
-import { SIDECAR_SUFFIX, freeName, sha256 } from './archive';
+import { freeName, sha256 } from './archive';
+import { SIDECAR_SUFFIX } from './files';
 
 export const ASSET_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'webm', 'mp4', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 

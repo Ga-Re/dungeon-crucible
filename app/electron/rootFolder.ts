@@ -17,8 +17,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan, PackAddResult } from '../src/platform/desktop-api';
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
-import { writeMapData } from './mapData';
-import { ArchiveError, CAMPAIGN_FILE_NAME, SIDECAR_SUFFIX, campaignSlug, freeName, importArchive, writeArchive } from './archive';
+import { trashPaths, writeMapData } from './mapData';
+import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
 
@@ -204,16 +204,19 @@ export class RootFolder {
     return writeMapData(this.requireRoot(), mapFile, name, data);
   }
 
-  /** Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never overwriting. */
+  /**
+   * Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never
+   * overwriting – a map file with its data folder (its painted ground, E-102).
+   */
   async trash(rel: string, withSidecar = true): Promise<void> {
     const root = this.requireRoot();
     const src = await this.confined(rel);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const base = path.join(root, '.trash', stamp);
-    const moves: [string, string][] = [[src, rel]];
-    if (withSidecar) moves.push([`${src}${SIDECAR_SUFFIX}`, `${rel}${SIDECAR_SUFFIX}`]);
-    for (const [from, relPath] of moves) {
-      if (!fs.existsSync(from)) continue;
+    for (const relPath of trashPaths(rel, withSidecar)) {
+      // Next to the confined file, in its folder: inside the root too. A link is moved, not followed.
+      const from = path.join(path.dirname(src), path.basename(relPath));
+      if (!(await present(from))) continue;
       const dest = safeJoin(base, relPath);
       await fs.promises.mkdir(path.dirname(dest), { recursive: true });
       await fs.promises.rename(from, dest);
@@ -366,6 +369,16 @@ export class RootFolder {
     } catch (e) {
       return { ok: false, error: e instanceof ArchiveError ? e.code : 'failed' };
     }
+  }
+}
+
+/** Whether anything (a file, a folder, a link) is at `p`. */
+async function present(p: string): Promise<boolean> {
+  try {
+    await fs.promises.lstat(p);
+    return true;
+  } catch {
+    return false;
   }
 }
 

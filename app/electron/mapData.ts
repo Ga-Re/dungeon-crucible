@@ -6,10 +6,24 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isInside, safeJoin, writeAtomic } from './files';
+import { isInside, safeJoin, SIDECAR_SUFFIX, writeAtomic } from './files';
 
 /** A storey's weights: slots 1–4 and 5–8. */
-const DATA_NAME = /^[a-z0-9][a-z0-9_-]{0,63}\.weights2?\.png$/;
+export const DATA_NAME = /^[a-z0-9][a-z0-9_-]{0,63}\.weights2?\.png$/;
+
+/** The data folder of a map file (`x.map.json` → `x.map.data`); none for other files. */
+export function mapDataDirOf(rel: string): string | null {
+  return rel.endsWith('.json') ? `${rel.slice(0, -'.json'.length)}.data` : null;
+}
+
+/**
+ * What moves to the trash with `rel` (E-102): the file, its sidecar unless told not to, and the data
+ * folder of each that is a map file – a map's painted ground goes and comes back with it.
+ */
+export function trashPaths(rel: string, withSidecar: boolean): string[] {
+  const files = withSidecar ? [rel, `${rel}${SIDECAR_SUFFIX}`] : [rel];
+  return files.flatMap((f) => [f, mapDataDirOf(f)].filter((x): x is string => x !== null));
+}
 /** A map file directly in the library (the library is flat). */
 const MAP_FILE = /^library\/[^/\\]+\.json$/;
 export const MAP_DATA_MAX_BYTES = 128 * 1024 * 1024;

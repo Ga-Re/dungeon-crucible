@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mapDataRel, MAP_DATA_MAX_BYTES, writeMapData } from './mapData';
+import { mapDataRel, MAP_DATA_MAX_BYTES, trashPaths, writeMapData } from './mapData';
 
 /** A map's data folder (E-102, DC-146): the one narrow binary write from a page. In a temporary folder. */
 let root = '';
@@ -46,5 +46,13 @@ describe('the data folder of a map', () => {
     fs.writeFileSync(path.join(root, 'elsewhere.json'), '{}');
     fs.symlinkSync(path.join(root, 'elsewhere.json'), path.join(root, 'library/linked.json'));
     await expect(writeMapData(root, 'library/linked.json', 'eg.weights.png', new Uint8Array(1))).rejects.toThrow('Not a map file');
+  });
+});
+
+describe('what goes to the trash with a file', () => {
+  it('a map file with its data folder; a picture with its sidecar and the sidecar\'s data folder', () => {
+    expect(trashPaths('library/turm.map.json', false)).toEqual(['library/turm.map.json', 'library/turm.map.data']);
+    expect(trashPaths('library/hall.png', true)).toEqual(['library/hall.png', 'library/hall.png.dm.json', 'library/hall.png.dm.data']);
+    expect(trashPaths('library/hall.png', false)).toEqual(['library/hall.png']);
   });
 });

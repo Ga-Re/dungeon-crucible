@@ -27,11 +27,25 @@ const loading = new Set<string>();
 
 const dataDir = (mapFile: string) => `${mapFile.slice(0, -'.json'.length)}.data`;
 
-/** One file of the weights (it is there: anything refused is an error, never "no file"). */
-async function readWeightsFile(rel: string): Promise<RgbaImage> {
+/** A file of a map's data folder as it is (it is there: anything refused is an error, never "no file"). */
+async function readDataFile(rel: string): Promise<Uint8Array> {
   const res = await fetch(assetUrlFor(await absolutePath(rel)));
   if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
-  return decodePng(new Uint8Array(await res.arrayBuffer()), inflate);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** One file of the weights. */
+async function readWeightsFile(rel: string): Promise<RgbaImage> {
+  return decodePng(await readDataFile(rel), inflate);
+}
+
+/** The weights files of map file `from` copied for map file `to` (a duplicate with everything, E-102). */
+export async function copyMapData(from: string, to: string): Promise<void> {
+  const dir = dataDir(from);
+  for (const rel of await listFiles(dir)) {
+    const name = rel.slice(dir.length + 1);
+    if (/^[a-z0-9][a-z0-9_-]{0,63}\.weights2?\.png$/.test(name)) await writeMapData(to, name, await readDataFile(rel));
+  }
 }
 
 /**

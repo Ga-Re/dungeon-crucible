@@ -42,6 +42,8 @@ beforeEach(() => {
     },
     writeText: async (rel: string, content: string) => void files.set(rel, content),
     listFiles: async (dir: string) => [...files.keys()].filter((k) => k.startsWith(`${dir}/`)),
+    absolutePath: async (rel: string) => `/root/${rel}`,
+    writeMapData: async (map: string, name: string, bytes: Uint8Array) => void files.set(`${map.slice(0, -5)}.data/${name}`, new TextDecoder().decode(bytes)),
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
@@ -169,6 +171,24 @@ describe('a new empty map (DC-163)', () => {
     files.set('library/turm.map.data/eg.weights.png', 'old paint');
     await refreshLibraryMaps();
     expect(await createBuiltMap('Turm', 5, 5, 'swamp')).toBe('library/turm-2.map.json');
+  });
+
+  it('"with everything" copies the painted ground; "only the map" does not', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const rel = decodeURIComponent(url.slice('dc-asset://file/'.length)).slice('/root/'.length);
+      const text = files.get(rel);
+      return text === undefined ? { ok: false, status: 403 } : { ok: true, arrayBuffer: async () => new TextEncoder().encode(text).buffer };
+    });
+    files.set('library/hall.png.dm.data/eg.weights.png', 'paint');
+    files.set('library/hall.png.dm.data/notes.txt', 'not ours');
+    await refreshLibraryMaps();
+    const all = await duplicateLibraryMap('library/hall.png.dm.json', 'Hall 2', true);
+    expect(files.get('library/hall-2.map.data/eg.weights.png')).toBe('paint');
+    expect(files.has('library/hall-2.map.data/notes.txt')).toBe(false);
+    expect(all).toBe('library/hall-2.map.json');
+    await duplicateLibraryMap('library/hall.png.dm.json', 'Hall 3', false);
+    expect([...files.keys()].some((k) => k.startsWith('library/hall-3.map.data/'))).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('"only the map" of a built map keeps its ground’s slots', async () => {

@@ -40,13 +40,16 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
     }
     if (!st.isFile()) continue;
     let sidecar: string | null = null;
+    let sidecarMtimeMs: number | undefined;
     try {
       sidecar = await fs.promises.readFile(path.join(library, name + SIDECAR_SUFFIX), 'utf8');
+      sidecarMtimeMs = (await fs.promises.stat(path.join(library, name + SIDECAR_SUFFIX))).mtimeMs;
     } catch {
       /* none */
     }
     const mapFile = name.endsWith('.map.json') ? name : name + SIDECAR_SUFFIX;
-    out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar, pictures: await storeyPictures(path.join(library, mapDataDirOf(mapFile)!)) });
+    const pictures = await storeyPictures(path.join(library, mapDataDirOf(mapFile)!));
+    out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar, ...(sidecarMtimeMs === undefined ? {} : { sidecarMtimeMs }), pictures });
   }
   return out;
 }

@@ -101,8 +101,8 @@ export function paintPatternStroke(path: readonly Point[], cut: boolean): void {
 }
 
 /** Patterns as the map view draws them. */
-export function shapesOfPatterns(patterns: readonly Pattern[]): PatternShape[] {
-  const tilePx = PATTERN_TILE_CELLS * state.scene.map.grid.cellWidth;
+export function shapesOfPatterns(patterns: readonly Pattern[], cell = state.scene.map.grid.cellWidth): PatternShape[] {
+  const tilePx = PATTERN_TILE_CELLS * cell;
   return patterns.map((pattern) => ({ pattern, image: textureImage(pattern.texture), tilePx }));
 }
 

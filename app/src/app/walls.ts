@@ -32,9 +32,9 @@ export function shownOpenings(): readonly Opening[] {
 const NO_OPENINGS: readonly Opening[] = Object.freeze([]);
 
 /** The openings on a wall, by wall id. */
-function openingsByWall(): Map<string, Opening[]> {
+function openingsByWall(openings: readonly Opening[] = shownOpenings()): Map<string, Opening[]> {
   const by = new Map<string, Opening[]>();
-  for (const o of shownOpenings()) {
+  for (const o of openings) {
     if (o.wall === undefined) continue;
     const list = by.get(o.wall);
     if (list) list.push(o);
@@ -88,24 +88,21 @@ const joined = new Map<string, Polygon[]>();
 
 /** The walls of the storey shown as the map view draws them: joined by look, under walls first. */
 export function shownWallGroups(): WallGroup[] {
-  return wallGroups(openingsByWall(), joined);
+  return wallGroups(shownWallLines(), openingsByWall(), state.scene.map.grid.cellWidth, joined);
 }
 
 /**
  * The walls as the storey's picture shows them (DC-152): a secret door is wall there – the TV must not
  * give it away; it shows it only once it is open. Worked out afresh (it is painted seldom).
  */
-export function pictureWallGroups(): WallGroup[] {
-  const byWall = openingsByWall();
-  for (const [id, list] of byWall) byWall.set(id, list.filter((o) => o.kind !== 'secret-door'));
-  return wallGroups(byWall, new Map());
+export function pictureWallGroups(lines: readonly WallLine[] = shownWallLines(), openings: readonly Opening[] = shownOpenings(), cell = state.scene.map.grid.cellWidth): WallGroup[] {
+  return wallGroups(lines, openingsByWall(openings.filter((o) => o.kind !== 'secret-door')), cell, new Map());
 }
 
 /** Walls joined by look, under walls first; `cache` keeps joined shapes while their walls do not change. */
-function wallGroups(byWall: Map<string, Opening[]>, cache: Map<string, Polygon[]>): WallGroup[] {
-  const cell = state.scene.map.grid.cellWidth;
+function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, cell: number, cache: Map<string, Polygon[]>): WallGroup[] {
   const byLook = new Map<string, WallLine[]>();
-  for (const w of shownWallLines()) {
+  for (const w of lines) {
     if (!w.style) continue;
     const look = `${w.order === 'under' ? 0 : 1}|${w.style}|${w.color ?? ''}|${w.shadow ? 1 : 0}`;
     const list = byLook.get(look);

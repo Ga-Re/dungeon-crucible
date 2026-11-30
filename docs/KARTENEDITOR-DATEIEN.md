@@ -180,8 +180,10 @@ gehen über den Namen) – das Protokoll sagt jeweils, warum.
   verstecken oder hinzufügen).
 - Ein Stockwerk ohne Gebautes hat kein Render-Bild; wird alles Gebaute entfernt, wird es leer gemalt (ein altes Bild
   zeigt nie, was nicht mehr da ist). Der Katalog nimmt Untergrund + Render-Bild als Vorschau.
-- Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt es (z. B. von Hand gelöscht), entsteht es beim nächsten
-  Öffnen neu. Ein vorhandenes gilt beim Öffnen als aktuell; nach der nächsten Änderung wird es neu gemalt.
+- Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt oder veraltet es (z. B. von Hand gelöscht, oder die App
+  wurde beendet, bevor es gemalt war – es ist dann älter als die Kartendatei), entsteht es beim nächsten Öffnen neu.
+  Ging das Malen schief, wird es beim nächsten Speichern erneut versucht.
+- Wartet die Karte des TV auf „Auf den TV“ (E-30), wird ihr Bild erst dann gemalt – der TV sieht vorher nichts davon.
 - Duplizieren mit allem, Export und Import nehmen es mit, wie die Gewichte.
 
 ## 6. Ältere Dateien (E-103)

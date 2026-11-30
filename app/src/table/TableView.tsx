@@ -27,6 +27,9 @@ export interface FrameSource {
   current(): { frame: PlayerFrame; receivedAt: number } | null;
 }
 
+/** A door picture that could not be loaded is tried again after this long. */
+const DOOR_RETRY_MS = 10_000;
+
 export function TableView({ source }: { source: FrameSource }) {
   const hostRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`): this view sets up again when its source changes. */
@@ -53,8 +56,8 @@ export function TableView({ source }: { source: FrameSource }) {
     /** The storey picture shown (DC-152): its URL; a new version replaces it once loaded. */
     let pictureUrl: string | null = null;
     let pictureToken = 0;
-    /** Door and window pictures (DC-152), by URL; a newly loaded one has the openings set again. */
-    const doorImages = new Map<string, HTMLImageElement | 'loading' | 'failed'>();
+    /** Door and window pictures (DC-152), by URL (a failed one: when, to try again later); a newly loaded one has the openings set again. */
+    const doorImages = new Map<string, HTMLImageElement | 'loading' | { failedAt: number }>();
     let doorsLoaded = false;
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
@@ -94,7 +97,7 @@ export function TableView({ source }: { source: FrameSource }) {
     const doorPictures = (f: PlayerFrame): OpeningPicture[] =>
       f.openings.map((o) => {
         let img = doorImages.get(o.url);
-        if (!img) {
+        if (!img || (typeof img === 'object' && 'failedAt' in img && Date.now() - img.failedAt > DOOR_RETRY_MS)) {
           img = 'loading';
           doorImages.set(o.url, img);
           loadImageOnce(o.url).then(
@@ -102,7 +105,7 @@ export function TableView({ source }: { source: FrameSource }) {
               doorImages.set(o.url, loaded);
               doorsLoaded = true;
             },
-            () => doorImages.set(o.url, 'failed'),
+            () => doorImages.set(o.url, { failedAt: Date.now() }),
           );
         }
         const image = img instanceof HTMLImageElement ? img : null;

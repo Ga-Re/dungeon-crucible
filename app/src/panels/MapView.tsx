@@ -157,6 +157,7 @@ function DmMap() {
     const overlay = overlayRef.current!;
     let renderer: Renderer | null = null;
     let map: ReturnType<typeof bindMap> | null = null;
+    let dropPainter: (() => void) | null = null;
     let disposed = false;
     let raf = 0;
     let pushed = -1;
@@ -198,7 +199,7 @@ function DmMap() {
       renderer = r;
       map = bindMap(r, wrap, (e) => console.error(e));
       // The storey picture made on saving (DC-152) is painted on this window's GPU.
-      setPicturePainter(async (input) => {
+      dropPainter = setPicturePainter(async (input) => {
         const canvas = await r.paintPicture(input);
         // Encoded beside the page, not in it.
         const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9));
@@ -336,7 +337,7 @@ function DmMap() {
       disposed = true;
       cancelAnimationFrame(raf);
       map?.dispose();
-      setPicturePainter(null);
+      dropPainter?.();
       renderer?.destroy();
       gl.remove();
     };

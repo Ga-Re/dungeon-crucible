@@ -37,7 +37,7 @@ import { SAMPLE_CREATURES } from '../sample/creatures';
 import { activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 import { saveTerrain } from './terrainFiles';
-import { saveMapPicture } from './mapPicture';
+import { forgetPictures, pictureIdle, saveMapPicture } from './mapPicture';
 
 const AUTOSAVE_MS = 1500;
 export const CREATURE_SUFFIX = '.creature.json';
@@ -249,6 +249,8 @@ export async function importCampaign(): Promise<void> {
 export async function exportCampaign(withLibrary: boolean): Promise<void> {
   if (!state.campaign) return;
   await saveCampaign(true);
+  // The maps' storey pictures as they are now (DC-152).
+  await pictureIdle();
   const files = withLibrary ? await campaignLibraryFiles() : [];
   const r = await exportCampaignArchive(state.campaign.slug, state.campaign.name, files);
   if (!r) return;
@@ -379,8 +381,11 @@ function enterCampaign(ws?: WorkspaceId): void {
 export async function closeCampaign({ toStart = true, save = true } = {}): Promise<void> {
   if (state.campaign) {
     if (save) await saveCampaign(true);
+    // Storey pictures still being painted (DC-152) are finished first.
+    await pictureIdle();
     stopAll();
   }
+  forgetPictures();
   state.campaign = null;
   state.scenes = [];
   state.creatures = [];
@@ -726,11 +731,11 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
     commitView();
     // The document shown: a scene and its map, or a map open on its own (E-30).
     if (state.mapDoc && state.mapFile && (state.sceneDoc || !state.scenePath)) {
-      await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
+      const mapWritten = await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
       // The painted ground's weights beside the map file (DC-146).
       await attempt(() => saveTerrain(state.mapFile));
       // Its storey picture for the TV (DC-152), painted after the save if what it shows changed.
-      void saveMapPicture(state.mapFile);
+      if (mapWritten) void saveMapPicture(state.mapFile);
     }
     if (state.scenePath && state.sceneDoc) await attempt(() => writeDoc(campaignPath(state.scenePath!), SceneOverrideSchema, state.sceneDoc));
     // Documents put away with changes (E-30); a map the shown document has too is written once, as shown.

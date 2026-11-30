@@ -45,6 +45,7 @@ describe('listLibrary', () => {
     fs.writeFileSync(path.join(library, 'tower.map.data', 'eg.render.webp'), 'tower');
     const list = await listLibrary(library);
     const hall = list.find((e) => e.name === 'hall.png')!;
+    expect(hall.sidecarMtimeMs).toBeGreaterThan(0);
     expect(Object.keys(hall.pictures!)).toEqual(['eg.render.webp']);
     expect(hall.pictures!['eg.render.webp']!.size).toBe(4);
     expect(Object.keys(list.find((e) => e.name === 'tower.map.json')!.pictures!)).toEqual(['eg.render.webp']);

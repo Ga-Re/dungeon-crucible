@@ -55,7 +55,7 @@ import type { RecentCampaign } from './recent';
 import type { LibraryMap, MapScenes } from './library';
 import type { MapFilter } from '../core/mapCatalog';
 import { textureUrl, type TextureLibrary } from './textureLibrary';
-import { pictureUrl, pictureVersion } from './mapPicture';
+import { pictureUrl, pictureVersion, saveMapPicture } from './mapPicture';
 import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
@@ -890,10 +890,6 @@ function currentMapOf(scenePath: string): MapSidecar | null {
 function snapshotTvMap(): void {
   const map = state.tvScenePath ? currentMapOf(state.tvScenePath) : null;
   tvMap = map ? structuredClone(map) : null;
-  // Its storey picture as painted now (DC-152): newer ones wait with the map's other changes (E-30).
-  const file = state.tvScenePath === state.scenePath ? state.mapFile : state.tvScenePath ? sessions.get(state.tvScenePath)?.mapFile : undefined;
-  const key = file && map ? terrainKey(file, map.aside?.storey ?? 'eg') : null;
-  tvPicture = key ? { key, version: pictureVersion(key) } : null;
   tvMapVersion++;
   state.tvMapPending = false;
   tvCache = null;
@@ -902,8 +898,10 @@ function snapshotTvMap(): void {
 
 /** Counts the maps the TV took over: what is drawn from them is rebuilt then. */
 let tvMapVersion = 0;
-/** The storey picture the TV took with its map (DC-152): its key and version. */
-let tvPicture: { key: string; version: number } | null = null;
+/** Whether `mapFile` is the TV's map and its changes wait for the DM (E-30): its storey picture waits too (DC-152). */
+export function tvMapWaits(mapFile: string): boolean {
+  return state.tvMapPending && tvMapFile() === mapFile;
+}
 
 /** The URL of a texture of the library (door and window pictures on the TV). */
 function textureRefUrl(ref: string): string | null {
@@ -915,6 +913,8 @@ function textureRefUrl(ref: string): string | null {
 export function applyMapToTv(): void {
   if (!state.tvMapPending) return;
   snapshotTvMap();
+  // Its storey picture, held back meanwhile (DC-152), is painted now.
+  void saveMapPicture(state.mapFile);
   log('log.mapToTv');
   emit();
 }
@@ -3220,9 +3220,8 @@ export function produceFrame(now: number): PlayerFrame {
   if (state.checkSquare) blank.scene.map = { ...blank.scene.map, widthPx: 1, heightPx: 1 };
   const tv = state.checkSquare ? blank : tvView() ?? blank;
   const activeTokenId = state.ws === 'play' && tv.scene === state.scene ? initiativeOrder()[tv.turn]?.id ?? null : null;
-  // The storey picture (DC-152): while the TV's map waits for the DM (E-30), the one it took with it.
+  // The storey picture (DC-152): not painted while the TV's map waits for the DM (E-30).
   const pictureKey = tv.mapFile ? terrainKey(tv.mapFile, tv.scene.mapAside?.storey ?? 'eg') : '';
-  const version = state.tvMapPending && tvPicture?.key === pictureKey ? tvPicture.version : pictureVersion(pictureKey);
   state.frame = buildPlayerFrame(tv.scene, {
     seq: state.frameSeq,
     now,
@@ -3242,7 +3241,7 @@ export function produceFrame(now: number): PlayerFrame {
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
-    pictureUrl: pictureKey ? pictureUrl(pictureKey, version) : null,
+    pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
   });
   return state.frame;

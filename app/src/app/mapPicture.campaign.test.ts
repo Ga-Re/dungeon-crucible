@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DcApi } from '../platform/desktop-api';
+import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { rectPolygon } from '../core/fogModel';
 import { builtMap } from '../core/mapCopy';
 import { mapToFile } from '../core/storeys';
 import { ringArea } from '../core/poly/shapes';
 import type { PictureInput } from '../render/pixi/map-picture';
-import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
-import { pictureVersion, saveMapPicture, setPicturePainter } from './mapPicture';
+import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
+import { forgetPictures, pictureIdle, pictureVersion, saveMapPicture, setPicturePainter } from './mapPicture';
 import { drawPatternPart } from './patterns';
-import { addWallPoint, finishWallCommand, setTool, shownTerrainKey, startWallCommand, state, undo } from './store';
+import { addWallPoint, applyMapToTv, finishWallCommand, produceFrame, setTool, setTvScene, setWorkspace, shownTerrainKey, startWallCommand, state, undo } from './store';
 import { fillGround } from './terrain';
 import { loadShownTerrain } from './terrainFiles';
 import { clearTerrain } from './terrainState';
@@ -41,6 +41,7 @@ beforeEach(() => {
     listFiles: async (dir: string) => [...files.keys(), ...data.keys()].filter((k) => k.startsWith(`${dir}/`)),
     createCampaign: async (name: string) => name.toLowerCase(),
     absolutePath: async (rel: string) => `/root/${rel}`,
+    listLibrary: async () => library,
     writeMapData: async (map: string, name: string, bytes: Uint8Array) => void data.set(`${map.slice(0, -5)}.data/${name}`, bytes),
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
@@ -54,19 +55,24 @@ beforeEach(() => {
   state.textures = { ...state.textures, entries: [{ ref: STONE, pack: 'Grundset', path: 'patterns/floor-stone.webp', name: 'floor-stone', art: 'patterns' }] };
   state.patternOptions = { shape: 'rect', texture: STONE, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 };
   painted = [];
-  setPicturePainter(async (input) => {
+  library = [];
+  forgetPictures();
+  dropPainter = setPicturePainter(async (input) => {
     painted.push(input);
     return new Uint8Array([painted.length]);
   });
 });
 afterEach(async () => {
-  setPicturePainter(null);
+  dropPainter();
   await closeCampaign();
   delete window.dc;
   vi.unstubAllGlobals();
 });
 
 let painted: PictureInput[];
+/** The library listing (its times decide whether a storey picture is older than its map). */
+let library: LibraryEntry[] = [];
+let dropPainter: () => void;
 const STONE = 'pack:Grundset/patterns/floor-stone.webp';
 const PICTURE = `${DATA}/eg.render.webp`;
 
@@ -127,6 +133,14 @@ describe('the storey picture', () => {
     await openMap(BUILT);
     await saveMapPicture(BUILT);
     expect(painted).toHaveLength(0);
+    // Older than its map file (the app ended before it was painted): painted again when the map opens.
+    await closeCampaign();
+    clearTerrain();
+    library = [{ name: 'wachturm.map.json', size: 1, mtimeMs: 2000, sidecar: null, pictures: { 'eg.render.webp': { size: 1, mtimeMs: 1000 } } }];
+    await openMap(BUILT);
+    await new Promise((done) => setTimeout(done, 0));
+    await pictureIdle();
+    expect(painted).toHaveLength(1);
   });
 
   it('a secret door is wall in the picture (the TV must not see it); a door leaves its gap', async () => {
@@ -144,5 +158,58 @@ describe('the storey picture', () => {
     setOpeningOption({ kind: 'door' });
     placeOpening({ x: 140, y: 140 }, 8);
     expect(area(pictureWallGroups())).toBeLessThan(whole - 1);
+  });
+
+  it('a picture that failed is logged and painted again on the next save; pictures after it are still painted', async () => {
+    await openMap();
+    let fail = true;
+    dropPainter();
+    dropPainter = setPicturePainter(async (input) => {
+      if (fail) throw new Error('GPU lost');
+      painted.push(input);
+      return new Uint8Array([1]);
+    });
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    await save();
+    expect(state.log[0]).toMatchObject({ key: 'log.pictureFailed', params: { name: 'Wiese' } });
+    expect(data.has(PICTURE)).toBe(false);
+    fail = false;
+    await save();
+    expect(painted).toHaveLength(1);
+    expect(data.has(PICTURE)).toBe(true);
+  });
+
+  it('asked for, then the campaign closed: the picture is still painted as it was asked for', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    await saveCampaign(true);
+    await closeCampaign();
+    expect(painted).toHaveLength(1);
+    expect(painted[0]!.patterns).toHaveLength(1);
+    expect(data.has(PICTURE)).toBe(true);
+  });
+
+  it('the TV\u2019s map: its picture waits with its other changes until they go to the TV (E-30)', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    await save();
+    expect(painted).toHaveLength(1);
+    await newSceneOnMap(MAP);
+    await loadShownTerrain();
+    setTvScene(state.scenePath!);
+    const url = () => produceFrame(Date.now()).map.pictureUrl;
+    await pictureIdle();
+    const before = url();
+    expect(before).toContain('eg.render.webp');
+    setWorkspace('forge');
+    drawPatternPart(rectPolygon(280, 0, 420, 140), false);
+    expect(state.tvMapPending).toBe(true);
+    await save();
+    expect(painted).toHaveLength(1);
+    expect(url()).toBe(before);
+    applyMapToTv();
+    await pictureIdle();
+    expect(painted).toHaveLength(2);
+    expect(url()).not.toBe(before);
   });
 });

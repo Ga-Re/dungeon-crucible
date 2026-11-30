@@ -14,6 +14,7 @@ import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, write
 import { builtMap, duplicateMap, mapFileFor } from '../core/mapCopy';
 import { biomeSlots, type TerrainBiome } from '../core/terrain';
 import { copyMapData } from './terrainFiles';
+import { pictureIdle } from './mapPicture';
 import { mapDataDirOf, renderFileOf } from '../platform/map-data';
 import type { LibraryEntry } from '../platform/desktop-api';
 import { newId } from '../core/documents';
@@ -374,6 +375,8 @@ export async function createBuiltMap(name: string, cols: number, rows: number, b
  */
 export async function duplicateLibraryMap(mapFile: string, name: string, withContent: boolean): Promise<string | null> {
   await saveCampaign();
+  // The storey picture as it is now (DC-152), before its files are copied.
+  await pictureIdle();
   // A picture loaded before maps got their file on loading: its file first (E-100).
   const entry = state.libraryMaps.find((m) => m.mapFile === mapFile);
   if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return null;

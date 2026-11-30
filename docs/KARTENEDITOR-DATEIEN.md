@@ -47,7 +47,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
         "blend": "organic"
       },
       "patterns": [
-        { "id": "pt-…", "texture": "builtin:textures/patterns/wood", "layer": 100,
+        { "id": "pt-…", "texture": "builtin:textures/patterns/wood", "drawLayer": 100,
           "shape": [{ "outer": [[350,150],[490,150],[490,400],[350,400]], "holes": [] }],
           "rotation": 0, "opacity": 1, "outline": false, "softEdge": 0 }
       ],
@@ -74,7 +74,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Zeichnen); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
   `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar).
 - **openings:** `kind` = `door | window | secret-door | hole`, `look` = Aussehen (getrennt wählbar). In einer Wand:
-  `wall` + `at` (Abstand vom Wandanfang in px); frei stehend: `x`, `y`, `rotation`.
+  `wall` + `at` (Abstand vom Wandanfang in px) + `width`; frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne
+  Rundung; Mitte, Drehung und Breite leiten sich daraus ab).
 - **paths:** auch Klippen (`kind: "cliff"`). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
   als weitere Listen dazu (optional, die Version bleibt dann 19).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
@@ -86,8 +87,9 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Stockwerk, E-102).
 - neu `tvStorey`: welches Stockwerk der TV zeigt (fehlt: das erste).
 - Figuren bekommen `storey` (fehlt: das erste).
-- `added` (Wände, Bereiche, Licht, Klänge nur dieser Szene) bekommt dieselbe Stockwerk-Gliederung; `overrides` an
-  Wänden werden auf Punkte umgerechnet.
+- `added` (Wände, Bereiche, Licht, Klänge nur dieser Szene) wird je Stockwerk abgelegt (`added.<stockwerk>`). Darin
+  und in `overrides` bleiben Wände vorerst Strecken (`x1 … y2`); sie werden mit dem neuen Wand-Werkzeug (DC-148)
+  umgestellt.
 - Türen, Licht, versteckte Elemente, Effekte, Innenansichten: unverändert nach Id.
 
 Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken liegt, erreicht den TV nie.
@@ -159,15 +161,18 @@ Dateien einer neueren Version werden nie überschrieben):
 2. Jede Wandstrecke wird ein **eigener** Linienzug mit zwei Punkten, `style: null`, `sight: "block"`. Strecken werden
    **nicht** zusammengeführt, damit jede Id und jeder Szenen-Bezug darauf erhalten bleibt.
 3. Tür-, Geheimtür- und Fensterstrecken werden **frei stehende Öffnungen** mit gleicher Id, ohne Aussehen (`look:
-   null`), Breite = Streckenlänge, Lage = Mitte, Drehung = Richtung; ein gespeicherter Zustand `open` bleibt.
+   null`), mit den Endpunkten der Strecke als `from`/`to`; ein gespeicherter Zustand `open` bleibt.
 4. Klippenstrecken werden Pfade `kind: "cliff"` ohne Textur.
 5. Bereiche, Orte, Licht, Klänge, Assets und Startnebel wandern unverändert ins Stockwerk.
-6. Elemente auf alten Stockwerken oder Ebenen (seit E-99 beiseitegelegt) bleiben unverändert in `legacy`.
-7. Szene: `fog` → `fogs.eg`, `start.fog` → `start.fogs.eg`, Figuren `storey: "eg"`, Wand-`overrides` mit `x1…y2` →
-   `points`.
+6. Elemente auf Stockwerken oder Ebenen der alten Kartenschmiede (seit E-99 beiseitegelegt) bleiben mit ihrem
+   `storey`/`layer`-Verweis in den Listen des Stockwerks „eg“ und werden beim Lesen weiter beiseitegelegt. Die alte
+   Stockwerk-Liste der Karte (`storeys` aus E-40) heißt danach `legacyStoreys`, das alte TV-Stockwerk einer Szene
+   (`tvStorey`, auch im Startzustand) `legacyTvStorey`; `storeyFog` bleibt als unbekanntes Feld. Nichts davon wählt
+   ein Stockwerk aus.
+7. Szene: `fog` → `fogs.eg`, `start.fog` → `start.fogs.eg`, `added` → `added.eg`, Figuren `storey: "eg"` (Figuren
+   auf Stockwerken der alten Kartenschmiede behalten ihres und bleiben beiseite).
 8. Die Vault-Art „Textur“: solche Bilder erscheinen in der Texturbibliothek als Muster (Art änderbar); ihre
    Asset-Dateien bleiben unverändert liegen.
-   änderbar); ihre Asset-Dateien bleiben liegen, bis der DM sie löscht.
 
 **Beispiel – die Testkarte „testkarte“ (Version 18 → 19, gekürzt):**
 
@@ -202,7 +207,18 @@ sich ihre Wände einen Stil geben und mit dem Wand-Werkzeug zu Linienzügen verb
   darin), nie Kampagnendaten.
 - Lizenzierte Packs (z. B. Forgotten Adventures) bleiben lokal; ins Repo kommt nur das eigene Grundset.
 
-## 8. Entschieden beim Freigeben (DM, 2026-11-30)
+## 8. Wie die App damit arbeitet (DC-143)
+
+Die App liest eine Karte in eine **flache Form** – das gezeigte Stockwerk, Wände, Türen, Fenster und Klippen als
+Strecken, sein Bild als Kartenbild – und schreibt sie beim Speichern zurück (`app/src/core/storeys.ts`). Eine Szene
+zeigt immer das Stockwerk, das ihre Karte zeigt (bis DC-160 das erste). Was die
+heutigen Werkzeuge noch nicht bearbeiten können (weitere Stockwerke, Wände mit Stil, Kurven oder mehr Punkten,
+Öffnungen in einer Wand oder mit Aussehen, Pfade mit Textur, Muster, Untergrund-Slots), liegt solange **beiseite**
+und geht unverändert in die Datei zurück. Mit jedem neuen Werkzeug wird mehr davon bearbeitbar. Bekannte Grenze bis
+dahin: Beiseitegelegtes wird beim ersten Speichern hinter die bearbeitbaren Elemente seiner Liste gestellt (die
+Reihenfolge innerhalb einer Liste kann sich einmal ändern, der Inhalt nicht).
+
+## 9. Entschieden beim Freigeben (DM, 2026-11-30)
 
 - Packs bleiben in ihrer Originalordnung unter `library/packs/<Pack>/`; `pack.json` ordnet zu (siehe 4.).
 - WebP hat Vorrang vor PNG/JPG.

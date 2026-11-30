@@ -7,6 +7,7 @@ import { createSampleScene } from '../sample/crypt';
 import { updateVision, visiblePolygons } from './vision';
 import { hideAll, rememberSeen, revealAll } from './fogModel';
 import { isInside } from './poly/fog';
+import { sceneFromFile, sceneToFile } from './storeys';
 
 describe('persistence', () => {
   it('round-trips a scene through map sidecar and scene override', () => {
@@ -331,7 +332,8 @@ describe('files from before E-99', () => {
     const fresh = sceneOverrideFromScene(sceneFromDocuments(map, null, null), 'S', path, { round: 1, turn: 0 }, map);
     const monster = { ...forge.tokens[0]!, id: 'cellar-ghoul', name: 'Ghoul', storey: 'cellar' };
     const house = { id: 'cellar-house', assetPath: 'library/house.png', x: 5, y: 5, rotation: 0, scale: 1, storey: 'cellar' };
-    const ov = SceneOverrideSchema.parse({ ...fresh, tokens: [...fresh.tokens, monster], assets: [house], lights: { 'roof-light': false }, doors: { 'cellar-house:door': true }, interiors: { 'cellar-house': true }, soundLevels: { 'cellar-house:sound': 0.3 }, hidden: ['cellar-wall'] });
+    // As read from its file (E-102): the figure on the old storey is kept aside with the file's other storeys.
+    const ov = sceneFromFile(sceneToFile(SceneOverrideSchema.parse({ ...fresh, tokens: [...fresh.tokens, monster], assets: [house], lights: { 'roof-light': false }, doors: { 'cellar-house:door': true }, interiors: { 'cellar-house': true }, soundLevels: { 'cellar-house:sound': 0.3 }, hidden: ['cellar-wall'] })));
     const scene = sceneFromDocuments(map, ov, null);
     const ids = [...scene.walls, ...scene.hidden.walls, ...scene.lights, ...scene.map.assets, ...scene.tokens].map((x) => x.id);
     for (const id of ['cellar-wall', 'roof-light', 'cellar-crate', 'cellar-ghoul']) expect(ids).not.toContain(id);
@@ -344,7 +346,7 @@ describe('files from before E-99', () => {
     // Nothing kept aside shows as a change of the scene.
     expect(sceneChanges(elementsFromSidecar(map), scene)).toEqual([]);
     const out = sceneOverrideFromScene(scene, 'S', path, { round: 1, turn: 0 }, map, prev);
-    expect(out.tokens.find((t) => t.id === 'cellar-ghoul')).toMatchObject({ storey: 'cellar', name: 'Ghoul' });
+    expect(sceneToFile(out).tokens.find((t) => t.id === 'cellar-ghoul')).toMatchObject({ storey: 'cellar', name: 'Ghoul' });
     expect(out.lights['roof-light']).toBe(false);
     expect(out.assets.find((x) => x.id === 'cellar-house')).toMatchObject({ storey: 'cellar' });
     expect(out.doors['cellar-house:door']).toBe(true);

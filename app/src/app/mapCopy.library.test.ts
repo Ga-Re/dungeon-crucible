@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
-import { MAP_VERSION } from '../core/sidecar';
+import { readMapFile } from '../core/storeys';
+import type { MapSidecar } from '../core/sidecar';
 import { duplicateLibraryMap, importDroppedMaps, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
 import { state } from './store';
 
@@ -11,10 +12,17 @@ vi.mock('./campaign', async (original) => ({
   freshMapSidecar: async (resource: string) => ({ ...hall, name: resource.split('/').pop()!.replace(/\.[^.]+$/, ''), resource, tags: [], walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, isVideo: false, ambient: 'dark' }),
 }));
 
+/** A map file as the app reads it (E-102: the file has storeys, the app works on the flat form). */
+function flatOf(text: string): MapSidecar {
+  const r = readMapFile(text);
+  if (!r.ok) throw new Error(r.errors.join());
+  return r.value;
+}
+
 /** Map copies in the library (E-32, DC-118), files kept in memory. */
 let files: Map<string, string>;
 const hall = {
-  kind: 'map', schemaVersion: MAP_VERSION, name: 'Hall', resource: 'library/hall.png', isVideo: false, widthPx: 700, heightPx: 490, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 18, name: 'Hall', resource: 'library/hall.png', isVideo: false, widthPx: 700, heightPx: 490, grid: DEFAULT_GRID,
   tags: ['inn'], mapType: 'building',
   walls: [{ id: 'w1', kind: 'wall', x1: 0, y1: 0, x2: 70, y2: 0 }],
 };
@@ -48,12 +56,12 @@ describe('map copies', () => {
     expect(state.libraryMaps.map((m) => m.mapFile)).toEqual(['library/hall.png.dm.json']);
     const file = await duplicateLibraryMap('library/hall.png.dm.json', 'Hall (copy)', false);
     expect(file).toBe('library/hall-copy.map.json');
-    const copy = JSON.parse(files.get(file!)!);
+    const copy = flatOf(files.get(file!)!);
     expect(copy).toMatchObject({ kind: 'map', name: 'Hall (copy)', resource: 'library/hall.png', tags: ['inn'], walls: [] });
     expect(state.libraryMaps.map((m) => [m.name, m.mapFile, m.copy])).toEqual([['Hall', 'library/hall.png.dm.json', false], ['Hall (copy)', 'library/hall-copy.map.json', true]]);
     expect(state.mapSelected).toBe(file);
     // "With everything": the walls too, under new ids.
-    const all = JSON.parse(files.get((await duplicateLibraryMap('library/hall.png.dm.json', 'Hall 2', true))!)!);
+    const all = flatOf(files.get((await duplicateLibraryMap('library/hall.png.dm.json', 'Hall 2', true))!)!);
     expect(all.walls).toHaveLength(1);
     expect(all.walls[0].id).not.toBe('w1');
     // The original picture cannot go to the trash while copies use it; a copy no scene uses can.
@@ -62,8 +70,8 @@ describe('map copies', () => {
     expect(trashBlocked(state.libraryMaps.find((m) => m.copy)!, [])).toBeNull();
     // A copy's catalog data are changed in its own file.
     await updateLibraryMap('library/hall-copy.map.json', { name: 'Cellar' });
-    expect(JSON.parse(files.get('library/hall-copy.map.json')!).name).toBe('Cellar');
-    expect(JSON.parse(files.get('library/hall.png.dm.json')!).name).toBe('Hall');
+    expect(flatOf(files.get('library/hall-copy.map.json')!).name).toBe('Cellar');
+    expect(flatOf(files.get('library/hall.png.dm.json')!).name).toBe('Hall');
   });
 });
 
@@ -77,7 +85,7 @@ describe('new maps in the catalog (E-100)', () => {
     expect(state.libraryMaps.map((m) => m.name)).toContain('cave');
     // Its map file is there at once: its type, tags, subtype and biome can be set right away.
     expect(state.libraryMaps.find((m) => m.name === 'cave')!.hasSidecar).toBe(true);
-    expect(JSON.parse(files.get('library/cave.png.dm.json')!)).toMatchObject({ kind: 'map', resource: 'library/cave.png' });
+    expect(flatOf(files.get('library/cave.png.dm.json')!)).toMatchObject({ kind: 'map', resource: 'library/cave.png' });
     expect(state.mapSelected).toBe('library/cave.png.dm.json');
     window.dc!.importToLibrary = async () => null;
     expect(await importLibraryMap()).toBeNull();
@@ -86,10 +94,10 @@ describe('new maps in the catalog (E-100)', () => {
   it('subtype and biome are kept in the map file, an emptied one leaves it', async () => {
     await refreshLibraryMaps();
     await updateLibraryMap('library/hall.png.dm.json', { subtype: 'Taverne', mapBiome: 'city' });
-    expect(JSON.parse(files.get('library/hall.png.dm.json')!)).toMatchObject({ subtype: 'Taverne', mapBiome: 'city' });
+    expect(flatOf(files.get('library/hall.png.dm.json')!)).toMatchObject({ subtype: 'Taverne', mapBiome: 'city' });
     expect(state.libraryMaps[0]).toMatchObject({ subtype: 'Taverne', mapBiome: 'city' });
     await updateLibraryMap('library/hall.png.dm.json', { subtype: '' });
-    expect(JSON.parse(files.get('library/hall.png.dm.json')!)).not.toHaveProperty('subtype');
+    expect(flatOf(files.get('library/hall.png.dm.json')!)).not.toHaveProperty('subtype');
   });
 });
 
@@ -117,6 +125,6 @@ describe('a picture without its map file yet (loaded by an older version)', () =
     await refreshLibraryMaps();
     expect(state.libraryMaps.find((m) => m.name === 'old')!.hasSidecar).toBe(false);
     expect(await updateLibraryMap('library/old.png.dm.json', { mapType: 'region', subtype: 'Nordmark' })).toBe(true);
-    expect(JSON.parse(files.get('library/old.png.dm.json')!)).toMatchObject({ kind: 'map', mapType: 'region', subtype: 'Nordmark' });
+    expect(flatOf(files.get('library/old.png.dm.json')!)).toMatchObject({ kind: 'map', mapType: 'region', subtype: 'Nordmark' });
   });
 });

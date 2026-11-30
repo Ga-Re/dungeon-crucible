@@ -3,6 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
 import { applyFogArea, setAssetSoundLevel, beginStamp, endStamp, moveStamp, setPlacing, startPlacing, stopPlacing, undo, updatePasteCommand, assetSoundsOf, copySelection, fogAll, placeAsset, produceFrame, selectArea, setAssetInfo, setTvScene, setWorkspace, state, startPasteCommand, pasteAt, type AssetInfo } from './store';
 import { mapSidecarFromScene } from '../core/persistence';
+import { mapToFile } from '../core/storeys';
 import { createSampleScene } from '../sample/crypt';
 import { rectPolygon } from '../core/fogModel';
 import { fromCellSpace } from '../core/grid';
@@ -38,7 +39,7 @@ afterEach(async () => {
 
 /** An empty map on a picture. */
 async function open() {
-  files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(createSampleScene(), 'library/camp.png', 'map'), name: 'Camp', walls: [], zones: [], lights: [], sounds: [], assets: [] }));
+  files.set(MAP, JSON.stringify(mapToFile({ ...mapSidecarFromScene(createSampleScene(), 'library/camp.png', 'map'), name: 'Camp', walls: [], zones: [], lights: [], sounds: [], assets: [] })));
   await newCampaign('C', false);
   await openMapTab(MAP);
   setAssetInfo({ [FIRE]: fire });
@@ -97,7 +98,7 @@ describe('placed assets with Asset-Sidecar v4 (E-96)', () => {
     stopPlacing();
     expect(state.scene.map.assets[0]!.flip).toBe(true);
     await saveCampaign();
-    expect(JSON.parse(files.get(MAP)!).assets[0].flip).toBe(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[0].assets[0].flip).toBe(true);
     // Copied and pasted mirrored: as drawn before.
     selectArea([rectPolygon(...Object.values(fromCellSpace(grid, { x: 4, y: 4 })) as [number, number], ...Object.values(fromCellSpace(grid, { x: 7, y: 7 })) as [number, number])], 'replace');
     copySelection();

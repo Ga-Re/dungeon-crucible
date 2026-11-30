@@ -14,14 +14,15 @@
  */
 import { z } from 'zod';
 import { migrateArea, migrateAreaOverride } from './areas';
+import { migrateMapTo19, migrateSceneTo16 } from './storeyMigration';
 
 export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' | 'object' | 'session';
 
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 1,
-  map: 18,
-  scene: 15,
+  map: 19,
+  scene: 16,
   creature: 1,
   asset: 4,
   object: 1,
@@ -97,6 +98,8 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
     16: (doc) => doc,
     // Version 18 adds density by group and areas rolled anew (E-94): none yet, the rules as they are.
     17: (doc) => doc,
+    // Version 19 (E-102): storeys; walls as lines, doors and windows as openings, cliffs as paths.
+    18: migrateMapTo19,
   },
   // The same for the scene's own areas and its overrides of map areas.
   scene: {
@@ -140,6 +143,8 @@ export const MIGRATIONS: Record<DocumentKind, Record<number, (doc: Raw) => Raw>>
     13: (doc) => doc,
     // Version 15 (E-97) adds a scene's own mood: none yet, the map's counts.
     14: (doc) => doc,
+    // Version 16 (E-102): fog, start fog and own elements per storey, figures with their storey.
+    15: migrateSceneTo16,
   },
   creature: {},
   // The first asset format (variants with props, never used by files) → E-27 (DC-040).
@@ -231,6 +236,11 @@ export function keepUnknown(schema: z.ZodType, original: unknown, next: unknown)
     for (const [k, v] of Object.entries(next)) out[k] = k in shape ? keepUnknown(shape[k]!, original[k], v) : v;
     for (const [k, v] of Object.entries(original)) if (!(k in shape) && !(k in out)) out[k] = v;
     return out;
+  }
+  // A record (e.g. a scene's own elements per storey): its entries matched by key.
+  if (s instanceof z.ZodRecord && isRecord(original) && isRecord(next)) {
+    const value = (s as unknown as { _zod: { def: { valueType: z.ZodType } } })._zod.def.valueType;
+    return Object.fromEntries(Object.entries(next).map(([k, v]) => [k, keepUnknown(value, original[k], v)]));
   }
   if (s instanceof z.ZodArray && Array.isArray(original) && Array.isArray(next)) {
     const element = s.element as z.ZodType;

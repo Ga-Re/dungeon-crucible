@@ -1,0 +1,205 @@
+/**
+ * Storeys (E-102): between the files (map version 19, scene version 16) and the flat form the app
+ * works with – one storey shown, walls, doors, windows and cliffs as segments, its picture as
+ * `resource`, its fog as `fog`. What the flat form cannot show (other storeys; walls with a style,
+ * bends or more points; openings in a wall or with a picture; paths with a texture; patterns and
+ * the painted ground) rides along in `aside` and goes back to the file unchanged. Pure.
+ */
+import { readDocument, type ReadResult } from './documents';
+import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
+import type { MapFile, MapSidecar, Opening, PathLine, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import { FIRST_STOREY } from './storeyMigration';
+
+type Segment = MapSidecar['walls'][number];
+
+/** No fog yet: a fresh object each time, the flat form changes its fog in place. */
+const noFog = () => ({ revealed: [], remembered: [] });
+
+/** Fields of a wall line the flat form has no place for. */
+const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'order', 'closed'] as const;
+
+const legacyOf = (x: { layer?: string | undefined; storey?: string | undefined }) => ({ ...(x.layer ? { layer: x.layer } : {}), ...(x.storey ? { storey: x.storey } : {}) });
+
+/** A plain sight line of two points as a segment; anything more stays aside. */
+function segmentOfLine(w: WallLine): Segment | null {
+  const [a, b] = w.points;
+  if (w.points.length !== 2 || !a || !b || w.style !== null || w.sight !== 'block' || a.bend !== undefined || b.bend !== undefined || STYLE_FIELDS.some((k) => w[k] !== undefined)) return null;
+  return { id: w.id, kind: 'wall', x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...legacyOf(w) };
+}
+
+/** A free-standing door, secret door or window without a picture as a segment. */
+function segmentOfOpening(o: Opening): Segment | null {
+  if (o.kind === 'hole' || o.look !== null || !o.from || !o.to || o.wall !== undefined || o.at !== undefined || o.width !== undefined || o.flipped !== undefined) return null;
+  return { id: o.id, kind: o.kind, x1: o.from.x, y1: o.from.y, x2: o.to.x, y2: o.to.y, ...(o.open === undefined ? {} : { open: o.open }), ...legacyOf(o) };
+}
+
+/** A cliff of two points without a texture as a segment. */
+function segmentOfPath(p: PathLine): Segment | null {
+  const [a, b] = p.points;
+  if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || p.width !== undefined) return null;
+  return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...legacyOf(p) };
+}
+
+/** Segments as the file keeps them: lines, openings and paths. */
+function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings: Opening[]; paths: PathLine[] } {
+  const lines: WallLine[] = [];
+  const openings: Opening[] = [];
+  const paths: PathLine[] = [];
+  for (const w of walls) {
+    const from = { x: w.x1, y: w.y1 };
+    const to = { x: w.x2, y: w.y2 };
+    if (w.kind === 'wall') lines.push({ id: w.id, style: null, sight: 'block', points: [from, to], ...legacyOf(w) });
+    else if (w.kind === 'cliff') paths.push({ id: w.id, kind: 'cliff', texture: null, points: [from, to], ...legacyOf(w) });
+    else openings.push({ id: w.id, kind: w.kind, look: null, from, to, ...(w.open === undefined ? {} : { open: w.open }), ...legacyOf(w) });
+  }
+  return { lines, openings, paths };
+}
+
+function emptyStorey(): Storey {
+  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
+}
+
+/** A map file in the flat form, showing storey `storeyId` (none or unknown: the first). */
+export function mapFromFile(file: MapFile, storeyId?: string): MapSidecar {
+  const storey = file.storeys.find((s) => s.id === storeyId) ?? file.storeys[0]!;
+  const walls: Segment[] = [];
+  const aside = { walls: [] as WallLine[], openings: [] as Opening[], paths: [] as PathLine[] };
+  for (const w of storey.walls) {
+    const s = segmentOfLine(w);
+    if (s) walls.push(s);
+    else aside.walls.push(w);
+  }
+  for (const o of storey.openings) {
+    const s = segmentOfOpening(o);
+    if (s) walls.push(s);
+    else aside.openings.push(o);
+  }
+  for (const p of storey.paths) {
+    const s = segmentOfPath(p);
+    if (s) walls.push(s);
+    else aside.paths.push(p);
+  }
+  const { storeys: _all, ...top } = file;
+  // The shown storey's lists live in the flat form; aside keeps only what the flat form has no place for.
+  const { startFog: _sf, ...shownRest } = storey;
+  const shownAside: Storey = { ...shownRest, walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
+  return {
+    ...top,
+    resource: storey.ground.media?.resource ?? '',
+    isVideo: storey.ground.media?.isVideo ?? false,
+    walls,
+    zones: storey.zones,
+    pois: storey.pois,
+    lights: storey.lights,
+    sounds: storey.sounds,
+    assets: storey.assets,
+    ...(storey.startFog ? { startFog: storey.startFog } : {}),
+    aside: { storey: storey.id, storeys: file.storeys.map((x) => (x.id === storey.id ? shownAside : x)), ...aside },
+  };
+}
+
+/** A flat map back as its file: the shown storey from the flat form, everything else as it was read. */
+export function mapToFile(map: MapSidecar): MapFile {
+  const { resource, isVideo, walls, zones, pois, lights, sounds, assets, startFog, aside, ...top } = map;
+  const shownId = aside?.storey ?? FIRST_STOREY.id;
+  const { startFog: _before, ...base } = aside?.storeys.find((s) => s.id === shownId) ?? emptyStorey();
+  const { media: _media, ...ground } = base.ground;
+  const elements = fileElements(walls);
+  const shown: Storey = {
+    ...base,
+    ground: { ...(resource ? { media: { resource, isVideo } } : {}), ...ground },
+    walls: [...elements.lines, ...(aside?.walls ?? [])],
+    openings: [...elements.openings, ...(aside?.openings ?? [])],
+    paths: [...elements.paths, ...(aside?.paths ?? [])],
+    zones,
+    pois,
+    lights,
+    sounds,
+    assets,
+    ...(startFog ? { startFog } : {}),
+  };
+  const storeys = aside?.storeys.some((s) => s.id === shownId) ? aside.storeys.map((s) => (s.id === shownId ? shown : s)) : [shown];
+  // Written always as the current version, whatever the flat form carries.
+  return { ...top, schemaVersion: MAP_VERSION, storeys };
+}
+
+type Token = SceneOverride['tokens'][number];
+
+/** The figures of storey `storey` without their storey, and the others as they are. */
+function splitTokens(tokens: readonly (Token & { storey?: string | undefined })[], storey: string): { shown: Token[]; others: Token[] } {
+  const shown: Token[] = [];
+  const others: Token[] = [];
+  for (const t of tokens) {
+    if ((t.storey ?? storey) === storey) {
+      const { storey: _s, ...rest } = t;
+      shown.push(rest);
+    } else others.push(t);
+  }
+  return { shown, others };
+}
+
+/** A scene file in the flat form, showing storey `storeyId` (none: the TV's, else the first with fog). */
+export function sceneFromFile(file: SceneFile, storeyId?: string): SceneOverride {
+  const storey = storeyId ?? file.tvStorey ?? Object.keys(file.fogs)[0] ?? FIRST_STOREY.id;
+  const { fogs, tvStorey, start, added, tokens, ...rest } = file;
+  const t = splitTokens(tokens, storey);
+  const empty = { walls: [], zones: [], lights: [], sounds: [] };
+  let flatStart: SceneOverride['start'];
+  let startTokens: Token[] | undefined;
+  if (start) {
+    const { fogs: startFogs, tokens: st, ...startRest } = start;
+    const s = splitTokens(st, storey);
+    flatStart = { ...startRest, fog: startFogs[storey] ?? noFog(), tokens: s.shown };
+    startTokens = s.others;
+  }
+  // Aside keeps the other storeys only; the shown one's state lives in the flat form.
+  const others = <T>(r: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(r).filter(([k]) => k !== storey));
+  const aside: SceneAside = {
+    storey,
+    ...(tvStorey ? { tvStorey } : {}),
+    fogs: others(fogs),
+    ...(start ? { startFogs: others(start.fogs), startTokens } : {}),
+    added: others(added),
+    tokens: t.others,
+  };
+  return { ...rest, fog: fogs[storey] ?? noFog(), tokens: t.shown, added: added[storey] ?? empty, ...(flatStart ? { start: flatStart } : {}), aside };
+}
+
+/** A flat scene shown on storey `storey` – the one its map shows (E-102): as it is, or read anew for that storey. */
+export function sceneForStorey(ov: SceneOverride, storey: string): SceneOverride {
+  return (ov.aside?.storey ?? FIRST_STOREY.id) === storey ? ov : sceneFromFile(sceneToFile(ov), storey);
+}
+
+/** A flat scene back as its file: the shown storey's state from the flat form, the others' as they were read. */
+export function sceneToFile(ov: SceneOverride): SceneFile {
+  const { fog, start, added, tokens, aside, ...rest } = ov;
+  const storey = aside?.storey ?? FIRST_STOREY.id;
+  // A figure without a storey stands on the shown one; one that has its own (an old storey) keeps it.
+  const onStorey = (t: Token) => (t.storey ? t : { ...t, storey });
+  let fileStart: SceneFile['start'];
+  if (start) {
+    const { fog: startFog, tokens: st, ...startRest } = start;
+    fileStart = { ...startRest, fogs: { ...(aside?.startFogs ?? {}), [storey]: startFog }, tokens: [...st.map(onStorey), ...(aside?.startTokens ?? [])] };
+  }
+  return {
+    ...rest,
+    schemaVersion: SCENE_VERSION,
+    fogs: { ...(aside?.fogs ?? {}), [storey]: fog },
+    ...(aside?.tvStorey ? { tvStorey: aside.tvStorey } : {}),
+    tokens: [...tokens.map(onStorey), ...(aside?.tokens ?? [])],
+    added: { ...(aside?.added ?? {}), [storey]: added },
+    ...(fileStart ? { start: fileStart } : {}),
+  };
+}
+
+/** Reads a map file (any version, migrated) into the flat form. */
+export function readMapFile(json: string): ReadResult<MapSidecar> {
+  const r = readDocument('map', MapFileSchema, json);
+  return r.ok ? { ...r, value: mapFromFile(r.value) } : r;
+}
+
+/** Reads a scene file (any version, migrated) into the flat form. */
+export function readSceneFile(json: string): ReadResult<SceneOverride> {
+  const r = readDocument('scene', SceneFileSchema, json);
+  return r.ok ? { ...r, value: sceneFromFile(r.value) } : r;
+}

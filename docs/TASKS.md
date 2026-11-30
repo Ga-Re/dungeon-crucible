@@ -338,9 +338,13 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 
 **Stufe 1**
 
-- **DC-143 Datenmodell und Migration** (E-102): Kartendatei mit Stockwerken (zunächst eins), Untergrund-Slots, Muster,
-  Wände, Öffnungen, Objekte je Stockwerk; bisherige Karten werden zu „Erdgeschoss“ mit ihrem Bild als Untergrund,
-  Wände/Türen/Licht/Bereiche/Assets wandern mit; Nebel und TV kennen das Stockwerk.
+- ✓ **DC-143 Datenmodell und Migration** (E-102): Kartendatei Version 19 mit Stockwerken (Untergrund, Muster,
+  Wände als Linienzüge, Öffnungen, Pfade, Bereiche, Licht, Klänge, Assets, Startnebel je Stockwerk), Szene Version 16
+  (Nebel, Startnebel und eigene Elemente je Stockwerk, `tvStorey`, Stockwerk je Figur); Migration wie in
+  `docs/KARTENEDITOR-DATEIEN.md` §6, an der Testkarte in der App geprüft. Die App arbeitet weiter auf der flachen Form
+  des gezeigten Stockwerks; was die alten Werkzeuge nicht können, liegt beiseite und geht unverändert zurück (auch
+  beim Duplizieren, dort mit neuen Ids). Frei stehende Öffnungen speichern ihre Endpunkte; Wände in `overrides` und
+  `added` einer Szene bleiben bis DC-148 Strecken. Stockwerk wählen (TV, Nebel je Stockwerk) kommt mit DC-160.
 - **DC-144 Texturbibliothek und Packs** (E-102): Packs unter `library/packs/<Pack>/` in Originalordnung, `pack.json`
   (Regeln, Herkunft, Art je Bild), fertige Regeln für Forgotten Adventures, WebP vor PNG; Index für große Packs;
   die Vault-Art „Textur“ erscheint als Muster.
@@ -358,8 +362,12 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
 - **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
-- **DC-153 Grundset** (E-102): die 399 eigenen Texturen aus `archive/kartenschmiede-v1` nach Art einsortieren
-  (`app/public/textures/<art>/`, Biom-Sets aus den Bodenklassen); neue gemalte Texturen später (Higgsfield-Guthaben).
+- ✓ **DC-153 Grundset** (E-102): 198 eigene Texturen aus `archive/kartenschmiede-v1` nach Art in
+  `app/src/textures/<art>/` (Untergrund mit Biom-Sets, Muster, Wände, Öffnungen, Pfade, Materialien; die 156
+  Klippen-Bänder bleiben im Archiv, DM 2026-11-30), Herkunft im README, Liste `builtin:textures/<art>/<name>` mit Varianten. Wasser wie Dungeondraft über
+  Farben (DM 2026-11-30): Fluss, Tiefwasser und Eis sind Muster, Uferränder Materialien, Schaum ein Asset. Die 45
+  Objekte des Archivs (Streu-Objekte, Säulen, Turm, Schaum) kommen mit den eingebauten Assets des Vaults (DC-151);
+  neue gemalte Texturen später.
 
 **Stufe 2**
 

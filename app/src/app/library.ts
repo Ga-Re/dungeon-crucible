@@ -5,6 +5,8 @@
 import { readDocument } from '../core/documents';
 import { mapSidecarPath } from '../core/persistence';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
+import { readMapFile, readSceneFile } from '../core/storeys';
+import { legacyIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
 import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
@@ -83,10 +85,10 @@ export async function refreshLibraryMaps(): Promise<void> {
     if (text !== null && isAssetSidecar(text)) continue;
     let side: MapSidecar | null = null;
     if (text !== null) {
-      const r = readDocument('map', MapSidecarSchema, text);
+      const r = readMapFile(text);
       if (r.ok) side = r.value;
     }
-    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes));
+    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes, text));
   }
   state.libraryMaps = maps.sort((a, b) => a.name.localeCompare(b.name));
   state.mapScenes = scenes;
@@ -100,7 +102,7 @@ let libraryNames = new Set<string>();
 /** Copies that could not be read: their pictures are unknown, so no picture goes to the trash meanwhile. */
 let unreadableCopies = 0;
 
-function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes): LibraryMap {
+function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes, sidecarText: string | null = null): LibraryMap {
   return {
     mapFile,
     resource,
@@ -118,7 +120,8 @@ function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null
     heightPx: side?.heightPx ?? null,
     cellPx: side?.grid.cellWidth ?? null,
     feetPerCell: side?.grid.feetPerCell ?? null,
-    hasSidecar: side !== null,
+    // A map file there but unreadable counts as there: it is never replaced by a new one.
+    hasSidecar: side !== null || sidecarText !== null,
     used: (scenes[mapFile] ?? []).length > 0,
   };
 }
@@ -199,7 +202,7 @@ export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
     }
     for (const f of (await listFiles(`campaigns/${c.slug}/scenes`)).filter((x) => x.endsWith('.scene.json'))) {
       try {
-        const r = readDocument('scene', SceneOverrideSchema, await readText(f));
+        const r = readSceneFile(await readText(f));
         if (r.ok && r.value.mapSidecar === sidecar) out.push({ campaign, scene: r.value.name });
       } catch {
         /* unreadable scene: not counted */
@@ -243,9 +246,21 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
  * The map file of library picture or video `resource` (E-100): made at once, so its catalog data
  * can be set before it is ever opened. An existing one stays; false if the picture cannot be read.
  */
+/** Whether a file is there (readable or not). */
+async function fileExists(rel: string): Promise<boolean> {
+  try {
+    await readText(rel);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function createMapFile(resource: string): Promise<boolean> {
   const mapFile = mapSidecarPath(resource);
   if (await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true })) return true;
+  // A file that is there but cannot be read (broken, or from a newer app) is never replaced.
+  if (await fileExists(mapFile)) return false;
   try {
     await writeDoc(mapFile, MapSidecarSchema, await freshMapSidecar(resource));
     return true;
@@ -316,7 +331,7 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   const doc = latestMap(mapFile) ?? (await readDoc(mapFile, 'map', MapSidecarSchema));
   if (!doc) return null;
   const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
-  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id)]);
+  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id), ...legacyIds({ mapAside: (doc as MapSidecar).aside })]);
   const fresh = (prefix: string) => {
     const id = newId(prefix, (x) => ids.has(x));
     ids.add(id);

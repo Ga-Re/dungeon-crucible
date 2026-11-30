@@ -12,7 +12,9 @@ import { EMPTY_LEVEL_FOG } from './fogModel';
 import type { LevelFog, Polygon } from './poly/types';
 import { DEFAULT_TABLE, type HiddenElements, type LegacyElements, type MapAssetPlacement, type Scene, type Zone } from './scene';
 import { diffElements, resolveElements, type MapElements, type SceneLayer } from './mapLayers';
-import { MAP_VERSION, SCENE_VERSION, SCHEMA_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride } from './sidecar';
+import { MAP_VERSION, SCENE_VERSION, SCHEMA_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride, type Storey } from './sidecar';
+import { sceneForStorey } from './storeys';
+import { FIRST_STOREY } from './storeyMigration';
 
 export const BUILTIN_PREFIX = 'builtin:';
 
@@ -107,6 +109,8 @@ export function resetToStart(ov: SceneOverride): SceneOverride {
     templates: [],
     combat: { round: 1, turn: 0 },
     start,
+    // The other storeys go back to their start too (E-102).
+    ...(ov.aside ? { aside: { ...ov.aside, fogs: { ...(ov.aside.startFogs ?? ov.aside.fogs) }, tokens: [...(ov.aside.startTokens ?? ov.aside.tokens)] } } : {}),
   };
 }
 
@@ -151,6 +155,8 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
   const fromView = layer === 'map' || !previous;
   const elements = fromView ? elementsFromScene(scene) : elementsFromSidecar(previous);
   const startFog = fromView ? (layer === 'map' ? scene.fog : previous?.startFog) : previous.startFog;
+  // What the file holds beyond this view (E-102) goes back as it was read.
+  const aside = scene.mapAside ?? previous?.aside;
   return {
     kind: 'map',
     schemaVersion: MAP_VERSION,
@@ -178,6 +184,7 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
     ...((fromView ? m.ambientSound : previous.ambientSound) ? { ambientSound: { ...(fromView ? m.ambientSound : previous.ambientSound)! } } : {}),
     ...((fromView ? m.transition : previous.transition) ? { transition: { ...(fromView ? m.transition : previous.transition)! } } : {}),
     ...(startFog ? { startFog: copyFog(startFog) } : {}),
+    ...(aside ? { aside } : {}),
   };
 }
 
@@ -230,7 +237,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     assets: [...own, ...(scene.legacy?.ownAssets ?? [])].map((a) => ({ ...a })),
     effects: { ...scene.effectsOn },
     interiors,
-    tokens: [...scene.tokens, ...(scene.legacy?.tokens ?? [])].map((t) => ({ ...t, conditions: [...t.conditions] })),
+    tokens: scene.tokens.map((t) => ({ ...t, conditions: [...t.conditions] })),
     templates: scene.templates.map((t) => ({ ...t })),
     combat: { ...combat },
     ambience: [],
@@ -238,6 +245,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     soundLevels: { ...keptLevels, ...assetLevels, ...Object.fromEntries(all('sounds').filter((x) => x.level !== undefined).map((x) => [x.id, x.level!])) },
     overrides: layer.overrides,
     added: layer.added,
+    ...(scene.sceneAside ? { aside: scene.sceneAside } : {}),
   };
 }
 
@@ -265,7 +273,9 @@ export function lockedAreas(zones: readonly Zone[]): Polygon[] {
  * on it (`layer` "scene": the map with the scene's changes and the scene's state). Without a scene
  * file a scene starts with the map's start fog.
  */
-export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | null, imageUrl: string | null, table?: Partial<Scene['table']>, layer: ViewLayer = 'scene'): Scene {
+export function sceneFromDocuments(map: MapSidecar, read: SceneOverride | null, imageUrl: string | null, table?: Partial<Scene['table']>, layer: ViewLayer = 'scene'): Scene {
+  // The scene shows the storey its map shows (E-102): fog and figures of that storey only.
+  const override = read ? sceneForStorey(read, map.aside?.storey ?? FIRST_STOREY.id) : null;
   const onMap = layer === 'map';
   // The start state shows the scene's start instead of its play state.
   const st = layer === 'start' && override ? startOf(override) : null;
@@ -297,7 +307,6 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     sounds: all.sounds.filter((x) => !inUse(x)),
     assets: map.assets.filter((x) => !inUse(x)).map((a) => ({ ...a })),
     ownAssets: onMap ? [] : (state?.assets ?? []).filter((x) => !inUse(x)).map((a) => ({ ...a })),
-    tokens: onMap ? [] : (state?.tokens ?? []).filter((x) => !inUse(x)).map((t) => ({ ...t, conditions: [...t.conditions] })),
   };
   // Asset lights are stored with the map lights, by `<placement>:light`.
   const assetLightsOn = Object.fromEntries(Object.entries(lightsOn).filter(([id]) => id.endsWith(':light')));
@@ -331,6 +340,8 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     interiorsOn: onMap ? {} : { ...(state?.interiors ?? {}) },
     hidden: { walls: hiddenOf(walls), zones: hiddenOf(zones), lights: hiddenOf(lights), sounds: hiddenOf(sounds), assets: hiddenOf([...mapAssets, ...ownAssets]) },
     ...(Object.values(legacy).some((xs) => xs.length) ? { legacy } : {}),
+    ...(map.aside ? { mapAside: map.aside } : {}),
+    ...(override?.aside ? { sceneAside: override.aside } : {}),
     ownAssets: shown(ownAssets),
     ...(Object.keys(assetSoundLevels).length ? { assetSoundLevels } : {}),
     assetLightsOn,
@@ -338,7 +349,7 @@ export function sceneFromDocuments(map: MapSidecar, override: SceneOverride | nu
     effectsOn: onMap ? {} : { ...(state?.effects ?? {}) },
     ...(onMap || state?.ambientSound === undefined ? {} : { ambientOverride: copyAmbientSound(state.ambientSound).ambientSound }),
     ambient: map.ambient,
-    tokens: onMap ? [] : (state?.tokens ?? []).filter(inUse).map((t) => ({ ...t, conditions: [...t.conditions] })),
+    tokens: onMap ? [] : (state?.tokens ?? []).map((t) => ({ ...t, conditions: [...t.conditions] })),
     templates: onMap ? [] : (state?.templates ?? []).map((t) => ({ ...t })),
     pings: [],
     fog,
@@ -352,10 +363,17 @@ function inUse(x: { layer?: string | undefined; storey?: string | undefined }): 
   return !x.layer && !x.storey;
 }
 
-/** The ids of what a view keeps aside (E-99). */
-export function legacyIds(scene: Pick<Scene, 'legacy'>): string[] {
+/** The ids of what a view keeps aside (E-99) and of what its files hold beyond it (E-102): never given out anew. */
+export function legacyIds(scene: Pick<Scene, 'legacy' | 'mapAside' | 'sceneAside'>): string[] {
   const l = scene.legacy;
-  return l ? [...l.walls, ...l.zones, ...l.lights, ...l.sounds, ...l.assets, ...l.ownAssets, ...l.tokens].map((x) => x.id) : [];
+  const m = scene.mapAside;
+  const sc = scene.sceneAside;
+  const ofStorey = (s: Storey) => [...s.patterns, ...s.walls, ...s.openings, ...s.paths, ...s.zones, ...s.pois, ...s.lights, ...s.sounds, ...s.assets];
+  return [
+    ...(l ? [...l.walls, ...l.zones, ...l.lights, ...l.sounds, ...l.assets, ...l.ownAssets] : []),
+    ...(m ? [...m.storeys.flatMap(ofStorey), ...m.walls, ...m.openings, ...m.paths] : []),
+    ...(sc ? [...sc.tokens, ...(sc.startTokens ?? []), ...Object.values(sc.added).flatMap((a) => [...a.walls, ...a.zones, ...a.lights, ...a.sounds])] : []),
+  ].map((x) => x.id);
 }
 
 /**

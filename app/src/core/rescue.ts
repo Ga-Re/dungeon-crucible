@@ -8,6 +8,7 @@
  * copy was based on. Pure.
  */
 import { z } from 'zod';
+import { DOCUMENT_VERSIONS, type DocumentKind } from './documents';
 
 const VERSION = 2;
 
@@ -83,6 +84,16 @@ export function fileHash(text: string): string {
   return `${(h >>> 0).toString(16)}:${canonical.length}`;
 }
 
+/** The version this app writes for the file's kind; null when the kind is unknown. */
+const appVersionOf = (text: string): number | null => {
+  try {
+    const k = (JSON.parse(text) as { kind?: unknown }).kind;
+    return typeof k === 'string' && k in DOCUMENT_VERSIONS ? DOCUMENT_VERSIONS[k as DocumentKind] : null;
+  } catch {
+    return null;
+  }
+};
+
 const versionOf = (text: string): number => {
   try {
     const v = (JSON.parse(text) as { schemaVersion?: unknown }).schemaVersion;
@@ -98,7 +109,8 @@ const versionOf = (text: string): number => {
  * what the copy was based on (another device, a later save), so the DM confirms first.
  */
 export function restoreCheck(copy: Pick<RescueCopy, 'text' | 'base'>, file: string | null): 'ok' | 'changed' | 'newer' {
-  if (file !== null && versionOf(file) > versionOf(copy.text)) return 'newer';
+  // Newer than this app knows (by the file's kind); a copy from before an update may go back over a file the update rewrote.
+  if (file !== null && versionOf(file) > (appVersionOf(file) ?? versionOf(copy.text))) return 'newer';
   const now = file === null ? null : fileHash(file);
   return now === copy.base ? 'ok' : 'changed';
 }

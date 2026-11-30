@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { readDocument } from './documents';
 import { DEFAULT_GRID } from './grid';
 import { commitStart, elementsFromSidecar, mapSidecarFromScene, resetElement, resetToStart, sceneChanges, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, withoutOrphans } from './persistence';
 import { MAP_VERSION, SceneOverrideSchema, SCENE_VERSION, type MapSidecar, type SceneOverride } from './sidecar';
 import { rectPolygon } from './fogModel';
+import { readSceneFile } from './storeys';
 
 /** Hiding map elements in a scene, for its start or its play state (DC-103). */
 const map: MapSidecar = {
@@ -31,7 +31,7 @@ describe('scene files version 4', () => {
       overrides: { w1: { hidden: true }, l1: { dimFt: 30 } },
       start: { fog: { revealed: [], remembered: [] } },
     };
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify(v3));
+    const r = readSceneFile(JSON.stringify(v3));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.schemaVersion).toBe(SCENE_VERSION);
@@ -41,7 +41,7 @@ describe('scene files version 4', () => {
   });
 
   it('a version 3 scene without a start block gets the list in its play state only', () => {
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify({ kind: 'scene', schemaVersion: 3, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, overrides: { d1: { hidden: true } } }));
+    const r = readSceneFile(JSON.stringify({ kind: 'scene', schemaVersion: 3, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, overrides: { d1: { hidden: true } } }));
     expect(r.ok && r.value.hidden).toEqual(['d1']);
     expect(r.ok && r.value.start).toBeUndefined();
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID } from './grid';
 import { addShape, areaBounds, moveVertex, normalizeShape, partFromDrag, partFromPoints, vertexAt, areaContains, distanceToArea, labelPoint, migrateArea, migrateAreaOverride, subtractShape } from './areas';
 import { rectPolygon } from './fogModel';
+import { readMapFile, readSceneFile } from './storeys';
 
 const square = (x: number, y: number, s: number) => rectPolygon(x, y, x + s, y + s);
 
@@ -63,12 +64,10 @@ describe('area shapes', () => {
 
 describe('reading version 1 files', () => {
   it('a map sidecar with rectangle areas is read as version 2 with polygons', async () => {
-    const { readDocument } = await import('./documents');
-    const { MapSidecarSchema } = await import('./sidecar');
     const { DEFAULT_GRID } = await import('./grid');
     const v1 = { kind: 'map', schemaVersion: 1, name: 'Crypt', resource: 'library/crypt.webp', widthPx: 100, heightPx: 100, grid: DEFAULT_GRID,
       zones: [{ id: 'vault', name: 'Vault', kind: 'secret', rect: { x: 10, y: 10, w: 20, h: 20 }, color: '#ffffff' }] };
-    const r = readDocument('map', MapSidecarSchema, JSON.stringify(v1));
+    const r = readMapFile(JSON.stringify(v1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.schemaVersion).toBe((await import('./sidecar')).MAP_VERSION);
@@ -76,12 +75,10 @@ describe('reading version 1 files', () => {
   });
 
   it('a scene with area overrides and own areas is read as the current version', async () => {
-    const { readDocument } = await import('./documents');
-    const { SceneOverrideSchema } = await import('./sidecar');
     const v1 = { kind: 'scene', schemaVersion: 1, name: 'S', mapSidecar: 'library/crypt.webp.dm.json', fog: { revealed: [], remembered: [] },
       overrides: { hall: { rect: { x: 0, y: 0, w: 5, h: 5 }, kind: 'secret' }, 'wall-a': { hidden: true } },
       added: { walls: [], zones: [{ id: 'rubble', name: 'Rubble', kind: 'area', rect: { x: 1, y: 1, w: 2, h: 2 }, color: '#000000' }], lights: [] } };
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify(v1));
+    const r = readSceneFile(JSON.stringify(v1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.overrides).toEqual({ hall: { shape: [rectPolygon(0, 0, 5, 5)], secret: true } });

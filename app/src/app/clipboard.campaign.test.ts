@@ -3,6 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { addLight, copySelection, cutSelection, historySteps, jumpHistory, pasteAt, placeAsset, selectArea, selectionNow, setTool, startPasteCommand, state, undo, updatePasteCommand } from './store';
 import { mapSidecarFromScene } from '../core/persistence';
+import { mapToFile } from '../core/storeys';
 import { createSampleScene } from '../sample/crypt';
 import { rectPolygon } from '../core/fogModel';
 import { fromCellSpace } from '../core/grid';
@@ -33,7 +34,7 @@ afterEach(async () => {
 
 /** An empty map (the sample's walls, areas and lights removed), open in the Map Forge. */
 async function open() {
-  files.set(MAP, JSON.stringify({ ...mapSidecarFromScene(createSampleScene(), 'library/copy.png', 'map'), name: 'Copy', walls: [], zones: [], lights: [], sounds: [], assets: [] }));
+  files.set(MAP, JSON.stringify(mapToFile({ ...mapSidecarFromScene(createSampleScene(), 'library/copy.png', 'map'), name: 'Copy', walls: [], zones: [], lights: [], sounds: [], assets: [] })));
   await newCampaign('C', false);
   await openMapTab(MAP);
   const grid = state.scene.map.grid;

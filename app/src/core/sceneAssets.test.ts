@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { readDocument } from './documents';
 import { DEFAULT_GRID } from './grid';
 import { allPlacements, commitStart, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf } from './persistence';
 import { MAP_VERSION, SceneOverrideSchema, SCENE_VERSION, type MapSidecar, type SceneOverride } from './sidecar';
+import { readSceneFile } from './storeys';
 
 /** Scene-own assets, asset lights and effects per scene (DC-110). */
 const map: MapSidecar = {
@@ -19,7 +19,7 @@ function doc(extra: Partial<SceneOverride> = {}): SceneOverride {
 
 describe('scene files version 5', () => {
   it('a version 4 scene is read with no own assets and no effect states', () => {
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify({ kind: 'scene', schemaVersion: 4, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] } }));
+    const r = readSceneFile(JSON.stringify({ kind: 'scene', schemaVersion: 4, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] } }));
     expect(r.ok && r.value).toMatchObject({ schemaVersion: SCENE_VERSION, assets: [], effects: {} });
   });
 });

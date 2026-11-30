@@ -1,4 +1,5 @@
 /** Runtime scene model used by the DM window. Never sent to the table as a whole. */
+import type { MapAside, SceneAside } from './sidecar';
 import type { Point, Segment } from './geometry';
 import type { GridConfig, DisplaySpec } from './grid';
 import type { FogEffect, LevelFog, Polygon } from './poly/types';
@@ -204,8 +205,9 @@ export function noHidden(): HiddenElements {
 }
 
 /**
- * Elements and figures of a file from before E-99 on a storey or layer: kept aside as read – never
- * shown, never on the TV, never sight or sound – and written back unchanged.
+ * Elements of a file from before E-99 on a storey or layer: kept aside as read – never shown, never
+ * on the TV, never sight or sound – and written back unchanged. Figures on such storeys stay in the
+ * scene file's other storeys (`sceneAside`, E-102).
  */
 export interface LegacyElements {
   walls: MapSidecar['walls'];
@@ -215,7 +217,6 @@ export interface LegacyElements {
   /** The map's placed assets, and the scene's own. */
   assets: MapSidecar['assets'];
   ownAssets: SceneOverride['assets'];
-  tokens: SceneOverride['tokens'];
 }
 
 export interface Scene {
@@ -226,6 +227,10 @@ export interface Scene {
   hidden: HiddenElements;
   /** What lies on a storey or layer in files from before E-99; none: nothing. */
   legacy?: LegacyElements;
+  /** What the map file holds beyond this flat view (other storeys, what the tools cannot edit yet, E-102); goes back unchanged. */
+  mapAside?: MapAside;
+  /** Likewise of the scene file: other storeys' fog, figures and own elements. */
+  sceneAside?: SceneAside;
   /** Levels of placed assets' sounds in this scene (E-96), by `<placement>:sound`; 0: silent. Not listed: the asset's. */
   assetSoundLevels?: Record<string, number>;
   /** Assets placed in this scene only (DC-110); none in the Map Forge. */

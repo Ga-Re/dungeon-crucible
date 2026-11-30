@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID } from './grid';
 import { duplicateMap, mapFileFor } from './mapCopy';
-import { MapSidecarSchema, MAP_VERSION } from './sidecar';
+import { MapFileSchema, MapSidecarSchema, MAP_VERSION } from './sidecar';
+import { mapFromFile, mapToFile } from './storeys';
 
 /** Duplicating a map (E-32, DC-118). */
 const map = MapSidecarSchema.parse({
@@ -40,5 +41,41 @@ describe('duplicating a map', () => {
   it('a copy gets a free map file next to the pictures', () => {
     expect(mapFileFor('Camp 2', new Set())).toBe('library/camp-2.map.json');
     expect(mapFileFor('Camp 2', new Set(['library/camp-2.map.json']))).toBe('library/camp-2-2.map.json');
+  });
+});
+
+describe('duplicating a map with storeys (E-102)', () => {
+  const built = mapFromFile(MapFileSchema.parse({
+    kind: 'map', schemaVersion: MAP_VERSION, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+    storeys: [
+      {
+        id: 'eg', name: 'Erdgeschoss',
+        ground: { media: { resource: 'library/turm.png' }, slots: ['builtin:textures/terrain/temperate-grass'] },
+        patterns: [{ id: 'pt1', texture: 'builtin:textures/patterns/wood', shape: [{ outer: [[0, 0], [70, 0], [70, 70]], holes: [] }] }],
+        walls: [
+          { id: 'w1', style: null, points: [{ x: 0, y: 0 }, { x: 140, y: 0 }] },
+          { id: 'w2', style: 'builtin:textures/walls/brick', points: [{ x: 0, y: 0 }, { x: 0, y: 140 }, { x: 70, y: 210 }] },
+        ],
+        openings: [{ id: 'o1', kind: 'door', look: 'builtin:textures/openings/door-wood', wall: 'w2', at: 30, width: 40 }],
+      },
+      { id: 'og', name: 'Obergeschoss', walls: [{ id: 'w9', style: 'builtin:textures/walls/brick', points: [{ x: 5, y: 5 }, { x: 6, y: 6 }] }], openings: [{ id: 'o9', kind: 'window', wall: 'w9', at: 0, width: 1 }] },
+    ],
+  }));
+
+  it('"with everything": every storey under new ids, an opening following its wall', () => {
+    const file = mapToFile(duplicateMap(built, 'Turm 2', true, fresh));
+    const [eg, og] = file.storeys;
+    const oldIds = ['pt1', 'w1', 'w2', 'o1', 'w9', 'o9'];
+    const ids = [...eg!.patterns, ...eg!.walls, ...eg!.openings, ...og!.walls, ...og!.openings].map((x) => x.id);
+    expect(ids.some((id) => oldIds.includes(id))).toBe(false);
+    expect(eg!.openings[0]!.wall).toBe(eg!.walls.find((w) => w.style)!.id);
+    expect(og!.openings[0]!.wall).toBe(og!.walls[0]!.id);
+    expect(eg!.ground.slots).toEqual(['builtin:textures/terrain/temperate-grass']);
+  });
+
+  it('"only the map": the picture on one empty storey', () => {
+    const file = mapToFile(duplicateMap(built, 'Turm 3', false, fresh));
+    expect(file.storeys).toHaveLength(1);
+    expect(file.storeys[0]).toMatchObject({ id: 'eg', ground: { media: { resource: 'library/turm.png' } }, walls: [], openings: [], patterns: [] });
   });
 });

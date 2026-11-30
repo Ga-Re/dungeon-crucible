@@ -13,8 +13,9 @@
 import { fileHash } from '../core/rescue';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { manifestFromState, mapSidecarFromScene, mapSidecarPath, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
-import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapSidecarSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
-import { keepUnknown, newId, readDocument, slugId, type DocumentKind } from '../core/documents';
+import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
+import { mapToFile, readMapFile, readSceneFile, sceneToFile } from '../core/storeys';
+import { keepUnknown, newId, readDocument, slugId, type DocumentKind, type ReadResult } from '../core/documents';
 import { partyForNewScene } from '../core/party';
 import type { z } from 'zod';
 import { DEFAULT_GRID } from '../core/grid';
@@ -72,7 +73,9 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   } catch {
     return null;
   }
-  const r = readDocument(kind, schema, text);
+  // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102).
+  const s = schema as z.ZodType;
+  const r = (s === MapSidecarSchema ? readMapFile(text) : s === SceneOverrideSchema ? readSceneFile(text) : readDocument(kind, schema, text)) as ReadResult<T>;
   if (r.ok) {
     originals.set(rel, r.raw);
     bases.set(rel, fileHash(text));
@@ -98,7 +101,7 @@ export const MAP_FILE_WARN_BYTES = 8 * 1024 * 1024;
 export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): Promise<void> {
   if (readOnly.has(rel)) return;
   const before = originals.get(rel);
-  const out = keepUnknown(schema, before, value);
+  const out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar)) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
   if (before !== undefined && JSON.stringify(before) === JSON.stringify(out)) return;
   const text = JSON.stringify(out, null, 2);
   try {

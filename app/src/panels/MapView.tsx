@@ -35,6 +35,12 @@ import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/r
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
 import { terrainVersion } from '../app/terrainState';
+import { textureImagesVersion } from '../app/textureImages';
+import {
+  addPatternPoint, beginPatternPointDrag, drawPatternPart, editedPattern, movePatternPoint, paintPatternStroke, pickPatternForEdit, removePatternPoint,
+  shownPatterns, shownPatternShapes,
+} from '../app/patterns';
+import { bendThrough, edgeAt, freeformOutline, freeformPart, type FreePoint } from '../core/patterns';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
 import {
@@ -54,7 +60,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide', ground: 'hint.ground',
+  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -83,6 +89,10 @@ type Drag =
   | { kind: 'fog-path'; tool: 'fog-lasso' | 'fog-brush'; path: Point[]; invert: boolean }
   /** The ground brush held (DC-146): it paints in every frame, from where it was to where it is. */
   | { kind: 'ground'; stroke: GroundStroke; last: Point; at: Point; time: number }
+  /** The pattern tool (DC-147): a rectangle or circle dragged, a brush stroke, a corner dragged; `cut`: Alt, holes. */
+  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean }
+  | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
+  | { kind: 'pattern-point'; at: VertexRef }
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
@@ -107,6 +117,8 @@ function DmMap() {
   const view = useRef<View>({ zoom: 0.4, x: 20, y: 20, rot: 0 });
   const drag = useRef<Drag | null>(null);
   const polygonDraft = useRef<Point[]>([]);
+  /** A freeform pattern being clicked (DC-147): its points, the lines Shift bent. */
+  const freeDraft = useRef<FreePoint[]>([]);
   const mouse = useRef<Point>({ x: 0, y: 0 });
   const space = useRef(false);
   /** Alt held: area parts are drawn without snapping (shown so in the preview). */
@@ -129,6 +141,7 @@ function DmMap() {
     let raf = 0;
     let pushed = -1;
     let pushedTerrain = '';
+    let pushedPatterns: { list: unknown; key: string } = { list: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
@@ -241,10 +254,17 @@ function DmMap() {
           }
         }
         // The ground shown: another map or storey, painted, its textures there or the grid changed.
-        const terrainKey = `${shownTerrainKey()}|${terrainVersion()}|${state.scene.map.grid.cellWidth}|${state.textures.entries.length}`;
+        const terrainKey = `${shownTerrainKey()}|${terrainVersion()}|${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
         if (terrainKey !== pushedTerrain) {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
+        }
+        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed.
+        const patterns = shownPatterns();
+        const patternKey = `${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
+        if (patterns !== pushedPatterns.list || patternKey !== pushedPatterns.key) {
+          pushedPatterns = { list: patterns, key: patternKey };
+          r.setPatterns(shownPatternShapes());
         }
         const v2 = view.current;
         const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}`;
@@ -277,6 +297,12 @@ function DmMap() {
     if (sceneVersion > 0) mapCommands.fit();
   }, [sceneVersion]);
 
+  // Another tool or pattern shape: a freeform shape half clicked is dropped.
+  const patternShape = useStore((s) => s.patternOptions.shape);
+  useEffect(() => {
+    freeDraft.current = [];
+  }, [tool, patternShape, sceneVersion]);
+
   // Placed assets need the library's asset data (size, group, file): read when a scene opens.
   const root = useStore((s) => s.root?.root);
   useEffect(() => {
@@ -296,7 +322,7 @@ function DmMap() {
       }
       if (e.key === 'Escape') {
         // A polygon being clicked goes first; then the running command.
-        const drawing = polygonDraft.current.length > 0 || drag.current !== null;
+        const drawing = polygonDraft.current.length > 0 || freeDraft.current.length > 0 || drag.current !== null;
         if (state.pasteCommand && !drag.current) {
           endPasteCommand();
           return;
@@ -307,6 +333,7 @@ function DmMap() {
         }
         drag.current = null;
         polygonDraft.current = [];
+        freeDraft.current = [];
         if (state.calibration) cancelCalibration();
         else if (state.wallCommand) {
           // A chain being drawn ends first; then the command.
@@ -315,7 +342,8 @@ function DmMap() {
         } else if (!drawing && state.areaCommand) cancelAreaCommand();
       }
       if (e.key === 'Enter') {
-        if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
+        if (freeDraft.current.length > 0) finishFree(e.altKey);
+        else if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
         else if (state.areaCommand) finishAreaCommand();
         else if (state.wallCommand) finishWallCommand();
         else if (state.calibration) finishCalibration();
@@ -326,6 +354,16 @@ function DmMap() {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'patterns') {
+        // Dungeondraft: the last point of a freeform shape; in "Edit Points" the corner under the pointer.
+        if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
+        else if (state.patternOptions.editPoints) {
+          const edited = editedPattern();
+          const at = edited ? vertexAt(edited.shape, mouse.current, HANDLE_PX / view.current.zoom) : null;
+          if (at) removePatternPoint(at);
+        }
+        return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (state.wallCommand) undoWallPoint();
@@ -384,7 +422,7 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf(),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
-      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : null,
+      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' && !state.patternOptions.editPoints ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2 } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
@@ -419,12 +457,32 @@ function DmMap() {
   };
 
   /** "Create area": the shape so far and the part being drawn (snapped as it will be). */
+  /** The freeform pattern clicked so far becomes a pattern – or, with Alt, holes. */
+  const finishFree = (cut: boolean) => {
+    const part = freeformPart(freeDraft.current);
+    freeDraft.current = [];
+    if (part) drawPatternPart(part, cut);
+  };
+
   const areaDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
+    if (state.tool === 'patterns' && state.layer === 'map') return patternDraftOf(d);
     const c = state.areaCommand;
     if (!c) return null;
     const part = d?.kind === 'area-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(altHeld.current)) : null;
     const path = d?.kind === 'area-path' ? d.path : c.tool === 'polygon' && polygonDraft.current.length ? [...polygonDraft.current, mouse.current] : [];
     return { shape: c.shape, part, path, color: c.color, subtract: c.op === 'subtract', editing: c.areaId };
+  };
+
+  /** The pattern tool's preview (DC-147), drawn like an area's: the shape being drawn, a stroke, a freeform outline; the corners edited. */
+  const patternDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
+    const o = state.patternOptions;
+    const edited = o.editPoints ? editedPattern() : null;
+    const part = d?.kind === 'pattern-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(false)) : null;
+    const free = freeDraft.current;
+    const path = d?.kind === 'pattern-brush' ? d.path : free.length ? [...freeformOutline(free), mouse.current] : [];
+    const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' ? d.cut : altHeld.current;
+    if (!edited && !part && path.length < 2) return null;
+    return { shape: edited ? [...edited.shape] : [], part, path, color: PATTERN_DRAFT_COLOR, subtract: cut, editing: null };
   };
 
   const toWorld = (e: { clientX: number; clientY: number }): Point => {
@@ -477,7 +535,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'selection') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'selection' && state.tool !== 'patterns') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -625,6 +683,34 @@ function DmMap() {
         }
         return;
       }
+      case 'patterns': {
+        const o = state.patternOptions;
+        if (o.editPoints) {
+          // Dungeondraft's "Edit Points": drag a corner, click an edge to add one, click another pattern to edit it.
+          const edited = editedPattern();
+          const tol = HANDLE_PX / view.current.zoom;
+          const at = edited ? vertexAt(edited.shape, p, tol) : null;
+          if (at) {
+            beginPatternPointDrag();
+            drag.current = { kind: 'pattern-point', at };
+            return;
+          }
+          const edge = edited ? edgeAt(edited.shape, p, tol) : null;
+          if (edge) addPatternPoint(edge.at, edge.point);
+          else pickPatternForEdit(p);
+          return;
+        }
+        if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey };
+        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey };
+        else {
+          const pts = freeDraft.current;
+          const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
+          // A click on the first point closes the shape (as Enter does).
+          if (pts.length >= 3 && Math.hypot(pts[0]!.x - p.x, pts[0]!.y - p.y) * view.current.zoom < 10) finishFree(e.altKey);
+          else freeDraft.current = [...pts, q];
+        }
+        return;
+      }
       case 'reveal-room': {
         const z = zoneAt(p);
         if (z) revealZone(z);
@@ -654,6 +740,13 @@ function DmMap() {
     const p = toWorld(e);
     mouse.current = p;
     const d = drag.current;
+    // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
+    const free = freeDraft.current;
+    if (!d && e.shiftKey && state.tool === 'patterns' && free.length >= 2) {
+      const a = free[free.length - 2]!;
+      const b = free[free.length - 1]!;
+      freeDraft.current = [...free.slice(0, -1), { x: b.x, y: b.y, bend: bendThrough(a, b, p) }];
+    }
     // The placing mode's preview follows the pointer (not while panning).
     if (state.placing && d?.kind !== 'pan' && d?.kind !== 'stamp') previewPlacing(p);
     if (!d) return;
@@ -663,6 +756,19 @@ function DmMap() {
     }
     if (d.kind === 'ground') {
       d.at = p;
+      return;
+    }
+    if (d.kind === 'pattern-drag') {
+      d.b = p;
+      return;
+    }
+    if (d.kind === 'pattern-brush') {
+      const last = d.path[d.path.length - 1]!;
+      if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
+      return;
+    }
+    if (d.kind === 'pattern-point') {
+      movePatternPoint(d.at, p, false);
       return;
     }
     if (d.kind === 'pan') {
@@ -742,6 +848,14 @@ function DmMap() {
       const tk = state.scene.tokens.find((x) => x.id === d.id)!;
       moveToken(d.id, { x: tk.x, y: tk.y }, true);
       if (d.moved) log('log.moved', { name: tk.name, ft: gridDistanceFeet(state.scene.map.grid, d.start, tk) });
+    } else if (d.kind === 'pattern-drag') {
+      // Alt cuts holes here, so snapping follows only the grid switch.
+      const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
+      if (part) drawPatternPart(part, d.cut);
+    } else if (d.kind === 'pattern-brush') {
+      paintPatternStroke(d.path, d.cut);
+    } else if (d.kind === 'pattern-point') {
+      movePatternPoint(d.at, toWorld(e), true);
     } else if (d.kind === 'area-drag') {
       drawAreaPart(partFromDrag(d.tool, d.a, d.b, areaGrid(e.altKey)));
     } else if (d.kind === 'area-path') {
@@ -928,6 +1042,8 @@ function soundRadiusFt(px: number, free: boolean): number {
 
 /** Screen pixels within which a corner of the area is grabbed. */
 const HANDLE_PX = 8;
+/** The pattern tool's preview colour (the accent's warm gold, as on the canvas). */
+const PATTERN_DRAFT_COLOR = '#e0a040';
 
 /** Where a dragged corner goes: the nearest grid corner, or exactly the pointer with Alt. */
 function cornerTarget(p: Point, free: boolean): Point {

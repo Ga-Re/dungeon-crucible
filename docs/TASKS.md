@@ -391,8 +391,18 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   `.data`-Ordner ohne Karte wird nie vermischt) – DM 2026-11-30. Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152);
   Undo kopiert die Gewichte je Strich ganz und das Malen lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr
   großen Karten speicher- und zeithungrig – später nur den geänderten Ausschnitt).
-- **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
-  Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
+- ◐ **DC-147 Muster-Flächen** (E-102): wie Dungeondrafts Pattern Tool – Panel „Muster“ (Ribbon DESIGN): Rechteck,
+  Kreis, Freiform (Punkte klicken, Shift biegt die zuletzt gezogene Linie zur Maus, Klick auf den ersten Punkt oder
+  Enter schließt, Rücktaste nimmt den letzten Punkt zurück), Pinsel; Textur aus den Muster-Texturen der Bibliothek,
+  Drehung, Farbe (Tönung, zurücksetzbar), Deckkraft, Umrandung, weicher Rand; „Punkte bearbeiten“ (Ecken ziehen,
+  Klick auf eine Kante fügt eine hinzu, Entf löscht die Ecke unter dem Zeiger). Entscheidungen DM 2026-11-30:
+  **erst ohne Ebenen** (alle Muster in Zeichenreihenfolge, `drawLayer` 100), **Alt schneidet Löcher in alle Muster**,
+  die die Form berührt (auch mit dem Pinsel), **Pinselstriche verschmelzen** mit berührenden Mustern gleichen
+  Aussehens, **Punkte bearbeiten mit DC-147**. Jede Form, jeder Strich, jede Punktänderung ist ein Undo-Schritt; die
+  Muster stehen im gezeigten Stockwerk der Kartendatei. Darstellung über dem Untergrund, unter dem Raster – nur im
+  DM-Fenster (TV mit DC-152). Eine Kachel deckt 2 Felder. Offen: Prüfung durch den DM; Ebenen und Ebenen-Panel
+  später; Verschieben/Drehen/Löschen fertiger Muster mit dem Auswahlwerkzeug (DC-150); Dungeondrafts „reine Farbe“
+  als Muster.
 - **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
   T-/X-Kreuzungen, Punkte bearbeiten; jede Wand Sichtwand (abschaltbar).
 - **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,

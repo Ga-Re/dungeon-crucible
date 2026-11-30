@@ -30,6 +30,7 @@ import { disposeFog } from "./fog-dispose";
 import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
+import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import {
   coarseSpreadOrder,
   DURATION_SHARES,
@@ -95,6 +96,7 @@ export interface FogOptions {
 
 export type { LivingFog } from "./fog-living";
 export type { TerrainLook } from "./terrain-layer";
+export type { PatternShape } from "./pattern-layer";
 export { LIVING_EDGE_MAX, LIVING_HALO_CELLS } from "./fog-living";
 
 export interface RendererOptions {
@@ -257,6 +259,11 @@ export interface Renderer {
    */
   setTerrain(terrain: TerrainLook | null): void;
   /**
+   * Dungeon Crucible (E-102, DC-147): pattern areas over the ground, under the grid, in the order
+   * given. The DM's view only, like the ground. An empty list removes them.
+   */
+  setPatterns(patterns: readonly PatternShape[]): void;
+  /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
    * for it (T-107b), so dragging one rebuilds nothing. With `glide` (milliseconds) moved tokens
@@ -319,6 +326,9 @@ export async function createRenderer(
   // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
   const terrainLayer = createTerrainLayer();
   world.addChild(terrainLayer.container);
+  // Pattern areas (DC-147): over the ground, below the grid.
+  const patternLayer = createPatternLayer(app.renderer);
+  world.addChild(patternLayer.container);
   // Grid lines (T-106b): above the map (which goes in at index 0), below the fog (added last).
   const gridLayer = new Graphics();
   world.addChild(gridLayer);
@@ -1142,6 +1152,10 @@ export async function createRenderer(
       terrainLayer.set(terrain);
       requestDraw();
     },
+    setPatterns(patterns) {
+      patternLayer.set(patterns);
+      requestDraw();
+    },
     setAssets(next) {
       drawAssets(next);
       requestDraw();
@@ -1219,6 +1233,8 @@ export async function createRenderer(
       lightInput = null;
       drawLighting();
       glowTexture?.destroy(true);
+      world.removeChild(patternLayer.container);
+      patternLayer.destroy();
       world.removeChild(terrainLayer.container);
       terrainLayer.destroy();
       world.removeChild(gridLayer);

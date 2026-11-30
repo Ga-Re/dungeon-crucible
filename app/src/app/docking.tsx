@@ -20,6 +20,7 @@ import { HistoryPanel } from '../panels/HistoryPanel';
 import { TexturesPanel } from '../panels/TexturesPanel';
 import { AreasToolPanel, CalibrateToolPanel, LightToolPanel, SelectToolPanel, WallsToolPanel } from '../panels/ToolPanels';
 import { GroundToolPanel } from '../panels/GroundToolPanel';
+import { PatternToolPanel } from '../panels/PatternToolPanel';
 import { state } from './store';
 import { setPanelOpener } from './panelRequests';
 import { PANEL_TITLES, layoutDef, layoutOf, type LayoutId, type PanelId } from './workspaces';
@@ -49,6 +50,7 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   toolSelect: () => <SelectToolPanel />,
   toolWalls: () => <WallsToolPanel />,
   toolGround: () => <GroundToolPanel />,
+  toolPatterns: () => <PatternToolPanel />,
   toolAreas: () => <AreasToolPanel />,
   toolLight: () => <LightToolPanel />,
   toolCalibrate: () => <CalibrateToolPanel />,
@@ -121,7 +123,7 @@ export function focusPanel(id: PanelId, layout?: LayoutId): void {
 setPanelOpener((id) => focusPanel(id, currentLayout()));
 
 /** The tools' panels of the Map Forge (E-102): one of them open at a time. */
-export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolAreas', 'toolGround', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'];
+export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'];
 
 /** Opens a tool's panel (offered again if the DM had left it out) and folds the other tools' panels away. */
 export function openToolPanel(id: PanelId): void {

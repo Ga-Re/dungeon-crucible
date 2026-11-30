@@ -62,7 +62,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground';
+  | 'selection' | 'paste' | 'ground' | 'patterns';
 
 export interface LogEntry {
   at: number;
@@ -121,6 +121,14 @@ export interface AppState {
   wallOptions: Pick<WallCommand, 'kind' | 'chain' | 'flip'>;
   /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
   groundOptions: { slot: number; size: number; intensity: number };
+  /**
+   * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
+   * is not in use; `texture` null: the first pattern texture of the library. `editPoints`: the tool
+   * edits the corners of `patternEdit` instead of drawing.
+   */
+  patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number; editPoints: boolean };
+  /** The pattern whose corners "Punkte bearbeiten" edits: the one drawn last or clicked. */
+  patternEdit: string | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
@@ -266,6 +274,8 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { kind: 'wall', chain: true, flip: false },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
+    patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2, editPoints: false },
+    patternEdit: null,
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
@@ -429,7 +439,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', patterns: 'tool.patterns',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';

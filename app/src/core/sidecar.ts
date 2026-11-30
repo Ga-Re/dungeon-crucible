@@ -190,6 +190,8 @@ export const patternSchema = z.object({
   softEdge: z.number().min(0).default(0),
 });
 
+export type Pattern = z.infer<typeof patternSchema>;
+
 /** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
 export const groundSchema = z.object({
   media: z.object({ resource: z.string().min(1), isVideo: z.boolean().default(false) }).optional(),

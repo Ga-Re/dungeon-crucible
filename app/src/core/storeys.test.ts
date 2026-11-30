@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { groundOf, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -136,6 +136,19 @@ describe('the painted ground of the storey shown (DC-146)', () => {
     const file = mapToFile({ ...plain, aside: withGround(undefined, { slots: ['a', 'b'], blend: 'organic' }) });
     expect(file.storeys.map((s) => [s.id, s.ground.slots])).toEqual([['eg', ['a', 'b']]]);
     expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/testkarte.png', isVideo: false });
+  });
+});
+
+describe('the pattern areas of the storey shown (DC-147)', () => {
+  it('replaced on the storey shown only; the other storey keeps its own', () => {
+    const flat = mapFromFile(built, 'og');
+    const p = { id: 'pn', texture: 't', drawLayer: 100, shape: [{ outer: [[0, 0], [9, 0], [9, 9]] as [number, number][], holes: [] }], rotation: 0, opacity: 1, outline: false, softEdge: 0 };
+    const aside = withPatterns(flat.aside, [p]);
+    expect(patternsOf(aside)).toEqual([p]);
+    const file = mapToFile({ ...flat, aside });
+    expect(file.storeys.find((s) => s.id === 'og')!.patterns).toEqual([p]);
+    expect(file.storeys.find((s) => s.id === 'eg')!.patterns).toEqual(built.storeys.find((s) => s.id === 'eg')!.patterns);
+    expect(patternsOf(undefined)).toEqual([]);
   });
 });
 

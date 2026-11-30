@@ -576,3 +576,13 @@ fieldset.plain:disabled { opacity: 0.55; }
 .range-value output { font-family: var(--font-mono); font-size: 11px; color: var(--fg-dim); min-width: 52px; text-align: right; }
 .ground-panel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .ground-panel .chips .chip { cursor: pointer; color: var(--fg); }
+
+/* Panel "Muster" (E-102, DC-147): shapes as in Dungeondraft, the textures as tiles, the chosen one marked. */
+.pattern-panel .cmd-row { margin-bottom: 8px; }
+.pattern-panel > .btn.sm { margin-bottom: 6px; }
+.pattern-panel .btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.pattern-grid li { list-style: none; }
+.pattern-grid .picker-tile { width: 100%; padding: 0; text-align: left; color: var(--fg-dim); cursor: pointer; }
+.pattern-grid .picker-tile.on { border-color: var(--accent); color: var(--fg); }
+.pattern-panel .row { grid-template-columns: 80px 1fr; }
+.pattern-panel input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }

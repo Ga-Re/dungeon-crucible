@@ -506,13 +506,21 @@ seit DC-148 nicht mehr gezeichnet werden können).
 - **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung (DM
   2026-11-30): **wie Dungeondraft als gemalte Maske** (feines Raster neben der Kartendatei, wie die Untergrund-Gewichte);
   Rand, Boden und Sichtwände werden daraus berechnet; keine Punktbearbeitung.
-- **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
+- ◐ **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
   Klippen-Sicht. Entscheidungen (DM 2026-11-30): gezeichnet **wie Wände** (Punkte, Umschalt biegt, Enter/Doppel-/
   Rechtsklick beendet, Strg setzt fort) **plus Glättung** wie in Dungeondraft; Breite, Glättung und Übergänge bleiben
   **nachträglich änderbar** (Eigenschaften); **Klippen und Pfade nutzen Pfad-Texturen im Format von Dungeondraft**
   (Streifen, z. B. die Klippen-Pfade des DM in `TestBilder`, eingebunden als Paket – lizenzierte Bilder bleiben lokal).
   Die Ebene wartet auf die Ebenen (DC-147: erst ohne Ebenen); über/unter gilt unter den Pfaden. Neue Felder → Kartendatei
   Version 21.
+  Stand: Werkzeug und Panel „Pfade“ (Ribbon TERRAIN): Pfad oder Klippe, Breite, Glättung, Anfang/Ende (hart,
+  ausblenden, zulaufen), über/unter, blockiert Licht (Klippen blockieren immer von unten), die Pfad-Texturen der
+  Bibliothek; gezeichnet mit dem Befehl der Wände (ein fortgesetzter Pfad behält Aussehen und Richtung). Ein Pfad ist
+  ein Streifen der Textur (entlang wiederholt, über die Breite gestreckt), über den Mustern, unter den Wänden, auch im
+  Kartenbild für den TV. Klippen blockieren die Sicht von unten, Pfade mit „blockiert Licht“ wie Wände. „Auswählen“
+  wählt Pfade (auf ihrem Streifen): Punkte, Kanten, Strg+Ziehen, Entf; im Eigenschaften-Panel bleibt alles änderbar.
+  Paket-Ordner, die auf `_Paths` enden, gelten als Pfad-Texturen. Mit den Klippen-Pfaden des DM geprüft. Offen:
+  Prüfung durch den DM; Pfade schließen (Dungeondraft: Ende auf dem Anfang); Ebenen.
 - **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
 

@@ -148,8 +148,11 @@ function nearestOnSegment(a: Point, b: Point, p: Point): { q: Point; d: number }
   return { q, d: Math.hypot(q.x - p.x, q.y - p.y) };
 }
 
+/** A line of points as walls and paths have (DC-156: paths are edited as walls are). */
+type Line = Pick<WallLine, 'points' | 'closed'>;
+
 /** The point of the line within `tol` of `p` (the nearest), or null. */
-export function wallPointAt(line: WallLine, p: Point, tol: number): number | null {
+export function wallPointAt(line: Line, p: Point, tol: number): number | null {
   let best: number | null = null;
   let bestD = tol;
   line.points.forEach((q, i) => {
@@ -163,7 +166,7 @@ export function wallPointAt(line: WallLine, p: Point, tol: number): number | nul
 }
 
 /** The section of the line within `tol` of `p` (section i runs from point i to the next), and where on it. */
-export function wallSectionAt(line: WallLine, p: Point, tol: number): { index: number; point: Point } | null {
+export function wallSectionAt(line: Line, p: Point, tol: number): { index: number; point: Point } | null {
   const pts = line.points;
   const n = line.closed && pts.length > 2 ? pts.length : pts.length - 1;
   let best: { index: number; point: Point } | null = null;
@@ -194,7 +197,7 @@ export function wallLineAt(lines: readonly WallLine[], p: Point, tol: number, th
 }
 
 /** The wall with point `i` at `to`. */
-export function moveWallPoint(line: WallLine, i: number, to: Point): WallLine {
+export function moveWallPoint<T extends Line>(line: T, i: number, to: Point): T {
   return { ...line, points: line.points.map((q, k) => (k === i ? { ...q, x: to.x, y: to.y } : q)) };
 }
 
@@ -202,7 +205,7 @@ export function moveWallPoint(line: WallLine, i: number, to: Point): WallLine {
  * The wall with a point at `point` in section `index`. A bent section is split in two bent halves:
  * half of a curve bows about a quarter as far, so the wall keeps its look.
  */
-export function insertWallPoint(line: WallLine, index: number, point: Point): WallLine {
+export function insertWallPoint<T extends Line>(line: T, index: number, point: Point): T {
   const bend = line.points[index]?.bend;
   const half = bend ? { bend: bend / 4 } : {};
   const pts = line.points.map((q, k) => (k === index ? { x: q.x, y: q.y, ...half } : q));
@@ -210,7 +213,7 @@ export function insertWallPoint(line: WallLine, index: number, point: Point): Wa
 }
 
 /** The wall without point `i`; null when too few are left (a closed wall needs three, an open one two). */
-export function removeWallPoint(line: WallLine, i: number): WallLine | null {
+export function removeWallPoint<T extends Line>(line: T, i: number): T | null {
   const pts = line.points.filter((_, k) => k !== i);
   // The section ending at the removed point is gone: the one before it runs straight to the next.
   const before = (i - 1 + line.points.length) % line.points.length;
@@ -218,10 +221,10 @@ export function removeWallPoint(line: WallLine, i: number): WallLine | null {
   if (line.closed && fixed.length >= 3) return { ...line, points: fixed };
   if (fixed.length < 2) return null;
   const { closed: _closed, ...open } = line;
-  return { ...open, points: fixed };
+  return { ...open, points: fixed } as T;
 }
 
 /** The wall moved by (dx, dy). */
-export function moveWall(line: WallLine, dx: number, dy: number): WallLine {
+export function moveWall<T extends Line>(line: T, dx: number, dy: number): T {
   return { ...line, points: line.points.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })) };
 }

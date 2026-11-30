@@ -34,6 +34,7 @@ import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { setPicturePainter } from '../app/mapPicture';
 import { shownPathLines, shownPathShapes } from '../app/paths';
+import { pathMiddle } from '../core/pathLines';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
@@ -45,10 +46,10 @@ import {
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
-  chooseWallJoint, moveSelectedWalls, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall,
+  chooseWallJoint, moveSelectedWalls, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
   selectedOpening, frameOf,
 } from '../app/shapeSelection';
-import type { Opening, Pattern, WallLine } from '../core/sidecar';
+import type { Opening, PathLine, Pattern, WallLine } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -111,7 +112,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | WallLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -589,6 +590,8 @@ function DmMap() {
     const opening = state.tool === 'select' && state.layer === 'map' ? selectedOpening() : null;
     const f = opening ? frameOf(opening) : null;
     if (f) return { line: [f.from, f.to], points: [], corner: null };
+    const path = state.tool === 'select' && state.layer === 'map' ? selectedPathLine() : null;
+    if (path) return { line: pathMiddle(path), points: path.points.map((q) => ({ x: q.x, y: q.y })), corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null };
     const wall = state.tool === 'select' && state.layer === 'map' ? selectedWallLine() : null;
     // A simple wall's point chosen (DC-150): marked; its walls show their ends anyway.
     if (!wall) return state.tool === 'select' && state.layer === 'map' && state.wallJoint && state.selectedWallIds.length ? { line: [], points: [], corner: state.wallJoint } : null;
@@ -733,7 +736,7 @@ function DmMap() {
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if (selectedWallLine() || pickPattern(p) || pickZone(p)) {
+            if (selectedWallLine() || pickPathLine(p, tol) || pickPattern(p) || pickZone(p)) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -809,6 +812,11 @@ function DmMap() {
             return;
           }
           selectPlacedAsset(null);
+          // A path (DC-156): over the patterns, under the assets – chosen; it moves whole with Ctrl.
+          if (pickPathLine(p, tol)) {
+            selectZone(null);
+            return;
+          }
           // A pattern (DC-150): under the assets and walls, over the areas – chosen, and dragged whole.
           if (pickPattern(p)) {
             selectZone(null);

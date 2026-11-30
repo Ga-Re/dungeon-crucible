@@ -3,6 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { addWallPoint, continueWallAt, finishWallCommand, setPathOption, setTool, sightWalls, startPathCommand, state, undo } from './store';
+import { addShapePoint, beginShapeEdit, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPathLine, removeShapePoint, selectedPathLine, shapeEdgeAt, shapePointAt, updateSelectedPath } from './shapeSelection';
 
 /** The path tool (DC-156): drawn as walls are, with its options; cliffs block sight from below. */
 let files: Map<string, string>;
@@ -80,5 +81,37 @@ describe('drawing paths', () => {
     setTool('select');
     expect(paths()).toHaveLength(1);
     expect(sightWalls(state.scene).some((w) => w.kind === 'cliff' && w.id.startsWith(paths()[0]!.id))).toBe(true);
+  });
+
+  it('chosen with "Auswählen": its points dragged, added, removed; moved whole; width, smoothing and ends changed; deleted – each one step', async () => {
+    await openMap();
+    setPathOption({ kind: 'path', width: 1, smooth: 0 });
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 700, y: 350 });
+    finishWallCommand();
+    setTool('select');
+    // Anywhere on its strip (half a cell each side).
+    expect(pickPathLine({ x: 350, y: 380 }, 5)).toBe(true);
+    const at = shapePointAt({ x: 700, y: 350 }, 5)!;
+    beginShapeEdit();
+    moveShapePoint(at, { x: 700, y: 140 }, true);
+    expect(selectedPathLine()!.points[1]).toMatchObject({ x: 700, y: 140 });
+    const edge = shapeEdgeAt({ x: 350, y: 245 }, 5)!;
+    addShapePoint(edge.at, edge.point);
+    expect(selectedPathLine()!.points).toHaveLength(3);
+    removeShapePoint(shapePointAt(edge.point, 5)!);
+    expect(selectedPathLine()!.points).toHaveLength(2);
+    const base = selectedPathLine()!;
+    beginShapeEdit(true);
+    moveSelectedShape(base, 0, 70, true);
+    expect(selectedPathLine()!.points[0]).toMatchObject({ x: 0, y: 420 });
+    updateSelectedPath({ width: 140, smooth: 0.4, end: 'grow' });
+    expect(selectedPathLine()).toMatchObject({ width: 140, smooth: 0.4, end: 'grow' });
+    updateSelectedPath({ end: 'hard' });
+    expect(selectedPathLine()!.end).toBeUndefined();
+    deleteSelectedShape();
+    expect(paths()).toHaveLength(0);
+    undo();
+    expect(paths()).toHaveLength(1);
   });
 });

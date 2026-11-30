@@ -137,7 +137,7 @@ export interface AppState {
    * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
    * the selection edits points): its points show and can be dragged, added and removed; it can be moved whole.
    */
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -1245,6 +1245,7 @@ function keepShapeSelectionValid(): void {
     sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id)
     : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
     : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
+    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === sel.id)
     : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }

@@ -1619,7 +1619,7 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
 }
 
 /** A line the other way round (bends move with their sections and turn side). */
-function reversedLine(points: WallLine['points']): WallLine['points'] {
+export function reversedLine(points: WallLine['points']): WallLine['points'] {
   const n = points.length;
   return points.map((_, i) => {
     const q = points[n - 1 - i]!;

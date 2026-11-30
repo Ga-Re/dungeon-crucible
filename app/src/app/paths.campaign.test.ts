@@ -3,6 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { addWallPoint, continueWallAt, finishWallCommand, mergeWallAt, setPathOption, setTool, sightWalls, startPathCommand, startWallCommand, state, undo } from './store';
+import { draftPathShapes } from './paths';
 import { addShapePoint, beginShapeEdit, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPathLine, removeShapePoint, selectedPathLine, shapeEdgeAt, shapePointAt, updateSelectedPath } from './shapeSelection';
 
 /** The path tool (DC-156): drawn as walls are, with its options; cliffs block sight from below. */
@@ -169,5 +170,25 @@ describe('drawing paths', () => {
     expect(paths()[0]!.points).toHaveLength(3);
     // Its first point is no longer an end to go on from.
     expect(continueWallAt({ x: 100, y: 100 }, 5)).toBe(false);
+  });
+
+  it('seen while drawn: the draft up to the pointer with its look; on its first point, closed; a path continued is not drawn twice', async () => {
+    await openMap();
+    setPathOption({ kind: 'path', width: 1, smooth: 0, start: 'hard', end: 'hard' });
+    expect(draftPathShapes({ x: 0, y: 0 }, 5)).toBeNull();
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 350, y: 350 });
+    addWallPoint({ x: 350, y: 0 });
+    const open = draftPathShapes({ x: 600, y: 0 }, 5)!;
+    expect(open).toHaveLength(1);
+    // Three points drawn and the pointer: four points, two edge vertices each.
+    expect(open[0]!.strip.positions).toHaveLength(16);
+    const closed = draftPathShapes({ x: 2, y: 349 }, 5)!;
+    // Closed: back to where it began (the loop's first point once more).
+    expect(closed[0]!.strip.positions.slice(-4)).toEqual(closed[0]!.strip.positions.slice(0, 4));
+    finishWallCommand();
+    expect(continueWallAt({ x: 350, y: 0 }, 5)).toBe(true);
+    addWallPoint({ x: 600, y: 0 });
+    expect(draftPathShapes({ x: 600, y: 300 }, 5)).toHaveLength(1);
   });
 });

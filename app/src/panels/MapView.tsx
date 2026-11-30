@@ -33,7 +33,7 @@ import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { setPicturePainter } from '../app/mapPicture';
-import { pathPointSegments, shownPathLines, shownPathShapes } from '../app/paths';
+import { draftPathShapes, pathPointSegments, shownPathLines, shownPathShapes } from '../app/paths';
 import { pathMiddle } from '../core/pathLines';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
@@ -308,9 +308,21 @@ function DmMap() {
           pushedPatterns = { list: patterns, key: patternKey };
           r.setPatterns(patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns));
         }
-        // Paths (DC-156): changed, their pictures loaded, the grid changed.
+        // Paths (DC-156): changed, their pictures loaded, the grid changed. A path being drawn shows as
+        // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
         const pathList = shownPathLines();
-        if (pathList !== pushedPaths.list || patternKey !== pushedPaths.key) {
+        const wc = state.wallCommand;
+        const drawingPath = state.tool === 'paths' && wc?.target === 'path' && wc.points.length > 0;
+        if (drawingPath) {
+          const to = wallTarget(mouse.current, altHeld.current);
+          const draftKey = `${JSON.stringify(wc.points)}|${to.x}|${to.y}|${JSON.stringify(state.pathOptions)}|${patternKey}|${view.current.zoom}`;
+          if (draftKey !== pushedPaths.key) {
+            const shapes = draftPathShapes(to, HANDLE_PX / view.current.zoom);
+            // Drawn again as it is once the drawing ends.
+            pushedPaths = { list: null, key: draftKey };
+            r.setPaths(shapes ?? shownPathShapes());
+          }
+        } else if (pathList !== pushedPaths.list || patternKey !== pushedPaths.key) {
           pushedPaths = { list: pathList, key: patternKey };
           r.setPaths(shownPathShapes());
         }

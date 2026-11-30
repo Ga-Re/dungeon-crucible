@@ -522,7 +522,8 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Paket-Ordner, die auf `_Paths` enden, gelten als Pfad-Texturen. Mit den Klippen-Pfaden des DM geprüft. Ein Pfad, der
   auf seinem Anfangspunkt endet, schließt sich zur Schleife und wird auch dort gerundet, der Streifen ohne Naht; ein
   gewählter Pfad zeigt seine Punkte mit dem dünnen Vieleck zwischen ihnen (wie im Video des DM aus Dungeondraft,
-  2026-12-01). Offen: Prüfung durch den DM; Ebenen.
+  2026-12-01). Beim Zeichnen ist der Pfad schon zu sehen, wie er wird – bis zum Mauszeiger, auf dem Anfangspunkt als
+  geschlossene Schleife (DM 2026-12-01). Offen: Prüfung durch den DM; Ebenen.
 - **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
 

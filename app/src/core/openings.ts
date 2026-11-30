@@ -63,14 +63,40 @@ export interface OpeningFrame {
   readonly angle: number;
 }
 
-/** The frame of an opening on `wall` (its middle `middle`); free-standing ones by their ends. */
+/** A turn sharper than this (radians) is a corner; a bent wall's many small turns are not. */
+const CORNER_TURN = Math.PI / 6;
+
+/** The stretch of a polyline between corners (or its ends) that holds the point `s` px along it. */
+export function straightRun(line: readonly Point[], s: number): { start: number; end: number } {
+  let start = 0;
+  let walked = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    walked += Math.hypot(b.x - a.x, b.y - a.y);
+    const c = line[i + 1];
+    if (!c) break;
+    const u = { x: b.x - a.x, y: b.y - a.y };
+    const v = { x: c.x - b.x, y: c.y - b.y };
+    const turn = Math.atan2(Math.abs(u.x * v.y - u.y * v.x), u.x * v.x + u.y * v.y);
+    if (turn <= CORNER_TURN) continue;
+    if (s < walked) return { start, end: walked };
+    start = walked;
+  }
+  return { start, end: lineLength(line) };
+}
+
+/**
+ * The frame of an opening on `wall` (its middle `middle`); free-standing ones by their ends. An
+ * opening on a wall stays on the straight stretch its `at` lies on: it never reaches round a corner.
+ */
 export function openingFrame(o: Opening, middle: readonly Point[] | null, cellPx: number): OpeningFrame | null {
   if (o.wall !== undefined && o.at !== undefined) {
     if (!middle || middle.length < 2) return null;
-    const total = lineLength(middle);
-    const w = Math.min(openingWidth(o, cellPx), total);
-    // Kept on the wall as a whole: an opening near an end slides inward.
-    const s0 = Math.max(0, Math.min(total - w, o.at - w / 2));
+    const run = straightRun(middle, o.at);
+    const w = Math.min(openingWidth(o, cellPx), run.end - run.start);
+    // Kept on its stretch as a whole: an opening near a corner or an end slides inward.
+    const s0 = Math.max(run.start, Math.min(run.end - w, o.at - w / 2));
     const s1 = s0 + w;
     const mid = pointAlong(middle, (s0 + s1) / 2);
     return { s0, s1, from: pointAlong(middle, s0).p, to: pointAlong(middle, s1).p, center: mid.p, angle: mid.angle };

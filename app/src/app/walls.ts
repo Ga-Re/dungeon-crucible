@@ -102,7 +102,7 @@ export function shownWallGroups(): WallGroup[] {
   const byWall = openingsByWall();
   for (const [look, walls] of [...byLook].sort(([a], [b]) => a.localeCompare(b))) {
     // The openings on these walls change their shape too (their gaps).
-    const gapKey = walls.flatMap((w) => byWall.get(w.id) ?? []).map((o) => `${o.id}:${o.at}:${o.width}`).join(',');
+    const gapKey = walls.flatMap((w) => byWall.get(w.id) ?? []).map((o) => `${o.id}:${o.wall}:${o.at}:${o.width}`).join(',');
     const shapeKey = `${look}|${cell}|${walls.map(serialOf).join(',')}|${gapKey}`;
     let shape = joined.get(shapeKey);
     if (!shape) {

@@ -453,6 +453,7 @@ export const en = {
   'openings.startOpen': 'Starts open',
   'openings.freestanding': 'Free-standing',
   'openings.looks': 'Looks',
+  'openings.options': 'Options',
   'openings.search': 'Search looks',
   'openings.noLook': 'No picture',
   'openings.noLookHint': 'A plain opening: only the gap (and, for a door, its line)',

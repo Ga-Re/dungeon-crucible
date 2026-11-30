@@ -26,7 +26,9 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { withLineWalls } from '../core/storeys';
+import { withLineWalls, withOpenings } from '../core/storeys';
+import { flattenWall } from '../core/wallLines';
+import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
 import { addShape, areaContains, distanceToArea, moveVertex, normalizeShape, subtractShape, type AreaTool, type VertexRef } from '../core/areas';
@@ -1572,9 +1574,12 @@ export function mergeWallAt(p: Point, tolerance: number): boolean {
     const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;
     if (!tail) continue;
     checkpoint('tool.drawWalls');
+    // Its openings come along onto the wall drawn (re-measured when it is saved).
+    // Where it starts on the wall drawn: after the section that joins the two.
+    const merged = { id: w.id, tailStart: lineLength(flattenWall({ points: [...c.points, tail[0]!] })), wallLength: lineLength(flattenWall(w)), tailReversed: tail !== w.points };
     setLines(shownLines().filter((x) => x.id !== w.id));
     state.wallCommand = { ...c, points: [...c.points, ...tail] };
-    commitWallDraft(false);
+    commitWallDraft(false, false, merged);
     state.wallCommand = freshWallCommand();
     emit();
     return true;
@@ -1604,8 +1609,12 @@ export function finishWallCommand(closed = false): boolean {
   return true;
 }
 
-/** The wall drawn into the storey shown, as one undoable step (nothing with fewer than two points). */
-function commitWallDraft(step = true, closed = false): void {
+/**
+ * The wall drawn into the storey shown, as one undoable step (nothing with fewer than two points).
+ * The openings on it stay where they were on the wall: a wall continued from its start moves them
+ * on by what was added; a wall joined on (`merged`) brings its openings along.
+ */
+function commitWallDraft(step = true, closed = false, merged?: { id: string; tailStart: number; wallLength: number; tailReversed: boolean }): void {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map' || c.points.length < 2) return;
   if (step) checkpoint('tool.drawWalls');
@@ -1631,6 +1640,24 @@ function commitWallDraft(step = true, closed = false): void {
         points: c.points,
       };
   setLines(before ? shownLines().map((w) => (w.id === before.id ? line : w)) : [...shownLines(), line]);
+  if (before || merged) {
+    // Positions along the line drawn (the openings' `at` follow its length closely).
+    const total = lineLength(flattenWall(line));
+    const added = before && c.reversed ? total - lineLength(flattenWall(before)) : 0;
+    const openings = (state.scene.mapAside?.openings ?? []).map((op) => {
+      if (before && op.wall === before.id && op.at !== undefined) return { ...op, at: op.at + added };
+      if (merged && op.wall === merged.id && op.at !== undefined) {
+        const inDraft = merged.tailStart + (merged.tailReversed ? merged.wallLength - op.at : op.at);
+        // Turned round with its wall: a door opens to the same side as before.
+        const turned = merged.tailReversed !== c.reversed;
+        const flipped = turned ? !op.flipped : !!op.flipped;
+        const { flipped: _f, ...rest } = op;
+        return { ...rest, wall: line.id, at: c.reversed ? total - inDraft : inDraft, ...(flipped ? { flipped: true } : {}) };
+      }
+      return op;
+    });
+    state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings) };
+  }
   log('log.wallsAdded', { n: 1 });
   recomputeVision();
 }
@@ -2518,11 +2545,14 @@ export function discoverZone(id: string): void {
   if (!z) return;
   checkpoint();
   z.discovered = true;
+  const touches = (w: Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>) => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }].some((p) => distanceToArea(z.shape, p) <= 1);
   for (const w of state.scene.walls) {
-    if (w.kind !== 'secret-door') continue;
-    const touches = [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }].some((p) => distanceToArea(z.shape, p) <= 1);
-    if (touches) w.open = true;
+    if (w.kind === 'secret-door' && touches(w)) w.open = true;
   }
+  // Secret doors kept aside (DC-149): opened in the scene's state.
+  const asideDoors = new Set((state.scene.mapAside?.openings ?? []).filter((o) => o.kind === 'secret-door').map((o) => o.id));
+  const found = sightWalls(state.scene).filter((w) => asideDoors.has(w.id) && touches(w)).map((w) => w.id);
+  if (found.length) state.scene.openingsOpen = { ...state.scene.openingsOpen, ...Object.fromEntries(found.map((id) => [id, true])) };
   recomputeVision();
   for (const part of z.shape) state.scene.fog = revealIn(state.scene.fog, part, [], true);
   state.fogQuick = false;

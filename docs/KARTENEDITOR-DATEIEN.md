@@ -78,8 +78,11 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar); `align: "left" | "center" | "right"` sagt,
   wo die Wand zum gezeichneten Strich liegt (fehlt es: mittig; Version 20, DM 2026-11-30).
 - **openings:** `kind` = `door | window | secret-door | hole`, `look` = Aussehen (getrennt wählbar). In einer Wand:
-  `wall` + `at` (Abstand vom Wandanfang in px) + `width`; frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne
-  Rundung; Mitte, Drehung und Breite leiten sich daraus ab).
+  `wall` + `at` + `width` (fehlt sie: ein Feld). `at` ist die **Mitte** der Öffnung, gemessen in px entlang der
+  Wandmitte (der Sichtlinie, also nach `align` versetzt) vom ersten Punkt der Wand an. Die Öffnung bleibt auf dem geraden
+  Stück, auf dem `at` liegt: nahe einer Ecke (Knick über 30°) oder einem Ende rückt sie nach innen, ist das Stück kürzer
+  als sie, wird sie so breit wie das Stück. Frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne Rundung;
+  Mitte, Drehung und Breite leiten sich daraus ab).
 - **paths:** auch Klippen (`kind: "cliff"`). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
   als weitere Listen dazu (optional, die Version bleibt dann 19).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
@@ -191,14 +194,18 @@ Testkarte gezeigt und mit E-103 wieder entfernt.)
 
 ## 8. Wie die App damit arbeitet (DC-143)
 
-Die App liest eine Karte in eine **flache Form** – das gezeigte Stockwerk, Wände, Türen, Fenster und Klippen als
+Die App liest eine Karte in eine **flache Form** – das gezeigte Stockwerk, einfache Wände und Klippen als
 Strecken, sein Bild als Kartenbild – und schreibt sie beim Speichern zurück (`app/src/core/storeys.ts`). Eine Szene
 zeigt immer das Stockwerk, das ihre Karte zeigt (bis DC-160 das erste). Was die
 heutigen Werkzeuge noch nicht bearbeiten können (weitere Stockwerke, Wände mit Stil, Kurven oder mehr Punkten,
-Öffnungen in einer Wand oder mit Aussehen, Pfade mit Textur, Muster, Untergrund-Slots), liegt solange **beiseite**
+Öffnungen, Pfade mit Textur, Muster, Untergrund-Slots), liegt solange **beiseite**
 und geht unverändert in die Datei zurück. Mit jedem neuen Werkzeug wird mehr davon bearbeitbar. Bekannte Grenze bis
 dahin: Beiseitegelegtes wird beim ersten Speichern hinter die bearbeitbaren Elemente seiner Liste gestellt (die
 Reihenfolge innerhalb einer Liste kann sich einmal ändern, der Inhalt nicht).
+
+**Öffnungen liegen immer beiseite** (DC-149): auch eine frei stehende Tür ohne Bild wird keine Strecke, denn eine
+Strecke hätte weder den Startzustand der Karte (`open`) noch die Bearbeitung über „Auswählen“. Ihr Zustand im Spiel
+steht in den Türen der Szene (`doors`, nach Id); fehlt er, gilt `open` der Karte.
 
 ## 9. Entschieden beim Freigeben (DM, 2026-11-30)
 

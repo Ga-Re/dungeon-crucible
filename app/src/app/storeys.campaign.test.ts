@@ -4,7 +4,7 @@ import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab, readDoc, saveCampaign, switchScene, writeDoc } from './campaign';
 import { MAP_VERSION, MapFileSchema, MapSidecarSchema } from '../core/sidecar';
 import { mapFromFile } from '../core/storeys';
-import { addLight, setWorkspace, state } from './store';
+import { addLight, setWorkspace, sightWalls, state } from './store';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
@@ -53,8 +53,9 @@ describe('editing a map with storeys', () => {
   it('the Map Forge shows the first storey; a light added is saved there, the rest of the file stays', async () => {
     await newCampaign('C', false);
     await openMapTab(MAP);
-    // The flat view: the plain sight line and the door, not the styled wall.
-    expect(state.scene.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall'], ['o1', 'door']]);
+    // The flat view: the plain sight line, not the styled wall; the door stays an opening (DC-149) and still blocks sight.
+    expect(state.scene.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall']]);
+    expect(sightWalls(state.scene).find((w) => w.id === 'o1')).toMatchObject({ kind: 'door', open: false });
     addLight({ x: 350, y: 350 });
     await saveCampaign(true);
     const saved = JSON.parse(files.get(MAP)!);

@@ -42,7 +42,7 @@ export function OpeningToolPanel() {
       </div>
       <p className="hint">{t(o.freestanding ? 'openings.freeHint' : 'openings.wallHint')}</p>
 
-      <div className="sec">{t('patterns.look')}</div>
+      <div className="sec">{t('openings.options')}</div>
       {!o.freestanding && (
         <div className="row">
           <label htmlFor="o-width">{t('openings.width')}</label>

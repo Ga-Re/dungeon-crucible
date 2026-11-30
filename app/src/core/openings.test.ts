@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
-import { lineLength, openingCut, openingFrame, pointAlong, sightWithOpenings, sliceLine, wallPlaceAt } from './openings';
+import { lineLength, openingCut, openingFrame, pointAlong, sightWithOpenings, sliceLine, straightRun, wallPlaceAt } from './openings';
 import type { Opening, WallLine } from './sidecar';
 
 /** Openings (E-102, DC-149): on a wall drawn as a line, or free-standing. */
@@ -24,6 +24,22 @@ describe('an opening on a wall', () => {
     expect([f.s0, f.s1, r(f.from), r(f.to), r(f.center)]).toEqual([115, 185, { x: 115, y: 0 }, { x: 185, y: 0 }, { x: 150, y: 0 }]);
     expect(openingFrame(door({ at: 10 }), [{ x: 0, y: 0 }, { x: 300, y: 0 }], 70)!.s0).toBe(0);
     expect(openingFrame({ id: 'f', kind: 'window', look: null, from: { x: 0, y: 0 }, to: { x: 0, y: 50 } }, null, 70)).toMatchObject({ center: { x: 0, y: 25 } });
+  });
+
+  it('stays on the straight stretch its middle lies on: never round a corner, a gentle bend is no corner', () => {
+    const corner = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 300 }];
+    expect(straightRun(corner, 50)).toEqual({ start: 0, end: 100 });
+    expect(straightRun(corner, 150)).toEqual({ start: 100, end: 400 });
+    // Centred on the corner: pushed back onto the stretch it is on.
+    const f = openingFrame(door({ at: 90 }), corner, 70)!;
+    expect([f.s0, f.s1]).toEqual([30, 100]);
+    const g = openingFrame(door({ at: 110 }), corner, 70)!;
+    expect([g.s0, g.s1]).toEqual([100, 170]);
+    // A stretch shorter than the opening: the opening is as wide as the stretch.
+    const short = openingFrame(door({ at: 20 }), [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 300 }], 70)!;
+    expect([short.s0, short.s1]).toEqual([0, 40]);
+    const gentle = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 10 }, { x: 300, y: 30 }];
+    expect(straightRun(gentle, 120)).toEqual({ start: 0, end: lineLength(gentle) });
   });
 
   it("leaves a gap in the wall's sight; a closed door blocks it, an open one not; a hole leaves it open; a window lets sight through", () => {

@@ -10,6 +10,7 @@ import { state, useStore } from '../app/store';
 import { deleteSelectedShape, selectedOpening, selectedPattern, selectedWallLine, updateSelectedOpening, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
 import { openingWidth } from '../core/openings';
 import { OPENING_KINDS } from './OpeningToolPanel';
+import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
@@ -150,7 +151,7 @@ function OpeningProperties() {
         <div className="row">
           <label htmlFor="so-width">{t('openings.width')}</label>
           <span className="range-value">
-            <input id="so-width" type="range" min={0.5} max={4} step={0.25} value={width} onChange={(e) => updateSelectedOpening({ width: Number(e.target.value) * state.scene.map.grid.cellWidth })} />
+            <input id="so-width" type="range" min={OPENING_WIDTH.min} max={OPENING_WIDTH.max} step={0.25} value={width} onChange={(e) => updateSelectedOpening({ width: Number(e.target.value) * state.scene.map.grid.cellWidth })} />
             <output htmlFor="so-width">{t('ground.cells', { n: Math.round(width * 100) / 100 })}</output>
           </span>
         </div>

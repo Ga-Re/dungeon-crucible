@@ -7,7 +7,7 @@ import { state, undo } from './store';
 import { drawPatternPart, shownPatterns } from './patterns';
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
-  selectedPattern, selectedShape, selectedWallLine, shapeEdgeAt, shapePointAt, updateSelectedPattern, updateSelectedWall,
+  selectedPattern, selectedWallLine, shapeEdgeAt, shapePointAt, updateSelectedPattern, updateSelectedWall,
 } from './shapeSelection';
 import { addWallPoint, finishWallCommand, selectToken, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
@@ -91,7 +91,7 @@ describe('patterns', () => {
     removeShapePoint({ part: 0, ring: 0, index: 1 });
     const area = selectedPattern()!.shape.reduce((n, p) => n + Math.abs(ringArea(p.outer)), 0);
     expect(area).toBeGreaterThan(0);
-    const base = selectedShape()!;
+    const base = selectedPattern()!;
     beginShapeEdit();
     moveSelectedShape(base, 70, 0);
     expect(selectedPattern()!.shape[0]!.outer.every(([x]) => x >= 70)).toBe(true);

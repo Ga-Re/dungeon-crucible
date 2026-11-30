@@ -151,7 +151,11 @@ export function removeShapePoint(at: VertexRef): void {
   if (wall) {
     const next = removeWallPoint(wall, at.index);
     setWall(next, wall.id);
-    if (!next) state.shapeSelection = null;
+    if (!next) {
+      // The wall is gone: so are the openings on it.
+      state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings().filter((o) => o.wall !== wall.id)) };
+      state.shapeSelection = null;
+    }
   }
   state.shapePoint = null;
   emit();
@@ -176,9 +180,7 @@ export function deleteSelectedShape(): void {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | WallLine | Opening, dx: number, dy: number, done = false): void {
-  // Openings move through `moveOpening` (they follow their wall).
-  if (!('shape' in base) && !('points' in base)) return;
+export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: number, done = false): void {
   if ('shape' in base) {
     const shape: Polygon[] = base.shape.map((poly) => ({
       outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
@@ -279,21 +281,28 @@ export function pickOpening(p: Point, tol: number): boolean {
   return false;
 }
 
-function setOpening(next: Opening | null, id: string): void {
+/** `final` false while dragging: sight is a preview until let go. */
+function setOpening(next: Opening | null, id: string, final = true): void {
   const list = next ? openings().map((o) => (o.id === id ? next : o)) : openings().filter((o) => o.id !== id);
   state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, list) };
-  recomputeVision();
+  recomputeVision(final);
 }
 
-/** The opening chosen, dragged: on a wall it slides along it (or onto another wall) to the pointer; free, it moves by (dx, dy). */
-export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number): void {
+/**
+ * The opening chosen, dragged: on a wall it slides along it (or onto another wall) to the pointer;
+ * free, it moves by (dx, dy). `done`: let go.
+ */
+export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number, done = false): void {
   if (base.wall !== undefined) {
     const cell = state.scene.map.grid.cellWidth;
     const spot = wallPlaceAt(walls(), p, tol * 4, (l) => wallThickness(l, cell));
-    if (!spot) return;
-    setOpening({ ...base, wall: spot.wall.id, at: spot.at }, base.id);
+    if (!spot) {
+      if (done) recomputeVision();
+      return;
+    }
+    setOpening({ ...base, wall: spot.wall.id, at: spot.at }, base.id, done);
   } else if (base.from && base.to) {
-    setOpening({ ...base, from: { x: base.from.x + dx, y: base.from.y + dy }, to: { x: base.to.x + dx, y: base.to.y + dy } }, base.id);
+    setOpening({ ...base, from: { x: base.from.x + dx, y: base.from.y + dy }, to: { x: base.to.x + dx, y: base.to.y + dy } }, base.id, done);
   }
   emit();
 }
@@ -307,7 +316,9 @@ export function updateSelectedOpening(patch: OpeningPatch): void {
   lookStep(o.id, patch);
   const next: Opening = { ...o, ...patch };
   if (patch.flipped === false) delete next.flipped;
-  if (patch.open === false) delete next.open;
+  // Only doors start open; a hole has no picture of its own.
+  if (patch.open === false || (next.kind !== 'door' && next.kind !== 'secret-door')) delete next.open;
+  if (patch.kind === 'hole' && patch.look === undefined) next.look = null;
   setOpening(next, o.id);
   emit();
 }

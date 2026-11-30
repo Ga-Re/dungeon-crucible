@@ -443,7 +443,10 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   blockiert), ein Loch lässt sie offen; das Bild sitzt in der Lücke. Türen schalten wie bisher im Spiel; der Zustand
   steht in den Türen der Szene, sonst gilt der Startzustand der Karte. „Auswählen“ wählt eine Öffnung, schiebt sie
   entlang ihrer Wand (auch auf eine andere), ändert Art/Aussehen/Breite/Umdrehen/Startzustand (Eigenschaften), löscht
-  sie; eine gelöschte Wand nimmt ihre Öffnungen mit. Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  sie; eine gelöschte Wand nimmt ihre Öffnungen mit (auch wenn sie über ihre Punkte verschwindet). Eine Wand, die am
+  Anfang weitergezeichnet oder an eine andere gehängt wird, behält bzw. übernimmt deren Öffnungen an ihrer Stelle; eine
+  Öffnung reicht nie um eine Ecke. Eine entdeckte Geheimzone öffnet auch die Geheimtüren dieses Werkzeugs. Öffnungen
+  bleiben beim Laden immer Öffnungen (nie flache Strecken). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
   früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
@@ -451,6 +454,7 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
 - **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
+  Geheimtüren dürfen im Bild nur wie Wand aussehen (ihr Bild verrät sie sonst auf dem TV).
 - ✓ **DC-164 Werkzeugleiste in der Karte** (DM 2026-11-30): eine kleine Leiste unten mittig über der Karte, wie die
   Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
   mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht

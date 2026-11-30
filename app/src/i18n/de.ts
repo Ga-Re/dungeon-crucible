@@ -453,6 +453,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'openings.startOpen': 'Startet offen',
   'openings.freestanding': 'Frei stehend',
   'openings.looks': 'Aussehen',
+  'openings.options': 'Optionen',
   'openings.search': 'Aussehen suchen',
   'openings.noLook': 'Ohne Bild',
   'openings.noLookHint': 'Eine schlichte Öffnung: nur die Lücke (bei einer Tür mit ihrer Linie)',

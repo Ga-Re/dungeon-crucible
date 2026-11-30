@@ -27,12 +27,6 @@ function segmentOfLine(w: WallLine): Segment | null {
   return { id: w.id, kind: 'wall', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
 
-/** A free-standing door, secret door or window without a picture as a segment. */
-function segmentOfOpening(o: Opening): Segment | null {
-  if (o.kind === 'hole' || o.look !== null || !o.from || !o.to || o.wall !== undefined || o.at !== undefined || o.width !== undefined || o.flipped !== undefined) return null;
-  return { id: o.id, kind: o.kind, x1: o.from.x, y1: o.from.y, x2: o.to.x, y2: o.to.y, ...(o.open === undefined ? {} : { open: o.open }) };
-}
-
 /** A cliff of two points without a texture as a segment. */
 function segmentOfPath(p: PathLine): Segment | null {
   const [a, b] = p.points;
@@ -117,11 +111,9 @@ export function mapFromFile(file: MapFile, storeyId?: string): MapSidecar {
     if (s) walls.push(s);
     else aside.walls.push(w);
   }
-  for (const o of storey.openings) {
-    const s = segmentOfOpening(o);
-    if (s) walls.push(s);
-    else aside.openings.push(o);
-  }
+  // Openings always stay aside (DC-149): a flat segment has neither the map's start state nor
+  // the selection's editing, and a free one would turn into a plain line on the next load.
+  aside.openings.push(...storey.openings);
   for (const p of storey.paths) {
     const s = segmentOfPath(p);
     if (s) walls.push(s);

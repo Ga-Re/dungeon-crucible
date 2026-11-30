@@ -108,7 +108,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | WallLine | Opening; start: Point; moved: boolean; dx: number; dy: number }
+  | { kind: 'shape-move'; base: Pattern | WallLine | Opening; start: Point; moved: boolean; dx: number; dy: number; at: Point }
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
@@ -695,17 +695,10 @@ function DmMap() {
           if ((e.ctrlKey || e.metaKey) && (pickWallLine(p, tol) || pickPattern(p))) {
             selectWall(null);
             selectPlacedAsset(null);
-            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0 };
+            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
             return;
           }
-          // An opening (DC-149): over its wall – chosen, and dragged along it.
-          if (pickOpening(p, tol)) {
-            selectWall(null);
-            selectPlacedAsset(null);
-            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0 };
-            return;
-          }
-          // The pattern or wall chosen (DC-150): its points first – grabbed and dragged; on an edge a new one, dragged on.
+          // The pattern or wall chosen (DC-150): its points first – grabbed and dragged.
           const at = shapePointAt(p, tol);
           if (at) {
             selectShapePoint(at);
@@ -713,6 +706,14 @@ function DmMap() {
             drag.current = { kind: 'shape-point', at, ox: q.x - p.x, oy: q.y - p.y, moved: false, to: q };
             return;
           }
+          // An opening (DC-149): over its wall – chosen, and dragged along it (before the chosen wall's edges).
+          if (pickOpening(p, tol)) {
+            selectWall(null);
+            selectPlacedAsset(null);
+            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
+            return;
+          }
+          // On an edge of the pattern or wall chosen: a new point, dragged on.
           const edge = shapeEdgeAt(p, tol);
           if (edge) {
             const added = addShapePoint(edge.at, edge.point);
@@ -757,7 +758,7 @@ function DmMap() {
           // A pattern (DC-150): under the assets and walls, over the areas – chosen, and dragged whole.
           if (pickPattern(p)) {
             selectZone(null);
-            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0 };
+            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
             return;
           }
           clearShapeSelection();
@@ -809,7 +810,7 @@ function DmMap() {
       }
       case 'openings': {
         // Dungeondraft's portals: on a wall by a click; free-standing, dragged from end to end.
-        if (state.openingOptions.freestanding) drag.current = { kind: 'opening-free', a: snapCorner(p), b: snapCorner(p) };
+        if (state.openingOptions.freestanding) drag.current = { kind: 'opening-free', a: e.altKey ? p : snapCorner(p), b: e.altKey ? p : snapCorner(p) };
         else placeOpening(p, HANDLE_PX / view.current.zoom);
         return;
       }
@@ -922,6 +923,7 @@ function DmMap() {
       d.dx = step(p.x - d.start.x, g.cellWidth);
       d.dy = step(p.y - d.start.y, g.cellHeight);
       // An opening on a wall slides along it to the pointer (DC-149).
+      d.at = p;
       if ('look' in d.base) moveOpening(d.base, p, d.dx, d.dy, HANDLE_PX / view.current.zoom);
       else moveSelectedShape(d.base, d.dx, d.dy);
       return;
@@ -993,7 +995,10 @@ function DmMap() {
       if (d.moved) moveShapePoint(d.at, d.to, true);
     } else if (d?.kind === 'shape-move') {
       drag.current = null;
-      if (d.moved) moveSelectedShape(d.base, d.dx, d.dy, true);
+      if (d.moved) {
+        if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true);
+        else moveSelectedShape(d.base, d.dx, d.dy, true);
+      }
     } else if (d?.kind === 'pattern-brush' || d?.kind === 'pattern-drag') drag.current = null;
   };
 
@@ -1025,7 +1030,10 @@ function DmMap() {
     } else if (d.kind === 'shape-point') {
       if (d.moved) moveShapePoint(d.at, d.to, true);
     } else if (d.kind === 'shape-move') {
-      if (d.moved) moveSelectedShape(d.base, d.dx, d.dy, true);
+      if (d.moved) {
+        if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true);
+        else moveSelectedShape(d.base, d.dx, d.dy, true);
+      }
     } else if (d.kind === 'area-drag') {
       drawAreaPart(partFromDrag(d.tool, d.a, d.b, areaGrid(e.altKey)));
     } else if (d.kind === 'area-path') {

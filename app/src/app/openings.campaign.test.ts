@@ -3,15 +3,13 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { state, undo } from './store';
-import { beginShapeEdit, deleteSelectedShape, moveOpening, pickOpening, pickWallLine, selectedOpening, updateSelectedOpening } from './shapeSelection';
-import { addWallPoint, finishWallCommand, setTool, sightWalls, startWallCommand, toggleDoor } from './store';
+import { beginShapeEdit, deleteSelectedShape, moveOpening, pickOpening, pickWallLine, removeShapePoint, selectedOpening, updateSelectedOpening } from './shapeSelection';
+import { addWallPoint, continueWallAt, discoverZone, finishWallCommand, mergeWallAt, setTool, sightWalls, startWallCommand, toggleDoor } from './store';
 import { placeFreeOpening, placeOpening, setOpeningOption } from './openings';
 
 /** The openings tool (DC-149): on walls drawn as lines and free-standing; doors, gaps, editing through the selection. */
 let files: Map<string, string>;
 const MAP = 'library/halle.map.json';
-const STONE = 'pack:Grundset/patterns/floor-stone.webp';
-const WOOD = 'pack:Grundset/patterns/floor-wood.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
@@ -30,11 +28,6 @@ beforeEach(() => {
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
-  state.textures = { ...state.textures, entries: [
-    { ref: STONE, pack: 'Grundset', path: 'patterns/floor-stone.webp', name: 'floor-stone', art: 'patterns' },
-    { ref: WOOD, pack: 'Grundset', path: 'patterns/floor-wood.webp', name: 'floor-wood', art: 'patterns' },
-  ] };
-  state.patternOptions = { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 };
 });
 afterEach(async () => {
   await closeCampaign();
@@ -119,5 +112,78 @@ describe('openings', () => {
     deleteSelectedShape();
     expect(lines()).toHaveLength(0);
     expect(openings()).toHaveLength(0);
+  });
+
+  it('a wall continued from its start keeps its openings where they were', async () => {
+    await openMap();
+    startWallCommand();
+    addWallPoint({ x: 200, y: 300 });
+    addWallPoint({ x: 700, y: 300 });
+    finishWallCommand();
+    placeOpening({ x: 450, y: 300 }, 8);
+    expect(openings()[0]!.at).toBeCloseTo(250, 0);
+    startWallCommand();
+    expect(continueWallAt({ x: 200, y: 300 }, 5)).toBe(true);
+    addWallPoint({ x: 100, y: 300 });
+    finishWallCommand();
+    expect(lines()[0]!.points.map((p) => p.x)).toEqual([100, 200, 700]);
+    expect(openings()[0]!.at).toBeCloseTo(350, 0);
+  });
+
+  it('a wall joined on brings its openings along, re-measured; turned round, a door still opens to the same side', async () => {
+    await openMap();
+    startWallCommand();
+    addWallPoint({ x: 0, y: 300 });
+    addWallPoint({ x: 200, y: 300 });
+    finishWallCommand();
+    const a = lines()[0]!;
+    // Drawn the other way: it is turned round when joined.
+    addWallPoint({ x: 700, y: 300 });
+    addWallPoint({ x: 400, y: 300 });
+    finishWallCommand();
+    setOpeningOption({ kind: 'door', flipped: false });
+    placeOpening({ x: 550, y: 300 }, 8);
+    startWallCommand();
+    expect(continueWallAt({ x: 200, y: 300 }, 5)).toBe(true);
+    expect(mergeWallAt({ x: 400, y: 300 }, 5)).toBe(true);
+    expect(lines()).toHaveLength(1);
+    const o = openings()[0]!;
+    expect(o.wall).toBe(a.id);
+    expect(o.at).toBeCloseTo(550, 0);
+    expect(o.flipped).toBe(true);
+  });
+
+  it('a wall gone by removing its points takes its openings', async () => {
+    await wallAcross();
+    placeOpening({ x: 350, y: 300 }, 8);
+    setTool('select');
+    pickWallLine({ x: 100, y: 300 }, 8);
+    removeShapePoint({ part: 0, ring: 0, index: 0 });
+    expect(lines()).toHaveLength(0);
+    expect(openings()).toHaveLength(0);
+  });
+
+  it('a secret zone discovered opens the secret doors kept aside that touch it', async () => {
+    await wallAcross();
+    setOpeningOption({ kind: 'secret-door', open: false });
+    placeOpening({ x: 350, y: 300 }, 8);
+    const id = openings()[0]!.id;
+    expect(sightWalls(state.scene).find((w) => w.id === id)!.open).toBe(false);
+    state.scene.zones.push({ id: 'z1', name: 'Z', shape: [{ outer: [[300, 300], [400, 300], [400, 400], [300, 400]], holes: [] }], secret: true, color: '#ffffff' });
+    discoverZone('z1');
+    expect(state.scene.openingsOpen[id]).toBe(true);
+    expect(sightWalls(state.scene).find((w) => w.id === id)!.open).toBe(true);
+  });
+
+  it('a kind changed in the Properties: only doors start open; a hole has no picture', async () => {
+    await wallAcross();
+    setOpeningOption({ kind: 'door', open: true });
+    placeOpening({ x: 350, y: 300 }, 8);
+    setTool('select');
+    pickOpening({ x: 350, y: 300 }, 8);
+    updateSelectedOpening({ kind: 'window' });
+    expect(selectedOpening()!.open).toBeUndefined();
+    updateSelectedOpening({ kind: 'hole' });
+    expect(selectedOpening()!.look).toBeNull();
   });
 });

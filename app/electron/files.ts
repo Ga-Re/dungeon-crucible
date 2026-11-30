@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
+/** A library file's sidecar: `<file>.dm.json`. */
+export const SIDECAR_SUFFIX = '.dm.json';
+
 /** Joins `rel` onto `root`, rejecting empty, absolute paths, drive letters and `..`. */
 export function safeJoin(root: string, rel: string): string {
   if (rel.length === 0) throw new Error('Empty path');
@@ -45,10 +48,12 @@ export function uniquePath(dir: string, name: string, exists: (p: string) => boo
 }
 
 /** Writes atomically: temp file next to the target, then rename. */
-export async function writeAtomic(file: string, content: string): Promise<void> {
+export async function writeAtomic(file: string, content: string | Uint8Array): Promise<void> {
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-write`;
-  await fs.promises.writeFile(tmp, content, 'utf8');
+  // A fresh file of our own: a link left at the temporary path is removed, never written through.
+  await fs.promises.rm(tmp, { force: true });
+  await fs.promises.writeFile(tmp, content, { encoding: typeof content === 'string' ? 'utf8' : null, flag: 'wx' });
   await fs.promises.rename(tmp, file);
 }
 

@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { state } from './store';
 import { addVariant, objectOf, refreshVault, removeVariant, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
+import { ASSET_VERSION } from '../core/sidecar';
 
 /** Asset objects with variants in the Vault (E-31, DC-112), on a library kept in memory. */
 let files: Map<string, string>;
 const side = (p: string) => JSON.parse(files.get(p)!);
-const sidecar = (name: string, extra: object = {}) => JSON.stringify({ kind: 'asset', schemaVersion: 3, name, assetKind: 'prop', ...extra });
+const sidecar = (name: string, extra: object = {}) => JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name, assetKind: 'prop', ...extra });
 
 beforeEach(() => {
   files = new Map([
@@ -41,7 +42,7 @@ afterEach(() => {
 });
 
 describe('asset objects', () => {
-  it('a group from before becomes an object file; the catalog shows it once', async () => {
+  it('a variant group becomes an object file; the catalog shows it once', async () => {
     await refreshVault();
     expect(files.has('library/hut.object.json')).toBe(true);
     expect(side('library/hut.object.json')).toMatchObject({ kind: 'object', name: 'Hut', main: 'hut_inside.png', variants: [{ file: 'hut_inside.png' }, { file: 'hut_roof.png' }] });
@@ -81,7 +82,7 @@ describe('asset objects', () => {
     expect(files.has('library/barrel.object.json')).toBe(false);
   });
 
-  it('never writes over an object file it cannot read (e.g. from a newer app): no group migration then', async () => {
+  it('never writes over an object file it cannot read (e.g. from a newer app): no groups turned into objects then', async () => {
     const newer = JSON.stringify({ kind: 'object', schemaVersion: 2, name: 'Hut', future: true });
     files.set('library/hut.object.json', newer);
     await refreshVault();
@@ -92,7 +93,7 @@ describe('asset objects', () => {
     expect(files.get('library/hut.object.json')).toBe(newer);
   });
 
-  it('the migration clears the groups; an object taken apart does not come back after edits', async () => {
+  it('turning groups into objects clears the groups; an object taken apart does not come back after edits', async () => {
     await refreshVault();
     expect(side('library/hut_roof.png.dm.json').group).toBeUndefined();
     await addVariant('library/barrel.png', 'library/barrel_2.png');

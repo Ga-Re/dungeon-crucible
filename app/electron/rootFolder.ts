@@ -3,6 +3,7 @@
  * campaigns.
  *
  *   <root>/library/          maps, assets (incl. audio), creatures – flat, with sidecars `<file>.dm.json`
+ *   <root>/library/packs/    packs in their own order (E-102); packs elsewhere the DM added are only read
  *   <root>/campaigns/<slug>/ one folder per campaign
  *   <root>/.trash/<time>/    deleted files, restorable
  *
@@ -14,8 +15,10 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo } from '../src/platform/desktop-api';
-import { ArchiveError, CAMPAIGN_FILE_NAME, SIDECAR_SUFFIX, campaignSlug, freeName, importArchive, writeArchive } from './archive';
+import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan, PackAddResult } from '../src/platform/desktop-api';
+import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
+import { trashPaths, writeMapData } from './mapData';
+import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
 
@@ -25,9 +28,12 @@ const SETTINGS_FILE = 'settings.json';
 
 export class RootFolder {
   private root: string | null = null;
+  /** Pack folders outside the root the DM added on this device (E-102). */
+  private readonly addedPacks = new PackRegistry(path.join(app.getPath('userData'), 'packs.json'));
 
   /** Reads the saved root (device setting). A root that is gone counts as none. */
   async load(): Promise<void> {
+    await this.addedPacks.load();
     try {
       const s: unknown = JSON.parse(await fs.promises.readFile(this.settingsFile(), 'utf8'));
       const r = (s as { root?: unknown }).root;
@@ -120,22 +126,98 @@ export class RootFolder {
     if (!this.root) return null;
     try {
       const real = await fs.promises.realpath(absPath);
-      return isInside(path.join(this.root, 'library'), real) ? real : null;
+      // The library, and pack folders the DM added (read only, E-102).
+      return isInside(path.join(this.root, 'library'), real) || this.addedPacks.allows(real) ? real : null;
     } catch {
       return null;
     }
   }
 
-  /** Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never overwriting. */
+  /* ---------- Packs (E-102) ---------- */
+
+  /** The packs: folders in `library/packs/` and folders the DM added; each named by its folder (made unique). */
+  async listTexturePacks(): Promise<TexturePack[]> {
+    const out: TexturePack[] = [];
+    const taken = new Set<string>();
+    const named = (dir: string) => {
+      const base = path.basename(dir);
+      let name = base;
+      for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} (${i})`;
+      taken.add(name.toLowerCase());
+      return name;
+    };
+    if (this.root) {
+      const packsDir = path.join(this.root, 'library', 'packs');
+      const entries = await fs.promises.readdir(packsDir, { withFileTypes: true }).catch(() => [] as fs.Dirent[]);
+      for (const e of entries.filter((x) => x.isDirectory() && !x.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name))) {
+        const dir = path.join(packsDir, e.name);
+        out.push({ name: named(dir), dir, external: false, present: true });
+      }
+    }
+    for (const dir of this.addedPacks.list()) out.push({ name: named(dir), dir, external: true, present: await isDir(dir) });
+    return out;
+  }
+
+  /** Scans a pack listed by `listTexturePacks` – no other folder. */
+  async scanTexturePack(dir: string): Promise<TexturePackScan> {
+    const known = (await this.listTexturePacks()).some((p) => p.dir === dir);
+    if (!known) throw new Error('Not a pack');
+    return scanPackFolder(dir);
+  }
+
+  /**
+   * "Paket hinzufügen": a folder picked in the system dialog becomes a pack – unless it is refused
+   * (see `packFolderRefusal`) or a pack of that name is there already (references go by name).
+   */
+  async addTexturePack(win: BrowserWindow): Promise<PackAddResult> {
+    const r = await dialog.showOpenDialog(win, { title: 'Add pack', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return 'cancelled';
+    let real: string;
+    try {
+      real = await fs.promises.realpath(r.filePaths[0]);
+    } catch {
+      return 'cancelled';
+    }
+    const refusal = packFolderRefusal(real, this.root, app.getPath('userData'));
+    if (refusal) return refusal;
+    const name = path.basename(real).toLowerCase();
+    if ((await this.listTexturePacks()).some((p) => p.name.toLowerCase() === name)) return 'nameTaken';
+    return (await this.addedPacks.add(real)) ? 'added' : 'cancelled';
+  }
+
+  async removeTexturePack(dir: string): Promise<void> {
+    await this.addedPacks.remove(dir);
+  }
+
+  /** Writes the starter set's files the pack `Grundset` does not have (E-102); the paths written. */
+  async installStarterPack(files: readonly { path: string; data: Uint8Array }[]): Promise<string[]> {
+    const root = this.requireRoot();
+    const packDir = path.join(root, 'library', 'packs', 'Grundset');
+    await fs.promises.mkdir(packDir, { recursive: true });
+    // Never through a link out of the root folder.
+    if (!isInside(await fs.promises.realpath(root), await fs.promises.realpath(packDir))) throw new Error('Pack folder outside the root');
+    return installStarterFiles(packDir, files);
+  }
+
+  /** Writes a file of a map's data folder (E-102, DC-146): see `mapData.ts`. */
+  async writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void> {
+    return writeMapData(this.requireRoot(), mapFile, name, data);
+  }
+
+  /**
+   * Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never
+   * overwriting – a map file with its data folder (its painted ground, E-102).
+   */
   async trash(rel: string, withSidecar = true): Promise<void> {
     const root = this.requireRoot();
     const src = await this.confined(rel);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const base = path.join(root, '.trash', stamp);
-    const moves: [string, string][] = [[src, rel]];
-    if (withSidecar) moves.push([`${src}${SIDECAR_SUFFIX}`, `${rel}${SIDECAR_SUFFIX}`]);
-    for (const [from, relPath] of moves) {
-      if (!fs.existsSync(from)) continue;
+    for (const relPath of trashPaths(rel, withSidecar)) {
+      // Source and target from the same path; the siblings share the confined file's folder. A link is
+      // moved, not followed.
+      const from = relPath === rel ? src : safeJoin(root, relPath);
+      if (!(await present(from))) continue;
       const dest = safeJoin(base, relPath);
       await fs.promises.mkdir(path.dirname(dest), { recursive: true });
       await fs.promises.rename(from, dest);
@@ -288,6 +370,16 @@ export class RootFolder {
     } catch (e) {
       return { ok: false, error: e instanceof ArchiveError ? e.code : 'failed' };
     }
+  }
+}
+
+/** Whether anything (a file, a folder, a link) is at `p`. */
+async function present(p: string): Promise<boolean> {
+  try {
+    await fs.promises.lstat(p);
+    return true;
+  } catch {
+    return false;
   }
 }
 

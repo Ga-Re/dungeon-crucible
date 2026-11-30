@@ -22,6 +22,13 @@ describe('planExtraction', () => {
     expect([...p.library.values()]).toEqual(['krypta.webp', 'krypta.webp.dm.json']);
   });
 
+  it('takes a map file\'s painted ground (fixed names only) from its data folder', () => {
+    const p = planExtraction([f('campaign/campaign.dm.json'), f('library/turm.map.data/eg.weights.png'), f('library/hall.png.dm.data/og.weights2.png'), f('library/turm.map.data/notes.txt'), f('library/.x.data/eg.weights.png'), f('library/a/b.data/eg.weights.png')]);
+    expect([...p.mapData.values()]).toEqual([{ map: 'turm.map.json', file: 'eg.weights.png' }, { map: 'hall.png.dm.json', file: 'og.weights2.png' }]);
+    // Larger than any weights file may be: left out.
+    expect(planExtraction([f('campaign/campaign.dm.json'), f('library/turm.map.data/eg.weights.png', 200 * 1024 ** 2)]).mapData.size).toBe(0);
+  });
+
   it('reads older archives (campaign at the top or in one folder) as campaign-only', () => {
     expect([...planExtraction([f('campaign.dm.json'), f('maps/a.webp')]).campaign.values()]).toEqual(['campaign.dm.json', 'maps/a.webp']);
     const nested = planExtraction([f('Ashes/campaign.dm.json'), f('Ashes/notes.md')]);
@@ -121,6 +128,74 @@ describe('writeArchive / importArchive', () => {
     expect(JSON.parse(lib('crypt-cellar-2.map.json'))).toMatchObject({ name: 'Cellar', resource: 'library/crypt-2.webp' });
     const scene = JSON.parse(fs.readFileSync(path.join(other, 'campaigns', r.slug, 'scenes/cellar.scene.json'), 'utf8'));
     expect(scene.mapSidecar).toBe('library/crypt-cellar-2.map.json');
+  });
+
+  it('a map\'s painted ground (E-102) comes along and follows its map file; a map the library has keeps its own', async () => {
+    campaign();
+    write('library/crypt.webp.dm.data/eg.weights.png', 'crypt paint');
+    write('library/crypt.webp.dm.data/stray.txt', 'not ours');
+    write('library/turm.map.json', JSON.stringify({ kind: 'map', name: 'Turm' }));
+    write('library/turm.map.data/eg.weights.png', 'tower paint');
+    write('library/turm.map.data/eg.weights2.png', 'tower paint 5-8');
+    write('campaigns/ashes/scenes/turm.scene.json', JSON.stringify({ kind: 'scene', mapSidecar: 'library/turm.map.json' }));
+    const zip = path.join(dir, 'ashes.zip');
+    expect(await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), ['crypt.webp', 'wind.ogg', 'turm.map.json'], zip)).toBe(10);
+    // Another library: a different crypt.webp (renamed on import) and its own tower.
+    const other = path.join(dir, 'other');
+    fs.mkdirSync(path.join(other, 'library/turm.map.data'), { recursive: true });
+    fs.writeFileSync(path.join(other, 'library/crypt.webp'), Buffer.alloc(10, 9));
+    fs.writeFileSync(path.join(other, 'library/turm.map.json'), '{"theirs":true}');
+    fs.writeFileSync(path.join(other, 'library/turm.map.data/eg.weights.png'), 'their paint');
+    await importArchive(zip, other);
+    const lib = (f: string) => fs.readFileSync(path.join(other, 'library', f), 'utf8');
+    expect(lib('crypt-2.webp.dm.data/eg.weights.png')).toBe('crypt paint');
+    expect(fs.readdirSync(path.join(other, 'library/crypt-2.webp.dm.data'))).toEqual(['eg.weights.png']);
+    expect(lib('turm.map.data/eg.weights.png')).toBe('their paint');
+    expect(lib('turm-2.map.data/eg.weights.png')).toBe('tower paint');
+    expect(lib('turm-2.map.data/eg.weights2.png')).toBe('tower paint 5-8');
+  });
+
+  it('a data folder left without its map is never mixed in: a copy takes a free name, a picture keeps the folder there', async () => {
+    campaign();
+    write('library/crypt.webp.dm.data/eg.weights.png', 'crypt paint');
+    write('library/turm.map.json', JSON.stringify({ kind: 'map', name: 'Turm' }));
+    write('library/turm.map.data/eg.weights.png', 'tower paint');
+    write('campaigns/ashes/scenes/turm.scene.json', JSON.stringify({ kind: 'scene', mapSidecar: 'library/turm.map.json' }));
+    const zip = path.join(dir, 'ashes.zip');
+    await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), ['crypt.webp', 'turm.map.json'], zip);
+    // Another library: only data folders left behind (their maps deleted outside the app).
+    const other = path.join(dir, 'other');
+    fs.mkdirSync(path.join(other, 'library/turm.map.data'), { recursive: true });
+    fs.mkdirSync(path.join(other, 'library/crypt.webp.dm.data'), { recursive: true });
+    fs.writeFileSync(path.join(other, 'library/turm.map.data/eg.weights2.png'), 'stray');
+    fs.writeFileSync(path.join(other, 'library/crypt.webp.dm.data/eg.weights2.png'), 'stray');
+    const r = await importArchive(zip, other);
+    const lib = (f: string) => fs.readFileSync(path.join(other, 'library', f), 'utf8');
+    expect(fs.existsSync(path.join(other, 'library/turm.map.json'))).toBe(false);
+    expect(lib('turm-2.map.data/eg.weights.png')).toBe('tower paint');
+    expect(fs.readdirSync(path.join(other, 'library/turm.map.data'))).toEqual(['eg.weights2.png']);
+    expect(fs.readdirSync(path.join(other, 'library/crypt.webp.dm.data'))).toEqual(['eg.weights2.png']);
+    const scene = JSON.parse(fs.readFileSync(path.join(other, 'campaigns', r.slug, 'scenes/turm.scene.json'), 'utf8'));
+    expect(scene.mapSidecar).toBe('library/turm-2.map.json');
+  });
+
+  it('the same map file painted differently is another map: it comes in renamed, the library keeps its own', async () => {
+    campaign();
+    write('library/turm.map.json', JSON.stringify({ kind: 'map', name: 'Turm' }));
+    write('library/turm.map.data/eg.weights.png', 'new paint');
+    write('campaigns/ashes/scenes/turm.scene.json', JSON.stringify({ kind: 'scene', mapSidecar: 'library/turm.map.json' }));
+    const zip = path.join(dir, 'ashes.zip');
+    await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), ['turm.map.json'], zip);
+    // Into the same root: identical, reused.
+    expect((await importArchive(zip, root)).library).toMatchObject({ reused: 1, renamed: 0 });
+    // A library with the same map file but older paint.
+    const other = path.join(dir, 'other');
+    fs.mkdirSync(path.join(other, 'library/turm.map.data'), { recursive: true });
+    fs.writeFileSync(path.join(other, 'library/turm.map.json'), JSON.stringify({ kind: 'map', name: 'Turm' }));
+    fs.writeFileSync(path.join(other, 'library/turm.map.data/eg.weights.png'), 'old paint');
+    expect((await importArchive(zip, other)).library).toMatchObject({ renamed: 1 });
+    expect(fs.readFileSync(path.join(other, 'library/turm.map.data/eg.weights.png'), 'utf8')).toBe('old paint');
+    expect(fs.readFileSync(path.join(other, 'library/turm-2.map.data/eg.weights.png'), 'utf8')).toBe('new paint');
   });
 
   it('campaign-only export leaves the library out; older archives still import', async () => {

@@ -235,7 +235,8 @@ function MapProperties() {
   const { t } = useI18n();
   const map = useStore((s) => s.scene.map);
   const selZone = useStore((s) => s.selectedZoneId);
-  const file = useStore((s) => s.mapFileName);
+  // A map built without a picture (DC-163): its map file.
+  const file = useStore((s) => s.mapFileName || s.mapFile);
   const ambient = useStore((s) => s.scene.ambient);
   const selLight = useStore((s) => s.selectedLightId);
   const light = useStore((s) => s.scene.lights.find((l) => l.id === selLight));

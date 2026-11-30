@@ -9,11 +9,11 @@ import { Icon } from '../ui/Icon';
 import { mapCommands } from '../panels/MapView';
 import { MonitorMenu } from '../panels/panels';
 import { PANEL_TITLES, WORKSPACES, WORKSPACE_ORDER, layoutDef, layoutName, layoutOf, type LayoutId, type PanelId, type RibbonButton } from './workspaces';
-import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, dock, focusPanel, layoutPanels, offerPanel, removeLegacyLayouts } from './docking';
+import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, dock, focusPanel, layoutPanels, offerPanel, openToolPanel, removeLegacyLayouts } from './docking';
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -23,6 +23,7 @@ import { ResetSceneDialog } from './ResetSceneDialog';
 import { MapSettingsDialog } from './MapSettingsDialog';
 import { ExportDialog } from './ExportDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { loadTextureLibrary } from './textureLibrary';
 import { CheckSquarePanel } from './CheckSquarePanel';
 import { StartScreen } from './StartScreen';
 import { isDesktop } from '../platform/bridge';
@@ -33,6 +34,16 @@ import { RescueDialog } from './RescueDialog';
 
 export function App() {
   const ws = useStore((s) => s.ws);
+  const rootDir = useStore((s) => s.root?.root ?? null);
+  // A root folder there (first start, or another chosen): the starter set into it, then the packs (E-102).
+  useEffect(() => {
+    if (rootDir) void loadTextureLibrary();
+  }, [rootDir]);
+  // A command started in the Map Forge (ribbon, shortcut, double click) opens its tool's panel (E-102).
+  const command = useStore((s) => (s.ws !== 'forge' ? null : s.wallCommand ? 'toolWalls' : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
+  useEffect(() => {
+    if (command) openToolPanel(command);
+  }, [command]);
   // The Map Forge's library and its editor have layouts of their own (E-101); one canvas, kept.
   const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
   const home = useStore((s) => s.home);
@@ -155,7 +166,7 @@ function Ribbon() {
   const { t } = useI18n();
   const ws = useStore((s) => s.ws);
   const tool = useStore((s) => s.tool);
-  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath, selectionShape: s.selectionCommand?.shape ?? null }));
+  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath }));
   const [resetting, setResetting] = useState(false);
   const mapSettings = useStore((s) => s.mapSettingsOpen);
   const [tab, setTab] = useState(0);
@@ -178,16 +189,14 @@ function Ribbon() {
     if (b.id === 'fog:dmHide') return flags.dmFogHidden;
     if (b.id === 'toggle:editStart') return flags.editStart;
     if (b.id === 'scene:toTv') return flags.onTv;
-    if (b.id === 'area:create') return tool === 'area';
-    if (b.id === 'walls:draw') return tool === 'wall';
-    if (b.id === 'selection:rect') return tool === 'selection' && flags.selectionShape === 'rect';
-    if (b.id === 'selection:lasso') return tool === 'selection' && flags.selectionShape === 'lasso';
     if (b.id === 'edit:paste') return tool === 'paste';
     if (b.id === 'grid:calibrate') return tool === 'calibrate';
     return false;
   };
 
   const run = (b: RibbonButton, el: HTMLElement) => {
+    // In the Map Forge a tool's panel opens on the right (E-102).
+    if (b.panel && state.ws === 'forge') openToolPanel(b.panel);
     if (b.tool) return setTool(b.tool);
     switch (b.id) {
       case 'toggle:snap': return toggle('snap');
@@ -199,7 +208,6 @@ function Ribbon() {
       case 'scene:toTv': return void (state.scenePath && putOnTv(state.scenePath));
       case 'party:place': return placeParty();
       case 'map:settings': return openMapSettings();
-      case 'area:create': return startAreaCommand();
       case 'fit': return mapCommands.fit();
       case 'fog:hideAll': return fogAll(false);
       case 'fog:dmHide': return toggleDmFog();
@@ -210,9 +218,6 @@ function Ribbon() {
       case 'panel:mapSound': return focusPanel('mapSound', currentLayout());
       case 'audio:stop': return stopAll();
       case 'fog:revealAll': return fogAll(true);
-      case 'walls:draw': return startWallCommand();
-      case 'selection:rect': return startSelectionCommand('rect');
-      case 'selection:lasso': return startSelectionCommand('lasso');
       case 'edit:copy': return void copySelection();
       case 'edit:cut': return void cutSelection();
       case 'edit:paste': return void startPasteCommand();
@@ -227,6 +232,7 @@ function Ribbon() {
       // The table's calibration is a device setting now (E-101).
       case 'panel:table': return openSettings('table');
       case 'panel:encounter': return focusPanel('encounter', currentLayout());
+      case 'panel:assets': return;
       case 'map:import':
         void importMapIntoCampaign().then((handled) => { if (!handled) fileRef.current?.click(); });
         return;
@@ -263,7 +269,7 @@ function Ribbon() {
           <div key={g.label} className="r-group">
             <div className="tools">
               {g.buttons.map((b) => (
-                <button key={b.id} className={`tool ${isActive(b) ? (b.tool ? 'on' : 'active') : ''}`} title={t(b.label)} onClick={(e) => run(b, e.currentTarget)}>
+                <button key={b.id} className={`tool ${isActive(b) ? (b.tool ? 'on' : 'active') : ''}`} disabled={!!b.soon} title={b.soon ? t('tool.soon', { tool: t(b.label), n: b.soon }) : t(b.label)} onClick={(e) => run(b, e.currentTarget)}>
                   <Icon name={b.icon} /><span>{t(b.label)}</span>
                 </button>
               ))}

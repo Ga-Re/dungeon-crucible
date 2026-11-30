@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readDocument } from './documents';
 import { DEFAULT_GRID } from './grid';
 import { commitStart, elementsFromSidecar, mapSidecarFromScene, resetElement, resetToStart, sceneChanges, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, withoutOrphans } from './persistence';
 import { MAP_VERSION, SceneOverrideSchema, SCENE_VERSION, type MapSidecar, type SceneOverride } from './sidecar';
@@ -23,29 +22,6 @@ const map: MapSidecar = {
 function sceneDoc(extra: Partial<SceneOverride> = {}): SceneOverride {
   return SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/hall.dm.json', fog: { revealed: [], remembered: [] }, ...extra });
 }
-
-describe('scene files version 4', () => {
-  it('moves { hidden: true } overrides into the hidden lists of play state and start', () => {
-    const v3 = {
-      kind: 'scene', schemaVersion: 3, name: 'S', mapSidecar: 'library/hall.dm.json', fog: { revealed: [], remembered: [] },
-      overrides: { w1: { hidden: true }, l1: { dimFt: 30 } },
-      start: { fog: { revealed: [], remembered: [] } },
-    };
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify(v3));
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.schemaVersion).toBe(SCENE_VERSION);
-    expect(r.value.overrides).toEqual({ l1: { dimFt: 30 } });
-    expect(r.value.hidden).toEqual(['w1']);
-    expect(r.value.start!.hidden).toEqual(['w1']);
-  });
-
-  it('a version 3 scene without a start block gets the list in its play state only', () => {
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify({ kind: 'scene', schemaVersion: 3, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, overrides: { d1: { hidden: true } } }));
-    expect(r.ok && r.value.hidden).toEqual(['d1']);
-    expect(r.ok && r.value.start).toBeUndefined();
-  });
-});
 
 describe('hidden elements in a view', () => {
   it('are kept apart from the shown ones: vision, light and the TV never see them', () => {

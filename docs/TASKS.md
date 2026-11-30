@@ -153,7 +153,8 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 
 | Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
 |---|---|---|---|
-| E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) aus **Packs unter `library/packs/<Pack>/`**, die ihre Originalordnung behalten (Nachtrag DM 2026-11-30); die Art eines Bildes kommt aus `pack.json` (Regeln je Ordner, z. B. fertig für Forgotten Adventures), sonst aus englischen Art-Ordnern (`terrain`, `patterns`, `walls`, `openings`, `paths`, `materials`), sonst ist es ein Asset; je Bild änderbar; WebP vor PNG/JPG; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); **Grundset** sind die eigenen, abgenommenen Texturen der alten Kartenschmiede (Archiv), gemalte neue kommen später; Dateien, Format und Migration: `docs/KARTENEDITOR-DATEIEN.md` (vom DM freigegeben); die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
+| E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) aus **Packs unter `library/packs/<Pack>/`**, die ihre Originalordnung behalten (Nachtrag DM 2026-11-30); die Art eines Bildes kommt aus `pack.json` (Regeln je Ordner, z. B. fertig für Forgotten Adventures), sonst aus englischen Art-Ordnern (`terrain`, `patterns`, `walls`, `openings`, `paths`, `materials`), sonst ist es ein Asset; je Bild änderbar; WebP vor PNG/JPG; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); **Grundset** sind die eigenen, abgenommenen Texturen der alten Kartenschmiede (Archiv), gemalte neue kommen später; Nachtrag DM 2026-11-30: die App legt das Grundset beim ersten Start als normales Pack `library/packs/Grundset/` an (verwaltbar wie jedes Pack; neuere App-Versionen ergänzen nur neue Dateien, Geändertes und Gelöschtes bleibt); Nachtrag DM 2026-11-30: Packs dürfen auch **außerhalb des Wurzelordners** liegen – ein Button **„Paket hinzufügen“** wählt den Paketordner (je Gerät gemerkt, nur gelesen, nie beschrieben); Karten verweisen auf Pack-Texturen mit **`pack:<Packname>/<Pfad>`** (fehlt das Pack auf einem Gerät: Platzhalter und Hinweis; der Kampagnen-Export nimmt die benutzten Texturen mit); die Einstellungen eines Packs liegen im Wurzelordner unter `library/packs/<Packname>.pack.json`; Dateien, Format und Migration: `docs/KARTENEDITOR-DATEIEN.md` (vom DM freigegeben); die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
+| E-103 | Keine Altstände bis zur ersten Version | DM 2026-11-30: Solange die App in Entwicklung ist, wird alles so behandelt, **als gäbe es keine alten Stände**: Dateien einer **älteren Version werden nicht gelesen**, Formatwechsel bekommen **keinen Migrationscode** (die Version steigt nur), und es gibt **keine Sonderlogik für frühere Entwicklungsstände** (z. B. Elemente auf Ebenen oder Stockwerken der alten Kartenschmiede). Testkampagnen werden bei Bedarf neu angelegt. Bleiben: Dateien einer **neueren** Version werden nie überschrieben, unbekannte Felder bleiben erhalten. Eine Datei älterer Version, an deren Stelle die App eine neue anlegt (z. B. die Kartendatei eines Bildes), wandert vorher in den Papierkorb des Wurzelordners. | Ändert die Dateiregel in `CLAUDE.md` bis zur ersten Version; hebt den E-99-Nachtrag zu beiseitegelegten Elementen und die Migrationen auf. |
 
 ---
 
@@ -338,15 +339,58 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 
 **Stufe 1**
 
-- **DC-143 Datenmodell und Migration** (E-102): Kartendatei mit Stockwerken (zunächst eins), Untergrund-Slots, Muster,
-  Wände, Öffnungen, Objekte je Stockwerk; bisherige Karten werden zu „Erdgeschoss“ mit ihrem Bild als Untergrund,
-  Wände/Türen/Licht/Bereiche/Assets wandern mit; Nebel und TV kennen das Stockwerk.
-- **DC-144 Texturbibliothek und Packs** (E-102): Packs unter `library/packs/<Pack>/` in Originalordnung, `pack.json`
-  (Regeln, Herkunft, Art je Bild), fertige Regeln für Forgotten Adventures, WebP vor PNG; Index für große Packs;
-  die Vault-Art „Textur“ erscheint als Muster.
-- **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Terrain · Objekte · Nebel, je Werkzeug ein Panel
-  rechts mit Optionen und Musterauswahl (Suche, Pack-Filter); Eigenschaften- und Ebenen-Panel.
-- **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
+- ✓ **DC-162 Altstände entfernen** (E-103): alle Migrationen (Karte, Szene, Asset), ausgemusterte Felder und die
+  Sonderlogik für frühere Entwicklungsstände (Elemente und Figuren auf Ebenen oder Stockwerken der alten
+  Kartenschmiede) aus Code und Tests entfernt; Dateien älterer Version werden nicht gelesen (Grund „older“, Hinweis im
+  Protokoll); die Kartendatei eines Bildes in älterer Version zählt im Katalog als nicht vorhanden und wandert beim
+  Neuanlegen in den Papierkorb. Zustände nicht gezeigter Elemente bleiben nur noch für das Beiseitegelegte aus E-102
+  erhalten.
+- ✓ **DC-143 Datenmodell und Migration** (E-102): Kartendatei Version 19 mit Stockwerken (Untergrund, Muster,
+  Wände als Linienzüge, Öffnungen, Pfade, Bereiche, Licht, Klänge, Assets, Startnebel je Stockwerk), Szene Version 16
+  (Nebel, Startnebel und eigene Elemente je Stockwerk, `tvStorey`, Stockwerk je Figur); die zuerst gebaute
+  Migration (an der Testkarte in der App geprüft) entfiel mit E-103 (DC-162). Die App arbeitet weiter auf der flachen Form
+  des gezeigten Stockwerks; was die alten Werkzeuge nicht können, liegt beiseite und geht unverändert zurück (auch
+  beim Duplizieren, dort mit neuen Ids). Frei stehende Öffnungen speichern ihre Endpunkte; Wände in `overrides` und
+  `added` einer Szene bleiben bis DC-148 Strecken. Stockwerk wählen (TV, Nebel je Stockwerk) kommt mit DC-160.
+- ◐ **DC-144 Texturbibliothek und Packs** (E-102): Packs in `library/packs/<Pack>/` und per „Paket hinzufügen“ angemeldete
+  Ordner außerhalb (je Gerät in `packs.json` im Datenordner der App, nur gelesen; Asset-Protokoll und Scan prüfen
+  den echten Pfad, Verweise nach außen zählen nicht); Art je Bild aus `library/packs/<Pack>.pack.json` (Einzelbild,
+  Regeln, Art-Ordner, sonst Asset), fertige Regeln für Forgotten Adventures, WebP vor PNG/JPG; Verweise
+  `pack:<Pack>/<Pfad>`; das Grundset wird beim ersten Start als Pack angelegt (nie überschreibend, Gelöschtes kommt
+  nicht wieder, neuere Versionen ergänzen); Panel „Texturen“ in der Kartenschmiede (Pakete, Suche, Art-Filter,
+  Kacheln, Rechtsklick „Art ändern“). Nach dem Review: angemeldete Ordner liefern nur Bilder und Videos aus;
+  Laufwerkswurzeln, Ordner mit dem Wurzelordner oder den App-Daten, Ordner im Wurzelordner, ungeeignete und doppelte
+  Paketnamen werden mit Begründung abgelehnt; Grundset-Dateien atomar. Offen: ein Index für große Packs (heute wird
+  bei jedem Start neu gelesen), Vorschaubilder (heute die Bilder selbst, höchstens 240 auf einmal), die Vault-Art
+  „Textur“ als Muster zeigen, die übrigen Bilder eines Packs als Assets im Vault.
+- ◐ **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Objekte · Nebel; je Werkzeug ein Panel
+  rechts (Auswählen, Wände, Bereiche, Licht, Raster einmessen, Assets, Texturen, Nebel) – ein Ribbon-Knopf oder ein
+  laufender Befehl öffnet sein Panel und klappt die anderen Werkzeug-Panels zu; die Befehle (Wand zeichnen, Bereich,
+  Einfügen, Einmessen, Platzieren) stehen im Panel statt über der Karte (im Spiel bleibt Platzieren über der Karte);
+  Browser und Eigenschaften links. Nachtrag DM 2026-11-30: alle geplanten Werkzeuge stehen im Ribbon (Karte:
+  Generator; Design: Auswählen, Wände, Öffnungen, Muster, Gebäude, Höhle, Dach; Terrain: Untergrund, Wasser, Pfade,
+  Material; Objekte: Assets, Streuen, Licht, Bereiche, Klänge), noch nicht gebaute ausgegraut mit ihrer Stufe; ein
+  Werkzeug wählen macht es sofort aktiv, seine Optionen stehen immer im Panel (eine Änderung aktiviert das Werkzeug),
+  nach OK bleibt es aktiv (Wände, Bereiche), Abbrechen verwirft nur die laufende Zeichnung, ein Werkzeugwechsel
+  übernimmt schon gezeichnete Wände. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je
+  Werkzeug mit den neuen Werkzeugen.
+- ◐ **DC-146 Untergrund-Pinsel** (E-102): wie Dungeondrafts Terrain Brush – Panel „Untergrund“ (Ribbon TERRAIN):
+  4 Slots bis 8 („Slots erweitern“), gewählter Slot hervorgehoben, Textur je Slot über die Rastertaste aus den
+  Untergrund-Texturen der Bibliothek; Halten malt, je länger, desto mehr, Texturen ersetzen einander; Größe
+  (Regler, `[` `]`, Shift+Rad – das Rad allein zoomt wie überall), Intensität, „Weiches Überblenden“ (aus:
+  organisch, helle Teile einer Textur setzen sich zuerst durch); Biome (Gemäßigt, Wüste, Sumpf, Winter, Dungeon)
+  setzen die ersten vier Slots; „Füllen“; Alt radiert nur bei Bildkarten (DM 2026-11-30). Eine Karte ohne Slots
+  bietet die vier gemäßigten Slots an und behält sie beim ersten Malen. Slots und Überblenden stehen im Stockwerk
+  der Kartendatei, die Gewichte als PNG in `<karte>.data/` (eigener PNG-Codec ohne Abhängigkeit, schmaler
+  IPC-Kanal `map:writeData`: nur Kartendateien direkt in der Bibliothek, feste Namen, Größengrenze, Ordner
+  wirklich in der Bibliothek, atomar – DM 2026-11-30). Ein Strich, ein Slot-Wechsel, ein Biom und „Füllen“ sind je
+  ein Undo-Schritt. Die Ebene liegt über dem Kartenbild, unter Raster, Assets, Licht und Nebel – nur im DM-Fenster.
+  Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export nehmen den `.data`-Ordner einer Karte mit, der
+  Import legt ihn zur Kartendatei (umbenannt mit ihr; behält die Bibliothek ihre eigene Karte, bleibt deren
+  Gemaltes; gleich ist eine Karte nur mit gleichem Gemaltem, sonst kommt sie umbenannt; ein zurückgebliebener
+  `.data`-Ordner ohne Karte wird nie vermischt) – DM 2026-11-30. Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152);
+  Undo kopiert die Gewichte je Strich ganz und das Malen lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr
+  großen Karten speicher- und zeithungrig – später nur den geänderten Ausschnitt).
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
   Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
 - **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
@@ -358,8 +402,23 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
 - **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
-- **DC-153 Grundset** (E-102): die 399 eigenen Texturen aus `archive/kartenschmiede-v1` nach Art einsortieren
-  (`app/public/textures/<art>/`, Biom-Sets aus den Bodenklassen); neue gemalte Texturen später (Higgsfield-Guthaben).
+- ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): im Katalog unter „Neue Karte → Leere Karte“ eine Karte ohne
+  Kartenbild anlegen, wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
+  Biom für den Untergrund. Es entsteht `library/<name>.map.json` ohne `ground.media`, mit den vier Slots des Bioms;
+  ohne Gewichte-Datei füllt der erste Slot den Boden (nichts geschrieben, bis gemalt wird). Der Katalog zeigt sie
+  ohne „Kopie“, mit Untergrund-Symbol; sie öffnet sich nach dem Anlegen sofort (wie jede neue Karte aus „Neue Karte“:
+  aus Datei, aus bestehender Karte – DM 2026-11-30); Szenen lassen sich darauf anlegen; „Duplizieren → nur die Karte“ behält
+  ihre Slots. Ein Name, dessen Karte im Papierkorb liegt, aber ihren `.data`-Ordner zurückließ, wird nicht neu
+  vergeben (sonst erbte die neue Karte das alte Gemalte). Offen: der TV zeigt eine solche Karte erst
+  mit dem Kartenbild beim Speichern (DC-152), bis dahin nur Nebel und Figuren; das Katalog-Vorschaubild ebenfalls
+  mit DC-152. Mit behoben: aus dem Katalog geöffnet wurde eine Karte mit der Größe des Katalog-Layouts eingepasst
+  und ragte unten aus der Ansicht; ändert sich die Ansicht kurz nach dem Einpassen, wird jetzt nachgepasst.
+- ✓ **DC-153 Grundset** (E-102): 198 eigene Texturen aus `archive/kartenschmiede-v1` nach Art in
+  `app/src/textures/<art>/` (Untergrund mit Biom-Sets, Muster, Wände, Öffnungen, Pfade, Materialien; die 156
+  Klippen-Bänder bleiben im Archiv, DM 2026-11-30), Herkunft im README, Liste `builtin:textures/<art>/<name>` mit Varianten. Wasser wie Dungeondraft über
+  Farben (DM 2026-11-30): Fluss, Tiefwasser und Eis sind Muster, Uferränder Materialien, Schaum ein Asset. Die 45
+  Objekte des Archivs (Streu-Objekte, Säulen, Turm, Schaum) kommen mit den eingebauten Assets des Vaults (DC-151);
+  neue gemalte Texturen später.
 
 **Stufe 2**
 

@@ -35,13 +35,8 @@ export const GridSchema = z.object({
   feetPerCell: z.number().positive(),
 });
 
-/** Map elements as built in the Map Forge (`open` of doors is scene state, kept only for old files). */
-/**
- * The layer (E-28) or storey (E-40) of an element or figure in a file from before E-99. Both are
- * gone: such elements are kept aside – never shown, never on the TV – and written back unchanged.
- */
-const legacyRef = z.string().optional();
-export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional(), layer: legacyRef, storey: legacyRef });
+/** A wall, door, secret door, window or cliff as a segment – the flat form of the shown storey (E-102); `open` is a door's state there. */
+export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional() });
 /** An area (DC-013): polygons with holes in map pixels, possibly several parts; secret or not. */
 export const mapAreaSchema = z.object({
   id,
@@ -50,10 +45,8 @@ export const mapAreaSchema = z.object({
   secret: z.boolean().default(false),
   color,
   biome: biome.optional(),
-  layer: legacyRef,
-  storey: legacyRef,
 });
-export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, layer: legacyRef, storey: legacyRef });
+export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color });
 
 /** A sound: a library audio file (relative to the root folder) or a built-in one (`builtin:<key>`). */
 const soundRef = z.string().min(1);
@@ -61,7 +54,7 @@ const soundRef = z.string().min(1);
  * A sound source on the map (E-37, DC-104): heard within `radiusFt` of a player character,
  * quieter towards the edge when `fade`. Plays only in the Orchestrator, never on the TV.
  */
-export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true), layer: legacyRef, storey: legacyRef });
+export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true) });
 /** How the TV changes to a scene on this map (DC-105, E-38): fade, through black or a hard cut, and how long. */
 export const transitionSchema = z.object({ kind: z.enum(['fade', 'black', 'cut']), seconds: z.number().min(0).max(10) });
 /** A map's sound everywhere (E-37): wind, a snowstorm. */
@@ -70,9 +63,9 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
 /** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94). */
-export const MAP_VERSION = 18;
+export const MAP_VERSION = 19;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
-export const SCENE_VERSION = 15;
+export const SCENE_VERSION = 16;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -91,7 +84,7 @@ export type InteriorTrigger = z.infer<typeof interiorTriggerSchema>;
  * An asset placed on a map or in a scene (DC-041, DC-110): its file, centre, turn and scale; a
  * house may trigger its interior differently from its asset (E-29).
  */
-export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional(), layer: legacyRef, storey: legacyRef });
+export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
 
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
@@ -130,7 +123,111 @@ export const MapSidecarSchema = z.object({
   ambient: z.enum(['dark', 'lit']).default('dark'),
   assets: z.array(placementSchema).default([]),
 });
-export type MapSidecar = z.infer<typeof MapSidecarSchema>;
+/**
+ * A map as the app works with it: the storey shown, flat (walls as segments, its picture as
+ * `resource`), as up to version 18. `aside` holds what the flat form cannot show – the other
+ * storeys and what the tools cannot edit yet – so it goes back to the file as it was read
+ * (`core/storeys.ts`).
+ */
+export type MapSidecar = z.infer<typeof MapSidecarSchema> & { aside?: MapAside };
+
+/* ---------- The map file, version 19 (E-102, docs/KARTENEDITOR-DATEIEN.md) ---------- */
+
+const pointSchema = z.object({ x: z.number(), y: z.number() });
+/** A point of a line; `bend` bows the segment to the next point (Shift while drawing). */
+const linePointSchema = pointSchema.extend({ bend: z.number().optional() });
+
+/** A wall: a line of points; `style` null is a sight line without a picture. */
+export const wallLineSchema = z.object({
+  id,
+  style: z.string().min(1).nullable().default(null),
+  thickness: z.number().positive().optional(),
+  color: color.optional(),
+  shadow: z.boolean().optional(),
+  rounded: z.boolean().optional(),
+  order: z.enum(['over', 'under']).optional(),
+  sight: z.enum(['block', 'none']).default('block'),
+  closed: z.boolean().optional(),
+  points: z.array(linePointSchema).min(2),
+});
+export type WallLine = z.infer<typeof wallLineSchema>;
+
+/** A door, window, secret door or hole: in a wall (`wall`, `at` px from its start) or free-standing (`from`–`to`). */
+export const openingSchema = z.object({
+  id,
+  kind: z.enum(['door', 'window', 'secret-door', 'hole']),
+  look: z.string().min(1).nullable().default(null),
+  wall: id.optional(),
+  at: z.number().min(0).optional(),
+  width: z.number().positive().optional(),
+  from: pointSchema.optional(),
+  to: pointSchema.optional(),
+  flipped: z.boolean().optional(),
+  open: z.boolean().optional(),
+});
+export type Opening = z.infer<typeof openingSchema>;
+
+/** A path or a cliff (its upper side left of the drawing direction). */
+export const pathLineSchema = z.object({
+  id,
+  kind: z.enum(['path', 'cliff']),
+  texture: z.string().min(1).nullable().default(null),
+  points: z.array(linePointSchema).min(2),
+  width: z.number().positive().optional(),
+});
+export type PathLine = z.infer<typeof pathLineSchema>;
+
+/** A pattern area: polygons (with holes) filled with a tiling texture. */
+export const patternSchema = z.object({
+  id,
+  texture: z.string().min(1),
+  drawLayer: z.number().int().default(100),
+  shape: z.array(polygonSchema).min(1),
+  rotation: z.number().default(0),
+  color: color.optional(),
+  opacity: z.number().min(0).max(1).default(1),
+  outline: z.boolean().default(false),
+  softEdge: z.number().min(0).default(0),
+});
+
+/** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
+export const groundSchema = z.object({
+  media: z.object({ resource: z.string().min(1), isVideo: z.boolean().default(false) }).optional(),
+  slots: z.array(z.string().min(1)).max(8).default([]),
+  blend: z.enum(['organic', 'smooth']).default('organic'),
+});
+
+export const storeySchema = z.object({
+  id,
+  name: z.string().min(1),
+  ground: groundSchema.default({ slots: [], blend: 'organic' }),
+  patterns: z.array(patternSchema).default([]),
+  walls: z.array(wallLineSchema).default([]),
+  openings: z.array(openingSchema).default([]),
+  paths: z.array(pathLineSchema).default([]),
+  zones: MapSidecarSchema.shape.zones,
+  pois: MapSidecarSchema.shape.pois,
+  lights: MapSidecarSchema.shape.lights,
+  sounds: MapSidecarSchema.shape.sounds,
+  assets: MapSidecarSchema.shape.assets,
+  startFog: levelFogSchema.optional(),
+});
+export type Storey = z.infer<typeof storeySchema>;
+
+/** The map file: map-wide values (name, size, grid …) and its storeys. */
+export const MapFileSchema = MapSidecarSchema.omit({ resource: true, isVideo: true, walls: true, zones: true, pois: true, lights: true, sounds: true, assets: true, startFog: true }).extend({
+  storeys: z.array(storeySchema).min(1),
+});
+export type MapFile = z.infer<typeof MapFileSchema>;
+
+/** What the flat map keeps of its file: every storey (the shown one without the lists the flat form holds) and what the tools cannot show. */
+export interface MapAside {
+  readonly storey: string;
+  readonly storeys: readonly Storey[];
+  readonly walls: readonly WallLine[];
+  readonly openings: readonly Opening[];
+  readonly paths: readonly PathLine[];
+}
 
 /** What an asset is (E-27): the app treats each kind differently (editor, placing, TV). */
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
@@ -282,7 +379,8 @@ export function creatureIdFromName(name: string): string {
 
 const tokenSchema = z.object({
   id,
-  storey: legacyRef,
+  /** The storey the figure stands on (E-102); written by the file, none in the flat form. */
+  storey: z.string().optional(),
   name: z.string(),
   label: z.string().max(4),
   kind: z.enum(['pc', 'npc', 'monster']),
@@ -357,7 +455,36 @@ export const SceneOverrideSchema = z.object({
   /** Walls, areas, lights and sound sources that exist only in this scene (E-24; sounds E-37, version 11). */
   added: z.object({ walls: z.array(mapWallSchema).default([]), zones: z.array(mapAreaSchema).default([]), lights: z.array(mapLightSchema).default([]), sounds: z.array(mapSoundSchema).default([]) }).default({ walls: [], zones: [], lights: [], sounds: [] }),
 });
-export type SceneOverride = z.infer<typeof SceneOverrideSchema>;
+/**
+ * A scene as the app works with it: the state of the storey shown, flat (its fog as `fog`), as up to
+ * version 15. `aside` holds the other storeys' fog, figures and own elements (`core/storeys.ts`).
+ */
+export type SceneOverride = z.infer<typeof SceneOverrideSchema> & { aside?: SceneAside };
+
+const sceneAddedSchema = z.object({ walls: z.array(mapWallSchema).default([]), zones: z.array(mapAreaSchema).default([]), lights: z.array(mapLightSchema).default([]), sounds: z.array(mapSoundSchema).default([]) });
+
+/**
+ * The scene file, version 16 (E-102): fog, start fog and own elements per storey, the storey on the
+ * TV, figures with their storey. Changes of map walls stay segments until the new wall tool (DC-148).
+ */
+export const SceneFileSchema = SceneOverrideSchema.omit({ fog: true, start: true, added: true }).extend({
+  fogs: z.record(z.string(), levelFogSchema).default({}),
+  tvStorey: id.optional(),
+  start: SceneOverrideSchema.shape.start.unwrap().omit({ fog: true }).extend({ fogs: z.record(z.string(), levelFogSchema).default({}) }).optional(),
+  added: z.record(z.string(), sceneAddedSchema).default({}),
+});
+export type SceneFile = z.infer<typeof SceneFileSchema>;
+
+export interface SceneAside {
+  readonly storey: string;
+  readonly tvStorey?: string;
+  readonly fogs: Readonly<Record<string, LevelFogValue>>;
+  readonly startFogs?: Readonly<Record<string, LevelFogValue>>;
+  readonly added: Readonly<Record<string, z.infer<typeof sceneAddedSchema>>>;
+  readonly tokens: readonly z.infer<typeof tokenSchema>[];
+  readonly startTokens?: readonly z.infer<typeof tokenSchema>[];
+}
+type LevelFogValue = z.infer<typeof levelFogSchema>;
 
 /** A player of the campaign, linked to a character in the library (DC-096). */
 export const PlayerSchema = z.object({

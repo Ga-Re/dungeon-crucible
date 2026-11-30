@@ -16,7 +16,7 @@ import {
 } from '../app/library';
 import { useThumbnail } from './VaultPanels';
 import { useMapLabels } from './mapLabels';
-import { DuplicateMapDialog, TrashMapDialog } from './MapCatalogDialogs';
+import { DuplicateMapDialog, NewBuiltMapDialog, TrashMapDialog } from './MapCatalogDialogs';
 import { showPanel } from '../app/panelRequests';
 
 /** Picks a map in the catalog and shows its details (the Properties panel, opened if it is not). */
@@ -37,7 +37,7 @@ function useShownMaps(): LibraryMap[] {
 const filtered = (f: MapFilter) => !!(f.types?.length || f.subtype || f.biome || f.tags?.length || f.region || f.used);
 
 /** A dialog of the catalog open: duplicating (`source` null: from a map yet to pick) or trashing. */
-type CatalogDialog = { kind: 'duplicate'; source: string | null } | { kind: 'trash'; mapFile: string } | null;
+type CatalogDialog = { kind: 'built' } | { kind: 'duplicate'; source: string | null } | { kind: 'trash'; mapFile: string } | null;
 
 /** The catalog in the middle: a click picks a map, a double click (or the menu's "Open") opens it. */
 export function MapCatalogView() {
@@ -97,7 +97,8 @@ export function MapCatalogView() {
       )}
       {newMenu && (
         <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
-          <button role="menuitem" onClick={() => { setNewMenu(null); void importLibraryMap(); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
+          <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'built' }); }}><Icon name="terrain" /><span>{t('mapCatalog.newBuilt')}</span></button>
+          <button role="menuitem" onClick={() => { setNewMenu(null); void importLibraryMap().then((file) => (file ? openLibraryMap(file) : undefined)); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'duplicate', source: null }); }}><Icon name="copy" /><span>{t('mapCatalog.newFromMap')}</span></button>
         </CatalogMenu>
       )}
@@ -109,16 +110,17 @@ export function MapCatalogView() {
           <button role="menuitem" className="danger" onClick={() => { setMenu(null); setDialog({ kind: 'trash', mapFile: menu.mapFile }); }}><Icon name="trash" /><span>{t('mapCatalog.trashMenu')}</span></button>
         </CatalogMenu>
       )}
+      {dialog?.kind === 'built' && <NewBuiltMapDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'duplicate' && <DuplicateMapDialog source={dialog.source} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'trash' && <TrashMapDialog mapFile={dialog.mapFile} onClose={() => setDialog(null)} />}
     </div>
   );
 }
 
-/** A map's picture as a thumbnail. */
+/** A map's picture as a thumbnail; a map built without one shows the ground icon until it has its render picture (DC-152). */
 function MapThumb({ map }: { map: LibraryMap }) {
   const thumb = useThumbnail({ relPath: map.resource, size: map.size, mtimeMs: map.mtimeMs });
-  return thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={map.isVideo ? 'play' : 'map'} />;
+  return thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={map.isVideo ? 'play' : map.resource ? 'map' : 'terrain'} />;
 }
 
 function MapCard({ map, selected, onMenu }: { map: LibraryMap; selected: boolean; onMenu: (x: number, y: number) => void }) {
@@ -150,7 +152,8 @@ function MapCard({ map, selected, onMenu }: { map: LibraryMap; selected: boolean
       <div className="vault-name">
         <Icon name={map.isVideo ? 'play' : 'map'} />
         <span>{map.name}</span>
-        {map.copy && <span className="vault-variants" title={t('mapCatalog.copyHint')}>{t('mapCatalog.copy')}</span>}
+        {/* A map built without a picture (DC-163) is its own, no copy. */}
+        {map.copy && map.resource && <span className="vault-variants" title={t('mapCatalog.copyHint')}>{t('mapCatalog.copy')}</span>}
         {map.used && <span className="vault-variants" title={t('mapCatalog.used')}>{t('mapCatalog.usedShort')}</span>}
       </div>
     </li>
@@ -378,8 +381,8 @@ export function MapDetails() {
       <DetailText label={t('mapCatalog.biome')} value={biomeLabel(map.mapBiome)} disabled={!editable} maxLength={80} list={biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel)} onCommit={(v) => void updateLibraryMap(mapFile, { mapBiome: biomeOf(v) })} />
       <DetailText label={t('props.tags')} value={map.tags.join(', ')} disabled={!editable} onCommit={(v) => void updateLibraryMap(mapFile, { tags: [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] })} />
       {map.region && <div className="row"><label>{t('mapCatalog.region')}</label><span>{map.region}</span></div>}
-      <div className="row"><label>{t('props.file')}</label><span className="mono hint" title={map.resource}>{map.resource.replace(/^library\//, '')}</span></div>
-      {map.copy && <div className="row"><label>{t('mapCatalog.copy')}</label><span className="mono hint" title={map.mapFile}>{map.mapFile.replace(/^library\//, '')}</span></div>}
+      <div className="row"><label>{t('props.file')}</label><span className="mono hint" title={map.resource || map.mapFile}>{(map.resource || map.mapFile).replace(/^library\//, '')}</span></div>
+      {map.copy && map.resource && <div className="row"><label>{t('mapCatalog.copy')}</label><span className="mono hint" title={map.mapFile}>{map.mapFile.replace(/^library\//, '')}</span></div>}
       {map.widthPx !== null && <div className="row"><label>{t('mapCatalog.size')}</label><span>{map.widthPx} × {map.heightPx} px</span></div>}
       {map.cellPx !== null && <div className="row"><label>{t('mapCatalog.grid')}</label><span>{Number(map.cellPx.toFixed(1))} px · {map.feetPerCell} ft</span></div>}
       {open && <p className="hint">{t('mapCatalog.openHint')}</p>}

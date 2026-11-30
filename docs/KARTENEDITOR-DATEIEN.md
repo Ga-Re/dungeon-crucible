@@ -1,4 +1,4 @@
-# Neuer Karteneditor – Dateien, Ordner und Migration (E-102)
+# Neuer Karteneditor – Dateien und Ordner (E-102)
 
 Stand: **vom DM freigegeben am 2026-11-30.** Grundlage ist E-102 in `docs/TASKS.md`. Feldnamen sind
 englisch wie im übrigen Code; Beispiele sind gekürzt.
@@ -23,7 +23,6 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
         objects/ …                      alles andere: Assets (Vault)
       Forgotten-Adventures/             fremde Ordnung, Zuordnung über Regeln in pack.json
   campaigns/<kampagne>/scenes/*.scene.json   Szenendateien, ab jetzt Version 16
-app/public/textures/                  Grundset, wird mit der App ausgeliefert („builtin:textures/…“)
 ```
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
@@ -43,11 +42,11 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
       "id": "eg", "name": "Erdgeschoss",
       "ground": {
         "media": { "resource": "library/testkarte.png", "isVideo": false },
-        "slots": ["builtin:textures/terrain/temperate-earth", "builtin:textures/terrain/temperate-grass"],
+        "slots": ["pack:Grundset/terrain/temperate-earth.webp", "pack:Grundset/terrain/temperate-grass.webp"],
         "blend": "organic"
       },
       "patterns": [
-        { "id": "pt-…", "texture": "builtin:textures/patterns/wood", "layer": 100,
+        { "id": "pt-…", "texture": "builtin:textures/patterns/wood", "drawLayer": 100,
           "shape": [{ "outer": [[350,150],[490,150],[490,400],[350,400]], "holes": [] }],
           "rotation": 0, "opacity": 1, "outline": false, "softEdge": 0 }
       ],
@@ -69,12 +68,16 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 
 - **ground:** `media` ist das Bild oder Video einer Bildkarte (fehlt bei gebauten Karten); `slots` sind die 0–8
   Untergrund-Texturen, ihre Gewichte liegen als PNG in `<karte>.data/<stockwerk>.weights.png` (RGBA = Slot 1–4,
-  `weights2.png` = Slot 5–8).
+  `weights2.png` = Slot 5–8, nur geschrieben, sobald einer davon bemalt ist). Die Kanäle sind unabhängige Gewichte
+  0–255 (nicht vormultipliert), 8 Texel je Feld, über die ganze Karte gestreckt (DC-146). Eine Gewichte-Datei, die
+  sich nicht lesen lässt, wird nie überschrieben. Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export
+  nehmen den `.data`-Ordner mit (im Archiv `library/<karte>.data/<stockwerk>.weights(2).png`).
 - **walls:** Linienzüge statt einzelner Strecken; `bend` biegt das Segment bis zum nächsten Punkt (Shift beim
   Zeichnen); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
   `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar).
 - **openings:** `kind` = `door | window | secret-door | hole`, `look` = Aussehen (getrennt wählbar). In einer Wand:
-  `wall` + `at` (Abstand vom Wandanfang in px); frei stehend: `x`, `y`, `rotation`.
+  `wall` + `at` (Abstand vom Wandanfang in px) + `width`; frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne
+  Rundung; Mitte, Drehung und Breite leiten sich daraus ab).
 - **paths:** auch Klippen (`kind: "cliff"`). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
   als weitere Listen dazu (optional, die Version bleibt dann 19).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
@@ -86,13 +89,26 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Stockwerk, E-102).
 - neu `tvStorey`: welches Stockwerk der TV zeigt (fehlt: das erste).
 - Figuren bekommen `storey` (fehlt: das erste).
-- `added` (Wände, Bereiche, Licht, Klänge nur dieser Szene) bekommt dieselbe Stockwerk-Gliederung; `overrides` an
-  Wänden werden auf Punkte umgerechnet.
+- `added` (Wände, Bereiche, Licht, Klänge nur dieser Szene) wird je Stockwerk abgelegt (`added.<stockwerk>`). Darin
+  und in `overrides` bleiben Wände vorerst Strecken (`x1 … y2`); sie werden mit dem neuen Wand-Werkzeug (DC-148)
+  umgestellt.
 - Türen, Licht, versteckte Elemente, Effekte, Innenansichten: unverändert nach Id.
 
 Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken liegt, erreicht den TV nie.
 
 ## 4. Texturbibliothek
+
+**Nachtrag DM 2026-11-30 – Packs außerhalb des Wurzelordners:** Ein Button **„Paket hinzufügen“** meldet einen
+Paketordner an (Systemdialog, je Gerät im Datenordner der App gemerkt, entfernbar). Solche Packs werden nur gelesen
+(Scan und Asset-Protokoll prüfen den echten Pfad) und nie beschrieben. Karten verweisen auf Pack-Texturen mit
+**`pack:<Packname>/<Pfad im Pack>`**, egal wo das Pack liegt; fehlt es auf einem Gerät, zeigt die Karte einen
+Platzhalter mit Hinweis, und der Kampagnen-Export nimmt die benutzten Texturen mit. Die Einstellungen jedes Packs
+(Arten, Regeln, Herkunft) liegen im Wurzelordner unter `library/packs/<Packname>.pack.json`; eine `pack.json`, die
+ein Pack selbst mitbringt, gilt als Vorgabe (eine Änderung des DM übernimmt ihre Regeln). Schutz (Review DC-144): aus
+einem angemeldeten Ordner werden nur Bilder und Videos ausgeliefert, nichts Verstecktes; abgelehnt werden
+Laufwerkswurzeln, Ordner, die den Wurzelordner oder die App-Daten enthalten, Ordner im Wurzelordner (dafür gibt es
+`library/packs/`), Namen, die nicht überall als Dateiname taugen, und ein Name, den schon ein Pack trägt (Verweise
+gehen über den Namen) – das Protokoll sagt jeweils, warum.
 
 - **Ein Pack ist ein Ordner** unter `library/packs/` und bleibt in seiner **Originalordnung** (kein Umkopieren; ein
   Pack-Update heißt: Ordner ersetzen). Texturbibliothek und Vault lesen denselben Ordner: Bilder mit einer
@@ -103,8 +119,8 @@ Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken lieg
 - **Doppelte Bilder:** liegt ein Bild als WebP und als PNG (oder JPG) vor, nimmt die App das WebP und blendet die
   anderen aus.
 - **Fertige Regeln für bekannte Packs:** für die Forgotten-Adventures-Ordnung bringt die App die Regeln mit
-  (`*/Textures/**` → Muster, `*/Misc_Paths/**` und `*/Shadow_Paths/**` → Pfade, Rest → Assets); ein Pack ohne
-  `pack.json`, dessen Ordnung erkannt wird, bekommt sie vorgeschlagen.
+  (`**/Textures/**` → Muster, `**/Misc_Paths/**` und `**/Shadow_Paths/**` → Pfade, Rest → Assets); sie gelten,
+  solange die Einstellungen des Packs keine eigenen Regeln haben.
 - **`pack.json`** (optional):
 
 ```json
@@ -123,9 +139,13 @@ Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken lieg
 - **Große Packs:** die Forgotten-Adventures-Packs haben rund 2.200 Texturen und 146.000 Objekte. Bibliothek und Vault
   brauchen dafür einen Index (im Datenordner der App, nicht im Wurzelordner) und Vorschaubilder, die erst beim
   Ansehen entstehen.
-- **Grundset:** die 399 eigenen Texturen der alten Kartenschmiede (Higgsfield, vom DM abgenommen, Herkunft im
-  Archiv-README belegt) ziehen aus `archive/kartenschmiede-v1` nach `app/public/textures/<art>/` und erscheinen als
-  schreibgeschütztes Pack „Grundset“:
+- **Grundset:** die eigenen Texturen der alten Kartenschmiede (Higgsfield, vom DM abgenommen, Herkunft im
+  README belegt) liegen in der App unter `app/src/textures/<art>/`. **Beim ersten Start** (sobald ein Wurzelordner da
+  ist) legt die App sie als normales Pack `library/packs/Grundset/` an – seine Einstellungen in
+  `library/packs/Grundset.pack.json` (Herkunft „Dungeon Crucible“, Version, Liste der einmal angelegten Dateien) – und
+  der DM verwaltet sie wie jedes Pack. Eine neuere App-Version ergänzt nur
+  Dateien, die das Pack noch nie hatte; Geändertes und Gelöschtes bleibt, wie der DM es hinterlassen hat (DM
+  2026-11-30):
 
 | Art | Aus dem Archiv |
 |---|---|
@@ -150,49 +170,14 @@ Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken lieg
 - Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt oder veraltet es (z. B. von Hand gelöscht), entsteht es beim
   nächsten Öffnen neu.
 
-## 6. Migration 18 → 19 (Karte) und 15 → 16 (Szene)
+## 6. Ältere Dateien (E-103)
 
-Regeln (wie immer: beim Lesen im Speicher migriert, geschrieben erst beim Speichern; unbekannte Felder bleiben;
-Dateien einer neueren Version werden nie überschrieben):
-
-1. Ein Stockwerk `eg` „Erdgeschoss“ entsteht; `resource`/`isVideo` werden `ground.media`.
-2. Jede Wandstrecke wird ein **eigener** Linienzug mit zwei Punkten, `style: null`, `sight: "block"`. Strecken werden
-   **nicht** zusammengeführt, damit jede Id und jeder Szenen-Bezug darauf erhalten bleibt.
-3. Tür-, Geheimtür- und Fensterstrecken werden **frei stehende Öffnungen** mit gleicher Id, ohne Aussehen (`look:
-   null`), Breite = Streckenlänge, Lage = Mitte, Drehung = Richtung; ein gespeicherter Zustand `open` bleibt.
-4. Klippenstrecken werden Pfade `kind: "cliff"` ohne Textur.
-5. Bereiche, Orte, Licht, Klänge, Assets und Startnebel wandern unverändert ins Stockwerk.
-6. Elemente auf alten Stockwerken oder Ebenen (seit E-99 beiseitegelegt) bleiben unverändert in `legacy`.
-7. Szene: `fog` → `fogs.eg`, `start.fog` → `start.fogs.eg`, Figuren `storey: "eg"`, Wand-`overrides` mit `x1…y2` →
-   `points`.
-8. Die Vault-Art „Textur“: solche Bilder erscheinen in der Texturbibliothek als Muster (Art änderbar); ihre
-   Asset-Dateien bleiben unverändert liegen.
-   änderbar); ihre Asset-Dateien bleiben liegen, bis der DM sie löscht.
-
-**Beispiel – die Testkarte „testkarte“ (Version 18 → 19, gekürzt):**
-
-```json
-// vorher (18)
-{ "schemaVersion": 18, "name": "testkarte", "resource": "library/testkarte.png", "isVideo": false,
-  "walls": [ { "id": "wall-5iikgotv", "kind": "wall", "x1": 140, "y1": 140, "x2": 560, "y2": 140 }, … 3 weitere ],
-  "lights": [ { "id": "light-r7x73010", "x": 350, "y": 280, "brightFt": 20, "dimFt": 40, "color": "#ffb14a" }, … ],
-  "assets": [ { "id": "asset-n0o1rrfa", "assetPath": "library/holzstamm.webp", "x": 280, "y": 280 }, … ],
-  "prefabs": [ … ] }
-
-// nachher (19)
-{ "schemaVersion": 19, "name": "testkarte",
-  "prefabs": [ … ],                                       // unbekanntes Feld, bleibt erhalten
-  "storeys": [ {
-    "id": "eg", "name": "Erdgeschoss",
-    "ground": { "media": { "resource": "library/testkarte.png", "isVideo": false }, "slots": [], "blend": "organic" },
-    "walls": [ { "id": "wall-5iikgotv", "style": null, "sight": "block",
-                 "points": [ { "x": 140, "y": 140 }, { "x": 560, "y": 140 } ] }, … 3 weitere ],
-    "openings": [], "paths": [], "patterns": [],
-    "lights": [ { "id": "light-r7x73010", … } ], "assets": [ { "id": "asset-n0o1rrfa", … } ] } ] }
-```
-
-Die Karte sieht danach genauso aus wie vorher (Bild, unsichtbare Sichtwände, Licht, Assets); im neuen Editor lassen
-sich ihre Wände einen Stil geben und mit dem Wand-Werkzeug zu Linienzügen verbinden.
+Bis zur ersten Version gibt es keine Migration (DM 2026-11-30, E-103): Dateien einer älteren Version (z. B. Karten
+der Version 18) werden nicht gelesen und im Protokoll genannt; Testkampagnen werden neu angelegt. Im Kartenkatalog
+zählt die Kartendatei eines Bildes in älterer Version als nicht vorhanden: Legt die App eine neue an (z. B. beim
+Setzen von Typ oder Tags), wandert die alte vorher in den Papierkorb des Wurzelordners. Kaputte Dateien und Dateien
+einer neueren Version werden nie ersetzt. (Die zuerst geplante Migration 18 → 19 wurde am 2026-11-30 an der
+Testkarte gezeigt und mit E-103 wieder entfernt.)
 
 ## 7. Was gleich bleibt
 
@@ -202,7 +187,18 @@ sich ihre Wände einen Stil geben und mit dem Wand-Werkzeug zu Linienzügen verb
   darin), nie Kampagnendaten.
 - Lizenzierte Packs (z. B. Forgotten Adventures) bleiben lokal; ins Repo kommt nur das eigene Grundset.
 
-## 8. Entschieden beim Freigeben (DM, 2026-11-30)
+## 8. Wie die App damit arbeitet (DC-143)
+
+Die App liest eine Karte in eine **flache Form** – das gezeigte Stockwerk, Wände, Türen, Fenster und Klippen als
+Strecken, sein Bild als Kartenbild – und schreibt sie beim Speichern zurück (`app/src/core/storeys.ts`). Eine Szene
+zeigt immer das Stockwerk, das ihre Karte zeigt (bis DC-160 das erste). Was die
+heutigen Werkzeuge noch nicht bearbeiten können (weitere Stockwerke, Wände mit Stil, Kurven oder mehr Punkten,
+Öffnungen in einer Wand oder mit Aussehen, Pfade mit Textur, Muster, Untergrund-Slots), liegt solange **beiseite**
+und geht unverändert in die Datei zurück. Mit jedem neuen Werkzeug wird mehr davon bearbeitbar. Bekannte Grenze bis
+dahin: Beiseitegelegtes wird beim ersten Speichern hinter die bearbeitbaren Elemente seiner Liste gestellt (die
+Reihenfolge innerhalb einer Liste kann sich einmal ändern, der Inhalt nicht).
+
+## 9. Entschieden beim Freigeben (DM, 2026-11-30)
 
 - Packs bleiben in ihrer Originalordnung unter `library/packs/<Pack>/`; `pack.json` ordnet zu (siehe 4.).
 - WebP hat Vorrang vor PNG/JPG.

@@ -1,7 +1,7 @@
 /**
- * Command panel "Draw walls" (DC-014, E-6): over the map at its top right, not modal. The DM
- * picks the kind (wall, door, secret door, window, cliff) and whether clicks chain, then clicks the
- * pieces on the map. Nothing is saved before OK; Cancel or Escape discards.
+ * The wall tool's panel (DC-014, E-102): its options – kind (wall, door, secret door, window, cliff),
+ * chain, a cliff's side – are always there; changing one makes the tool active. While drawing, the
+ * pieces count and OK saves them (the tool stays for the next); Cancel or Escape discards them.
  */
 import type { KeyboardEvent } from 'react';
 import type { WallKind } from '../core/scene';
@@ -21,7 +21,7 @@ const KINDS: { id: WallKind; icon: IconName }[] = [
 export function WallCommandPanel() {
   const { t } = useI18n();
   const c = useStore((s) => s.wallCommand);
-  if (!c) return null;
+  const o = useStore((s) => s.wallOptions);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -31,46 +31,46 @@ export function WallCommandPanel() {
   return (
     <form
       className="command-panel"
-      aria-labelledby="wall-cmd-title"
+      aria-label={t('panel.toolWalls')}
       onKeyDown={onKey}
       onSubmit={(e) => {
         e.preventDefault();
         finishWallCommand();
       }}
     >
-      <div className="cmd-head">
-        <b id="wall-cmd-title">{t('wall.cmd.title')}</b>
-        <button type="button" className="ab-btn" title={t('start.cancel')} aria-label={t('start.cancel')} onClick={cancelWallCommand}><Icon name="close" /></button>
-      </div>
       <div className="cmd-body">
         <div className="cmd-row" role="radiogroup" aria-label={t('wall.cmd.kind')}>
           {KINDS.map((k) => {
             const label = t(`wall.kind.${k.id}` as MessageKey);
             return (
-              <button key={k.id} type="button" role="radio" aria-checked={c.kind === k.id} className={`cmd-icon ${c.kind === k.id ? 'on' : ''}`} title={label} aria-label={label} onClick={() => updateWallCommand({ kind: k.id })}>
+              <button key={k.id} type="button" role="radio" aria-checked={o.kind === k.id} className={`cmd-icon ${o.kind === k.id ? 'on' : ''}`} title={label} aria-label={label} onClick={() => updateWallCommand({ kind: k.id })}>
                 <Icon name={k.icon} />
               </button>
             );
           })}
         </div>
-        <p className="hint"><b>{t(`wall.kind.${c.kind}` as MessageKey)}:</b> {t(`wall.about.${c.kind}` as MessageKey)}</p>
-        {c.kind === 'cliff' && (
-          <button type="button" className="btn sm" aria-pressed={c.flip} onClick={() => updateWallCommand({ flip: !c.flip })}><Icon name="redo" />{t('wall.flip')}</button>
+        <p className="hint"><b>{t(`wall.kind.${o.kind}` as MessageKey)}:</b> {t(`wall.about.${o.kind}` as MessageKey)}</p>
+        {o.kind === 'cliff' && (
+          <button type="button" className="btn sm" aria-pressed={o.flip} onClick={() => updateWallCommand({ flip: !o.flip })}><Icon name="redo" />{t('wall.flip')}</button>
         )}
         <label className="cmd-check">
-          <input type="checkbox" checked={c.chain} onChange={(e) => updateWallCommand({ chain: e.target.checked })} />
+          <input type="checkbox" checked={o.chain} onChange={(e) => updateWallCommand({ chain: e.target.checked })} />
           {t('wall.cmd.chain')}
         </label>
-        <p className="hint">{t('wall.cmd.hint')}</p>
-        <div className="cmd-line">
-          <span className="hint" role="status">{t('wall.cmd.count', { n: c.walls.length })}</span>
-          <button type="button" className="btn sm" disabled={c.walls.length === 0} onClick={undoWallPoint}><Icon name="undo" />{t('wall.cmd.undo')}</button>
+        <p className="hint">{t(c ? 'wall.cmd.hint' : 'toolHint.walls')}</p>
+        {c && (
+          <div className="cmd-line">
+            <span className="hint" role="status">{t('wall.cmd.count', { n: c.walls.length })}</span>
+            <button type="button" className="btn sm" disabled={c.walls.length === 0} onClick={undoWallPoint}><Icon name="undo" />{t('wall.cmd.undo')}</button>
+          </div>
+        )}
+      </div>
+      {c && (
+        <div className="cmd-buttons">
+          <button type="button" className="btn" disabled={c.walls.length === 0} onClick={cancelWallCommand}>{t('start.cancel')}</button>
+          <button type="submit" className="btn pri" disabled={c.walls.length === 0}>{t('area.cmd.ok')}</button>
         </div>
-      </div>
-      <div className="cmd-buttons">
-        <button type="button" className="btn" onClick={cancelWallCommand}>{t('start.cancel')}</button>
-        <button type="submit" className="btn pri">{t('area.cmd.ok')}</button>
-      </div>
+      )}
     </form>
   );
 }

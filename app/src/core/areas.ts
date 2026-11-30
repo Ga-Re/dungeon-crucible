@@ -1,7 +1,7 @@
 /**
  * Areas of a map (DC-013, Dungeon-Manager T-260/T-262): a named region – a room, part of a cave,
  * a far place – as polygons with holes in map pixels, possibly in several parts, optionally
- * secret. Version 1 files had a rectangle and a kind; `migrateArea` turns them into version 2.
+ * secret.
  *
  * Pure.
  */
@@ -13,45 +13,6 @@ import { ellipseArea } from './poly/shapes';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { isInside } from './poly/fog';
 import type { Polygon, Ring } from './poly/types';
-
-type Raw = Record<string, unknown>;
-
-function isRecord(x: unknown): x is Raw {
-  return typeof x === 'object' && x !== null && !Array.isArray(x);
-}
-
-function rectShape(rect: unknown): Polygon[] | null {
-  if (!isRecord(rect)) return null;
-  const { x, y, w, h } = rect;
-  if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return null;
-  return [rectPolygon(x, y, x + w, y + h)];
-}
-
-/** A version 1 area (`rect`, `kind`) as version 2 (`shape`, `secret`); other values unchanged. */
-export function migrateArea(area: unknown): unknown {
-  if (!isRecord(area) || !('rect' in area)) return area;
-  const { rect, kind, ...rest } = area;
-  const shape = rectShape(rect);
-  return { ...rest, ...(shape ? { shape } : { rect }), secret: kind === 'secret' };
-}
-
-/** A scene's override of an area, version 1 → 2 (`rect` → `shape`, `kind` → `secret`). */
-export function migrateAreaOverride(override: unknown): unknown {
-  if (!isRecord(override)) return override;
-  const out: Raw = { ...override };
-  if ('rect' in out) {
-    const shape = rectShape(out['rect']);
-    if (shape) {
-      delete out['rect'];
-      out['shape'] = shape;
-    }
-  }
-  if ('kind' in out) {
-    out['secret'] = out['kind'] === 'secret';
-    delete out['kind'];
-  }
-  return out;
-}
 
 /** `shape` with `part` added: overlapping or touching parts join. */
 export function addShape(shape: readonly Polygon[], part: Polygon): Polygon[] {

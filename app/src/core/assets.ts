@@ -1,10 +1,9 @@
 /**
- * The asset library (E-27, DC-040): what a library file is from its name, its sidecar (also the
- * older audio sidecars, which become sound assets), and the catalog's search, filters and
- * collections. Pure: no I/O; functions return new values and never change their input.
+ * The asset library (E-27, DC-040): what a library file is from its name, its sidecar, and the
+ * catalog's search, filters and collections. Pure: no I/O; functions return new values and never change their input.
  */
 import { readDocument, type ReadResult } from './documents';
-import { ASSET_VERSION, AssetSidecarSchema, type AssetKind, type AssetSidecar } from './sidecar';
+import { AssetSidecarSchema, type AssetKind, type AssetSidecar } from './sidecar';
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 const VIDEO = /\.(webm|mp4)$/i;
@@ -53,23 +52,9 @@ export function assetDefaults(relPath: string): { name: string; assetKind: Asset
   return { name, assetKind: kindFromFile(relPath) ?? 'prop', ...(size && size.w > 0 && size.h > 0 ? { sizeCells: size } : {}) };
 }
 
-/**
- * Reads a library file's sidecar as an asset. An audio sidecar (before E-27) becomes a sound asset
- * with its category as subkind; the first asset format is migrated. A map sidecar is no asset.
- */
-export function parseAssetSidecar(json: string, relPath: string): ReadResult<AssetSidecar> {
-  let text = json;
-  try {
-    const raw = JSON.parse(json) as Record<string, unknown>;
-    if (raw && raw['kind'] === 'audio') {
-      const category = raw['category'] === 'sfx' ? 'sfx' : 'ambience';
-      const { kind: _k, schemaVersion: _v, category: _c, ...rest } = raw;
-      text = JSON.stringify({ ...rest, kind: 'asset', schemaVersion: ASSET_VERSION, name: assetDefaults(relPath).name, assetKind: 'sound', subkind: category });
-    }
-  } catch {
-    /* readDocument reports it */
-  }
-  return readDocument('asset', AssetSidecarSchema, text);
+/** Reads a library file's sidecar as an asset. A map sidecar is no asset. */
+export function parseAssetSidecar(json: string): ReadResult<AssetSidecar> {
+  return readDocument('asset', AssetSidecarSchema, json);
 }
 
 /** A file of the catalog with its asset data. */

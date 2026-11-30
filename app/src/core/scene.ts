@@ -1,9 +1,10 @@
 /** Runtime scene model used by the DM window. Never sent to the table as a whole. */
+import type { MapAside, SceneAside } from './sidecar';
 import type { Point, Segment } from './geometry';
 import type { GridConfig, DisplaySpec } from './grid';
 import type { FogEffect, LevelFog, Polygon } from './poly/types';
 import type { Condition } from './rules/rules2024';
-import type { InteriorTrigger, MapSidecar, SceneOverride } from './sidecar';
+import type { InteriorTrigger } from './sidecar';
 import type { Transition } from './transition';
 
 /** A cliff or gallery is one way: one sees down from its upper side, not up from below (DC-014). */
@@ -203,29 +204,16 @@ export function noHidden(): HiddenElements {
   return { walls: [], zones: [], lights: [], sounds: [], assets: [] };
 }
 
-/**
- * Elements and figures of a file from before E-99 on a storey or layer: kept aside as read – never
- * shown, never on the TV, never sight or sound – and written back unchanged.
- */
-export interface LegacyElements {
-  walls: MapSidecar['walls'];
-  zones: MapSidecar['zones'];
-  lights: MapSidecar['lights'];
-  sounds: MapSidecar['sounds'];
-  /** The map's placed assets, and the scene's own. */
-  assets: MapSidecar['assets'];
-  ownAssets: SceneOverride['assets'];
-  tokens: SceneOverride['tokens'];
-}
-
 export interface Scene {
   map: MapInfo;
   walls: Wall[];
   zones: Zone[];
   /** Map elements this scene hides (none in the Map Forge). */
   hidden: HiddenElements;
-  /** What lies on a storey or layer in files from before E-99; none: nothing. */
-  legacy?: LegacyElements;
+  /** What the map file holds beyond this flat view (other storeys, what the tools cannot edit yet, E-102); goes back unchanged. */
+  mapAside?: MapAside;
+  /** Likewise of the scene file: other storeys' fog, figures and own elements. */
+  sceneAside?: SceneAside;
   /** Levels of placed assets' sounds in this scene (E-96), by `<placement>:sound`; 0: silent. Not listed: the asset's. */
   assetSoundLevels?: Record<string, number>;
   /** Assets placed in this scene only (DC-110); none in the Map Forge. */

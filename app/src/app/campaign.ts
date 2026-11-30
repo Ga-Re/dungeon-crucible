@@ -13,8 +13,9 @@
 import { fileHash } from '../core/rescue';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { manifestFromState, mapSidecarFromScene, mapSidecarPath, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
-import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapSidecarSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
-import { keepUnknown, newId, readDocument, slugId, type DocumentKind } from '../core/documents';
+import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
+import { mapToFile, readMapFile, readSceneFile, sceneToFile } from '../core/storeys';
+import { keepUnknown, newId, readDocument, slugId, type DocumentKind, type ReadResult } from '../core/documents';
 import { partyForNewScene } from '../core/party';
 import type { z } from 'zod';
 import { DEFAULT_GRID } from '../core/grid';
@@ -35,6 +36,7 @@ import { createSampleScene } from '../sample/crypt';
 import { SAMPLE_CREATURES } from '../sample/creatures';
 import { activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
+import { saveTerrain } from './terrainFiles';
 
 const AUTOSAVE_MS = 1500;
 export const CREATURE_SUFFIX = '.creature.json';
@@ -50,7 +52,9 @@ export function creaturePath(c: Pick<Creature, 'name'>): string {
 }
 
 /** The URL the renderer loads a map picture from. */
-async function urlForResource(resource: string): Promise<string> {
+/** The picture's URL; a map built without a picture (E-102, DC-163) has none. */
+async function urlForResource(resource: string): Promise<string | null> {
+  if (!resource) return null;
   if (resource.startsWith(BUILTIN_PREFIX)) return resource;
   return assetUrl(await absolutePath(resource));
 }
@@ -63,8 +67,10 @@ const originals = new Map<string, unknown>();
 const bases = new Map<string, string>();
 /** Documents from a newer app version: shown if possible, never written back. */
 const readOnly = new Set<string>();
+/** Files of an earlier development version (E-103): not read; the first write puts the old one in the trash. */
+const older = new Set<string>();
 
-/** Reads a JSON document (root-relative path): version check, migration, validation. Never throws. */
+/** Reads a JSON document (root-relative path): version check, validation. Never throws. */
 export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodType<T>, opts: { quiet?: boolean } = {}): Promise<T | null> {
   let text: string;
   try {
@@ -72,7 +78,9 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   } catch {
     return null;
   }
-  const r = readDocument(kind, schema, text);
+  // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102).
+  const s = schema as z.ZodType;
+  const r = (s === MapSidecarSchema ? readMapFile(text) : s === SceneOverrideSchema ? readSceneFile(text) : readDocument(kind, schema, text)) as ReadResult<T>;
   if (r.ok) {
     originals.set(rel, r.raw);
     bases.set(rel, fileHash(text));
@@ -82,6 +90,10 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   if (r.reason === 'newer') {
     readOnly.add(rel);
     if (!opts.quiet) log('log.newerFile', { file: rel });
+  } else if (r.reason === 'older') {
+    // From an earlier development version: not read (E-103).
+    older.add(rel);
+    if (!opts.quiet) log('log.olderFile', { file: rel });
   } else if (!opts.quiet) {
     log('log.invalidFile', { file: rel, error: r.errors[0] ?? '' });
   }
@@ -98,9 +110,14 @@ export const MAP_FILE_WARN_BYTES = 8 * 1024 * 1024;
 export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): Promise<void> {
   if (readOnly.has(rel)) return;
   const before = originals.get(rel);
-  const out = keepUnknown(schema, before, value);
+  const out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar)) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
   if (before !== undefined && JSON.stringify(before) === JSON.stringify(out)) return;
   const text = JSON.stringify(out, null, 2);
+  // A file of an earlier development version is replaced only after it went to the trash (E-103).
+  if (older.has(rel)) {
+    await trashFile(rel, false);
+    older.delete(rel);
+  }
   try {
     await writeText(rel, text);
   } catch (e) {
@@ -707,7 +724,11 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
     // A campaign without a map yet has no scene: only the manifest and creatures are written.
     commitView();
     // The document shown: a scene and its map, or a map open on its own (E-30).
-    if (state.mapDoc && state.mapFile && (state.sceneDoc || !state.scenePath)) await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
+    if (state.mapDoc && state.mapFile && (state.sceneDoc || !state.scenePath)) {
+      await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
+      // The painted ground's weights beside the map file (DC-146).
+      await attempt(() => saveTerrain(state.mapFile));
+    }
     if (state.scenePath && state.sceneDoc) await attempt(() => writeDoc(campaignPath(state.scenePath!), SceneOverrideSchema, state.sceneDoc));
     // Documents put away with changes (E-30); a map the shown document has too is written once, as shown.
     const written = new Set(state.mapDoc ? [state.mapFile] : []);
@@ -715,6 +736,7 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
       let ok = true;
       if (u.mapDoc && u.mapFile && !written.has(u.mapFile)) {
         ok = await attempt(() => writeDoc(u.mapFile!, MapSidecarSchema, u.mapDoc));
+        ok = (await attempt(() => saveTerrain(u.mapFile!))) && ok;
         written.add(u.mapFile);
       }
       if (u.scenePath && u.sceneDoc) ok = (await attempt(() => writeDoc(campaignPath(u.scenePath!), SceneOverrideSchema, u.sceneDoc))) && ok;
@@ -805,15 +827,16 @@ export async function openMapResource(resource: string): Promise<void> {
 }
 
 /** Library map `resource` as in its sidecar, or a fresh sidecar for a picture that has none yet. */
-async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string }> {
+async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string | null }> {
   const url = await urlForResource(resource);
-  return { map: sidecar ?? (await freshMapSidecar(resource, url)), url };
+  return { map: sidecar ?? (await freshMapSidecar(resource, url ?? undefined)), url };
 }
 
 /** A new map file's content for library picture or video `resource`: its size, the default grid, nothing on it. */
 export async function freshMapSidecar(resource: string, url?: string): Promise<MapSidecar> {
   const isVideo = /\.(mp4|webm)$/i.test(resource);
-  const { w, h } = await mediaSize(url ?? (await urlForResource(resource)), isVideo);
+  // Always a picture or video of the library here: built maps get their file when made (DC-163).
+  const { w, h } = await mediaSize(url ?? (await urlForResource(resource)) ?? '', isVideo);
   const name = resource.split('/').pop()!.replace(/\.[^.]+$/, '');
   return {
     kind: 'map', schemaVersion: MAP_VERSION, name, resource, isVideo, widthPx: w, heightPx: h,

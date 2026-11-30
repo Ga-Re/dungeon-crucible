@@ -23,7 +23,7 @@ import { placementCovers, placementLights } from '../core/cover';
 import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
-import { legacyIds, lockedAreas } from '../core/persistence';
+import { asideIds, lockedAreas } from '../core/persistence';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
 import { addShape, areaContains, distanceToArea, moveVertex, normalizeShape, subtractShape, type AreaTool, type VertexRef } from '../core/areas';
@@ -49,9 +49,11 @@ import type { CampaignInfo, RootInfo } from '../platform/bridge';
 import type { RecentCampaign } from './recent';
 import type { LibraryMap, MapScenes } from './library';
 import type { MapFilter } from '../core/mapCatalog';
+import type { TextureLibrary } from './textureLibrary';
 import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
+import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
@@ -60,7 +62,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste';
+  | 'selection' | 'paste' | 'ground';
 
 export interface LogEntry {
   at: number;
@@ -96,6 +98,8 @@ export interface AppState {
   selectedZoneId: string | null;
   /** "Create area" while it runs (Map Forge, DC-013). */
   areaCommand: AreaCommand | null;
+  /** The area tool's option (E-102): how parts are drawn. A new area always starts adding. */
+  areaOptions: Pick<AreaCommand, 'tool'>;
   selectedLightId: string | null;
   /** The selected sound source (E-37). */
   selectedSoundId: string | null;
@@ -113,6 +117,10 @@ export interface AppState {
   calibration: CalibrationCommand | null;
   /** "Draw walls" while it runs (Map Forge, DC-014). */
   wallCommand: WallCommand | null;
+  /** The wall tool's options (E-102): kept while it is not in use; a new command draws with them. */
+  wallOptions: Pick<WallCommand, 'kind' | 'chain' | 'flip'>;
+  /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
+  groundOptions: { slot: number; size: number; intensity: number };
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
@@ -163,6 +171,8 @@ export interface AppState {
   root: RootInfo | null;
   /** Maps of the library (Map Forge browser). */
   libraryMaps: LibraryMap[];
+  /** The texture library (E-102): its packs and their textures. */
+  textures: TextureLibrary;
   /** The Map Forge shows the map catalog (E-32, DC-117) instead of a map. */
   forgeCatalog: boolean;
   /** The map picked in the catalog, by resource. */
@@ -253,6 +263,9 @@ function initial(): AppState {
     vision: [],
     calibration: null,
     wallCommand: null,
+    areaOptions: { tool: 'rect' },
+    wallOptions: { kind: 'wall', chain: true, flip: false },
+    groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
@@ -286,6 +299,7 @@ function initial(): AppState {
     home: false,
     root: null,
     libraryMaps: [],
+    textures: { packs: [], entries: [], manifests: {}, loading: false },
     forgeCatalog: false,
     mapSelected: null,
     mapFilter: {},
@@ -397,17 +411,25 @@ function previousLayer(doc: SceneOverride | null) {
 /** A step of undo: the documents as JSON. */
 interface Snapshot {
   docs: string;
+  /** The painted ground's weights then (binary, not in `docs`; DC-146). */
+  terrain?: TerrainSnap;
   /** What the step after it did (Verlauf, E-96). */
   label?: MessageKey;
 }
 
 function snapshot(): Snapshot {
-  return { docs: JSON.stringify(docsFromView()) };
+  const terrain = snapTerrain(shownTerrainKey());
+  return { docs: JSON.stringify(docsFromView()), ...(terrain ? { terrain } : {}) };
+}
+
+/** The weights of the storey shown (DC-146). */
+export function shownTerrainKey(): string {
+  return terrainKey(state.mapFile, state.scene.mapAside?.storey ?? 'eg');
 }
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -423,6 +445,7 @@ export function checkpoint(label: MessageKey = stepLabel()): void {
 
 function restore(snap: Snapshot): void {
   const { map, ov } = JSON.parse(snap.docs) as { map: MapSidecar; ov: SceneOverride | null };
+  restoreTerrain(snap.terrain);
   // The scene file too: it holds what the view does not show (orphaned changes, the other state).
   if (ov) state.sceneDoc = ov;
   const keepTable = state.scene.table;
@@ -480,7 +503,7 @@ export function clearHistory(): void {
 /** A new element id that no wall, area, light, sound source, template or token of the scene has (lowercase, random). */
 export function freshId(prefix: string): string {
   const sc = state.scene;
-  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...legacyIds(sc)]);
+  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...asideIds(sc)]);
   return newId(slugId(prefix, 'el').slice(0, 40), (id) => taken.has(id));
 }
 
@@ -743,12 +766,14 @@ export function closeSessionTab(tabId: string): void {
 function forgetClosedMaps(): void {
   const open = new Set([state.mapFile, ...[...sessions.values()].map((x) => x.mapFile)]);
   for (const file of openMaps.keys()) if (!open.has(file)) openMaps.delete(file);
+  forgetTerrainExcept(open);
 }
 
 /** All tabs closed (the campaign closes). */
 export function clearTabs(): void {
   sessions.clear();
   openMaps.clear();
+  clearTerrain();
   state.tabs = [];
   state.activeTab = null;
   state.creatureTab = null;
@@ -993,13 +1018,20 @@ export function setTool(tool: ToolId): void {
   // Another tool ends the placing mode (DC-116); a map open behind the catalog comes to the front.
   state.placing = null;
   if (state.forgeCatalog && state.activeTab) state.forgeCatalog = false;
-  // One command at a time: another tool ends "create area" and "draw walls".
+  // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
-  if (tool !== 'wall') state.wallCommand = null;
+  if (tool !== 'wall' && state.wallCommand) {
+    commitWalls(state.wallCommand);
+    state.wallCommand = null;
+  }
   if (tool !== 'selection') state.selectionCommand = null;
   if (tool !== 'paste') state.pasteCommand = null;
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
+  // Choosing a drawing tool makes it ready at once (E-102): no further click to start it.
+  if (tool === 'wall' && !state.wallCommand && state.layer === 'map') state.wallCommand = freshWallCommand();
+  if (tool === 'area' && !state.areaCommand && state.layer === 'map') state.areaCommand = freshAreaCommand();
+  if (tool === 'selection' && !state.selectionCommand && state.layer === 'map') state.selectionCommand = { shape: 'rect' };
   emit();
 }
 
@@ -1268,7 +1300,7 @@ export function cutSelection(): boolean {
 /** New ids, none taken in the scene or by one made before. */
 function idMaker(): (prefix: string) => string {
   const sc = state.scene;
-  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...legacyIds(sc)]);
+  const taken = new Set<string>([...[...sc.walls, ...sc.zones, ...sc.lights, ...sc.sounds, ...sc.hidden.sounds, ...sc.templates, ...sc.tokens, ...sc.map.assets, ...sc.ownAssets, ...sc.hidden.assets].map((x) => x.id), ...asideIds(sc)]);
   return (prefix) => {
     const id = newId(slugId(prefix, 'el').slice(0, 40), (x) => taken.has(x));
     taken.add(id);
@@ -1366,22 +1398,30 @@ export function pasteAt(p: Point): boolean {
 }
 
 /** Starts "draw walls" in the Map Forge (one command at a time: another tool ends it). */
-export function startWallCommand(): void {
-  if (state.layer !== 'map') return;
-  const kind = state.wallCommand?.kind ?? 'wall';
-  state.wallCommand = { kind, chain: chainsByDefault(kind), flip: false, walls: [], start: null };
-  state.areaCommand = null;
-  dropCalibration();
-  state.tool = 'wall';
-  emit();
+function freshWallCommand(): WallCommand {
+  return { ...state.wallOptions, walls: [], start: null };
 }
 
-/** Changes the command's options; a new kind brings its own chain default unless `chain` is given. */
+/** The wall tool (E-102): ready to draw with its options. */
+export function startWallCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('wall');
+}
+
+/**
+ * Changes the wall tool's options; a new kind brings its own chain default unless `chain` is given.
+ * Changing one while another tool is in use makes the wall tool active.
+ */
 export function updateWallCommand(patch: Partial<Pick<WallCommand, 'kind' | 'chain' | 'flip'>>): void {
+  const o = state.wallOptions;
+  const chain = patch.chain ?? (patch.kind && patch.kind !== o.kind ? chainsByDefault(patch.kind) : o.chain);
+  state.wallOptions = { ...o, ...patch, chain };
+  if (state.tool !== 'wall') {
+    startWallCommand();
+    return;
+  }
   const c = state.wallCommand;
-  if (!c) return;
-  const chain = patch.chain ?? (patch.kind && patch.kind !== c.kind ? chainsByDefault(patch.kind) : c.chain);
-  state.wallCommand = { ...c, ...patch, chain, start: chain ? c.start : null };
+  if (c) state.wallCommand = { ...c, ...state.wallOptions, start: chain ? c.start : null };
   emit();
 }
 
@@ -1419,10 +1459,19 @@ export function undoWallPoint(): void {
   emit();
 }
 
-/** OK: adds the drawn walls to the map under new random ids, as one undoable step. */
+/** OK: adds the drawn walls to the map under new random ids, as one undoable step; the tool stays for the next ones. */
 export function finishWallCommand(): boolean {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map') return false;
+  commitWalls(c);
+  state.wallCommand = freshWallCommand();
+  emit();
+  return true;
+}
+
+/** The drawn pieces into the map, as one undoable step (nothing when none). */
+function commitWalls(c: WallCommand): void {
+  if (state.layer !== 'map') return;
   if (c.walls.length > 0) {
     checkpoint();
     const ids: string[] = [];
@@ -1436,16 +1485,12 @@ export function finishWallCommand(): boolean {
     log('log.wallsAdded', { n: ids.length });
     recomputeVision();
   }
-  state.wallCommand = null;
-  state.tool = 'select';
-  emit();
-  return true;
 }
 
+/** Cancel: the pieces drawn since the last OK go; the tool stays. */
 export function cancelWallCommand(): void {
   if (!state.wallCommand) return;
-  state.wallCommand = null;
-  if (state.tool === 'wall') state.tool = 'select';
+  state.wallCommand = freshWallCommand();
   emit();
 }
 
@@ -1544,13 +1589,19 @@ const AREA_COLOR = '#7fd9cf';
  * Starts "create area" – or "edit area" for `areaId` – in the Map Forge (one command at a time:
  * another tool ends it).
  */
+function freshAreaCommand(): AreaCommand {
+  return { areaId: null, ...state.areaOptions, op: 'add', name: '', secret: false, biome: null, color: AREA_COLOR, shape: [] };
+}
+
+/** The area tool (E-102): a new area, or `areaId` to change. */
 export function startAreaCommand(areaId?: string): void {
   if (state.layer !== 'map') return;
   const z = areaId ? state.scene.zones.find((q) => q.id === areaId) : undefined;
   if (areaId && !z) return;
+  if (state.wallCommand) setTool('area');
   state.areaCommand = z
-    ? { areaId: z.id, tool: 'rect', op: 'add', name: z.name, secret: z.secret, biome: z.biome ?? null, color: z.color, shape: z.shape }
-    : { areaId: null, tool: 'rect', op: 'add', name: '', secret: false, biome: null, color: AREA_COLOR, shape: [] };
+    ? { areaId: z.id, ...state.areaOptions, op: 'add', name: z.name, secret: z.secret, biome: z.biome ?? null, color: z.color, shape: z.shape }
+    : freshAreaCommand();
   if (z) state.selectedZoneId = z.id;
   state.tool = 'area';
   state.wallCommand = null;
@@ -1558,9 +1609,14 @@ export function startAreaCommand(areaId?: string): void {
   emit();
 }
 
+/** Changes the area being drawn; its drawing tool is the tool's option, kept – a change while another tool is in use makes the area tool active. */
 export function updateAreaCommand(patch: Partial<Omit<AreaCommand, 'shape'>>): void {
-  if (!state.areaCommand) return;
-  state.areaCommand = { ...state.areaCommand, ...patch };
+  if (patch.tool !== undefined) state.areaOptions = { tool: patch.tool };
+  if (!state.areaCommand) {
+    if (state.layer !== 'map') return;
+    setTool('area');
+  }
+  state.areaCommand = { ...state.areaCommand!, ...patch };
   emit();
 }
 
@@ -1609,8 +1665,8 @@ export function finishAreaCommand(): boolean {
     log('log.areaCreated', { name: fields.name });
   }
   state.selectedZoneId = id;
-  state.areaCommand = null;
-  state.tool = 'select';
+  // The tool stays for the next area (E-102).
+  state.areaCommand = freshAreaCommand();
   recomputeVision();
   emit();
   return true;
@@ -2236,17 +2292,17 @@ export function deleteArea(id: string): void {
   checkpoint();
   state.scene.zones = state.scene.zones.filter((q) => q.id !== id);
   if (state.selectedZoneId === id) state.selectedZoneId = null;
-  if (state.areaCommand?.areaId === id) state.areaCommand = null;
-  if (state.tool === 'area') state.tool = 'select';
+  if (state.areaCommand?.areaId === id) state.areaCommand = freshAreaCommand();
+
   log('log.areaDeleted', { name: z.name });
   recomputeVision();
   emit();
 }
 
+/** Cancel: the area being drawn goes; the tool stays for a new one. */
 export function cancelAreaCommand(): void {
   if (!state.areaCommand) return;
-  state.areaCommand = null;
-  if (state.tool === 'area') state.tool = 'select';
+  state.areaCommand = freshAreaCommand();
   emit();
 }
 

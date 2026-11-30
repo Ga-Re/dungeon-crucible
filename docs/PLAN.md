@@ -142,7 +142,7 @@ bisherige Stand liegt im Branch `archive/kartenschmiede-v1`.
 - **Szenen** `*.scene.json` verweisen auf ihre Karte und speichern Overrides je Element-ID, Startzustand und Spielzustand (Nebel, Tokens, Türen, Lichter an/aus, Ambience)
 - **Sessions** als geordnete Szenenlisten, Unterszenen per Verweis auf die Elternszene
 - Notizen als Markdown (Wiki-Links, Front Matter), bearbeitbar mit jedem Markdown-Editor
-- Dateiregeln wie im Dungeon-Manager: `schemaVersion` mit Migrationen, unbekannte Felder bleiben erhalten, neuere Versionen werden nicht überschrieben, IDs klein geschrieben; Atomic Writes, Autosave
+- Dateiregeln wie im Dungeon-Manager: `schemaVersion`, unbekannte Felder bleiben erhalten, neuere Versionen werden nicht überschrieben, IDs klein geschrieben; Atomic Writes, Autosave. Bis zur ersten Version keine Migrationen: ältere Dateien werden nicht gelesen (E-103)
 - Geräte-Einstellungen (Fenster, TV-Kalibrierung, zuletzt benutzte Kampagnen) liegen nicht im Wurzelordner
 
 ```

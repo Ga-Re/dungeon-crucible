@@ -2,7 +2,7 @@
  * The Asset Vault (E-27, DC-040): the library's assets with their sidecars, the catalog's filter
  * and selection, imports, and edits written straight into the sidecars (unknown fields survive).
  *
- * What counts as an asset: a file with an asset sidecar (or an older audio sidecar), and audio
+ * What counts as an asset: a file with an asset sidecar, and audio
  * without one. Maps (map sidecar, or an image without any sidecar) stay in the Map Forge.
  */
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
@@ -81,6 +81,8 @@ export async function refreshVault(): Promise<void> {
   const objects: VaultObject[] = [];
   const objectFiles: string[] = [];
   let unread = false;
+  // Sidecars of an earlier development version (E-103) are not read: counted, said once.
+  let older = 0;
   for (const e of await listLibrary()) {
     const relPath = `library/${e.name}`;
     // Prefab files (E-96) stay in the library untouched until prefabs come again (E-99).
@@ -98,11 +100,12 @@ export async function refreshVault(): Promise<void> {
       if (AUDIO.test(e.name)) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: null, asset: defaultsFor(relPath) });
       continue;
     }
-    const r = parseAssetSidecar(e.sidecar, relPath);
-    // Maps, unreadable sidecars and ones from a newer app version are left alone.
+    const r = parseAssetSidecar(e.sidecar);
+    // Maps, unreadable sidecars and ones from a newer or an earlier version are left alone.
     if (r.ok) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: r.raw, asset: r.value });
+    else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
   }
-  // Groups of files from before (E-27) become objects (E-31) – never while an object file cannot be
+  // Variant groups (from a pack import) become objects (E-31) – never while an object file cannot be
   // read (it may be that group's, or from a newer app), and never under a listed file's name. Once
   // made, the files' group is cleared, so this happens once.
   const taken = new Set(objectFiles);
@@ -119,6 +122,7 @@ export async function refreshVault(): Promise<void> {
       }
     }
   }
+  if (older) log('log.olderAssets', { n: older });
   state.vault.objects = objects;
   state.vault.objectFiles = objectFiles;
   state.vault.items = applyObjects(items, objects).sort((a, b) => a.asset.name.localeCompare(b.asset.name) || a.relPath.localeCompare(b.relPath));
@@ -135,6 +139,15 @@ export async function refreshVault(): Promise<void> {
 }
 
 const OBJECT_SUFFIX = '.object.json';
+
+/** The `kind` a sidecar says it is (asset, map …), if readable. */
+function sidecarKind(text: string): unknown {
+  try {
+    return (JSON.parse(text) as { kind?: unknown }).kind;
+  } catch {
+    return undefined;
+  }
+}
 
 /** An object file; one that cannot be read (or is from a newer app) is left out, and said so. */
 async function readObject(relPath: string): Promise<VaultObject | null> {

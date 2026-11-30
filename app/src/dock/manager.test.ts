@@ -77,6 +77,16 @@ describe('DockManager', () => {
     expect(dock.getLayout().zones.left.collapsed).toBe(true);
   });
 
+  it('focus among others: shows and expands one, collapses the others of the set that are docked; others stay', () => {
+    const { dock } = setup();
+    dock.useWorkspace(WS_A);
+    dock.setLayout({ ...dock.getLayout(), zones: { ...dock.getLayout().zones, left: { ...dock.getLayout().zones.left, groups: [{ size: 280, panels: [{ id: 'browser', expanded: true, weight: 1 }, { id: 'fog', expanded: true, weight: 1 }, { id: 'dice', expanded: false, weight: 1 }] }] } } });
+    dock.focusAmong('dice', ['fog', 'dice', 'log']);
+    const panels = dock.getLayout().zones.left.groups[0]!.panels;
+    expect(panels.map((p) => [p.id, p.expanded])).toEqual([['browser', true], ['fog', false], ['dice', true]]);
+    expect(dock.isVisible('log')).toBe(true);
+  });
+
   it('focus shows, expands and un-collapses; toggle hides and shows', () => {
     const { dock } = setup();
     dock.useWorkspace(WS_A);

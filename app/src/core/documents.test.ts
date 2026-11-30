@@ -13,23 +13,27 @@ const Map = z.object({
 });
 
 const versions = { ...DOCUMENT_VERSIONS, map: 2 } as Record<DocumentKind, number>;
-const migrations = { ...Object.fromEntries(Object.keys(DOCUMENT_VERSIONS).map((k) => [k, {}])), map: { 1: (d: Record<string, unknown>) => ({ ...d, name: String(d['title'] ?? 'x') }) } } as never;
 
 describe('readDocument', () => {
-  it('migrates older documents step by step, then validates', () => {
-    const r = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 1, title: 'Krypta', grid: { cell: 70 } }), versions, migrations);
+  it('validates a document of the current version and fills in defaults', () => {
+    const r = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 2, name: 'Krypta', grid: { cell: 70 } }), versions);
     expect(r).toMatchObject({ ok: true, value: { name: 'Krypta', schemaVersion: 2, tags: [] } });
   });
 
+  it('does not read a document of an earlier development version (E-103)', () => {
+    const r = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 1, title: 'Krypta', grid: { cell: 70 } }), versions);
+    expect(r).toMatchObject({ ok: false, reason: 'older', version: 1 });
+  });
+
   it('refuses a document from a newer version instead of reading it partly', () => {
-    const r = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 3, name: 'x', grid: { cell: 1 } }), versions, migrations);
+    const r = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 3, name: 'x', grid: { cell: 1 } }), versions);
     expect(r).toMatchObject({ ok: false, reason: 'newer', version: 3 });
   });
 
   it('reports broken JSON and invalid content', () => {
-    expect(readDocument('map', Map, '{', versions, migrations)).toMatchObject({ ok: false, reason: 'json' });
-    expect(readDocument('map', Map, '[1]', versions, migrations)).toMatchObject({ ok: false, reason: 'invalid' });
-    const bad = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 2, name: 'x', grid: {} }), versions, migrations);
+    expect(readDocument('map', Map, '{', versions)).toMatchObject({ ok: false, reason: 'json' });
+    expect(readDocument('map', Map, '[1]', versions)).toMatchObject({ ok: false, reason: 'invalid' });
+    const bad = readDocument('map', Map, JSON.stringify({ kind: 'map', schemaVersion: 2, name: 'x', grid: {} }), versions);
     expect(bad).toMatchObject({ ok: false, reason: 'invalid' });
     expect(bad.ok ? [] : bad.errors[0]).toMatch(/^grid\.cell/);
   });

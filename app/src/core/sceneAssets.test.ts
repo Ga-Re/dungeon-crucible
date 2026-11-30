@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readDocument } from './documents';
 import { DEFAULT_GRID } from './grid';
 import { allPlacements, commitStart, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf } from './persistence';
 import { MAP_VERSION, SceneOverrideSchema, SCENE_VERSION, type MapSidecar, type SceneOverride } from './sidecar';
@@ -16,13 +15,6 @@ const campfire = { id: 'fire', assetPath: 'library/campfire.webm', x: 500, y: 50
 function doc(extra: Partial<SceneOverride> = {}): SceneOverride {
   return SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/hall.png.dm.json', fog: { revealed: [], remembered: [] }, ...extra });
 }
-
-describe('scene files version 5', () => {
-  it('a version 4 scene is read with no own assets and no effect states', () => {
-    const r = readDocument('scene', SceneOverrideSchema, JSON.stringify({ kind: 'scene', schemaVersion: 4, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] } }));
-    expect(r.ok && r.value).toMatchObject({ schemaVersion: SCENE_VERSION, assets: [], effects: {} });
-  });
-});
 
 describe('own assets in a view', () => {
   it("are kept apart from the map's; drawing and vision take both", () => {

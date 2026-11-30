@@ -5,11 +5,15 @@
 import { readDocument } from '../core/documents';
 import { mapSidecarPath } from '../core/persistence';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
+import { readMapFile, readSceneFile } from '../core/storeys';
+import { asideIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
 import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
 import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
-import { duplicateMap, mapFileFor } from '../core/mapCopy';
+import { builtMap, duplicateMap, mapFileFor } from '../core/mapCopy';
+import { biomeSlots, type TerrainBiome } from '../core/terrain';
+import { copyMapData } from './terrainFiles';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
 
@@ -67,7 +71,8 @@ export async function refreshLibraryMaps(): Promise<void> {
     if (e.name.endsWith(MAP_COPY_SUFFIX)) {
       const mapFile = `library/${e.name}`;
       const side = await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true });
-      const pic = side ? pictures.get(side.resource) : undefined;
+      // A map built without a picture (DC-163): its file stands for it.
+      const pic = side ? (side.resource ? pictures.get(side.resource) : e) : undefined;
       if (!side || !pic) {
         log('log.mapUnreadable', { file: e.name });
         unreadableCopies++;
@@ -79,14 +84,17 @@ export async function refreshLibraryMaps(): Promise<void> {
     if (!MAP_FILE.test(e.name)) continue;
     const resource = `library/${e.name}`;
     const text = e.sidecar;
-    // Files the Asset Vault holds (asset or audio sidecar) are no maps (E-27).
+    // Files the Asset Vault holds (an asset sidecar) are no maps (E-27).
     if (text !== null && isAssetSidecar(text)) continue;
     let side: MapSidecar | null = null;
+    // A map file of an earlier development version counts as none (E-103): a new one replaces it.
+    let current = text;
     if (text !== null) {
-      const r = readDocument('map', MapSidecarSchema, text);
+      const r = readMapFile(text);
       if (r.ok) side = r.value;
+      else if (r.reason === 'older') current = null;
     }
-    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes));
+    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes, current));
   }
   state.libraryMaps = maps.sort((a, b) => a.name.localeCompare(b.name));
   state.mapScenes = scenes;
@@ -100,7 +108,7 @@ let libraryNames = new Set<string>();
 /** Copies that could not be read: their pictures are unknown, so no picture goes to the trash meanwhile. */
 let unreadableCopies = 0;
 
-function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes): LibraryMap {
+function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes, sidecarText: string | null = null): LibraryMap {
   return {
     mapFile,
     resource,
@@ -118,7 +126,8 @@ function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null
     heightPx: side?.heightPx ?? null,
     cellPx: side?.grid.cellWidth ?? null,
     feetPerCell: side?.grid.feetPerCell ?? null,
-    hasSidecar: side !== null,
+    // A map file there but unreadable counts as there: it is never replaced by a new one.
+    hasSidecar: side !== null || sidecarText !== null,
     used: (scenes[mapFile] ?? []).length > 0,
   };
 }
@@ -179,7 +188,7 @@ export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapS
 function isAssetSidecar(text: string): boolean {
   try {
     const kind = (JSON.parse(text) as { kind?: unknown }).kind;
-    return kind === 'asset' || kind === 'audio';
+    return kind === 'asset';
   } catch {
     return false;
   }
@@ -199,7 +208,7 @@ export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
     }
     for (const f of (await listFiles(`campaigns/${c.slug}/scenes`)).filter((x) => x.endsWith('.scene.json'))) {
       try {
-        const r = readDocument('scene', SceneOverrideSchema, await readText(f));
+        const r = readSceneFile(await readText(f));
         if (r.ok && r.value.mapSidecar === sidecar) out.push({ campaign, scene: r.value.name });
       } catch {
         /* unreadable scene: not counted */
@@ -239,13 +248,28 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
   await refreshLibraryMaps();
 }
 
+/** Whether a map file that cannot be read may be replaced: none there, or one of an earlier development version (E-103). */
+async function replaceable(rel: string): Promise<boolean> {
+  let text: string;
+  try {
+    text = await readText(rel);
+  } catch {
+    return true;
+  }
+  const r = readMapFile(text);
+  return !r.ok && r.reason === 'older';
+}
+
 /**
  * The map file of library picture or video `resource` (E-100): made at once, so its catalog data
- * can be set before it is ever opened. An existing one stays; false if the picture cannot be read.
+ * can be set before it is ever opened. An existing one stays – a broken one or one of a newer app
+ * is never replaced, one of an earlier development version goes to the trash first (in `writeDoc`);
+ * false if the picture cannot be read.
  */
 async function createMapFile(resource: string): Promise<boolean> {
   const mapFile = mapSidecarPath(resource);
   if (await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true })) return true;
+  if (!(await replaceable(mapFile))) return false;
   try {
     await writeDoc(mapFile, MapSidecarSchema, await freshMapSidecar(resource));
     return true;
@@ -304,6 +328,38 @@ export async function importDroppedMaps(files: readonly File[]): Promise<string 
 export const openLibraryMap = openMapTab;
 
 /**
+ * A free map file for `name`: no file of the library has it, and no data folder is left of one
+ * (from a map deleted outside the app, or trashed before maps took their data folder along – a new
+ * map must not take its painted ground over).
+ */
+async function freeMapFile(name: string): Promise<string> {
+  const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
+  for (;;) {
+    const file = mapFileFor(name, taken);
+    if ((await listFiles(`${file.slice(0, -'.json'.length)}.data`)).length === 0) return file;
+    taken.add(file);
+  }
+}
+
+/**
+ * "Neue Karte → Leere Karte" (E-102, DC-163): a map without a picture, `cols` × `rows` cells, its
+ * ground filled with the biome's first texture. The new map is picked in the catalog.
+ */
+export async function createBuiltMap(name: string, cols: number, rows: number, biome: TerrainBiome): Promise<string | null> {
+  if (!isDesktop() || !state.root?.root) return null;
+  const title = name.trim();
+  if (!title) return null;
+  await saveCampaign();
+  const file = await freeMapFile(title);
+  await writeDoc(file, MapSidecarSchema, builtMap(title, cols, rows, biomeSlots(biome)));
+  log('log.mapBuilt', { name: title });
+  await refreshLibraryMaps();
+  state.mapSelected = file;
+  emit();
+  return file;
+}
+
+/**
  * Duplicates a map (E-32, DC-118) as a map file of its own on the same picture: "only the map"
  * (picture, grid, type, tags, landscape) or "with everything" (also its content, under new ids).
  * Changes not yet saved are saved first. The copy is picked in the catalog.
@@ -315,15 +371,23 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return null;
   const doc = latestMap(mapFile) ?? (await readDoc(mapFile, 'map', MapSidecarSchema));
   if (!doc) return null;
-  const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
-  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id)]);
+  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id), ...asideIds({ mapAside: (doc as MapSidecar).aside })]);
   const fresh = (prefix: string) => {
     const id = newId(prefix, (x) => ids.has(x));
     ids.add(id);
     return id;
   };
-  const file = mapFileFor(name.trim() || doc.name, taken);
+  const file = await freeMapFile(name.trim() || doc.name);
   await writeDoc(file, MapSidecarSchema, duplicateMap(doc, name.trim() || doc.name, withContent, fresh));
+  // With everything: the painted ground too (storeys keep their ids, so their files their names).
+  // The copy is made either way; what could not come along is said.
+  if (withContent) {
+    try {
+      await copyMapData(mapFile, file);
+    } catch (e) {
+      log('log.mapDataCopyFailed', { name: name.trim() || doc.name, error: String(e) });
+    }
+  }
   log('log.mapDuplicated', { name: name.trim() || doc.name });
   await refreshLibraryMaps();
   state.mapSelected = file;

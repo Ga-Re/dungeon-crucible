@@ -41,6 +41,8 @@ export interface LibraryEntry {
   mtimeMs: number;
   /** Text of `<name>.dm.json`, if there is one. */
   sidecar: string | null;
+  /** The storey pictures (DC-152) in the data folder of its map file, by file name, with size and time; none: none there. */
+  pictures?: Record<string, { size: number; mtimeMs: number }>;
 }
 
 /** A pack of textures and pictures (E-102): in `library/packs/` or a folder the DM added (`external`, read only). */

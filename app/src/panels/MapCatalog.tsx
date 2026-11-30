@@ -14,7 +14,7 @@ import { newSceneOnMap, switchScene } from '../app/campaign';
 import {
   importDroppedMaps, importLibraryMap, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, updateLibraryMap, type LibraryMap, type MapUsage,
 } from '../app/library';
-import { useThumbnail } from './VaultPanels';
+import { mapThumbnailUrl } from '../app/thumbs';
 import { useMapLabels } from './mapLabels';
 import { DuplicateMapDialog, NewBuiltMapDialog, TrashMapDialog } from './MapCatalogDialogs';
 import { showPanel } from '../app/panelRequests';
@@ -120,9 +120,25 @@ export function MapCatalogView() {
   );
 }
 
-/** A map's picture as a thumbnail; a map built without one shows the ground icon until it has its render picture (DC-152). */
+/** A map's thumbnail (DC-152): its picture with what is built on it; made again when either changes. */
+function useMapThumbnail(map: LibraryMap): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  const pic = map.picture;
+  useEffect(() => {
+    let live = true;
+    void mapThumbnailUrl(map).then((u) => live && setUrl(u));
+    return () => {
+      live = false;
+    };
+    // The map's files are its identity here: name and other fields do not change the picture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.resource, map.isVideo, map.size, map.mtimeMs, pic?.rel, pic?.size, pic?.mtimeMs]);
+  return url;
+}
+
+/** A map's picture as a thumbnail; a map built without one shows the ground icon until it has its storey picture (DC-152). */
 function MapThumb({ map }: { map: LibraryMap }) {
-  const thumb = useThumbnail({ relPath: map.resource, size: map.size, mtimeMs: map.mtimeMs });
+  const thumb = useMapThumbnail(map);
   return thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={map.isVideo ? 'play' : map.resource ? 'map' : 'terrain'} />;
 }
 
@@ -415,7 +431,7 @@ export function MapDetails() {
 }
 
 function MapPreview({ map }: { map: LibraryMap }) {
-  const thumb = useThumbnail({ relPath: map.resource, size: map.size, mtimeMs: map.mtimeMs });
+  const thumb = useMapThumbnail(map);
   return thumb ? <img className="map-catalog-preview" src={thumb} alt="" /> : null;
 }
 

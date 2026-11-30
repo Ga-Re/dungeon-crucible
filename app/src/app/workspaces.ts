@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -187,10 +187,10 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             label: 'group.tools',
             buttons: [
               { id: 'panel:assets', icon: 'box', label: 'panel.assets', panel: 'assets' },
-              { id: 'soon:scatter', icon: 'star', label: 'tool.scatter', soon: 1 },
+              { id: 'tool:scatter', icon: 'star', label: 'tool.scatter', tool: 'scatter', panel: 'toolScatter' },
               { id: 'tool:light', icon: 'light', label: 'tool.light', tool: 'light', panel: 'toolLight' },
               { id: 'tool:area', icon: 'zone', label: 'tool.areas', tool: 'area', panel: 'toolAreas' },
-              { id: 'soon:sounds', icon: 'music', label: 'tool.sounds', soon: 1 },
+              { id: 'tool:sounds', icon: 'music', label: 'tool.sounds', tool: 'sounds', panel: 'toolSounds' },
             ],
           },
         ],
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -366,5 +366,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolOpenings: 'panel.toolOpenings',
   toolAreas: 'panel.toolAreas',
   toolLight: 'panel.toolLight',
+  toolScatter: 'panel.toolScatter',
+  toolSounds: 'panel.toolSounds',
   toolCalibrate: 'panel.toolCalibrate',
 };

@@ -8,7 +8,7 @@
 import { mapSoundMix, type MixEntry } from '../core/sound';
 import { playLoop, setLoopVolume, stopLoop } from './audio';
 import { soundUrl } from './soundboard';
-import { assetSoundsOf, emit, log, moodSoundsOf, rainOf, sightWalls, soundListeners, soundView, state, subscribe, waterSoundsOf, withSceneLevels } from './store';
+import { assetSoundsOf, emit, log, sightWalls, soundListeners, soundView, state, subscribe } from './store';
 
 /** Below this a source counts as silent and is stopped. */
 const SILENT = 0.001;
@@ -23,20 +23,16 @@ let started = false;
 function currentMix(): MixEntry[] {
   const shown = state.mapSoundsMuted ? null : soundView();
   if (!shown) return [];
-  // What the map makes of itself (E-72, E-93, E-97: water, wind, forest, drips) and the placed
-  // assets' sounds (E-96) next to the placed sources, at this scene's levels.
-  const extra = withSceneLevels(shown, [...waterSoundsOf(shown), ...assetSoundsOf(shown), ...moodSoundsOf(shown)]);
+  // The placed assets' sounds (E-96) next to the placed sources.
+  const extra = assetSoundsOf(shown);
   const scene = extra.length ? { ...shown, sounds: [...shown.sounds, ...extra] } : shown;
   const everywhere = scene.ambientOverride === 'none' ? undefined : (scene.ambientOverride ?? scene.map.ambientSound);
-  // Rain everywhere while it rains, muffled from inside (E-97).
-  const rain = rainOf(shown);
-  const rainEntry: MixEntry[] = rain ? [{ key: 'rain', sound: 'builtin:rain', gain: rain.gain, muffle: rain.muffle }] : [];
   // Most store changes are pointer moves: nothing to hear, nothing to compute.
-  if (!scene.sounds.length && !everywhere) return rainEntry;
+  if (!scene.sounds.length && !everywhere) return [];
   const at = soundListeners(shown);
   const open = mapSoundMix(scene, [], at);
   // The walls sight uses (drawn ones and doors of assets included) damp the sources behind them.
-  return [...(open.some((e) => e.key !== 'ambient' && e.gain > SILENT) ? mapSoundMix(scene, sightWalls(shown), at) : open), ...rainEntry];
+  return open.some((e) => e.key !== 'ambient' && e.gain > SILENT) ? mapSoundMix(scene, sightWalls(shown), at) : open;
 }
 
 function notPlayable(sound: string): void {

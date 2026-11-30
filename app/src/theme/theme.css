@@ -178,6 +178,12 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .row { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 6px; margin-bottom: 6px; }
 .row > label { color: var(--fg-dim); font-size: 11.5px; }
 .sec { font-family: var(--font-head); font-weight: 600; font-size: 11.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--fg-faint); margin: 12px 0 6px; display: flex; align-items: center; gap: 6px; }
+/* A section title that folds its section (the map catalog's Browser, E-100). */
+.sec-fold { width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.sec-fold:hover { color: var(--fg-dim); }
+.sec-fold .ic { width: 12px; height: 12px; transition: transform 100ms; }
+.sec-fold[aria-expanded='false'] .ic { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .sec-fold .ic { transition: none; } }
 .sec::after { content: ''; flex: 1; height: 1px; background: var(--line-soft); }
 .sec:first-child { margin-top: 0; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
@@ -240,17 +246,6 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .menu .menu-check { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 3px; cursor: pointer; }
 .menu .menu-check:hover { background: var(--panel-2); }
 .menu .menu-check input { accent-color: var(--accent); }
-/* Map settings: one row per map variant (DC-023). */
-.browser-variant { padding: 2px 6px 6px 22px; }
-/* The storeys below the one worked on (E-40): blurred and darker under the map. */
-.storey-underlay { position: absolute; inset: 0; filter: blur(3px) brightness(0.6); pointer-events: none; }
-/* The map around an underground (A.8): darkened but sharp, as on the TV (THROUGH_FILTER). */
-.storey-underlay.through { filter: brightness(0.45) saturate(0.8); }
-.ms-variant { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; margin-bottom: 4px; }
-/* The leak check's findings (DC-025): one button each, a click shows it on the map. */
-.leak-list { list-style: none; margin: 0 0 6px; padding: 0; max-height: 220px; overflow: auto; }
-.leak-list button { display: flex; gap: 6px; align-items: center; width: 100%; padding: 3px 4px; border-radius: 3px; text-align: left; }
-.leak-list button:hover { background: var(--panel-2); }
 
 /* Initiative */
 .init-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
@@ -358,8 +353,6 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .library-confirm p { margin: 0 0 6px; }
 .library-confirm ul { margin: 0 0 6px; padding-left: 16px; }
 .library-buttons { display: flex; gap: 6px; }
-/* A cellar as an underground (E-62, A.8): its switch and fade in the storey list. */
-.storey-underground { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 /* "Edit start state" is on: the map shows the start, not the play state */
 .map-badge.start-state { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
@@ -376,21 +369,12 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .cmd-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line-soft); font-family: var(--font-head); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
 .cmd-body { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 9px; }
 .cmd-body .hint { margin: 0; }
-/* Painting into a drawing layer (E-96): the accent tells it at a glance. */
-.cmd-body .cmd-layer { color: var(--accent); border-left: 2px solid var(--accent); padding-left: 6px; }
 /* A switch in a command panel that is on (mirror when pasting, E-96). */
 .cmd-body .btn.on { border-color: var(--accent); color: var(--accent); }
 .cmd-row { display: flex; gap: 4px; }
 .cmd-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cmd-icon { width: 32px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 3px; color: var(--fg-dim); background: var(--panel-2); }
 .cmd-icon.on { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
-/* Ground classes and biomes as pictures (terrain tools, E-88). */
-.ground-palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.ground-swatch { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--fg-dim); font-size: 10.5px; }
-.ground-swatch img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 2px; display: block; }
-.ground-swatch:hover { border-color: var(--line); color: var(--fg); }
-.ground-swatch.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--fg); }
-.ground-swatch.absent img { opacity: 0.35; filter: grayscale(0.6); }
 .cmd-icon:focus-visible, .cmd-seg button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
 .cmd-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cmd-field > span { color: var(--fg-dim); font-size: 11.5px; }
@@ -411,6 +395,16 @@ fieldset.plain:disabled { opacity: 0.55; }
 .vault { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--panel); }
 .vault-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
 .vault-bar input[type='search'] { flex: 1; max-width: 360px; }
+/* The map catalog's filter bar under its search (E-100): choices in a row, wrapping when narrow. */
+/* Files dragged over the catalog (E-100): a frame and what letting go does. */
+.map-catalog { position: relative; }
+.map-catalog.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.catalog-drop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--overlay); color: var(--fg); font-size: 14px; pointer-events: none; }
+.map-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
+.map-filter-bar select { min-width: 0; max-width: 190px; }
+.map-filter-bar .btn.on { border-color: var(--accent); color: var(--accent); }
+.menu button.danger { color: var(--crit); }
+.menu button:disabled { color: var(--fg-faint); background: none; cursor: default; }
 .vault-size { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--fg-dim); }
 .vault-size input { width: 110px; }
 .vault-empty { padding: 24px; }
@@ -500,18 +494,7 @@ fieldset.plain:disabled { opacity: 0.55; }
 .asset-anchor .handle { fill: var(--accent); stroke: var(--edge); }
 .asset-light .handle { stroke: var(--edge); }
 .asset-draft { fill: none; stroke: var(--sel); }
-/* Asset-Sidecar v4 (E-96): where the scatter keeps off, the ground under it. */
-.asset-keep circle { fill: none; stroke: var(--ok); }
-.asset-keep .handle { fill: var(--ok); stroke: var(--edge); }
-.asset-ground circle { fill: color-mix(in srgb, var(--warn) 14%, transparent); stroke: var(--warn); }
-.asset-ground .handle { fill: var(--warn); stroke: var(--edge); }
 .cmd-sec { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); color: var(--fg-dim); font-family: var(--font-head); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
-.cmd-row.cmd-wrap { flex-wrap: wrap; }
-/* The mood panel (E-97): a hint that needs attention, in the warning colour with a thin bar. */
-.mood-panel { display: flex; flex-direction: column; gap: 9px; }
-.mood-panel .warn-text { color: var(--warn); border-left: 2px solid var(--warn); padding-left: 6px; }
-.mood-panel .seg { flex-wrap: wrap; }
-.cmd-row.cmd-wrap > .btn { flex: none; }
 .asset-panel { top: 52px; max-height: calc(100% - 62px); }
 .asset-panel .cmd-row { flex-wrap: wrap; }
 
@@ -524,11 +507,3 @@ fieldset.plain:disabled { opacity: 0.55; }
 .picker-tile { display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); cursor: grab; }
 .picker-tile:hover, .picker-tile:focus-visible { border-color: var(--sel); outline: none; }
 .picker-tile span { padding: 2px 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* ---------- Layers (E-28, DC-101) ---------- */
-.layer-list { margin-bottom: 10px; }
-.layer-list .ab-btn.off { color: var(--fg-faint); }
-.layer-list .ab-btn.on { color: var(--accent); }
-.layer-settings { margin: 2px 0 8px 22px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel-2); }
-.layer-settings .row { grid-template-columns: 100px 1fr; }
-.layer-active { cursor: pointer; }

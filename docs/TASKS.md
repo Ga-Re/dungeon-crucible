@@ -136,6 +136,13 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-96 | Bearbeitung (DC-133) | DM 2026-11-29: **Zwei Pakete**, je einzeln abgenommen: a) Ebenen-Patches, Auswahl, Kopieren/Einfügen, Verlauf; b) Prefabs, Stempel, Asset-Sidecar v4. **Ebenen-Patches** (E-58): ist eine Ebene gewählt, malen alle Gelände-Werkzeuge in sie; „Karte“ ist die Grundebene; die Kartenschmiede zeigt die gewählte Ebene obenauf, sonst wie die Szene. **Auswahl**: Rechteck und Lasso (Umschalt hinzu, Alt ab); Zauberstab später. **Kopieren/Ausschneiden/Einfügen der Absicht** (Teil B §19.3): alles in der Auswahl – Raster (Stufe relativ zum Ankerpunkt), Wandlinien, Öffnungen, Wege, Übergänge, Assets, Lichter, Klänge, Bereiche; Linien und Bereiche werden zugeschnitten, Objekte nach ihrem Anker; Türen nur mit ihrer Wand. Einfügen mit Ghost, Befehls-Panel: 90° drehen, spiegeln, Stufe ±, Feder (Standard hart, Stufen immer hart); Ziel aktuelle Ebene und aktuelles Stockwerk, auch in anderen Karten-Tabs; die Zwischenablage nur im Speicher. **Verlauf-Panel**: benannte Schritte je Tab, Klick springt zurück oder vor. **Prefabs** (E-65): „Als Prefab speichern“ aus der Auswahl, neue Dateiart `library/<name>.prefab.json` v1; Instanzen verknüpft, auf der Karte nur als Ganzes änderbar (verschieben, 90° drehen, spiegeln, löschen), „Auflösen“ backt ein; mitgeliefert ein paar gemäßigte (Lagerplatz, Brunnen, Holzstapel, Steinkreis), fehlende Bilder mit Higgsfield. **Stempel**: Asset oder Prefab aus dem Browser, Klick setzt eins, Ziehen mit Abstand, Zufall für Drehung, Spiegelung, Variante, Größe. **Asset-Sidecar v4** (E-68, Migration 3 → 4 Identität): alle Felder mit Wirkung – `footprint` (räumt Streuung frei), `terrain` (Bodenklasse, plattgetreten), `sound` (dazu das vorhandene `light`), `shadow`, `tint`, `placeOn`, `requires`; bearbeitet im Asset-Editor. **Karte** unverändert (`prefabs` und Ebenen-Patches seit v14). **Abnahme**: der DM testet selbst in der App, Claude prüft vorher (Tests, Bildvergleiche, echte App); Bench in 4K am Ende mit einer Ebene. Nachtrag (DM 2026-11-29, Paket b): Ein Prefab enthält **Gelände und Assets** (Licht und Klang über die Assets), keine Wände, Wege oder Bereiche; mitgelieferte Prefabs werden **beim ersten Setzen in die Bibliothek kopiert** (danach eigene Datei, Kartenformat unverändert); `terrain` eines Assets ist **abgeleitet** und wandert mit dem Asset (Zeichnung, Auto-Boden, Streuung, TV). Asset-Platzierungen bekommen ein optionales Feld **`flip`** (gespiegelt; Karte bleibt v18, ältere Stände behalten es beim Speichern): Stempel, Einfügen und Prefab-Instanzen spiegeln damit auch das Bild, auch am TV. | konkretisiert E-58, E-65, E-68 |
 | E-97 | Stimmung und Klang (DC-134) | DM 2026-11-29: **Ein Paket**, eine Abnahme am Ende. **Ort**: die Karte hat ihre Stimmung (`mood`, seit v14), eine Szene darf sie überschreiben – Szene v15 mit optionalem Feld, ältere Szenen ohne Änderung hochgestuft; im Spiel umschaltbar. **Licht**: Sonnenhöhe (Schattenlänge, Schummerung), Tageszeit (Morgen, Mittag, Abend, Dämmerung, Nacht) mit Farbstimmung; `lightAngle` bleibt die Richtung. **Nacht nur Optik** (E-71): dunkel und bläulich, Lichter tragen die Szene; steht die Karte auf „hell“, zeigt das Panel einen Hinweis, dass Dunkelsicht und Licht dann nicht zählen. **Wetter am TV**: Regen – nasser, dunklerer Boden, Ringe auf Wasser, sparsame Tropfen; Schnee – Schneedecke, sparsame Flocken; alles unter dem Fog of War. **Dunst und Wolkenschatten** ziehen langsam, auch am TV, mit dem Schalter „bewegt sich“ der Karte. **Jahreszeit**: Farbe von Laub und Gras im Shader, Eis auf stehendem Wasser im Winter, Schneedecke im Winter, Streuung je Jahreszeit über die Regeln (Blumen im Frühling, Laub im Herbst, weniger Grün im Winter); kahle Bäume erst mit neuen Bildern. **Klang** (E-72): abgeleitete Quellen für Wind (hohe, offene Stellen, Wetter verstärkt), Wald (von Hand gesetzte Bäume), Höhlentropfen, Regen überall (drinnen gedämpft); Sumpf, Nachtklänge und Raumton erst mit eigenen Loops (eigene Aufgabe). **Regler**: eine Liste je Szene mit allen Quellen (platzierte und abgeleitete), Lautstärke und Stumm (`soundLevels`); Vorhören in der Kartenschmiede mit der Testfigur (E-43). **Bedienung**: Dock-Panel „Stimmung“ in Kartenschmiede (Karte) und Orchestrator (Szene, „wie Karte“ setzt zurück), live am TV. **Abnahme**: der DM testet; vorher Tests, neue Bildvergleiche (Morgen, Abend, Nacht, Regen, Schnee, Herbst), echte App, Vergleichsbild; Bench in 4K mit Nacht, Regen, Dunst und Wolken. | konkretisiert E-71, E-72 |
 
+### Nachtrag: Rückbau der Kartenschmiede (DM, 2026-11-29)
+
+| Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
+|---|---|---|---|
+| E-99 | Rückbau der Kartenschmiede | DM 2026-11-29: Der Karteneditor und seine Werkzeuge werden **komplett neu gedacht**. Der bisherige Stand (`main` plus der unfertige DC-135-Export nach E-98) liegt im Branch **`archive/kartenschmiede-v1`**. Auf `main` kann die Kartenschmiede danach nur noch: **Karten aus Bild- und Videodateien importieren**, **Karteneinstellungen und Rastereinmessung**, **Wände, Türen, Geheimtüren, Fenster, Klippen und Licht**, **Bereiche**, **Auswahl, Kopieren, Ausschneiden und Einfügen** (Wände, Bereiche, Licht, Klangquellen, Assets) und **Assets platzieren**. Nachtrag DM 2026-11-30: **Prefabs entfallen vorerst** (kommen mit dem neuen Editor); **Elemente und Figuren auf alten Stockwerken oder Ebenen werden beiseitegelegt** (nicht gezeigt, nie auf dem TV, unverändert zurückgeschrieben); **Klänge von Assets** bekommen wieder einen Pegel je Szene (Kartenklang-Panel). **Der Code wird gelöscht** (nicht nur ausgeblendet): die prozedurale Kartenschmiede (Gelände, Wasser, Fels und Dungeons, Wandlinien, Öffnungen, Untergrund, Wege und Übergänge, Streuung und Regeln, Ebenen-Patches, Stimmung und Wetter samt abgeleiteten Klängen, gezeichnete und neue leere Karten), außerdem Stockwerke, Treppen, Kartenvarianten, Zuschneiden/Drehen/Bildanpassung, Ebenen sowie Leck-Prüfung und Testfigur. Vorhandene Karten mit solchen Daten sind nicht wichtig (DM); ihre Felder bleiben beim Speichern als unbekannte Felder erhalten (`keepUnknown`), werden aber nicht mehr gezeigt; keine neue Dateiversion. Spiel, TV, Nebel, Tokens, Klangquellen, Soundboard, Szenen und die Asset-Funktionen (Türen, Licht, Effekte, Innenansicht) bleiben. | Hebt auf `main` E-28, E-40 – E-44 und E-46 – E-97 auf, soweit sie die Kartenschmiede betreffen; E-98 gilt nur im Archiv. Danach: Änderungen an der Kartenauswahl (DM). |
+| E-100 | Kartenauswahl (DC-139) | DM 2026-11-30: Im Katalog öffnet ein **Rechtsklick** auf eine Karte auch **„Karte duplizieren“** und **„Karte löschen“**. Ein Knopf **„Neue Karte“** fragt: **Kartendatei laden** (Bild/Video in die Bibliothek) oder **aus einer bestehenden Karte** (das Duplizieren). **Filter** nach Typ, **Untertyp**, **Biom** und Tags sitzen **in einer Leiste über den Karten und im Browser links**. **Biom** ist ein neues Feld je Karte mit fester Liste (Wald, Gebirge, Wüste …), die der DM um eigene Einträge erweitern kann (eigener Text). **Untertyp** ist ein neues Feld je Karte, freier Text mit Vorschlägen aus den Karten desselben Typs (z. B. Typ Region → Regionsname); der Filter bietet die Untertypen der gewählten Typen. Beide Felder sind optional in der Kartendatei (`mapBiome`, `subtype`); ältere Dateien kommen ohne sie aus, keine neue Version. | Ergänzt E-32 (Katalog); die „Landschaft“ bleibt. |
+
 ---
 
 ## 2. Funktionsabgleich
@@ -265,6 +272,30 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 
 Reihenfolge: Abschnitt 3.0 zuerst, danach 3.1 und 3.2; innerhalb eines Abschnitts = vorgeschlagene Reihenfolge.
 Verweise wie (E-1) nennen die Entscheidung aus Abschnitt 1, auf der eine Task beruht.
+
+### Jetzt: Rückbau der Kartenschmiede (E-99)
+
+Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Karteneditor geplant ist.
+
+- ✓ **DC-138 Rückbau der Kartenschmiede** (E-99): prozedurale Kartenschmiede, Stockwerke, Treppen, Varianten,
+  Bildanpassung, Ebenen, Leck-Prüfung und Stimmung aus Code, Oberfläche, TV und Tests entfernt. Auswahl, Kopieren,
+  Ausschneiden und Einfügen nehmen Wände (an der Auswahlkante geschnitten), Bereiche, Licht, Klangquellen und Assets
+  mit. Prefabs entfallen vorerst (Prefab-Dateien und Instanzen in Karten bleiben unverändert liegen), ebenso die
+  eingebauten Objekte. Elemente und Figuren auf alten Stockwerken oder Ebenen liegen beiseite: nicht gezeigt, nie auf
+  dem TV, unverändert zurückgeschrieben; Zustände und Pegel, die zu nichts Gezeigtem gehören, bleiben im Szenenfile.
+  Klänge von Assets haben einen Pegel je Szene (Kartenklang-Panel). Asset-Sidecar v4: nur noch Klang und Tönung
+  wirken (Fußabdruck, Boden, Schatten, Standort-Regeln bleiben als unbekannte Felder in den Dateien). TV-Frame
+  Version 12 ohne Raster, Stockwerke, Treppen, Stimmung; der Raster-Kanal zum TV (IPC) ist entfernt. Bench nur noch
+  mit der Videokarte, `npm run visual` entfällt. Gezeichnete Karten erscheinen nicht mehr im Katalog (ihre
+  Kartendatei gilt als unlesbar).
+- ✓ **DC-139 Kartenauswahl überarbeiten** (E-100): Rechtsklick „Duplizieren“ und „Löschen“, Knopf „Neue Karte“ (Datei
+  laden oder aus bestehender), Filterleiste und Browser mit Typ, Untertyp, Biom und Tags; neue Felder Biom und
+  Untertyp in Karteneinstellungen und Katalog-Details. Nachtrag DM: die Bereiche des Browsers lassen sich einklappen
+  (je Gerät gemerkt); ein Klick auf eine Karte blendet das Eigenschaften-Panel ein; Bilder und Videos aus Finder oder
+  Explorer auf den Katalog ziehen lädt sie in die Bibliothek (als Bytes über den Import-Kanal des Vaults). Eine neu
+  geladene Karte bekommt sofort ihre Kartendatei, ein älteres Bild ohne sie beim ersten Bearbeiten oder Duplizieren:
+  Name, Typ, Untertyp, Biom und Tags sind gleich im Katalog setzbar. Dabei behoben: eine Karte, deren Tabs alle zu sind, wurde noch
+  aus dem Zwischenstand der Tabs statt aus ihrer Datei gelesen (z. B. beim Duplizieren).
 
 ### 3.0 Fundament (zuerst)
 
@@ -1027,6 +1058,8 @@ Verweise wie (E-1) nennen die Entscheidung aus Abschnitt 1, auf der eine Task be
 - **DC-085 Musik-Playlists und Mixer** im Soundboard ergänzen (T-187); Tabletop-Audio-Import.
 
 ### 3.9 Prozedurale Kartenschmiede (E-46 – E-77)
+
+**Ruht (E-99):** Der Code dieses Abschnitts ist von `main` entfernt und liegt in `archive/kartenschmiede-v1`.
 
 Plan: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig, Roadmap A.11). Je Phase ein Branch. Mit DC-121 und
 DC-122 fallen gezeichnete Mauern, Klippen, Wasser, Böden, Räume und der Generator weg (E-57); bis Phase 2 hat die

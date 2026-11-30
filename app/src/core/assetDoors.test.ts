@@ -18,8 +18,7 @@ describe('door of a placed asset', () => {
     expect(assetDoorWalls([place()], info, grid, {})[0].open).toBe(false);
   });
 
-  it('takes the layer of its placement; assets without a door bring none', () => {
-    expect(assetDoorWalls([{ ...place(), layer: 'inside' }], info, grid, {})[0].layer).toBe('inside');
+  it('assets without a door bring none', () => {
     expect(assetDoorWalls([{ ...place(), assetPath: 'library/rock.png' }], info, grid, {})).toEqual([]);
   });
 });
@@ -47,11 +46,10 @@ describe('cutting the wall open', () => {
     expect(ends(cutForDoors([wall('x', 0, 140, 420, 140, { kind: 'door' })], door))).toEqual([['x', 'door', 0, 140, 420, 140]]);
   });
 
-  it('two doors on one wall: two gaps; the pieces keep the layer', () => {
+  it('two doors on one wall: two gaps', () => {
     const two = assetDoorWalls([place(), place({ id: 'd2', x: 315 })], info, grid, {});
-    const out = cutForDoors([wall('w', 0, 140, 420, 140, { layer: 'l' })], two);
+    const out = cutForDoors([wall('w', 0, 140, 420, 140)], two);
     expect(ends(out).map((e) => e.slice(2))).toEqual([[0, 140, 70, 140], [140, 140, 280, 140], [350, 140, 420, 140]]);
-    expect(out.every((w) => w.layer === 'l')).toBe(true);
   });
 });
 

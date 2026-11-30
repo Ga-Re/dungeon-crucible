@@ -4,17 +4,14 @@
  * OK applies it as one undoable step.
  */
 import { MAP_TYPES } from '../core/mapCatalog';
-import { ROCK_LOOKS } from '../core/build/terrainKeys';
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { addTags, removeTag, suggestions } from '../core/catalog';
 import { FOG_BIOMES, type MapType } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { applyMapSettings, currentMapSettings, useStore } from './store';
-import { pickVariantPicture } from './campaign';
-import { newId } from '../core/documents';
-import { Icon } from '../ui/Icon';
 import { SoundSelect } from '../panels/SoundPanels';
+import { useMapLabels } from '../panels/mapLabels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import './start.css';
 
@@ -24,20 +21,6 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
   const library = useStore((s) => s.libraryMaps);
   const [draft, setDraft] = useState(currentMapSettings);
   const [tagInput, setTagInput] = useState('');
-  const [variantError, setVariantError] = useState<string | null>(null);
-  const picture = useStore((s) => !!s.scene.map.imageUrl);
-  const addVariant = async () => {
-    setVariantError(null);
-    const r = await pickVariantPicture();
-    if (!r) return;
-    if ('error' in r) {
-      setVariantError(r.error === 'variant.wrongSize' ? t('variant.wrongSize', { w: Math.round(r.w ?? 0), h: Math.round(r.h ?? 0), mw: Math.round(draftSize.w), mh: Math.round(draftSize.h) }) : t('variant.unreadable'));
-      return;
-    }
-    const name = r.path.split('/').pop()!.replace(/\.[^.]+$/, '');
-    setDraft((d) => ({ ...d, variants: [...d.variants, { id: newId('variant', (id) => d.variants.some((v) => v.id === id)), name, image: r.path }] }));
-  };
-  const draftSize = useStore((s) => ({ w: s.scene.map.widthPx, h: s.scene.map.heightPx }));
   useEffect(() => {
     const esc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', esc);
@@ -46,6 +29,12 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
 
   const tagHints = useMemo(() => suggestions(library.flatMap((m) => m.tags), draft.tags), [library, draft.tags]);
   const regionHints = useMemo(() => suggestions(library.map((m) => m.region)), [library]);
+  const { biomeLabel, biomeOf, biomeChoices } = useMapLabels();
+  // The biome as typed; a built-in one's name becomes its key on OK.
+  const [biomeText, setBiomeText] = useState(() => biomeLabel(draft.mapBiome));
+  // Subtypes of maps of the same type (E-100).
+  const subtypeHints = useMemo(() => suggestions(library.filter((m) => m.mapType === draft.mapType).map((m) => m.subtype)), [library, draft.mapType]);
+  const biomeHints = biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel);
   const set = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const commitTag = () => {
     if (!tagInput.trim()) return;
@@ -74,7 +63,7 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           // A tag still in the field counts as typed.
-          const final = tagInput.trim() ? { ...draft, tags: addTags(draft.tags, tagInput) } : draft;
+          const final = { ...draft, ...(tagInput.trim() ? { tags: addTags(draft.tags, tagInput) } : {}), mapBiome: biomeOf(biomeText) };
           if (applyMapSettings(final)) onClose();
         }}
       >
@@ -89,6 +78,18 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
             <select value={draft.mapType} onChange={(e) => set('mapType', e.target.value as MapType)}>
               {MAP_TYPES.map((m) => <option key={m} value={m}>{t(`mapType.${m}` as MessageKey)}</option>)}
             </select>
+          </label>
+          <label className="start-field">
+            <span>{t('mapSettings.subtype')}</span>
+            <input value={draft.subtype} maxLength={80} list="ms-subtypes" placeholder={t('mapSettings.subtypeHint')} onChange={(e) => set('subtype', e.target.value)} />
+            <datalist id="ms-subtypes">{subtypeHints.map((r) => <option key={r} value={r} />)}</datalist>
+          </label>
+        </div>
+        <div className="ms-row">
+          <label className="start-field">
+            <span>{t('mapSettings.biome')}</span>
+            <input value={biomeText} maxLength={80} list="ms-biomes" placeholder={t('mapSettings.biomeHint')} onChange={(e) => setBiomeText(e.target.value)} />
+            <datalist id="ms-biomes">{biomeHints.map((b) => <option key={b} value={b} />)}</datalist>
           </label>
           <label className="start-field">
             <span>{t('mapSettings.region')}</span>
@@ -156,45 +157,6 @@ export function MapSettingsDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => { const v = Number(e.target.value); if (v > 0 && v <= 10) set('transition', { ...draft.transition, seconds: v }); }} />
           </label>
         </div>
-        <label className="start-field">
-          <span>{t('mapSettings.cliffWidth')}</span>
-          <input type="range" min={0.2} max={1} step={0.05} value={draft.cliffPerspective} aria-valuetext={t('mapSettings.cliffWidthHint', { n: draft.cliffPerspective.toFixed(2) })} onChange={(e) => set('cliffPerspective', Number(e.target.value))} />
-          <span className="hint">{t('mapSettings.cliffWidthHint', { n: draft.cliffPerspective.toFixed(2) })}</span>
-        </label>
-        <label className="cmd-check">
-          <input type="checkbox" checked={draft.erosionEdges} onChange={(e) => set('erosionEdges', e.target.checked)} />
-          {t('mapSettings.erosionEdges')}
-        </label>
-        <label className="cmd-check">
-          <input type="checkbox" checked={draft.rockGround} onChange={(e) => set('rockGround', e.target.checked)} />
-          {t('mapSettings.rockGround')}
-        </label>
-        <label className="start-field">
-          <span>{t('mapSettings.rockLook')}</span>
-          <select value={draft.rockLook} onChange={(e) => set('rockLook', e.target.value as typeof draft.rockLook)}>
-            {ROCK_LOOKS.map((l) => (
-              <option key={l} value={l}>{t(`mapSettings.rockLook.${l}` as MessageKey)}</option>
-            ))}
-          </select>
-        </label>
-        {picture && (
-          <div className="start-field">
-            <span>{t('variant.title')}</span>
-            {draft.variants.map((v, i) => (
-              <div key={v.id} className="ms-row ms-variant">
-                <input aria-label={t('variant.name')} value={v.name} onChange={(e) => set('variants', draft.variants.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                <select aria-label={t('variant.ambient')} value={v.ambient ?? ''} onChange={(e) => set('variants', draft.variants.map((x, j) => (j === i ? { ...x, ambient: (e.target.value || undefined) as typeof x.ambient } : x)))}>
-                  <option value="">{t('variant.ambientMap')}</option>
-                  <option value="dark">{t('ambient.dark')}</option>
-                  <option value="lit">{t('ambient.lit')}</option>
-                </select>
-                <button type="button" className="ab-btn" title={t('variant.remove')} aria-label={`${t('variant.remove')}: ${v.name}`} onClick={() => set('variants', draft.variants.filter((_, j) => j !== i))}><Icon name="trash" /></button>
-              </div>
-            ))}
-            <div><button type="button" className="btn sm" onClick={() => void addVariant()}><Icon name="plus" />{t('variant.add')}</button></div>
-            {variantError ? <p className="hint" role="alert">{variantError}</p> : <p className="hint">{t('variant.hint')}</p>}
-          </div>
-        )}
         <div className="start-buttons">
           <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
           <button type="submit" className="btn pri" disabled={!draft.name.trim()}>{t('mapSettings.apply')}</button>

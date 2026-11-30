@@ -2,7 +2,6 @@
  * The app's docking setup: every panel is registered once; each workspace has its own layout
  * (stored as `dc.dock.<workspace>`) whose canvas is the workspace's central panel.
  */
-import { MoodPanel } from '../panels/MoodPanel';
 import type { ReactNode } from 'react';
 import { MapSoundPanel } from '../panels/SoundPanels';
 import { DockManager } from '../dock/manager';
@@ -17,7 +16,8 @@ import { PartyPanel } from '../panels/PartyPanel';
 import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
 import { HistoryPanel } from '../panels/HistoryPanel';
-import type { WorkspaceId } from './store';
+import { state, type WorkspaceId } from './store';
+import { setPanelOpener } from './panelRequests';
 import { PANEL_TITLES, WORKSPACES, type PanelId } from './workspaces';
 import { excludedPanels, offeredPanels, setOffered } from './panelChoice';
 
@@ -41,7 +41,6 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   party: () => <PartyPanel />,
   mapSound: () => <MapSoundPanel />,
   history: () => <HistoryPanel />,
-  mood: () => <MoodPanel />,
 };
 
 function storage(): Storage | null {
@@ -102,6 +101,8 @@ export function focusPanel(id: PanelId, ws?: WorkspaceId): void {
   if (ws && !offeredPanels(ws, storage()).includes(id)) offerPanel(ws, id, true);
   dock.focus(id);
 }
+
+setPanelOpener((id) => focusPanel(id, state.ws));
 
 /** The panels workspace `ws` offers on this device (DC-120). */
 export function workspacePanels(ws: WorkspaceId): PanelId[] {

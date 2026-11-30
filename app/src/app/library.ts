@@ -3,17 +3,13 @@
  * for the Map Forge, finds which campaigns use one, opens one in a scene, moves one to the trash.
  */
 import { readDocument } from '../core/documents';
-import { DRAWN_RESOURCE, isDrawn, mapSidecarPath } from '../core/persistence';
-import { DEFAULT_GRID } from '../core/grid';
-import { MAP_VERSION } from '../core/sidecar';
+import { mapSidecarPath } from '../core/persistence';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
-import { isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
-import { campaignPath, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
+import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
+import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { duplicateMap, mapFileFor } from '../core/mapCopy';
-import { intentIds } from '../core/build/intent';
-import { terrainBroken, withTerrain } from './terrain';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
 
@@ -29,11 +25,13 @@ export interface LibraryMap {
   /** Landscape/theme, free text. */
   region: string;
   mapType: MapType;
+  /** Free text within its type (E-100); '' none. */
+  subtype: string;
+  /** A built-in biome key or the DM's own text (E-100); '' none. */
+  mapBiome: string;
   isVideo: boolean;
   /** A copy with its own map file (on a picture other maps may use too). */
   copy: boolean;
-  /** A drawn map (E-33): its own map file, no picture – its drawing is its picture. */
-  drawn: boolean;
   /** The picture's file size and time (thumbnails). */
   size: number;
   mtimeMs: number;
@@ -69,10 +67,6 @@ export async function refreshLibraryMaps(): Promise<void> {
     if (e.name.endsWith(MAP_COPY_SUFFIX)) {
       const mapFile = `library/${e.name}`;
       const side = await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true });
-      if (side && isDrawn(side.resource)) {
-        maps.push(catalogEntry(mapFile, side.resource, side, e, false, scenes, true));
-        continue;
-      }
       const pic = side ? pictures.get(side.resource) : undefined;
       if (!side || !pic) {
         log('log.mapUnreadable', { file: e.name });
@@ -106,16 +100,17 @@ let libraryNames = new Set<string>();
 /** Copies that could not be read: their pictures are unknown, so no picture goes to the trash meanwhile. */
 let unreadableCopies = 0;
 
-function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes, drawn = false): LibraryMap {
+function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes): LibraryMap {
   return {
     mapFile,
     resource,
     copy,
-    drawn,
     name: side?.name ?? pic.name.replace(/\.[^.]+$/, ''),
     tags: side?.tags ?? [],
     region: side?.biome ?? '',
     mapType: side?.mapType ?? 'dungeon',
+    subtype: side?.subtype ?? '',
+    mapBiome: side?.mapBiome ?? '',
     isVideo: /\.(mp4|webm)$/i.test(resource),
     size: pic.size,
     mtimeMs: pic.mtimeMs,
@@ -164,12 +159,19 @@ export function mapIsOpen(mapFile: string): boolean {
 }
 
 /** Changes a map's name, type or tags in its map file (file rules: unknown fields stay; never one from a newer app). */
-export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapSidecar, 'name' | 'mapType' | 'tags'>>): Promise<boolean> {
+export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapSidecar, 'name' | 'mapType' | 'tags' | 'subtype' | 'mapBiome'>>): Promise<boolean> {
   if (mapIsOpen(mapFile)) return false;
   const path = mapFile;
+  // A picture loaded before maps got their file on loading: its file now (E-100).
+  const entry = state.libraryMaps.find((m) => m.mapFile === mapFile);
+  if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return false;
   const doc = await readDoc(path, 'map', MapSidecarSchema);
   if (!doc) return false;
-  await writeDoc(path, MapSidecarSchema, { ...doc, ...patch });
+  // An emptied subtype or biome leaves the file.
+  const next: MapSidecar = { ...doc, ...patch };
+  if (!next.subtype) delete next.subtype;
+  if (!next.mapBiome) delete next.mapBiome;
+  await writeDoc(path, MapSidecarSchema, next);
   await refreshLibraryMaps();
   return true;
 }
@@ -209,7 +211,7 @@ export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
 
 /** Why a map cannot go to the trash (E-32): a copy scenes use, or a picture copies still use. */
 export function trashBlocked(m: LibraryMap, usage: readonly MapUsage[]): 'copyUsed' | 'pictureShared' | null {
-  if (m.copy || m.drawn) return usage.length > 0 ? 'copyUsed' : null;
+  if (m.copy) return usage.length > 0 ? 'copyUsed' : null;
   return unreadableCopies > 0 || state.libraryMaps.some((x) => x.copy && x.resource === m.resource) ? 'pictureShared' : null;
 }
 
@@ -223,7 +225,7 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
   if (!m) return;
   const usage = await mapUsage(mapFile);
   if (trashBlocked(m, usage)) return;
-  if (m.copy || m.drawn) {
+  if (m.copy) {
     await trashFile(mapFile, false);
     await refreshLibraryMaps();
     return;
@@ -237,6 +239,67 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
   await refreshLibraryMaps();
 }
 
+/**
+ * The map file of library picture or video `resource` (E-100): made at once, so its catalog data
+ * can be set before it is ever opened. An existing one stays; false if the picture cannot be read.
+ */
+async function createMapFile(resource: string): Promise<boolean> {
+  const mapFile = mapSidecarPath(resource);
+  if (await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true })) return true;
+  try {
+    await writeDoc(mapFile, MapSidecarSchema, await freshMapSidecar(resource));
+    return true;
+  } catch {
+    log('log.mapUnreadable', { file: resource.replace(/^library\//, '') });
+    return false;
+  }
+}
+
+/**
+ * "Neue Karte → Kartendatei laden" (E-100): a picture or video into the library, picked in the
+ * catalog; no campaign needed. Its map file, or null when nothing was loaded.
+ */
+export async function importLibraryMap(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  const f = await importToLibrary('map');
+  if (!f) return null;
+  await createMapFile(f.relPath);
+  await refreshLibraryMaps();
+  const mapFile = mapSidecarPath(f.relPath);
+  state.mapSelected = mapFile;
+  log(f.reused ? 'log.mapReused' : 'log.mapImported', { file: f.relPath });
+  emit();
+  return mapFile;
+}
+
+/**
+ * Map files dropped on the catalog from the Finder or Explorer (E-100): pictures and videos go into
+ * the library as their bytes (never as paths, as on the Vault), the last one picked; other files are
+ * left out and said so. Its map file, or null when none went in.
+ */
+export async function importDroppedMaps(files: readonly File[]): Promise<string | null> {
+  if (!isDesktop()) return null;
+  let last: string | null = null;
+  for (const f of files) {
+    if (!MAP_FILE.test(f.name)) {
+      log('log.notAMapFile', { file: f.name });
+      continue;
+    }
+    try {
+      const r = await importDropped(f.name, new Uint8Array(await f.arrayBuffer()));
+      await createMapFile(r.relPath);
+      last = mapSidecarPath(r.relPath);
+      log(r.reused ? 'log.mapReused' : 'log.mapImported', { file: r.relPath });
+    } catch {
+      log('log.mapImportFailed', { file: f.name });
+    }
+  }
+  await refreshLibraryMaps();
+  if (last) state.mapSelected = last;
+  emit();
+  return last;
+}
+
 /** Opens a library map in the open campaign (its scene, or a new one). */
 export const openLibraryMap = openMapTab;
 
@@ -247,12 +310,13 @@ export const openLibraryMap = openMapTab;
  */
 export async function duplicateLibraryMap(mapFile: string, name: string, withContent: boolean): Promise<string | null> {
   await saveCampaign();
-  // An open map's terrain lives apart (E-84): the copy takes it along – as in the file if it could not be read.
-  const open = terrainBroken(mapFile) ? null : latestMap(mapFile);
-  const doc = open ? await withTerrain(mapFile, open) : await readDoc(mapFile, 'map', MapSidecarSchema);
+  // A picture loaded before maps got their file on loading: its file first (E-100).
+  const entry = state.libraryMaps.find((m) => m.mapFile === mapFile);
+  if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return null;
+  const doc = latestMap(mapFile) ?? (await readDoc(mapFile, 'map', MapSidecarSchema));
   if (!doc) return null;
   const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
-  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.layers, ...doc.pois, ...doc.storeys, ...doc.variants, ...doc.stairs].map((x) => x.id), ...intentIds(doc)]);
+  const ids = new Set([...[...doc.walls, ...doc.zones, ...doc.lights, ...doc.sounds, ...doc.assets, ...doc.pois].map((x) => x.id)]);
   const fresh = (prefix: string) => {
     const id = newId(prefix, (x) => ids.has(x));
     ids.add(id);
@@ -264,33 +328,5 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   await refreshLibraryMaps();
   state.mapSelected = file;
   emit();
-  return file;
-}
-
-/** Size of a new drawn map, in cells of the default grid (it grows with the drawing, E-33). */
-const NEW_DRAWN_CELLS = 20;
-
-/**
- * "New drawn map" (E-33): a map file of its own without a picture – its drawing will be its
- * picture. It starts as an area of the default grid and opens in a tab of the Map Forge: in solid
- * rock to carve a dungeon or cave out of (`rockGround`, dark), or open ground outdoors (E-92).
- */
-export async function createDrawnMap(name: string, rockGround: boolean): Promise<string | null> {
-  if (!isDesktop() || !state.root?.root) return null;
-  const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
-  const file = mapFileFor(name, taken);
-  const side = NEW_DRAWN_CELLS * DEFAULT_GRID.cellWidth;
-  const doc: MapSidecar = {
-    kind: 'map', schemaVersion: MAP_VERSION, name, resource: DRAWN_RESOURCE, isVideo: false,
-    widthPx: side, heightPx: side, origin: { x: 0, y: 0 },
-    tags: [], biome: '', mapType: rockGround ? 'dungeon' : 'region', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID },
-    layers: [], walls: [], zones: [], pois: [], lights: [], sounds: [], variants: [], storeys: [], stairs: [], ambient: rockGround ? 'dark' : 'lit', assets: [], waterAnimated: true, lightAngle: 45,
-    ...(rockGround ? { rockGround: true } : {}),
-  };
-  await writeDoc(file, MapSidecarSchema, doc);
-  log('log.drawnMapCreated', { name });
-  await refreshLibraryMaps();
-  state.mapSelected = file;
-  await openMapTab(file);
   return file;
 }

@@ -7,7 +7,7 @@ import type { Point } from './geometry';
 import type { GridConfig } from './grid';
 import type { MapAssetPlacement } from './scene';
 import type { AssetSidecar } from './sidecar';
-import { placementShadow, placementTint } from './assetEffects';
+import { placementTint } from './assetEffects';
 
 export interface Footprint {
   /** Centre in map pixels. */
@@ -92,10 +92,6 @@ export interface AssetDraw {
   once?: number;
   /** Opacity (a roof the DM sees through, E-29; never on the TV); none: opaque. */
   alpha?: number;
-  /** A tree's crown (E-94): over the figures, see-through over one. */
-  canopy?: boolean;
-  /** Where its shadow lies from it (map px, E-96). */
-  shadow?: { dx: number; dy: number };
   /** Its own tint (E-96). */
   tint?: { hue: number; value: number };
   /** Mirrored left–right before it is turned (E-96). */
@@ -115,13 +111,9 @@ export interface EffectState {
  */
 export function assetShapes(
   placements: readonly (MapAssetPlacement & { alpha?: number })[],
-  info: Readonly<Record<string, { url: string | null; video: boolean; sizeCells?: { w: number; h: number }; effect?: { loop: boolean; trigger: boolean }; canopy?: boolean; shadow?: AssetSidecar['shadow']; tint?: AssetSidecar['tint'] }>>,
+  info: Readonly<Record<string, { url: string | null; video: boolean; sizeCells?: { w: number; h: number }; effect?: { loop: boolean; trigger: boolean }; tint?: AssetSidecar['tint'] }>>,
   grid: GridConfig,
   play?: EffectState,
-  /** Where the light falls towards (degrees): shadows fall that way (E-96). */
-  lightAngle = 45,
-  /** How high the sun stands (degrees, E-97): shadows grow as it sinks. */
-  sunElevation = 50,
 ): AssetDraw[] {
   const out: AssetDraw[] = [];
   for (const p of placements) {
@@ -137,9 +129,8 @@ export function assetShapes(
       }
     }
     const fp = footprintOf(p, i.sizeCells, grid);
-    const shadow = placementShadow(i, p.scale, grid, lightAngle, sunElevation);
     const tint = placementTint(p.id, i.tint);
-    out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }), ...(i.canopy ? { canopy: true } : {}), ...(shadow ? { shadow } : {}), ...(tint ? { tint } : {}), ...(p.flip ? { flip: true } : {}) });
+    out.push({ id: p.id, url: i.url, video: i.video, x: fp.cx, y: fp.cy, width: fp.w, height: fp.h, rotation: fp.rotation, ...(once === undefined ? {} : { once }), ...(p.alpha === undefined ? {} : { alpha: p.alpha }), ...(tint ? { tint } : {}), ...(p.flip ? { flip: true } : {}) });
   }
   return out;
 }

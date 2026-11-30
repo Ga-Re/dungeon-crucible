@@ -227,23 +227,13 @@ describe('player projection (fail-closed)', () => {
     const json = JSON.stringify(buildPlayerFrame(scene, frameOpts(1, 0, visiblePolygons(updateVision(scene)))));
     for (const word of ['sound', 'storm', 'dragon-breath', 'sound-lair']) expect(json).not.toContain(word);
   });
-  it('the map\'s turn adds to the TV\'s; its cut and adjustment go along, nothing else of its look (DC-022)', () => {
+  it('the TV\'s turn goes along; of the map only its picture, size and grid (E-99)', () => {
     const scene = createSampleScene();
     scene.table.rotation = 270;
-    scene.map.look = { rotation: 180, crop: { x: 0, y: 0, w: 100, h: 50 }, adjust: { brightness: 1.1, contrast: 1, saturation: 1, hue: 0 } };
     const frame = buildPlayerFrame(scene, frameOpts(1, 0, visiblePolygons(updateVision(scene))));
-    expect(frame.rotation).toBe(90);
-    expect(frame.map.look).toEqual({ crop: { x: 0, y: 0, w: 100, h: 50 }, adjust: { brightness: 1.1, contrast: 1, saturation: 1, hue: 0 } });
+    expect(frame.rotation).toBe(270);
+    expect(Object.keys(frame.map).sort()).toEqual(['grid', 'heightPx', 'imageUrl', 'isVideo', 'seedKey', 'showGrid', 'widthPx']);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-  });
-  it('sends only where the stairs of the storey shown are and their way up – nothing about where they lead (E-44)', () => {
-    const scene = createSampleScene();
-    scene.map.storeys = [{ id: 'gallery', name: 'Secret gallery', level: 1, footprint: [] }];
-    scene.map.stairs = [{ id: 'stair-a', x: 70, y: 70, w: 70, h: 140, to: 'gallery', dir: 'n' }, { id: 'stair-b', x: 700, y: 70, w: 70, h: 70, from: 'gallery', to: 'attic', dir: 'e' }];
-    const frame = buildPlayerFrame(scene, frameOpts(1, 0, visiblePolygons(updateVision(scene))));
-    expect(frame.stairs).toEqual([{ x: 70, y: 70, w: 70, h: 140, dir: 'n' }]);
-    const json = JSON.stringify(frame);
-    for (const word of ['stair-a', 'stair-b', 'gallery', 'Secret', 'attic']) expect(json).not.toContain(word);
   });
   it('rejects stale, out-of-order and malformed frames', () => {
     const scene = createSampleScene();
@@ -261,120 +251,6 @@ describe('player projection (fail-closed)', () => {
     const mid: [number, number] = [c.x + c.w / 2, c.y + c.h / 2];
     expect(isInside(frame.fog.open, mid)).toBe(false);
     expect(isInside(frame.fog.clear, mid)).toBe(false);
-  });
-  it('the terrain goes as checksums per block; anything else in that place makes the frame black (E-61)', () => {
-    const scene = createSampleScene();
-    expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.raster).toBeNull();
-    const raster = { stepFt: 10 as const, palette: ['temperate' as const], perspective: 0.45, erosion: true, lightAngle: 45, rockGround: true, rockVoid: false, rockLook: 'black' as const, blocks: { '0_0': '0123456789abcdef', '-1_2': 'fedcba9876543210' } };
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), raster });
-    expect(frame.map.raster).toEqual(raster);
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-    for (const blocks of [{ '0_0': 'not-a-checksum' }, { 'a_b': '0123456789abcdef' }]) expect(parsePlayerFrame({ ...frame, map: { ...frame.map, raster: { ...raster, blocks } } }, 0, 0).ok).toBe(false);
-    // The band's width and the light's direction (E-87): numbers in their range only.
-    for (const odd of [{ perspective: 3 }, { lightAngle: 'x' }]) expect(parsePlayerFrame({ ...frame, map: { ...frame.map, raster: { ...raster, ...odd } } }, 0, 0).ok).toBe(false);
-  });
-
-  it('water (E-93): a body\'s level only once a point of it was explored, outside undiscovered secret areas, without ids; its arrows only where explored', () => {
-    const scene = createSampleScene();
-    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
-    const lake = { samples: [{ x: 900, y: 900 }, { x: 650, y: 650 }], levelFt: 4, flowing: false, kind: 'murky' as const, hints: [] };
-    const hidden = { samples: [{ x: 1200, y: 1200 }], levelFt: 2, flowing: false, kind: 'clear' as const, hints: [{ x: 1200, y: 1200, angle: 0 }] };
-    const brook = { samples: [{ x: 100, y: 100 }], levelFt: null, flowing: true, kind: 'clear' as const, hints: [{ x: 120, y: 100, angle: 90 }, { x: 900, y: 100, angle: 0 }] };
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), water: [lake, hidden, brook] });
-    expect(frame.map.water).toEqual([{ x: 650, y: 650, levelFt: 4, flowing: false, kind: 'murky', flow: [] }, { x: 100, y: 100, levelFt: null, flowing: true, kind: 'clear', flow: [{ x: 120, y: 100, angle: 90 }] }]);
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-    // In a secret area not yet found: nothing.
-    scene.zones = [...scene.zones, { id: 'z-secret', name: 'S', shape: [rectPolygon(600, 600, 700, 700)], secret: true, discovered: false } as (typeof scene.zones)[number]];
-    expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), water: [lake] }).map.water).toEqual([]);
-  });
-
-  it('cave mouths (E-94): only of entrances not secret or found, explored, outside undiscovered secret areas, without ids', () => {
-    const scene = createSampleScene();
-    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
-    const entrances = [
-      { x: 100, y: 100, width: 140, secret: false, found: false },
-      { x: 200, y: 200, width: 140, secret: true, found: false },
-      { x: 300, y: 300, width: 140, secret: true, found: true },
-      { x: 900, y: 900, width: 140, secret: false, found: false },
-    ];
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances });
-    expect(frame.map.caveMouths).toEqual([{ x: 100, y: 100, width: 140 }, { x: 300, y: 300, width: 140 }]);
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-    scene.zones = [...scene.zones, { id: 'z-secret', name: 'S', shape: [rectPolygon(50, 50, 150, 150)], secret: true, discovered: false } as (typeof scene.zones)[number]];
-    expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, []), entrances }).map.caveMouths).toEqual([{ x: 300, y: 300, width: 140 }]);
-  });
-
-  it('scatter areas (E-94): cut to what was explored, outside undiscovered secret areas', () => {
-    const scene = createSampleScene();
-    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
-    const scatterAreas = { density: [{ shape: [rectPolygon(500, 0, 1500, 700)], group: 'trees', factor: 0 }, { shape: [rectPolygon(900, 900, 1000, 1000)], group: 'all', factor: 2 }], reseeds: [{ shape: [rectPolygon(0, 0, 100, 100)], seed: 7 }] };
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterAreas });
-    expect(frame.map.scatterAreas.density).toHaveLength(1);
-    const xs = frame.map.scatterAreas.density[0]!.shape[0]!.outer.map(([x]) => x);
-    expect(Math.max(...xs)).toBeLessThanOrEqual(700);
-    expect(frame.map.scatterAreas.reseeds).toEqual([{ shape: [expect.anything()], seed: 7 }]);
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-  });
-
-  it('overrides of scattered objects (E-94): only of objects standing or put where explored', () => {
-    const scene = createSampleScene();
-    scene.fog = { revealed: [rectPolygon(0, 0, 700, 700)], remembered: [] };
-    const scatterOverrides = {
-      suppressed: [{ key: 'scatter:a:0_0:0', at: [{ x: 100, y: 100 }] }, { key: 'scatter:a:9_9:0', at: [{ x: 900, y: 900 }] }],
-      moved: [{ key: 'scatter:a:1_1:0', x: 900, y: 900, rotation: 0, scale: 1, at: [{ x: 200, y: 200 }, { x: 900, y: 900 }] }],
-      variant: [{ key: 'scatter:a:8_8:0', asset: 'tree-b', at: [{ x: 1000, y: 1000 }] }],
-      pinned: [{ key: 'scatter:a:2_2:0', x: 300, y: 300, rotation: 0, scale: 1, asset: 'tree-a', at: [{ x: 300, y: 300 }] }],
-    };
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterOverrides });
-    expect(frame.map.scatterOverrides).toEqual({ suppressed: ['scatter:a:0_0:0'], moved: [{ key: 'scatter:a:1_1:0', x: 900, y: 900, rotation: 0, scale: 1 }], variant: [], pinned: [{ key: 'scatter:a:2_2:0', x: 300, y: 300, rotation: 0, scale: 1, asset: 'tree-a' }] });
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-  });
-
-  it('an override of a trunk reaches the TV though its middle, inside its own walls, was never seen (E-94)', () => {
-    const scene = createSampleScene();
-    // Explored round the tree, not its middle (a hole of 30 px round 400, 400).
-    const hole = [[370, 370], [430, 370], [430, 430], [370, 430]] as [number, number][];
-    scene.fog = { revealed: [{ outer: [[0, 0], [700, 0], [700, 700], [0, 700]], holes: [hole] }], remembered: [] };
-    const ring = [{ x: 400, y: 400 }, ...[0, 1, 2, 3].map((i) => ({ x: 400 + Math.cos((i * Math.PI) / 2) * 62, y: 400 + Math.sin((i * Math.PI) / 2) * 62 }))];
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), scatterOverrides: { suppressed: [{ key: 'scatter:t:1_1:0', at: ring }], moved: [], variant: [], pinned: [] } });
-    expect(frame.map.scatterOverrides.suppressed).toEqual(['scatter:t:1_1:0']);
-  });
-
-  it('paths reach the TV cut to what was explored, never inside an undiscovered secret area; a plaza only where all of it is known (E-95)', () => {
-    const scene = createSampleScene();
-    scene.fog = { revealed: [rectPolygon(0, 0, 1000, 400)], remembered: [] };
-    scene.zones = [...scene.zones, { id: 'vault', name: 'Vault', shape: [rectPolygon(500, 0, 700, 400)], secret: true, discovered: false, color: '#ffffff' } as (typeof scene.zones)[number]];
-    const road = { kind: 'track' as const, width: 60, points: [{ x: 0, y: 200, w: 60, d: 0 }, { x: 1200, y: 200, w: 60, d: 1200 }] };
-    // A branch running off into the fog from (300, 200), and one from (900, 200) whose plaza reaches past the explored area.
-    const plazas = [{ x: 300, y: 200, r: 54 }, { x: 900, y: 380, r: 54 }];
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), paths: { paths: [road], plazas } });
-    expect(frame.map.paths.map((p) => p.points.map((q) => q.x))).toEqual([[0, 500], [700, 1000]]);
-    expect(frame.map.paths[1]!.points[0]).toEqual({ x: 700, y: 200, w: 60, d: 700 });
-    expect(frame.map.plazas).toEqual([{ x: 300, y: 200, r: 54 }]);
-    expect(JSON.stringify(frame.map.paths)).not.toContain('"id"');
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-  });
-
-  it('crossings reach the TV cut to what was explored, only with looks it knows (E-95)', () => {
-    const scene = createSampleScene();
-    scene.fog = { revealed: [rectPolygon(0, 0, 500, 400)], remembered: [] };
-    const bridge = { kind: 'bridge' as const, style: 'wood', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 900, y: 200, w: 70, d: 800 }] };
-    const odd = { ...bridge, style: 'x'.repeat(60) };
-    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, []), crossings: [bridge, odd] });
-    expect(frame.map.crossings).toEqual([
-      { kind: 'bridge', style: 'wood', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 500, y: 200, w: 70, d: 400 }] },
-      { kind: 'bridge', width: 70, points: [{ x: 100, y: 200, w: 70, d: 0 }, { x: 500, y: 200, w: 70, d: 400 }] },
-    ]);
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
-  });
-
-  it('a drawn map sends where its area starts, a picture map none (E-33)', () => {
-    const scene = createSampleScene();
-    expect(buildPlayerFrame(scene, frameOpts(1, 0, [])).map.drawnOrigin).toBeNull();
-    scene.map = { ...scene.map, imageUrl: null, drawn: true, origin: { x: -140, y: 70 } };
-    const frame = buildPlayerFrame(scene, frameOpts(1, 0, []));
-    expect(frame.map.drawnOrigin).toEqual({ x: -140, y: 70 });
-    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
 });
 

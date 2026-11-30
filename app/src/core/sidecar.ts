@@ -6,9 +6,6 @@ import { z } from 'zod';
 import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
-import { derivedKeySchema, mapIntentSchema, moodSchema, pathSchema } from './build/intent';
-import { GROUND_CLASSES } from './build/terrain/groundTool';
-import { TERRAIN_BIOMES } from './build/terrainKeys';
 
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
@@ -39,11 +36,12 @@ export const GridSchema = z.object({
 });
 
 /** Map elements as built in the Map Forge (`open` of doors is scene state, kept only for old files). */
-/** The layer an element is on (E-28); none: the base layer. */
-const layerRef = z.string().optional();
-/** The storey an element or figure is on (E-40); none: the map itself (the ground floor). */
-const storeyRef = z.string().optional();
-export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional(), layer: layerRef, storey: storeyRef });
+/**
+ * The layer (E-28) or storey (E-40) of an element or figure in a file from before E-99. Both are
+ * gone: such elements are kept aside – never shown, never on the TV – and written back unchanged.
+ */
+const legacyRef = z.string().optional();
+export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional(), layer: legacyRef, storey: legacyRef });
 /** An area (DC-013): polygons with holes in map pixels, possibly several parts; secret or not. */
 export const mapAreaSchema = z.object({
   id,
@@ -52,9 +50,10 @@ export const mapAreaSchema = z.object({
   secret: z.boolean().default(false),
   color,
   biome: biome.optional(),
-  layer: layerRef, storey: storeyRef,
+  layer: legacyRef,
+  storey: legacyRef,
 });
-export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, layer: layerRef, storey: storeyRef });
+export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, layer: legacyRef, storey: legacyRef });
 
 /** A sound: a library audio file (relative to the root folder) or a built-in one (`builtin:<key>`). */
 const soundRef = z.string().min(1);
@@ -62,86 +61,13 @@ const soundRef = z.string().min(1);
  * A sound source on the map (E-37, DC-104): heard within `radiusFt` of a player character,
  * quieter towards the edge when `fade`. Plays only in the Orchestrator, never on the TV.
  */
-export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true), layer: layerRef, storey: storeyRef });
-/**
- * How a map's picture is shown (DC-022, E-42), never changing the file: turned in 90° steps (the
- * whole map turns, everything on it with it), cut to a rectangle (picture px), and adjusted.
- */
-export const mapLookSchema = z.object({
-  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
-  crop: z.object({ x: z.number(), y: z.number(), w: z.number().positive(), h: z.number().positive() }).optional(),
-  /** 1 = unchanged; hue in degrees. */
-  adjust: z.object({ brightness: z.number().min(0).max(3), contrast: z.number().min(0).max(3), saturation: z.number().min(0).max(3), hue: z.number().min(-180).max(180) }).optional(),
-});
-export type MapLook = z.infer<typeof mapLookSchema>;
-
-/**
- * A variant of a map (DC-023, E-41): another picture of the same size (day/night, destroyed,
- * flooded) and, if it differs, its own ambient light. Walls, areas and fog stay the map's.
- */
-export const mapVariantSchema = z.object({ id, name: z.string().min(1), image: z.string().min(1), ambient: z.enum(['dark', 'lit']).optional() });
-export type MapVariant = z.infer<typeof mapVariantSchema>;
-
-/**
- * A storey of a map (DC-020, E-40): above the map itself (level 1, 2 …) or below it (a cellar,
- * level −1 …), in the same coordinates. Its elements carry its id; it may bring its own picture
- * (with transparency) and covers its footprint (from its closed walls and floors, plus `footprint`
- * drawn by hand); outside it, the storey below shows blurred. `startFog`: what a new scene reveals
- * on it.
- */
-export const mapStoreySchema = z.object({
-  id,
-  name: z.string().min(1),
-  level: z.number().int(),
-  image: z.string().optional(),
-  footprint: z.array(polygonSchema).default([]),
-  startFog: levelFogSchema.optional(),
-});
-export type MapStorey = z.infer<typeof mapStoreySchema>;
-
-/**
- * Stairs between two storeys (DC-026, E-44): a rectangle (map px) at the same place on both,
- * from storey `from` to storey `to` (none: the map itself); `dir` is the way up, as drawn.
- */
-export const stairSchema = z.object({
-  id,
-  x: z.number(),
-  y: z.number(),
-  w: z.number().positive(),
-  h: z.number().positive(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  dir: z.enum(['n', 'e', 's', 'w']).default('n'),
-  /** A map further down (E-92, A.8: deeper levels are maps of their own), by its file in the library; a scene may name its own scene there. */
-  toMap: z.string().min(1).optional(),
-});
-export type Stair = z.infer<typeof stairSchema>;
-
+export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true), layer: legacyRef, storey: legacyRef });
 /** How the TV changes to a scene on this map (DC-105, E-38): fade, through black or a hard cut, and how long. */
 export const transitionSchema = z.object({ kind: z.enum(['fade', 'black', 'cut']), seconds: z.number().min(0).max(10) });
 /** A map's sound everywhere (E-37): wind, a snowstorm. */
 export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number().min(0).max(1) });
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
-
-/**
- * A layer of a map (E-28): elements on it count in a scene only while it is active there. Height
- * orders drawing (higher lies above); a counter layer goes off when this one comes on and back.
- */
-export const mapLayerSchema = z.object({
-  id,
-  name: z.string().min(1),
-  height: z.number().default(1),
-  /** Active in a scene that has not switched it. */
-  defaultActive: z.boolean().default(true),
-  /** Comes on when a player character enters this area; off again on leaving if `leaveOff`. */
-  trigger: z.object({ area: id, leaveOff: z.boolean().default(true) }).optional(),
-  counter: id.optional(),
-  /** Editing aids in the Map Forge: hidden in the editor, locked against changes. */
-  editorHidden: z.boolean().default(false),
-  locked: z.boolean().default(false),
-});
-export type MapLayer = z.infer<typeof mapLayerSchema>;
 
 /** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94). */
 export const MAP_VERSION = 18;
@@ -165,7 +91,7 @@ export type InteriorTrigger = z.infer<typeof interiorTriggerSchema>;
  * An asset placed on a map or in a scene (DC-041, DC-110): its file, centre, turn and scale; a
  * house may trigger its interior differently from its asset (E-29).
  */
-export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), layer: layerRef, storey: storeyRef, interiorTrigger: interiorTriggerSchema.optional() });
+export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional(), layer: legacyRef, storey: legacyRef });
 
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
@@ -179,11 +105,14 @@ export const MapSidecarSchema = z.object({
   tags: z.array(z.string()).default([]),
   biome: z.string().default(''),
   mapType: z.enum(['dungeon', 'building', 'region', 'world', 'arena']).default('dungeon'),
+  /** Free text within its type (E-100: a region's name, a dungeon's kind); none: none. */
+  subtype: z.string().optional(),
+  /** A built-in biome key (`MAP_BIOMES`) or the DM's own text (E-100); none: none. */
+  mapBiome: z.string().optional(),
   fogBiome: biome.default('nebel'),
   /** Strength of the biome's wind, particles and glow, 0…1 (Dungeon-Manager T-168). */
   fogStrength: z.number().min(0).max(1).default(1),
   grid: GridSchema,
-  layers: z.array(mapLayerSchema).default([]),
   walls: z.array(mapWallSchema).default([]),
   zones: z.array(mapAreaSchema).default([]),
   pois: z.array(z.object({ id, name: z.string(), x: z.number(), y: z.number(), icon: z.string().default('flag') })).default([]),
@@ -195,27 +124,11 @@ export const MapSidecarSchema = z.object({
   ambientSound: ambientSoundSchema.optional(),
   /** How the TV changes to a scene on this map (E-38, version 10); none: a one-second fade. */
   transition: transitionSchema.optional(),
-  /** How the picture is shown (E-42, version 11): turned, cut, adjusted; none: as it is. */
-  look: mapLookSchema.optional(),
-  /** Other pictures of the map (E-41, version 11); a scene picks one. */
-  variants: z.array(mapVariantSchema).default([]),
-  /** Storeys above (or cellars below) the map itself (E-40, version 11). */
-  storeys: z.array(mapStoreySchema).default([]),
-  /** Stairs between storeys (E-44, version 12). */
-  stairs: z.array(stairSchema).default([]),
   /** What is revealed when a new scene starts on this map (painted in the Map Forge, E-26). */
   startFog: levelFogSchema.optional(),
   /** Dark (darkvision and light matter) or lit (daylight: line of sight is enough). */
   ambient: z.enum(['dark', 'lit']).default('dark'),
   assets: z.array(placementSchema).default([]),
-  /** Whether the map's water moves (E-35; again with the water raster, DC-130). */
-  waterAnimated: z.boolean().default(true),
-  /** Where the light falls towards in the 2.5D look (degrees, map coordinates; 45: to the lower right, E-35, E-71). */
-  lightAngle: z.number().default(45),
-  /** Top left of a drawn map's area (map px; it grows left and up too). None: 0, 0. */
-  origin: z.object({ x: z.number(), y: z.number() }).optional(),
-  /** The procedural Map Forge's intent (E-46 – E-77, version 14): terrain rasters, wall lines, openings, paths … */
-  ...mapIntentSchema.shape,
 });
 export type MapSidecar = z.infer<typeof MapSidecarSchema>;
 
@@ -223,12 +136,8 @@ export type MapSidecar = z.infer<typeof MapSidecarSchema>;
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional. */
+/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99. */
 export const ASSET_VERSION = 4;
-
-/** Where an asset may stand (E-96): dry ground, in water, on a shore, at a cliff's top or foot, at a wall. */
-export const PLACE_ON = ['ground', 'water', 'shore', 'cliffTop', 'cliffFoot', 'wall'] as const;
-export type PlaceOn = (typeof PLACE_ON)[number];
 
 /**
  * Sidecar of a library file other than a map (E-27, DC-040): props, map pieces, textures,
@@ -283,23 +192,10 @@ export const AssetSidecarSchema = z.object({
     .optional(),
   /** How an effect plays: in a loop (switched on/off in the scene) and/or once on a click. */
   effect: z.object({ loop: z.boolean().default(true), trigger: z.boolean().default(false) }).optional(),
-  /**
-   * Where the small things the rules scatter keep off (version 4, E-96): a circle in cells like the
-   * cover mask. Not the size (`sizeCells`) nor what blocks sight (`cover`).
-   */
-  footprint: z.object({ x: z.number(), y: z.number(), r: z.number().positive() }).optional(),
-  /** The ground under it (version 4, E-96): a class in a circle (cells), soft at its edge; it moves with the asset. */
-  terrain: z.object({ ground: z.enum(GROUND_CLASSES), x: z.number(), y: z.number(), r: z.number().positive() }).optional(),
   /** The sound it makes (version 4, E-96), like a placed sound source: heard within `radiusFt`; never on the TV. */
   sound: z.object({ sound: soundRef, radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true) }).optional(),
-  /** How high it stands (version 4, E-96): its shadow falls this far away from the light. */
-  shadow: z.object({ heightFt: z.number().positive().max(200) }).optional(),
   /** How much each placement varies in colour (version 4, E-96): hue in degrees, value −0.5 … 0.5, picked per placement. */
   tint: z.object({ hue: z.tuple([z.number().min(-180), z.number().max(180)]), value: z.tuple([z.number().min(-0.5), z.number().max(0.5)]) }).optional(),
-  /** Where it may stand (version 4, E-96); none: anywhere. Placing and stamping check it. */
-  placeOn: z.array(z.enum(PLACE_ON)).min(1).optional(),
-  /** What it needs where it stands (version 4, E-96): one of these biomes, one of these ground classes, level ground. */
-  requires: z.object({ biomes: z.array(z.enum(TERRAIN_BIOMES)).optional(), grounds: z.array(z.enum(GROUND_CLASSES)).optional(), flat: z.boolean().optional() }).optional(),
 });
 export type AssetSidecar = z.infer<typeof AssetSidecarSchema>;
 
@@ -386,8 +282,7 @@ export function creatureIdFromName(name: string): string {
 
 const tokenSchema = z.object({
   id,
-  /** The storey it stands on (E-40); none: the map itself. */
-  storey: storeyRef,
+  storey: legacyRef,
   name: z.string(),
   label: z.string().max(4),
   kind: z.enum(['pc', 'npc', 'monster']),
@@ -408,17 +303,6 @@ const tokenSchema = z.object({
 });
 
 /** Per-session state on top of a map: fog, doors, tokens, combat. The map itself stays untouched. */
-/**
- * A scene's own drawing (E-59, version 13): its own paths and what it hides of the map's drawing –
- * elements by id, derived objects by key. Part of the play state and of the start state.
- */
-const sceneDrawingSchema = z.object({
-  paths: z.array(pathSchema).default([]),
-  hidden: z.array(derivedKeySchema).default([]),
-});
-export type SceneDrawing = z.infer<typeof sceneDrawingSchema>;
-const EMPTY_SCENE_DRAWING = { paths: [], hidden: [] };
-
 export const SceneOverrideSchema = z.object({
   kind: z.literal('scene'),
   schemaVersion: z.literal(SCENE_VERSION),
@@ -439,29 +323,15 @@ export const SceneOverrideSchema = z.object({
   assets: z.array(placementSchema).default([]),
   /** Looping effects (map's or scene's assets) by placement id → playing. Not listed: playing. */
   effects: z.record(z.string(), z.boolean()).default({}),
-  /** Layers switched in this scene's play state (E-28), by id → active. Not listed: their default. */
-  layers: z.record(z.string(), z.boolean()).default({}),
   /** Houses showing their interior in this scene's play state (E-29), by placement id. Not listed: outside. */
   interiors: z.record(z.string(), z.boolean()).default({}),
-  /** The scene's own drawing in its play state (E-59). */
-  drawing: sceneDrawingSchema.default(EMPTY_SCENE_DRAWING),
   tokens: z.array(tokenSchema).default([]),
   templates: z.array(z.object({ id, shape: z.enum(['cone', 'sphere', 'line', 'cube']), x: z.number(), y: z.number(), angle: z.number(), sizeFt: z.number().positive(), color })).default([]),
   combat: z.object({ round: z.number().int().min(1), turn: z.number().int().min(0) }).default({ round: 1, turn: 0 }),
   ambience: z.array(z.object({ path: z.string(), volume: z.number().min(0).max(1) })).default([]),
   ambientSound: sceneAmbientSound,
-  /** The scene's own mood over the map's (E-97, version 15): only the fields it changes; none: the map's. */
-  mood: moodSchema.optional(),
-  /** The map's variant this scene shows (E-41, version 12); none: the map's own picture. */
-  variant: z.string().optional(),
-  /** Fog of the storeys by id (E-40, version 12); the map itself keeps `fog`. */
-  storeyFog: z.record(z.string(), levelFogSchema).default({}),
-  /** The storey the TV shows (E-40); none: the map itself. */
-  tvStorey: z.string().optional(),
   /** Sound source id → its volume in this scene (DC-104c); not listed: the map's. */
   soundLevels: z.record(z.string(), z.number().min(0).max(1)).default({}),
-  /** Stair id → the scene of this campaign it leads on to (E-92, A.8, version 14); before the stair's map. */
-  stairScenes: z.record(z.string(), z.string().min(1)).default({}),
   /** Changes of the map for this scene only, by element id: the fields that differ (E-2). Hiding is state: `hidden`. */
   overrides: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   /**
@@ -476,20 +346,13 @@ export const SceneOverrideSchema = z.object({
     discoveredZones: z.array(z.string()).default([]),
     ambience: z.array(z.object({ path: z.string(), volume: z.number().min(0).max(1) })).default([]),
     ambientSound: sceneAmbientSound,
-    mood: moodSchema.optional(),
-    variant: z.string().optional(),
-    storeyFog: z.record(z.string(), levelFogSchema).default({}),
-    tvStorey: z.string().optional(),
     soundLevels: z.record(z.string(), z.number().min(0).max(1)).default({}),
     /** Map elements hidden from the start (prepared, e.g. a buried corridor). */
     hidden: z.array(z.string()).default([]),
     /** Assets placed for the start (prepared, e.g. a campfire). */
     assets: z.array(placementSchema).default([]),
     effects: z.record(z.string(), z.boolean()).default({}),
-    layers: z.record(z.string(), z.boolean()).default({}),
     interiors: z.record(z.string(), z.boolean()).default({}),
-    /** The scene's own drawing at its start (E-59). */
-    drawing: sceneDrawingSchema.default(EMPTY_SCENE_DRAWING),
   }).optional(),
   /** Walls, areas, lights and sound sources that exist only in this scene (E-24; sounds E-37, version 11). */
   added: z.object({ walls: z.array(mapWallSchema).default([]), zones: z.array(mapAreaSchema).default([]), lights: z.array(mapLightSchema).default([]), sounds: z.array(mapSoundSchema).default([]) }).default({ walls: [], zones: [], lights: [], sounds: [] }),

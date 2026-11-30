@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateWorkspaceLayout, dock, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, setLeakCheck, startLookCommand, cancelLookCommand, startWallCommand, startWallLineCommand, startOpeningCommand, startTerrainCommand, startFlowCommand, startSourceCommand, startWaterBodyTool, startDetailCommand, startPathCommand, startCrossingCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, startSavePrefab, selectionNow, canPaste, setTerrainQuarter, setHeightLines, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -62,7 +62,7 @@ export function App() {
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
       else if (k === 's') { e.preventDefault(); void saveCampaign(true); }
-      // Copy, cut and paste the intent in the Map Forge (E-96).
+      // Copy, cut and paste in the Map Forge (E-96).
       else if (k === 'c' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); copySelection(); }
       else if (k === 'x' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); cutSelection(); }
       else if (k === 'v' && state.ws === 'forge' && canPaste()) { e.preventDefault(); startPasteCommand(); }
@@ -137,7 +137,7 @@ function Ribbon() {
   const { t } = useI18n();
   const ws = useStore((s) => s.ws);
   const tool = useStore((s) => s.tool);
-  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath, leakCheck: !!s.leakCheck, look: !!s.lookCommand, quarter: s.terrainQuarter, terrainTool: s.tool === 'terrain' ? (s.terrainCommand?.tool ?? null) : null, heightLines: s.heightLines, selectionShape: s.selectionCommand?.shape ?? null }));
+  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath, selectionShape: s.selectionCommand?.shape ?? null }));
   const [resetting, setResetting] = useState(false);
   const mapSettings = useStore((s) => s.mapSettingsOpen);
   const [tab, setTab] = useState(0);
@@ -162,18 +162,9 @@ function Ribbon() {
     if (b.id === 'scene:toTv') return flags.onTv;
     if (b.id === 'area:create') return tool === 'area';
     if (b.id === 'walls:draw') return tool === 'wall';
-    if (b.id === 'wallline:draw') return tool === 'wall-line';
-    if (b.id === 'opening:place') return tool === 'opening';
-    if (b.id === 'path:draw') return tool === 'path';
-    if (b.id === 'crossing:draw') return tool === 'crossing';
     if (b.id === 'selection:rect') return tool === 'selection' && flags.selectionShape === 'rect';
     if (b.id === 'selection:lasso') return tool === 'selection' && flags.selectionShape === 'lasso';
     if (b.id === 'edit:paste') return tool === 'paste';
-    if (b.id.startsWith('terrain:')) return flags.terrainTool === b.id.slice(8);
-    if (b.id === 'toggle:quarter') return flags.quarter;
-    if (b.id === 'toggle:heightLines') return flags.heightLines;
-    if (b.id === 'leak:check') return flags.leakCheck;
-    if (b.id === 'map:look') return flags.look;
     if (b.id === 'grid:calibrate') return tool === 'calibrate';
     return false;
   };
@@ -190,7 +181,6 @@ function Ribbon() {
       case 'scene:toTv': return void (state.scenePath && putOnTv(state.scenePath));
       case 'party:place': return placeParty();
       case 'map:settings': return openMapSettings();
-      case 'map:look': return state.lookCommand ? cancelLookCommand() : startLookCommand();
       case 'area:create': return startAreaCommand();
       case 'fit': return mapCommands.fit();
       case 'fog:hideAll': return fogAll(false);
@@ -203,35 +193,11 @@ function Ribbon() {
       case 'audio:stop': return stopAll();
       case 'fog:revealAll': return fogAll(true);
       case 'walls:draw': return startWallCommand();
-      case 'terrain:step': return startTerrainCommand('step');
-      case 'terrain:ground': return startTerrainCommand('ground');
-      case 'terrain:biome': return startTerrainCommand('biome');
-      case 'terrain:fill': return startTerrainCommand('fill');
-      case 'terrain:relief': return startTerrainCommand('relief');
-      case 'terrain:slope': return startTerrainCommand('slope');
-      case 'terrain:carve': return startTerrainCommand('carve');
-      case 'terrain:rockFill': return startTerrainCommand('rockFill');
-      case 'terrain:room': return startTerrainCommand('room');
-      case 'terrain:water': return startTerrainCommand('water');
-      case 'terrain:flow': return startFlowCommand();
-      case 'terrain:source': return startSourceCommand();
-      case 'terrain:waterBody': return startWaterBodyTool();
-      case 'path:draw': return startPathCommand();
-      case 'crossing:draw': return startCrossingCommand();
       case 'selection:rect': return startSelectionCommand('rect');
       case 'selection:lasso': return startSelectionCommand('lasso');
       case 'edit:copy': return void copySelection();
       case 'edit:cut': return void cutSelection();
       case 'edit:paste': return void startPasteCommand();
-      case 'edit:savePrefab': return void startSavePrefab();
-      case 'detail:density': return startDetailCommand('density');
-      case 'detail:reroll': return startDetailCommand('reroll');
-      case 'detail:object': return startDetailCommand('object');
-      case 'wallline:draw': return startWallLineCommand();
-      case 'opening:place': return startOpeningCommand();
-      case 'toggle:heightLines': return setHeightLines(!flags.heightLines);
-      case 'toggle:quarter': return setTerrainQuarter(!flags.quarter);
-      case 'leak:check': return setLeakCheck(!state.leakCheck);
       case 'grid:calibrate': return startCalibration();
       case 'vault:import': return void importVaultAssets();
       case 'vault:pack': return void startPackImport();
@@ -367,7 +333,7 @@ function StatusBar() {
   const map = useStore((s) => s.scene.map);
   const round = useStore((s) => s.round);
   const grid = useStore((s) => s.scene.map.grid);
-  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40, map.origin) * 100), [fog, visible, map.widthPx, map.heightPx, map.origin]);
+  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [fog, visible, map.widthPx, map.heightPx]);
   return (
     <footer className="statusbar">
       <span>{t(WORKSPACES[ws].name)}</span>

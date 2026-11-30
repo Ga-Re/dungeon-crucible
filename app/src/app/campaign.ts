@@ -12,8 +12,7 @@
  */
 import { fileHash } from '../core/rescue';
 import { keepRescue, offerRescue, savedOk } from './rescue';
-import { forgetTerrains, takeTerrain, terrainBroken, withTerrain } from './terrain';
-import { manifestFromState, mapSidecarFromScene, mapSidecarPath, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX, isDrawn } from '../core/persistence';
+import { manifestFromState, mapSidecarFromScene, mapSidecarPath, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
 import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapSidecarSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
 import { keepUnknown, newId, readDocument, slugId, type DocumentKind } from '../core/documents';
 import { partyForNewScene } from '../core/party';
@@ -32,7 +31,7 @@ import { addRecent, loadRecent, saveRecent } from './recent';
 import type { WorkspaceId } from './store';
 import { createSampleScene } from '../sample/crypt';
 import { SAMPLE_CREATURES } from '../sample/creatures';
-import { placeParty, takeSceneAsk, setPictureResolver, activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
+import { activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 
 const AUTOSAVE_MS = 1500;
@@ -48,47 +47,8 @@ export function creaturePath(c: Pick<Creature, 'name'>): string {
   return `library/${slugId(c.name, 'creature')}${CREATURE_SUFFIX}`;
 }
 
-// Pictures of map variants come from the library like map pictures (E-41).
-setPictureResolver(async (path) => (isDesktop() ? assetUrl(await absolutePath(path)) : null));
-
-/** The size of a picture or video at `url`. */
-function pictureSize(url: string, video: boolean): Promise<{ w: number; h: number }> {
-  return new Promise((resolve, reject) => {
-    if (video) {
-      const v = document.createElement('video');
-      v.preload = 'metadata';
-      v.onloadedmetadata = () => resolve({ w: v.videoWidth, h: v.videoHeight });
-      v.onerror = () => reject(new Error('unreadable video'));
-      v.src = url;
-    } else {
-      const img = new Image();
-      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-      img.onerror = () => reject(new Error('unreadable picture'));
-      img.src = url;
-    }
-  });
-}
-
-/**
- * Picks the picture of a new map variant (E-41): into the library, and only if it has the map's
- * size – walls, areas and fog must fit it. Null: nothing picked.
- */
-export async function pickVariantPicture(): Promise<{ path: string } | { error: 'variant.wrongSize' | 'variant.unreadable'; w?: number; h?: number } | null> {
-  const f = await importToLibrary('map');
-  if (!f) return null;
-  const m = state.scene.map;
-  try {
-    const size = await pictureSize(await assetUrl(f.absPath), /\.(mp4|webm|m4v|mov)$/i.test(f.relPath));
-    if (Math.round(size.w) !== Math.round(m.widthPx) || Math.round(size.h) !== Math.round(m.heightPx)) return { error: 'variant.wrongSize', w: size.w, h: size.h };
-  } catch {
-    return { error: 'variant.unreadable' };
-  }
-  return { path: f.relPath };
-}
-
-/** The URL the renderer loads a map picture from; none for a drawn map (E-33), which has no picture. */
-async function urlForResource(resource: string): Promise<string | null> {
-  if (isDrawn(resource)) return null;
+/** The URL the renderer loads a map picture from. */
+async function urlForResource(resource: string): Promise<string> {
   if (resource.startsWith(BUILTIN_PREFIX)) return resource;
   return assetUrl(await absolutePath(resource));
 }
@@ -132,21 +92,9 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
  */
 export const MAP_FILE_WARN_BYTES = 8 * 1024 * 1024;
 
-/**
- * A map just read to work on: its terrain goes into the store (E-84). One that cannot be read opens
- * without it, and the file is never written back (DM 2026-11-27).
- */
-async function workingMap(mapFile: string, map: MapSidecar): Promise<MapSidecar> {
-  const r = await takeTerrain(mapFile, map);
-  if (!r.ok) log('log.terrainBroken', { name: map.name });
-  return r.map;
-}
-
 /** Writes a JSON document, keeping the unknown fields it had; never one from a newer version; nothing if unchanged. */
 export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): Promise<void> {
-  if (readOnly.has(rel) || terrainBroken(rel)) return;
-  // A map's terrain lives apart while it is open (E-84): it goes back into every write of its file.
-  if (schema === MapSidecarSchema) value = await withTerrain(rel, value as MapSidecar);
+  if (readOnly.has(rel)) return;
   const before = originals.get(rel);
   const out = keepUnknown(schema, before, value);
   if (before !== undefined && JSON.stringify(before) === JSON.stringify(out)) return;
@@ -419,7 +367,6 @@ export async function closeCampaign({ toStart = true, save = true } = {}): Promi
     if (save) await saveCampaign(true);
     stopAll();
   }
-  forgetTerrains();
   state.campaign = null;
   state.scenes = [];
   state.creatures = [];
@@ -550,9 +497,8 @@ export async function refreshSceneList(): Promise<void> {
 async function showDocs(map: MapSidecar, ov: SceneOverride, resource: string, opts: { scenePath: string; table?: Partial<Scene['table']> }): Promise<void> {
   const url = await urlForResource(resource);
   const table = opts.table ?? tvSettings();
-  // A scene opens in its play state, on its map itself (E-40).
+  // A scene opens in its play state.
   state.editStart = false;
-  state.storey = '';
   const scene = sceneFromDocuments(map, ov, url, table, layerFor(state.ws));
   scene.table = { ...state.scene.table, ...table, centerX: scene.table.centerX, centerY: scene.table.centerY, blackout: state.scene.table.blackout };
   replaceScene(scene, { resource, fileName: resource, scenePath: opts.scenePath, sceneName: ov.name, round: ov.combat.round, turn: ov.combat.turn, docs: { map, scene: ov } });
@@ -600,7 +546,7 @@ export async function loadScene(scenePath: string, table: Partial<Scene['table']
   const read = await readDoc(ov.mapSidecar, 'map', MapSidecarSchema);
   if (!read) return;
   // A map open in another tab may have changes newer than its file.
-  const map = latestMap(ov.mapSidecar) ?? (await workingMap(ov.mapSidecar, read));
+  const map = latestMap(ov.mapSidecar) ?? read;
   // Older scenes start where they are when first opened (E-3); saved with the next save.
   if (!ov.start) ov.start = startOf(ov);
   await showDocs(map, ov, map.resource, { scenePath, table });
@@ -634,50 +580,6 @@ export async function switchScene(scenePath: string): Promise<void> {
   if (state.ws === 'play' && state.scenePath && state.tvScenePath && state.tvScenePath !== state.scenePath) state.tvAsk = state.scenePath;
   emit();
   await saveCampaign();
-}
-
-/** The name of scene `path` of this campaign; null: it cannot be read. */
-export async function sceneNameOf(path: string): Promise<string | null> {
-  const doc = openSceneDoc(path) ?? (await readDoc(campaignPath(path), 'scene', SceneOverrideSchema, { quiet: true }));
-  return doc?.name ?? null;
-}
-
-/** The scenes of this campaign on map `mapFile` (A.8): by path, with their names. */
-export async function scenesOnMap(mapFile: string): Promise<{ path: string; name: string }[]> {
-  const out: { path: string; name: string }[] = [];
-  for (const path of state.scenes) {
-    const doc = openSceneDoc(path) ?? (await readDoc(campaignPath(path), 'scene', SceneOverrideSchema, { quiet: true }));
-    if (doc?.mapSidecar === mapFile) out.push({ path, name: doc.name });
-  }
-  return out;
-}
-
-/**
- * A player character takes stairs on to another scene (E-92, A.8, O-A3): to the scene `target`
- * names, or a new one on the stairs' map. The party comes along; was this scene on the TV, the TV
- * follows with the new map's transition (E-38). Nothing when the offer no longer stands.
- */
-export async function followStairs(tokenId: string, target: { scene: string } | { newOn: string }): Promise<void> {
-  const ask = takeSceneAsk(tokenId);
-  if (!ask) return;
-  const from = state.scenePath;
-  const onTv = !!from && from === state.tvScenePath;
-  if ('scene' in target) {
-    await switchScene(target.scene);
-    // Characters the scene lacks join there (those it has keep their place).
-    if (state.scenePath === target.scene) placeParty();
-  } else await newSceneOnMap(target.newOn);
-  // The scene or map could not be opened (deleted, unreadable): the offer stands, nothing else changes.
-  if (state.scenePath === from) {
-    state.sceneAsks = [...state.sceneAsks, ask];
-    log('log.stairsOnFailed', { name: ask.name });
-    emit();
-    return;
-  }
-  state.tvAsk = null;
-  if (onTv && state.scenePath) await putOnTv(state.scenePath);
-  log('log.tookStairsOn', { name: ask.name, scene: state.sceneName });
-  emit();
 }
 
 /** Puts an open scene on the TV (E-30); the soundboard plays its ambience. */
@@ -898,27 +800,25 @@ export async function openMapResource(resource: string): Promise<void> {
     }
   }
   await saveCampaign();
-  // Open in a tab already: as edited there, terrain included (E-84).
+  // Open in a tab already: as edited there.
   const open = latestMap(sidecar);
-  const read = open ? null : await readDoc(sidecar, 'map', MapSidecarSchema, { quiet: true });
-  await openMapInNewScene(resource, open ?? (read && (await workingMap(sidecar, read))));
+  await openMapInNewScene(resource, open ?? (await readDoc(sidecar, 'map', MapSidecarSchema, { quiet: true })));
 }
 
 /** Library map `resource` as in its sidecar, or a fresh sidecar for a picture that has none yet. */
-async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string | null }> {
+async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string }> {
   const url = await urlForResource(resource);
-  if (sidecar) return { map: sidecar, url };
-  // A drawn map always has its map file; only a picture can come without one.
-  if (url === null) throw new Error(`Map file missing: ${resource}`);
+  return { map: sidecar ?? (await freshMapSidecar(resource, url)), url };
+}
+
+/** A new map file's content for library picture or video `resource`: its size, the default grid, nothing on it. */
+export async function freshMapSidecar(resource: string, url?: string): Promise<MapSidecar> {
   const isVideo = /\.(mp4|webm)$/i.test(resource);
-  const { w, h } = await mediaSize(url, isVideo);
+  const { w, h } = await mediaSize(url ?? (await urlForResource(resource)), isVideo);
   const name = resource.split('/').pop()!.replace(/\.[^.]+$/, '');
   return {
-    url,
-    map: {
-      kind: 'map', schemaVersion: MAP_VERSION, name, resource, isVideo, widthPx: w, heightPx: h,
-      tags: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID }, layers: [], walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], variants: [], storeys: [], stairs: [], ambient: 'dark', waterAnimated: true, lightAngle: 45,
-    },
+    kind: 'map', schemaVersion: MAP_VERSION, name, resource, isVideo, widthPx: w, heightPx: h,
+    tags: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID }, walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], ambient: 'dark',
   };
 }
 
@@ -939,8 +839,7 @@ export async function openMapTab(mapOrPicture: string): Promise<void> {
     return;
   }
   const open = latestMap(mapFile);
-  const read = open ? null : await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true });
-  const doc = open ?? (read && (await workingMap(mapFile, read)));
+  const doc = open ?? (await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true }));
   // A map file must be readable; a picture without a sidecar yet gets a fresh one.
   if (!doc && isMapFile(mapFile)) {
     log('log.tabNotRestored', { name: mapFile.replace(/^library\//, '') });
@@ -989,12 +888,10 @@ export async function openMapInNewScene(resource: string, sidecar: MapSidecar | 
   const { map, url } = await mapOf(resource, sidecar);
   // A new scene starts with the map's start fog and the party: the characters of the players
   // present, with their hit points from the scene played so far (DC-096).
-  // All of them, on every storey (E-40).
-  const before = state.layer === 'scene' ? [...state.scene.tokens, ...(state.scene.offStoreyTokens ?? [])] : (state.sceneDoc?.tokens ?? []);
+  const before = state.layer === 'scene' ? state.scene.tokens : (state.sceneDoc?.tokens ?? []);
   const ov = sceneOverrideFromScene(sceneFromDocuments(map, null, url, tvSettings(), 'scene'), map.name, mapFile, { round: 1, turn: 0 }, map);
   const taken = new Set<string>();
-  // The middle of the map's area (a drawn map's may start left of or above 0, E-33).
-  const mid = { x: (map.origin?.x ?? 0) + map.widthPx / 2, y: (map.origin?.y ?? 0) + map.heightPx / 2 };
+  const mid = { x: map.widthPx / 2, y: map.heightPx / 2 };
   ov.tokens = state.players.length === 0
     // A campaign without players yet: the player characters of the scene so far come along.
     ? before.filter((t) => t.kind === 'pc').map((t, i) => ({ ...structuredClone(t), x: mid.x + (i - 1) * map.grid.cellWidth, y: mid.y }))

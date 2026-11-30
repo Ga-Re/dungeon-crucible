@@ -60,7 +60,7 @@ mit vergleichbaren Tools, Architekturvorschlag und Roadmap. Offene Entscheidunge
 
 **Neuer Karteneditor (E-102, 2026-11-30):** nach dem Vorbild Dungeondraft – Ribbon-Reiter Karte, Design, Terrain,
 Objekte, Nebel; je Werkzeug ein Panel rechts mit Optionen und Musterauswahl; Texturen aus einer eigenen
-Texturbibliothek (`library/textures/`); live gebaut, beim Speichern je Stockwerk ein Bild für TV und Katalog;
+Texturbibliothek aus Packs (`library/packs/`, Dateiplan in `docs/KARTENEDITOR-DATEIEN.md`); live gebaut, beim Speichern je Stockwerk ein Bild für TV und Katalog;
 Stockwerke mit Nebel je Stockwerk. Umsetzung in drei Stufen (DC-143 ff. in `docs/TASKS.md`).
 
 **Rückbau (E-99, 2026-11-29):** Der Karteneditor wird neu gedacht. Bis dahin kann die Kartenschmiede nur Bild- und

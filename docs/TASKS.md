@@ -153,7 +153,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 
 | Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
 |---|---|---|---|
-| E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) unter `library/textures/<Pack>/<terrain\|patterns\|walls\|openings\|paths\|materials>/` (nur englische Ordnernamen), Art je Bild änderbar, `pack.json` mit Name und Herkunft; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); ein **gemaltes, selbst erzeugtes Grundset** liegt im Repo; die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
+| E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) aus **Packs unter `library/packs/<Pack>/`**, die ihre Originalordnung behalten (Nachtrag DM 2026-11-30); die Art eines Bildes kommt aus `pack.json` (Regeln je Ordner, z. B. fertig für Forgotten Adventures), sonst aus englischen Art-Ordnern (`terrain`, `patterns`, `walls`, `openings`, `paths`, `materials`), sonst ist es ein Asset; je Bild änderbar; WebP vor PNG/JPG; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); **Grundset** sind die eigenen, abgenommenen Texturen der alten Kartenschmiede (Archiv), gemalte neue kommen später; Dateien, Format und Migration: `docs/KARTENEDITOR-DATEIEN.md` (vom DM freigegeben); die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
 
 ---
 
@@ -333,16 +333,17 @@ Branch `feature/settings-and-layouts`.
 
 ### Als Nächstes: Neuer Karteneditor (E-102)
 
-Je Stufe soll der Editor schon brauchbare Karten erlauben. Vor der ersten Task: Datei- und Migrationsplan im Detail
-(Feldnamen, Versionsnummer) mit dem DM an einer Testkarte prüfen. Abschnitte 3.3 und 3.9 bleiben ruhend.
+Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und Migration: `docs/KARTENEDITOR-DATEIEN.md`
+(vom DM an der Testkarte freigegeben, 2026-11-30). Abschnitte 3.3 und 3.9 bleiben ruhend.
 
 **Stufe 1**
 
 - **DC-143 Datenmodell und Migration** (E-102): Kartendatei mit Stockwerken (zunächst eins), Untergrund-Slots, Muster,
   Wände, Öffnungen, Objekte je Stockwerk; bisherige Karten werden zu „Erdgeschoss“ mit ihrem Bild als Untergrund,
   Wände/Türen/Licht/Bereiche/Assets wandern mit; Nebel und TV kennen das Stockwerk.
-- **DC-144 Texturbibliothek** (E-102): `library/textures/<Pack>/<art>/`, `pack.json`, Art je Bild änderbar, Ordner als
-  Pack hinzufügen; die Vault-Art „Textur“ zieht um.
+- **DC-144 Texturbibliothek und Packs** (E-102): Packs unter `library/packs/<Pack>/` in Originalordnung, `pack.json`
+  (Regeln, Herkunft, Art je Bild), fertige Regeln für Forgotten Adventures, WebP vor PNG; Index für große Packs;
+  die Vault-Art „Textur“ erscheint als Muster.
 - **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Terrain · Objekte · Nebel, je Werkzeug ein Panel
   rechts mit Optionen und Musterauswahl (Suche, Pack-Filter); Eigenschaften- und Ebenen-Panel.
 - **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
@@ -357,7 +358,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Vor der ersten Task: 
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
 - **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
-- **DC-153 Grundset gemalter Texturen** (E-102): kachelbare Draufsicht-Texturen je Art (braucht Higgsfield-Guthaben).
+- **DC-153 Grundset** (E-102): die 399 eigenen Texturen aus `archive/kartenschmiede-v1` nach Art einsortieren
+  (`app/public/textures/<art>/`, Biom-Sets aus den Bodenklassen); neue gemalte Texturen später (Higgsfield-Guthaben).
 
 **Stufe 2**
 

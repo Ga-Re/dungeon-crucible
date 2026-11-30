@@ -6,8 +6,9 @@
  */
 import { readDocument } from '../core/documents';
 import { PackSettingsSchema, packEntries, type PackArt, type PackEntry, type PackSettings, type PackSettingsFile } from '../core/packs';
-import { addTexturePack, installStarterPack, isDesktop, listTexturePacks, removeTexturePack, scanTexturePack } from '../platform/bridge';
-import type { TexturePack } from '../platform/desktop-api';
+import { addTexturePack, installStarterPack, isDesktop, listTexturePacks, readText, removeTexturePack, scanTexturePack } from '../platform/bridge';
+import type { PackAddResult, TexturePack } from '../platform/desktop-api';
+import type { MessageKey } from '../i18n/en';
 import { assetUrlFor } from '../platform/asset-url';
 import { STARTER_FILES, STARTER_VERSION } from '../textures/builtin';
 import { readDoc, writeDoc } from './campaign';
@@ -16,6 +17,8 @@ import { emit, log, state } from './store';
 export interface TextureLibrary {
   packs: TexturePack[];
   entries: PackEntry[];
+  /** The `pack.json` each pack brings (its defaults), by pack name. */
+  manifests: Record<string, string | null>;
   loading: boolean;
 }
 
@@ -44,15 +47,17 @@ export async function refreshTextures(): Promise<void> {
   try {
     const packs = await listTexturePacks();
     const entries: PackEntry[] = [];
+    const manifests: Record<string, string | null> = {};
     for (const p of packs.filter((x) => x.present)) {
       try {
         const scan = await scanTexturePack(p.dir);
+        manifests[p.name] = scan.manifest;
         entries.push(...packEntries(p.name, scan.files, (await settingsOf(p.name, scan.manifest)) ?? NONE));
       } catch {
         log('log.packUnreadable', { pack: p.name });
       }
     }
-    state.textures = { packs, entries, loading: false };
+    state.textures = { packs, entries, manifests, loading: false };
   } catch {
     state.textures = { ...state.textures, loading: false };
     log('log.packsUnreadable');
@@ -73,12 +78,20 @@ export function textureUrl(entry: Pick<PackEntry, 'pack' | 'path'>): string | nu
 export async function ensureStarterPack(): Promise<void> {
   if (!isDesktop() || !state.root?.root) return;
   const settings = await readDoc(settingsPath(STARTER_PACK), 'pack', PackSettingsSchema, { quiet: true });
+  // Settings there but unreadable (broken, newer app): nothing is put there, the DM's deletions would come back.
+  if (!settings && (await exists(settingsPath(STARTER_PACK)))) return;
   const installed = new Set(settings?.installed ?? []);
   const missing = STARTER_FILES.filter((f) => !installed.has(f.path));
   if (!missing.length) return;
   try {
     for (let i = 0; i < missing.length; i += 25) {
-      const batch = await Promise.all(missing.slice(i, i + 25).map(async (f) => ({ path: f.path, data: new Uint8Array(await (await fetch(f.url)).arrayBuffer()) })));
+      const batch = await Promise.all(
+        missing.slice(i, i + 25).map(async (f) => {
+          const res = await fetch(f.url);
+          if (!res.ok) throw new Error(`${f.path}: ${res.status}`);
+          return { path: f.path, data: new Uint8Array(await res.arrayBuffer()) };
+        }),
+      );
       await installStarterPack(batch);
     }
     const next: PackSettingsFile = {
@@ -98,26 +111,55 @@ export async function loadTextureLibrary(): Promise<void> {
   await refreshTextures();
 }
 
-/** "Paket hinzufügen": a folder the DM picks becomes a pack. */
+async function exists(rel: string): Promise<boolean> {
+  try {
+    await readText(rel);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Why a folder was not added, for the DM (E-102). */
+const ADD_REFUSED: Partial<Record<PackAddResult, MessageKey>> = {
+  nameTaken: 'log.packNameTaken',
+  drive: 'log.packRefusedDrive',
+  containsRoot: 'log.packRefusedRoot',
+  containsAppData: 'log.packRefusedAppData',
+  insideRoot: 'log.packRefusedInside',
+  badName: 'log.packRefusedName',
+};
+
+/** "Paket hinzufügen": a folder the DM picks becomes a pack – or the log says why not. */
 export async function addPack(): Promise<void> {
-  if (await addTexturePack()) await refreshTextures();
+  try {
+    const r = await addTexturePack();
+    const refused = ADD_REFUSED[r];
+    if (refused) log(refused);
+    if (r === 'added') await refreshTextures();
+  } catch {
+    log('log.packAddFailed');
+  }
+  emit();
 }
 
 /** Forgets a pack the DM added; its files stay where they are. */
 export async function removePack(dir: string): Promise<void> {
-  await removeTexturePack(dir);
+  try {
+    await removeTexturePack(dir);
+  } catch {
+    log('log.packRemoveFailed');
+  }
   await refreshTextures();
 }
 
-/** Sets the kind of one picture of a pack (an asset leaves the texture library). */
+/** Sets the kind of one picture of a pack (an asset leaves the texture library); the pack's own rules are kept. */
 export async function setTextureArt(entry: Pick<PackEntry, 'pack' | 'path'>, art: PackArt): Promise<void> {
-  const current = (await readDoc(settingsPath(entry.pack), 'pack', PackSettingsSchema, { quiet: true })) ?? { kind: 'pack', schemaVersion: 1, rules: [], files: {} };
-  await writeDoc(settingsPath(entry.pack), PackSettingsSchema, { ...current, files: { ...current.files, [entry.path]: { art } } });
+  try {
+    const current: PackSettingsFile = (await settingsOf(entry.pack, state.textures.manifests[entry.pack] ?? null)) ?? { kind: 'pack', schemaVersion: 1, rules: [], files: {} };
+    await writeDoc(settingsPath(entry.pack), PackSettingsSchema, { ...current, files: { ...current.files, [entry.path]: { art } } });
+  } catch {
+    log('log.packSettingsFailed', { pack: entry.pack });
+  }
   await refreshTextures();
-}
-
-/** Whether a texture reference has its pack here (on this device). */
-export function hasPack(ref: string): boolean {
-  const m = /^pack:([^/]+)\//.exec(ref);
-  return !!m && state.textures.packs.some((p) => p.name === m[1] && p.present);
 }

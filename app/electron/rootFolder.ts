@@ -15,8 +15,8 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan } from '../src/platform/desktop-api';
-import { installStarterFiles, PackRegistry, scanPackFolder } from './packs';
+import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan, PackAddResult } from '../src/platform/desktop-api';
+import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
 import { ArchiveError, CAMPAIGN_FILE_NAME, SIDECAR_SUFFIX, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
@@ -164,11 +164,24 @@ export class RootFolder {
     return scanPackFolder(dir);
   }
 
-  /** "Paket hinzufügen": a folder picked in the system dialog becomes a pack; false when none was picked. */
-  async addTexturePack(win: BrowserWindow): Promise<boolean> {
+  /**
+   * "Paket hinzufügen": a folder picked in the system dialog becomes a pack – unless it is refused
+   * (see `packFolderRefusal`) or a pack of that name is there already (references go by name).
+   */
+  async addTexturePack(win: BrowserWindow): Promise<PackAddResult> {
     const r = await dialog.showOpenDialog(win, { title: 'Add pack', properties: ['openDirectory'] });
-    if (r.canceled || !r.filePaths[0]) return false;
-    return this.addedPacks.add(r.filePaths[0]);
+    if (r.canceled || !r.filePaths[0]) return 'cancelled';
+    let real: string;
+    try {
+      real = await fs.promises.realpath(r.filePaths[0]);
+    } catch {
+      return 'cancelled';
+    }
+    const refusal = packFolderRefusal(real, this.root, app.getPath('userData'));
+    if (refusal) return refusal;
+    const name = path.basename(real).toLowerCase();
+    if ((await this.listTexturePacks()).some((p) => p.name.toLowerCase() === name)) return 'nameTaken';
+    return (await this.addedPacks.add(real)) ? 'added' : 'cancelled';
   }
 
   async removeTexturePack(dir: string): Promise<void> {
@@ -178,7 +191,11 @@ export class RootFolder {
   /** Writes the starter set's files the pack `Grundset` does not have (E-102); the paths written. */
   async installStarterPack(files: readonly { path: string; data: Uint8Array }[]): Promise<string[]> {
     const root = this.requireRoot();
-    return installStarterFiles(path.join(root, 'library', 'packs', 'Grundset'), files);
+    const packDir = path.join(root, 'library', 'packs', 'Grundset');
+    await fs.promises.mkdir(packDir, { recursive: true });
+    // Never through a link out of the root folder.
+    if (!isInside(await fs.promises.realpath(root), await fs.promises.realpath(packDir))) throw new Error('Pack folder outside the root');
+    return installStarterFiles(packDir, files);
   }
 
   /** Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never overwriting. */

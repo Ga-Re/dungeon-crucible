@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi, TexturePack } from '../platform/desktop-api';
 import { STARTER_FILES } from '../textures/builtin';
 import { state } from './store';
-import { ensureStarterPack, refreshTextures, setTextureArt, STARTER_PACK, textureUrl } from './textureLibrary';
+import { addPack, ensureStarterPack, refreshTextures, setTextureArt, STARTER_PACK, textureUrl } from './textureLibrary';
 
 /** The texture library (E-102, DC-144), files and packs kept in memory. */
 let files: Map<string, string>;
@@ -37,7 +37,7 @@ beforeEach(() => {
     },
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
-  vi.stubGlobal('fetch', async () => ({ arrayBuffer: async () => new Uint8Array([7]).buffer }));
+  vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([7]).buffer }));
   state.root = { root: '/root', suggested: '/root' };
 });
 afterEach(() => {
@@ -56,6 +56,18 @@ describe('the starter set (pack "Grundset")', () => {
     installed = [];
     await ensureStarterPack();
     expect(installed).toEqual([]);
+  });
+
+  it('settings there but unreadable: nothing is put there (deletions would come back); a failed download is no texture', async () => {
+    files.set('library/packs/Grundset.pack.json', '{ broken');
+    await ensureStarterPack();
+    expect(installed).toEqual([]);
+    files.delete('library/packs/Grundset.pack.json');
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }));
+    await ensureStarterPack();
+    expect(installed).toEqual([]);
+    expect(files.has('library/packs/Grundset.pack.json')).toBe(false);
+    expect(state.log[0]).toMatchObject({ key: 'log.starterPackFailed' });
   });
 
   it('a file the pack had once is not put there again (the DM may have deleted it); a new one of a newer app is', async () => {
@@ -86,5 +98,21 @@ describe('the packs', () => {
     expect(state.textures.entries.find((e) => e.pack === 'd&d')!.art).toBe('walls');
     await setTextureArt({ pack: 'd&d', path: 'FA_Assets_Webp/Textures/Wood/planks.webp' }, 'asset');
     expect(state.textures.entries.some((e) => e.pack === 'd&d')).toBe(false);
+  });
+
+  it('changing a kind keeps the rules the pack brings in its pack.json', async () => {
+    scans['/Volumes/Platte/d&d'] = ['Mine/Floors/a.webp', 'Mine/Floors/b.webp'];
+    const manifest = JSON.stringify({ kind: 'pack', schemaVersion: 1, rules: [{ folder: 'Mine/Floors/**', art: 'patterns' }] });
+    window.dc!.scanTexturePack = async (dir: string) => ({ files: scans[dir] ?? [], manifest: dir === '/Volumes/Platte/d&d' ? manifest : null });
+    await refreshTextures();
+    await setTextureArt({ pack: 'd&d', path: 'Mine/Floors/a.webp' }, 'walls');
+    expect(JSON.parse(files.get('library/packs/d&d.pack.json')!)).toMatchObject({ rules: [{ folder: 'Mine/Floors/**', art: 'patterns' }], files: { 'Mine/Floors/a.webp': { art: 'walls' } } });
+    expect(state.textures.entries.filter((e) => e.pack === 'd&d').map((e) => [e.name, e.art])).toEqual([['a', 'walls'], ['b', 'patterns']]);
+  });
+
+  it('a folder refused when adding: the log says why', async () => {
+    window.dc!.addTexturePack = async () => 'containsRoot';
+    await addPack();
+    expect(state.log[0]).toMatchObject({ key: 'log.packRefusedRoot' });
   });
 });

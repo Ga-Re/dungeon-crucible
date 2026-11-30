@@ -43,7 +43,6 @@ export interface LibraryEntry {
   sidecar: string | null;
 }
 
-/** A pack folder the DM picked (DC-040b): its folders; the path stays in the main process. */
 /** A pack of textures and pictures (E-102): in `library/packs/` or a folder the DM added (`external`, read only). */
 export interface TexturePack {
   name: string;
@@ -54,12 +53,20 @@ export interface TexturePack {
   present: boolean;
 }
 
+/**
+ * What "Paket hinzufügen" did (E-102): added, cancelled, a pack of that name is there, or why the folder
+ * was refused – a drive's root, a folder holding the root folder or the app's data, one inside the root
+ * folder, or a name that cannot be a file name everywhere.
+ */
+export type PackAddResult = 'added' | 'cancelled' | 'nameTaken' | 'drive' | 'containsRoot' | 'containsAppData' | 'insideRoot' | 'badName';
+
 /** The pictures and videos of a pack (paths inside it) and the `pack.json` it brings. */
 export interface TexturePackScan {
   files: string[];
   manifest: string | null;
 }
 
+/** A pack folder the DM picked (DC-040b): its folders; the path stays in the main process. */
 export interface PackScanInfo {
   /** Names this pack in later calls. */
   token: string;
@@ -188,8 +195,8 @@ export interface DcApi {
   listTexturePacks(): Promise<TexturePack[]>;
   /** Scans a listed pack. */
   scanTexturePack(dir: string): Promise<TexturePackScan>;
-  /** "Paket hinzufügen": the DM picks a folder; false when cancelled or not a folder. */
-  addTexturePack(): Promise<boolean>;
+  /** "Paket hinzufügen": the DM picks a folder. */
+  addTexturePack(): Promise<PackAddResult>;
   /** Forgets a pack folder the DM added (its files stay). */
   removeTexturePack(dir: string): Promise<void>;
   /** Writes starter-set files the pack "Grundset" does not have; the paths written. */

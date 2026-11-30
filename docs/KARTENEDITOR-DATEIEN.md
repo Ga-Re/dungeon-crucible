@@ -101,7 +101,11 @@ Paketordner an (Systemdialog, je Gerät im Datenordner der App gemerkt, entfernb
 **`pack:<Packname>/<Pfad im Pack>`**, egal wo das Pack liegt; fehlt es auf einem Gerät, zeigt die Karte einen
 Platzhalter mit Hinweis, und der Kampagnen-Export nimmt die benutzten Texturen mit. Die Einstellungen jedes Packs
 (Arten, Regeln, Herkunft) liegen im Wurzelordner unter `library/packs/<Packname>.pack.json`; eine `pack.json`, die
-ein Pack selbst mitbringt, gilt als Vorgabe.
+ein Pack selbst mitbringt, gilt als Vorgabe (eine Änderung des DM übernimmt ihre Regeln). Schutz (Review DC-144): aus
+einem angemeldeten Ordner werden nur Bilder und Videos ausgeliefert, nichts Verstecktes; abgelehnt werden
+Laufwerkswurzeln, Ordner, die den Wurzelordner oder die App-Daten enthalten, Ordner im Wurzelordner (dafür gibt es
+`library/packs/`), Namen, die nicht überall als Dateiname taugen, und ein Name, den schon ein Pack trägt (Verweise
+gehen über den Namen) – das Protokoll sagt jeweils, warum.
 
 - **Ein Pack ist ein Ordner** unter `library/packs/` und bleibt in seiner **Originalordnung** (kein Umkopieren; ein
   Pack-Update heißt: Ordner ersetzen). Texturbibliothek und Vault lesen denselben Ordner: Bilder mit einer
@@ -112,8 +116,8 @@ ein Pack selbst mitbringt, gilt als Vorgabe.
 - **Doppelte Bilder:** liegt ein Bild als WebP und als PNG (oder JPG) vor, nimmt die App das WebP und blendet die
   anderen aus.
 - **Fertige Regeln für bekannte Packs:** für die Forgotten-Adventures-Ordnung bringt die App die Regeln mit
-  (`*/Textures/**` → Muster, `*/Misc_Paths/**` und `*/Shadow_Paths/**` → Pfade, Rest → Assets); ein Pack ohne
-  `pack.json`, dessen Ordnung erkannt wird, bekommt sie vorgeschlagen.
+  (`**/Textures/**` → Muster, `**/Misc_Paths/**` und `**/Shadow_Paths/**` → Pfade, Rest → Assets); sie gelten,
+  solange die Einstellungen des Packs keine eigenen Regeln haben.
 - **`pack.json`** (optional):
 
 ```json
@@ -134,8 +138,9 @@ ein Pack selbst mitbringt, gilt als Vorgabe.
   Ansehen entstehen.
 - **Grundset:** die eigenen Texturen der alten Kartenschmiede (Higgsfield, vom DM abgenommen, Herkunft im
   README belegt) liegen in der App unter `app/src/textures/<art>/`. **Beim ersten Start** (sobald ein Wurzelordner da
-  ist) legt die App sie als normales Pack `library/packs/Grundset/` an – mit `pack.json` (Herkunft „Dungeon
-  Crucible“, Version des Grundsets) – und der DM verwaltet sie wie jedes Pack. Eine neuere App-Version ergänzt nur
+  ist) legt die App sie als normales Pack `library/packs/Grundset/` an – seine Einstellungen in
+  `library/packs/Grundset.pack.json` (Herkunft „Dungeon Crucible“, Version, Liste der einmal angelegten Dateien) – und
+  der DM verwaltet sie wie jedes Pack. Eine neuere App-Version ergänzt nur
   Dateien, die das Pack noch nie hatte; Geändertes und Gelöschtes bleibt, wie der DM es hinterlassen hat (DM
   2026-11-30):
 

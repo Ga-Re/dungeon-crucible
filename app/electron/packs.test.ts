@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { installStarterFiles, PackRegistry, scanPackFolder } from './packs';
+import { installStarterFiles, isPackFile, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
 
 /** Packs (E-102): scanning, the folders added on a device, the starter set. In a temporary folder. */
 let tmp = '';
@@ -51,6 +51,10 @@ describe('pack folders added on this device', () => {
     expect(await reg.add(path.join(tmp, 'drive/d&d/x.png'))).toBe(false);
     expect(reg.list()).toEqual([path.join(tmp, 'drive/d&d')]);
     expect(reg.allows(path.join(tmp, 'drive/d&d/x.png'))).toBe(true);
+    // Only pictures and videos, nothing hidden, are served from an added folder.
+    touch('drive/d&d/campaign.dm.json');
+    expect(reg.allows(path.join(tmp, 'drive/d&d/campaign.dm.json'))).toBe(false);
+    expect(reg.allows(path.join(tmp, 'drive/d&d/.secret/x.png'))).toBe(false);
     expect(reg.allows(path.join(tmp, 'drive/other.png'))).toBe(false);
     const again = new PackRegistry(file);
     await again.load();
@@ -69,6 +73,8 @@ describe('the starter set', () => {
     expect(written).toEqual(['terrain/temperate-grass.1.webp']);
     expect(fs.readFileSync(path.join(pack, 'walls/brick.webp'), 'utf8')).toBe('mine');
     expect([...fs.readFileSync(path.join(pack, 'terrain/temperate-grass.1.webp'))]).toEqual([1, 2, 3]);
+    // Written aside and linked in: no temporary file is left.
+    expect(fs.readdirSync(path.join(pack, 'terrain'))).toEqual(['temperate-grass.1.webp']);
   });
 
   it('refuses anything but a starter file’s path', async () => {
@@ -78,5 +84,34 @@ describe('the starter set', () => {
       await expect(installStarterFiles(pack, [{ path: p, data }])).rejects.toThrow();
     }
     expect(fs.existsSync(path.join(tmp, 'library/evil.webp'))).toBe(false);
+  });
+});
+
+describe('what may be a pack folder', () => {
+  it('no drive root, nothing holding the root folder or the app data, nothing inside the root folder, a name valid everywhere', () => {
+    const root = path.join(tmp, 'Docs/Dungeon Crucible');
+    const appData = path.join(tmp, 'AppData/dc');
+    expect(packFolderRefusal(path.parse(tmp).root, root, appData)).toBe('drive');
+    expect(packFolderRefusal(path.join(tmp, 'Docs'), root, appData)).toBe('containsRoot');
+    expect(packFolderRefusal(path.join(tmp, 'AppData'), root, appData)).toBe('containsAppData');
+    expect(packFolderRefusal(path.join(root, 'library/x'), root, appData)).toBe('insideRoot');
+    expect(packFolderRefusal(path.join(tmp, 'Packs/a:b'), root, appData)).toBe('badName');
+    expect(packFolderRefusal(path.join(tmp, 'Packs/.hidden'), root, appData)).toBe('badName');
+    expect(packFolderRefusal(path.join(tmp, 'Packs/d&d'), root, appData)).toBeNull();
+  });
+
+  it('pack files: pictures and videos only, no hidden part', () => {
+    expect(isPackFile('Textures/Wood/w.webp')).toBe(true);
+    expect(isPackFile('a/b.MP4')).toBe(true);
+    for (const p of ['notes.txt', 'campaigns/c/campaign.dm.json', '.hidden/x.png', 'a/.x.png', '../x.png']) expect(isPackFile(p)).toBe(false);
+  });
+
+  it('a pack.json that is a link or too large is not read', async () => {
+    touch('outside/pack.json', '{"secret":1}');
+    fs.mkdirSync(path.join(tmp, 'p1'));
+    fs.symlinkSync(path.join(tmp, 'outside/pack.json'), path.join(tmp, 'p1/pack.json'));
+    expect((await scanPackFolder(path.join(tmp, 'p1'))).manifest).toBeNull();
+    touch('p2/pack.json', 'x'.repeat(1024 * 1024 + 1));
+    expect((await scanPackFolder(path.join(tmp, 'p2'))).manifest).toBeNull();
   });
 });

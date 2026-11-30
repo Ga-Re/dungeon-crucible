@@ -44,17 +44,25 @@ export function textureRef(pack: string, path: string): string {
   return `pack:${pack}/${path}`;
 }
 
-/** Whether `path` matches a glob: `**` any number of folders, `*` any part of one name. */
+const globs = new Map<string, RegExp>();
+
+/** Whether `path` matches a glob: `**` any number of folders, `*` any part of one name, `?` one character. */
 export function globMatches(glob: string, path: string): boolean {
-  const segs = glob.split('/');
-  const re = segs
-    .map((seg, i) => {
-      const last = i === segs.length - 1;
-      if (seg === '**') return last ? '.*' : '(?:[^/]+/)*';
-      return seg.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + (last ? '' : '/');
-    })
-    .join('');
-  return new RegExp(`^${re}$`).test(path);
+  let re = globs.get(glob);
+  if (!re) {
+    const segs = glob.split('/');
+    const body = segs
+      .map((seg, i) => {
+        const last = i === segs.length - 1;
+        if (seg === '**') return last ? '.*' : '(?:[^/]+/)*';
+        const one = seg.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
+        return one + (last ? '' : '/');
+      })
+      .join('');
+    re = new RegExp(`^${body}$`);
+    globs.set(glob, re);
+  }
+  return re.test(path);
 }
 
 /** A picture's kind in a pack: its own setting, the first matching rule, a kind folder in its path, else an asset. */

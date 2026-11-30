@@ -23,6 +23,10 @@ describe('which kind a picture is', () => {
     expect(globMatches('Textures/*.webp', 'Textures/d.webp')).toBe(true);
     expect(globMatches('Textures/*.webp', 'Textures/x/d.webp')).toBe(false);
     expect(globMatches('**/Textures/**', 'a/MyTextures/d.webp')).toBe(false);
+    // A pack's own rules may hold any text: `?` is one character, nothing breaks.
+    expect(globMatches('?', 'a')).toBe(true);
+    expect(globMatches('Wh?t/**', 'Wt/x.webp')).toBe(false);
+    expect(globMatches('Wh?t/**', 'What/x.webp')).toBe(true);
   });
 });
 

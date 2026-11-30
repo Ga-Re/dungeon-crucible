@@ -6,10 +6,37 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isInside } from './files';
+import type { PackAddResult } from '../src/platform/desktop-api';
+import { isInside, writeAtomic } from './files';
 
 /** Pictures and videos a pack may hold. */
 const PACK_FILE = /\.(webp|png|jpe?g|webm|mp4)$/i;
+/** A pack's own settings file is read only up to this size. */
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+
+/** Whether a path inside a pack is a picture or video, not hidden: the only files of a pack outside the root that are served. */
+export function isPackFile(rel: string): boolean {
+  const parts = rel.split(/[\\/]/);
+  return PACK_FILE.test(rel) && parts.every((p) => p !== '' && !p.startsWith('.') && p !== '..');
+}
+
+/** Why a folder cannot be added as a pack (E-102). */
+export type PackRefusal = Exclude<PackAddResult, 'added' | 'cancelled' | 'nameTaken'>;
+
+/**
+ * Checks a folder (real path) the DM wants to add: never a drive's root, nothing that holds the root
+ * folder or the app's data (they would be served), nothing inside the root folder (such packs belong
+ * in `library/packs/`), and a name that can be a file name everywhere.
+ */
+export function packFolderRefusal(real: string, root: string | null, appData: string): PackRefusal | null {
+  if (path.parse(real).root === real) return 'drive';
+  if (root && isInside(real, root)) return 'containsRoot';
+  if (isInside(real, appData)) return 'containsAppData';
+  if (root && isInside(root, real)) return 'insideRoot';
+  const name = path.basename(real);
+  if (!name || name.startsWith('.') || /[\\/:*?"<>|]/.test(name)) return 'badName';
+  return null;
+}
 /** Safety limits of a scan: deeper folders and more files are left out. */
 const MAX_DEPTH = 32;
 export const MAX_PACK_FILES = 500_000;
@@ -45,7 +72,10 @@ export async function scanPackFolder(dir: string): Promise<PackScan> {
   await walk(dir, '', 0);
   let manifest: string | null = null;
   try {
-    manifest = await fs.promises.readFile(path.join(dir, 'pack.json'), 'utf8');
+    // A regular file of reasonable size only – no link out of the pack.
+    const file = path.join(dir, 'pack.json');
+    const st = await fs.promises.lstat(file);
+    if (st.isFile() && st.size <= MAX_MANIFEST_BYTES) manifest = await fs.promises.readFile(file, 'utf8');
   } catch {
     /* none */
   }
@@ -93,14 +123,13 @@ export class PackRegistry {
     await this.save();
   }
 
-  /** Whether a real path lies in one of the added folders. */
+  /** Whether a real path is a picture or video in one of the added folders (the only files served from them). */
   allows(real: string): boolean {
-    return this.folders.some((f) => isInside(f, real));
+    return this.folders.some((f) => isInside(f, real) && isPackFile(path.relative(f, real)));
   }
 
   private async save(): Promise<void> {
-    await fs.promises.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.promises.writeFile(this.file, JSON.stringify(this.folders, null, 2));
+    await writeAtomic(this.file, JSON.stringify(this.folders, null, 2));
   }
 }
 
@@ -118,12 +147,16 @@ export async function installStarterFiles(packDir: string, files: readonly { pat
     if (!STARTER_PATH.test(f.path) || f.data.byteLength > MAX_STARTER_BYTES) throw new Error(`Not a starter file: ${f.path}`);
     const target = path.join(packDir, ...f.path.split('/'));
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    // Whole or not at all: written aside, then linked in – `link` fails when the file is there, so the DM's file stays.
+    const tmp = `${target}.tmp-${process.pid}`;
+    await fs.promises.writeFile(tmp, f.data);
     try {
-      // `wx`: fails when the file is there – the DM's file stays.
-      await fs.promises.writeFile(target, f.data, { flag: 'wx' });
+      await fs.promises.link(tmp, target);
       written.push(f.path);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    } finally {
+      await fs.promises.unlink(tmp).catch(() => undefined);
     }
   }
   return written;

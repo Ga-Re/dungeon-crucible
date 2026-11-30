@@ -358,8 +358,11 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Regeln, Art-Ordner, sonst Asset), fertige Regeln für Forgotten Adventures, WebP vor PNG/JPG; Verweise
   `pack:<Pack>/<Pfad>`; das Grundset wird beim ersten Start als Pack angelegt (nie überschreibend, Gelöschtes kommt
   nicht wieder, neuere Versionen ergänzen); Panel „Texturen“ in der Kartenschmiede (Pakete, Suche, Art-Filter,
-  Kacheln, Rechtsklick „Art ändern“). Offen: Vorschaubilder für sehr große Packs (heute die Bilder selbst, höchstens
-  240 auf einmal), die Vault-Art „Textur“ als Muster zeigen.
+  Kacheln, Rechtsklick „Art ändern“). Nach dem Review: angemeldete Ordner liefern nur Bilder und Videos aus;
+  Laufwerkswurzeln, Ordner mit dem Wurzelordner oder den App-Daten, Ordner im Wurzelordner, ungeeignete und doppelte
+  Paketnamen werden mit Begründung abgelehnt; Grundset-Dateien atomar. Offen: ein Index für große Packs (heute wird
+  bei jedem Start neu gelesen), Vorschaubilder (heute die Bilder selbst, höchstens 240 auf einmal), die Vault-Art
+  „Textur“ als Muster zeigen, die übrigen Bilder eines Packs als Assets im Vault.
 - ◐ **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Objekte · Nebel; je Werkzeug ein Panel
   rechts (Auswählen, Wände, Bereiche, Licht, Raster einmessen, Assets, Texturen, Nebel) – ein Ribbon-Knopf oder ein
   laufender Befehl öffnet sein Panel und klappt die anderen Werkzeug-Panels zu; die Befehle (Wand zeichnen, Bereich,

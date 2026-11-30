@@ -3,7 +3,7 @@
  * filter by kind and by pack, the textures as tiles; right click changes a picture's kind. Choosing
  * textures for drawing is the tools' panels' (DC-145 ff.).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PACK_ARTS, TEXTURE_KINDS, type PackArt, type PackEntry, type TextureKind } from '../core/packs';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
@@ -24,6 +24,10 @@ export function TexturesPanel() {
   const [art, setArt] = useState<TextureKind | null>(null);
   const [pack, setPack] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ entry: PackEntry; x: number; y: number } | null>(null);
+  // A pack removed or gone: its filter goes too.
+  useEffect(() => {
+    if (pack && !lib.packs.some((p) => p.name === pack && p.present)) setPack(null);
+  }, [pack, lib.packs]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return lib.entries.filter((e) => (!art || e.art === art) && (!pack || e.pack === pack) && (!q || e.path.toLowerCase().includes(q)));
@@ -53,14 +57,17 @@ export function TexturesPanel() {
       </div>
       <p className="hint">{lib.loading ? t('textures.loading') : t('textures.count', { n: shown.length })}</p>
       <ul className="picker-grid">
-        {shown.slice(0, MAX_SHOWN).map((e) => (
+        {shown.slice(0, MAX_SHOWN).map((e) => {
+          const url = textureUrl(e);
+          return (
           <li key={e.ref} className="picker-tile texture-tile" title={`${e.pack} · ${e.path}`} tabIndex={0}
             onContextMenu={(ev) => { ev.preventDefault(); setMenu({ entry: e, x: ev.clientX, y: ev.clientY }); }}
             onKeyDown={(ev) => { if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) { ev.preventDefault(); const r = ev.currentTarget.getBoundingClientRect(); setMenu({ entry: e, x: r.left, y: r.bottom }); } }}>
-            <div className="vault-thumb"><img src={textureUrl(e) ?? ''} alt="" loading="lazy" draggable={false} /></div>
+            <div className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</div>
             <span>{e.name}</span>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {shown.length > MAX_SHOWN && <p className="hint">{t('textures.more', { n: shown.length - MAX_SHOWN })}</p>}
       {menu && <ArtMenu entry={menu.entry} at={menu} onClose={() => setMenu(null)} />}
@@ -74,6 +81,14 @@ function ArtMenu({ entry, at, onClose }: { entry: PackEntry; at: { x: number; y:
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const [pos, setPos] = useState({ left: at.x, top: at.y });
+  // Inside the window the panel is shown in (it may float in a small one of its own).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return;
+    setPos({ left: Math.max(8, Math.min(at.x, view.innerWidth - el.offsetWidth - 8)), top: Math.max(8, Math.min(at.y, view.innerHeight - el.offsetHeight - 8)) });
+  }, [at.x, at.y]);
   useEffect(() => {
     // The panel may float in its own window: listen in the menu's document.
     const doc = ref.current?.ownerDocument ?? document;
@@ -85,7 +100,7 @@ function ArtMenu({ entry, at, onClose }: { entry: PackEntry; at: { x: number; y:
     return () => { clearTimeout(id); doc.removeEventListener('mousedown', close); doc.removeEventListener('keydown', esc); };
   }, []);
   return (
-    <div ref={ref} className="menu" role="menu" aria-label={t('textures.changeKind')} style={{ left: at.x, top: at.y }}>
+    <div ref={ref} className="menu" role="menu" aria-label={t('textures.changeKind')} style={pos}>
       <div className="mh">{t('textures.changeKind')}</div>
       {PACK_ARTS.map((a) => (
         <button key={a} role="menuitemradio" aria-checked={entry.art === a} className={entry.art === a ? 'on' : ''} onClick={() => { void setTextureArt(entry, a); onClose(); }}>

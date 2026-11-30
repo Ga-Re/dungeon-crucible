@@ -49,6 +49,7 @@ import type { CampaignInfo, RootInfo } from '../platform/bridge';
 import type { RecentCampaign } from './recent';
 import type { LibraryMap, MapScenes } from './library';
 import type { MapFilter } from '../core/mapCatalog';
+import type { TextureLibrary } from './textureLibrary';
 import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
@@ -163,6 +164,8 @@ export interface AppState {
   root: RootInfo | null;
   /** Maps of the library (Map Forge browser). */
   libraryMaps: LibraryMap[];
+  /** The texture library (E-102): its packs and their textures. */
+  textures: TextureLibrary;
   /** The Map Forge shows the map catalog (E-32, DC-117) instead of a map. */
   forgeCatalog: boolean;
   /** The map picked in the catalog, by resource. */
@@ -286,6 +289,7 @@ function initial(): AppState {
     home: false,
     root: null,
     libraryMaps: [],
+    textures: { packs: [], entries: [], loading: false },
     forgeCatalog: false,
     mapSelected: null,
     mapFilter: {},

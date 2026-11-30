@@ -41,6 +41,11 @@ const api: DcApi = {
   importDropped: (fileName, bytes) => ipcRenderer.invoke('library:importDropped', fileName, bytes),
   pickPack: () => ipcRenderer.invoke('library:pickPack'),
   importPack: (token, folders) => ipcRenderer.invoke('library:importPack', token, folders),
+  listTexturePacks: () => ipcRenderer.invoke('packs:list'),
+  scanTexturePack: (dir) => ipcRenderer.invoke('packs:scan', dir),
+  addTexturePack: () => ipcRenderer.invoke('packs:add'),
+  removeTexturePack: (dir) => ipcRenderer.invoke('packs:remove', dir),
+  installStarterPack: (files) => ipcRenderer.invoke('packs:installStarter', files),
   cancelPack: (token) => ipcRenderer.invoke('library:cancelPack', token),
   onPackProgress: (cb) => {
     const listener = (_e: unknown, p: PackProgress) => cb(p);

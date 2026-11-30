@@ -44,6 +44,22 @@ export interface LibraryEntry {
 }
 
 /** A pack folder the DM picked (DC-040b): its folders; the path stays in the main process. */
+/** A pack of textures and pictures (E-102): in `library/packs/` or a folder the DM added (`external`, read only). */
+export interface TexturePack {
+  name: string;
+  /** Absolute path of the pack folder. */
+  dir: string;
+  external: boolean;
+  /** false: an added folder that is not there now (e.g. an unplugged drive). */
+  present: boolean;
+}
+
+/** The pictures and videos of a pack (paths inside it) and the `pack.json` it brings. */
+export interface TexturePackScan {
+  files: string[];
+  manifest: string | null;
+}
+
 export interface PackScanInfo {
   /** Names this pack in later calls. */
   token: string;
@@ -168,6 +184,16 @@ export interface DcApi {
   /** Stops a running pack import after the current file. */
   cancelPack(token: string): Promise<void>;
   onPackProgress(cb: (p: PackProgress) => void): () => void;
+  /** The packs (E-102). */
+  listTexturePacks(): Promise<TexturePack[]>;
+  /** Scans a listed pack. */
+  scanTexturePack(dir: string): Promise<TexturePackScan>;
+  /** "Paket hinzufügen": the DM picks a folder; false when cancelled or not a folder. */
+  addTexturePack(): Promise<boolean>;
+  /** Forgets a pack folder the DM added (its files stay). */
+  removeTexturePack(dir: string): Promise<void>;
+  /** Writes starter-set files the pack "Grundset" does not have; the paths written. */
+  installStarterPack(files: { path: string; data: Uint8Array }[]): Promise<string[]>;
   /** Thumbnail cache on this device (app data folder): by key, PNG/WebP only. */
   readThumb(key: string): Promise<Uint8Array | null>;
   writeThumb(key: string, bytes: Uint8Array): Promise<void>;

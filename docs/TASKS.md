@@ -352,11 +352,14 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   des gezeigten Stockwerks; was die alten Werkzeuge nicht können, liegt beiseite und geht unverändert zurück (auch
   beim Duplizieren, dort mit neuen Ids). Frei stehende Öffnungen speichern ihre Endpunkte; Wände in `overrides` und
   `added` einer Szene bleiben bis DC-148 Strecken. Stockwerk wählen (TV, Nebel je Stockwerk) kommt mit DC-160.
-- **DC-144 Texturbibliothek und Packs** (E-102): Packs unter `library/packs/<Pack>/` in Originalordnung, `pack.json`
-  (Regeln, Herkunft, Art je Bild), fertige Regeln für Forgotten Adventures, WebP vor PNG; Index für große Packs;
-  die Vault-Art „Textur“ erscheint als Muster; das Grundset wird beim ersten Start als Pack `Grundset` angelegt und
-  bei neueren App-Versionen nur um neue Dateien ergänzt; „Paket hinzufügen“ für Packs außerhalb des Wurzelordners
-  (nur lesend), Verweise `pack:<Packname>/<Pfad>`, Pack-Einstellungen in `library/packs/<Packname>.pack.json`.
+- ◐ **DC-144 Texturbibliothek und Packs** (E-102): Packs in `library/packs/<Pack>/` und per „Paket hinzufügen“ angemeldete
+  Ordner außerhalb (je Gerät in `packs.json` im Datenordner der App, nur gelesen; Asset-Protokoll und Scan prüfen
+  den echten Pfad, Verweise nach außen zählen nicht); Art je Bild aus `library/packs/<Pack>.pack.json` (Einzelbild,
+  Regeln, Art-Ordner, sonst Asset), fertige Regeln für Forgotten Adventures, WebP vor PNG/JPG; Verweise
+  `pack:<Pack>/<Pfad>`; das Grundset wird beim ersten Start als Pack angelegt (nie überschreibend, Gelöschtes kommt
+  nicht wieder, neuere Versionen ergänzen); Panel „Texturen“ in der Kartenschmiede (Pakete, Suche, Art-Filter,
+  Kacheln, Rechtsklick „Art ändern“). Offen: Vorschaubilder für sehr große Packs (heute die Bilder selbst, höchstens
+  240 auf einmal), die Vault-Art „Textur“ als Muster zeigen.
 - **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Terrain · Objekte · Nebel, je Werkzeug ein Panel
   rechts mit Optionen und Musterauswahl (Suche, Pack-Filter); Eigenschaften- und Ebenen-Panel.
 - **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.

@@ -17,6 +17,7 @@ import { PartyPanel } from '../panels/PartyPanel';
 import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
 import { HistoryPanel } from '../panels/HistoryPanel';
+import { TexturesPanel } from '../panels/TexturesPanel';
 import { state } from './store';
 import { setPanelOpener } from './panelRequests';
 import { PANEL_TITLES, layoutDef, layoutOf, type LayoutId, type PanelId } from './workspaces';
@@ -42,6 +43,7 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   party: () => <PartyPanel />,
   mapSound: () => <MapSoundPanel />,
   history: () => <HistoryPanel />,
+  textures: () => <TexturesPanel />,
 };
 
 function storage(): Storage | null {

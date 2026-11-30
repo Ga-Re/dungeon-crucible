@@ -3,6 +3,7 @@
  * campaigns.
  *
  *   <root>/library/          maps, assets (incl. audio), creatures – flat, with sidecars `<file>.dm.json`
+ *   <root>/library/packs/    packs in their own order (E-102); packs elsewhere the DM added are only read
  *   <root>/campaigns/<slug>/ one folder per campaign
  *   <root>/.trash/<time>/    deleted files, restorable
  *
@@ -14,7 +15,8 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo } from '../src/platform/desktop-api';
+import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan } from '../src/platform/desktop-api';
+import { installStarterFiles, PackRegistry, scanPackFolder } from './packs';
 import { ArchiveError, CAMPAIGN_FILE_NAME, SIDECAR_SUFFIX, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
@@ -25,9 +27,12 @@ const SETTINGS_FILE = 'settings.json';
 
 export class RootFolder {
   private root: string | null = null;
+  /** Pack folders outside the root the DM added on this device (E-102). */
+  private readonly addedPacks = new PackRegistry(path.join(app.getPath('userData'), 'packs.json'));
 
   /** Reads the saved root (device setting). A root that is gone counts as none. */
   async load(): Promise<void> {
+    await this.addedPacks.load();
     try {
       const s: unknown = JSON.parse(await fs.promises.readFile(this.settingsFile(), 'utf8'));
       const r = (s as { root?: unknown }).root;
@@ -120,10 +125,60 @@ export class RootFolder {
     if (!this.root) return null;
     try {
       const real = await fs.promises.realpath(absPath);
-      return isInside(path.join(this.root, 'library'), real) ? real : null;
+      // The library, and pack folders the DM added (read only, E-102).
+      return isInside(path.join(this.root, 'library'), real) || this.addedPacks.allows(real) ? real : null;
     } catch {
       return null;
     }
+  }
+
+  /* ---------- Packs (E-102) ---------- */
+
+  /** The packs: folders in `library/packs/` and folders the DM added; each named by its folder (made unique). */
+  async listTexturePacks(): Promise<TexturePack[]> {
+    const out: TexturePack[] = [];
+    const taken = new Set<string>();
+    const named = (dir: string) => {
+      const base = path.basename(dir);
+      let name = base;
+      for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} (${i})`;
+      taken.add(name.toLowerCase());
+      return name;
+    };
+    if (this.root) {
+      const packsDir = path.join(this.root, 'library', 'packs');
+      const entries = await fs.promises.readdir(packsDir, { withFileTypes: true }).catch(() => [] as fs.Dirent[]);
+      for (const e of entries.filter((x) => x.isDirectory() && !x.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name))) {
+        const dir = path.join(packsDir, e.name);
+        out.push({ name: named(dir), dir, external: false, present: true });
+      }
+    }
+    for (const dir of this.addedPacks.list()) out.push({ name: named(dir), dir, external: true, present: await isDir(dir) });
+    return out;
+  }
+
+  /** Scans a pack listed by `listTexturePacks` – no other folder. */
+  async scanTexturePack(dir: string): Promise<TexturePackScan> {
+    const known = (await this.listTexturePacks()).some((p) => p.dir === dir);
+    if (!known) throw new Error('Not a pack');
+    return scanPackFolder(dir);
+  }
+
+  /** "Paket hinzufügen": a folder picked in the system dialog becomes a pack; false when none was picked. */
+  async addTexturePack(win: BrowserWindow): Promise<boolean> {
+    const r = await dialog.showOpenDialog(win, { title: 'Add pack', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return false;
+    return this.addedPacks.add(r.filePaths[0]);
+  }
+
+  async removeTexturePack(dir: string): Promise<void> {
+    await this.addedPacks.remove(dir);
+  }
+
+  /** Writes the starter set's files the pack `Grundset` does not have (E-102); the paths written. */
+  async installStarterPack(files: readonly { path: string; data: Uint8Array }[]): Promise<string[]> {
+    const root = this.requireRoot();
+    return installStarterFiles(path.join(root, 'library', 'packs', 'Grundset'), files);
   }
 
   /** Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never overwriting. */

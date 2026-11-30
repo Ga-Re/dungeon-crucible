@@ -2,8 +2,9 @@
  * The built-in texture pack "Grundset" (E-102, DC-153): the project's own textures, by kind, as
  * `builtin:textures/<kind>/<name>` with their URL. Variants (`<name>.1.webp` …) belong to their base.
  */
-export const TEXTURE_KINDS = ['terrain', 'patterns', 'walls', 'openings', 'paths', 'materials'] as const;
-export type TextureKind = (typeof TEXTURE_KINDS)[number];
+import { TEXTURE_KINDS, type TextureKind } from '../core/packs';
+
+export { TEXTURE_KINDS, type TextureKind };
 
 export interface BuiltinTexture {
   readonly ref: string;
@@ -36,3 +37,11 @@ export function listTextures(paths: Readonly<Record<string, string>>): BuiltinTe
 }
 
 export const BUILTIN_TEXTURES: readonly BuiltinTexture[] = listTextures(files);
+
+/** Every file of the starter set as `<kind>/<name>[.<n>].webp` with its URL – what the app puts into the pack "Grundset". */
+export const STARTER_FILES: readonly { path: string; url: string }[] = Object.entries(files)
+  .map(([p, url]) => ({ path: p.replace(/^\.\//, ''), url }))
+  .sort((a, b) => a.path.localeCompare(b.path));
+
+/** Raised when the starter set changes: a newer app adds the files the pack never had. */
+export const STARTER_VERSION = '1';

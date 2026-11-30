@@ -171,6 +171,18 @@ function registerIpc(): void {
     return rootFolder.importPack(str(token, 'token'), folders as string[], (p) => toMain('library:packProgress', p));
   });
   handle('library:cancelPack', (_w, token: unknown) => rootFolder.cancelPack(str(token, 'token')));
+  // Packs (E-102): only listed packs are scanned; the starter set is written only into its pack, never over a file.
+  handle('packs:list', () => rootFolder.listTexturePacks());
+  handle('packs:scan', (_w, dir: unknown) => rootFolder.scanTexturePack(str(dir, 'dir')));
+  handle('packs:add', (w) => rootFolder.addTexturePack(w));
+  handle('packs:remove', (_w, dir: unknown) => rootFolder.removeTexturePack(str(dir, 'dir')));
+  handle('packs:installStarter', (_w, files: unknown) => {
+    if (!Array.isArray(files) || files.length > 2000) throw new Error('files must be a list');
+    return rootFolder.installStarterPack(files.map((f: unknown) => {
+      const o = f as { path?: unknown; data?: unknown };
+      return { path: str(o?.path, 'path'), data: bytes(o?.data) };
+    }));
+  });
   handle('thumbs:read', (_w, key: unknown) => thumbs.read(str(key, 'key')));
   handle('thumbs:write', (_w, key: unknown, data: unknown) => thumbs.write(str(key, 'key'), bytes(data)));
   handle('archive:export', (w, slug: unknown, name: unknown, files: unknown) =>

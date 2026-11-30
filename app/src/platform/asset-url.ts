@@ -1,6 +1,6 @@
 /**
  * URLs for files of the library in the root folder. The Electron main process answers
- * `dc-asset://file/<path>` only for files inside `<root folder>/library/` (with CORS and range support,
+ * `dc-asset://file/<path>` only for files inside `<root folder>/library/` and pack folders the DM added (E-102; with CORS and range support,
  * so maps work as WebGL textures and videos can loop). No imports: the table bundle uses it.
  */
 export const ASSET_SCHEME = 'dc-asset';

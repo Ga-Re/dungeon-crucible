@@ -23,6 +23,7 @@ import { ResetSceneDialog } from './ResetSceneDialog';
 import { MapSettingsDialog } from './MapSettingsDialog';
 import { ExportDialog } from './ExportDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { loadTextureLibrary } from './textureLibrary';
 import { CheckSquarePanel } from './CheckSquarePanel';
 import { StartScreen } from './StartScreen';
 import { isDesktop } from '../platform/bridge';
@@ -33,6 +34,11 @@ import { RescueDialog } from './RescueDialog';
 
 export function App() {
   const ws = useStore((s) => s.ws);
+  const rootDir = useStore((s) => s.root?.root ?? null);
+  // A root folder there (first start, or another chosen): the starter set into it, then the packs (E-102).
+  useEffect(() => {
+    if (rootDir) void loadTextureLibrary();
+  }, [rootDir]);
   // The Map Forge's library and its editor have layouts of their own (E-101); one canvas, kept.
   const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
   const home = useStore((s) => s.home);

@@ -1,0 +1,90 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DcApi, TexturePack } from '../platform/desktop-api';
+import { STARTER_FILES } from '../textures/builtin';
+import { state } from './store';
+import { ensureStarterPack, refreshTextures, setTextureArt, STARTER_PACK, textureUrl } from './textureLibrary';
+
+/** The texture library (E-102, DC-144), files and packs kept in memory. */
+let files: Map<string, string>;
+let packs: TexturePack[];
+let scans: Record<string, string[]>;
+let installed: { path: string; data: Uint8Array }[][];
+
+beforeEach(() => {
+  files = new Map();
+  installed = [];
+  packs = [
+    { name: STARTER_PACK, dir: '/root/library/packs/Grundset', external: false, present: true },
+    { name: 'd&d', dir: '/Volumes/Platte/d&d', external: true, present: true },
+    { name: 'weg', dir: '/Volumes/Weg/pack', external: true, present: false },
+  ];
+  scans = {
+    '/root/library/packs/Grundset': ['walls/brick.webp', 'terrain/temperate-grass.webp', 'terrain/temperate-grass.1.webp'],
+    '/Volumes/Platte/d&d': ['FA_Assets_Webp/Textures/Wood/planks.webp', 'FA_Assets_Webp/Textures/Wood/planks.png', 'FA_Assets_Webp/Furniture/chair.webp'],
+  };
+  const api: Partial<DcApi> = {
+    readText: async (rel: string) => {
+      const t = files.get(rel);
+      if (t === undefined) throw new Error('missing');
+      return t;
+    },
+    writeText: async (rel: string, content: string) => void files.set(rel, content),
+    listTexturePacks: async () => packs,
+    scanTexturePack: async (dir: string) => ({ files: scans[dir] ?? [], manifest: null }),
+    installStarterPack: async (f) => {
+      installed.push(f);
+      return f.map((x) => x.path);
+    },
+  };
+  window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
+  vi.stubGlobal('fetch', async () => ({ arrayBuffer: async () => new Uint8Array([7]).buffer }));
+  state.root = { root: '/root', suggested: '/root' };
+});
+afterEach(() => {
+  delete window.dc;
+  vi.unstubAllGlobals();
+});
+
+const settings = () => JSON.parse(files.get('library/packs/Grundset.pack.json')!);
+
+describe('the starter set (pack "Grundset")', () => {
+  it('on first start every file goes into the pack and is noted; the next start sends nothing', async () => {
+    await ensureStarterPack();
+    expect(installed.flat().map((f) => f.path).sort()).toEqual(STARTER_FILES.map((f) => f.path).sort());
+    expect(settings()).toMatchObject({ kind: 'pack', origin: { source: 'Dungeon Crucible' } });
+    expect(settings().installed).toHaveLength(STARTER_FILES.length);
+    installed = [];
+    await ensureStarterPack();
+    expect(installed).toEqual([]);
+  });
+
+  it('a file the pack had once is not put there again (the DM may have deleted it); a new one of a newer app is', async () => {
+    const all = STARTER_FILES.map((f) => f.path);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: all.slice(1) }));
+    await ensureStarterPack();
+    expect(installed.flat().map((f) => f.path)).toEqual([all[0]]);
+  });
+});
+
+describe('the packs', () => {
+  it('textures of every pack there, by kind; Forgotten Adventures by its rules, WebP only, assets left out', async () => {
+    await refreshTextures();
+    expect(state.textures.packs.map((p) => p.name)).toEqual(['Grundset', 'd&d', 'weg']);
+    expect(state.textures.entries.map((e) => [e.ref, e.art])).toEqual([
+      ['pack:Grundset/terrain/temperate-grass.1.webp', 'terrain'],
+      ['pack:Grundset/terrain/temperate-grass.webp', 'terrain'],
+      ['pack:Grundset/walls/brick.webp', 'walls'],
+      ['pack:d&d/FA_Assets_Webp/Textures/Wood/planks.webp', 'patterns'],
+    ]);
+    expect(textureUrl(state.textures.entries[3]!)).toBe(`dc-asset://file/${encodeURIComponent('/Volumes/Platte/d&d/FA_Assets_Webp/Textures/Wood/planks.webp')}`);
+  });
+
+  it('the DM changes a picture’s kind: kept in the pack’s settings in the root folder, an asset leaves the textures', async () => {
+    await refreshTextures();
+    await setTextureArt({ pack: 'd&d', path: 'FA_Assets_Webp/Textures/Wood/planks.webp' }, 'walls');
+    expect(JSON.parse(files.get('library/packs/d&d.pack.json')!)).toMatchObject({ kind: 'pack', files: { 'FA_Assets_Webp/Textures/Wood/planks.webp': { art: 'walls' } } });
+    expect(state.textures.entries.find((e) => e.pack === 'd&d')!.art).toBe('walls');
+    await setTextureArt({ pack: 'd&d', path: 'FA_Assets_Webp/Textures/Wood/planks.webp' }, 'asset');
+    expect(state.textures.entries.some((e) => e.pack === 'd&d')).toBe(false);
+  });
+});

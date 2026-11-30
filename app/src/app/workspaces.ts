@@ -22,7 +22,7 @@ export interface RibbonTab {
 
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
-  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history';
+  | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -157,7 +157,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
       },
       fogTools,
     ],
-    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog'], bottom: ['log', 'history'] },
+    layout: { center: 'map', left: ['browser', 'assets'], right: ['properties', 'fog', 'textures'], bottom: ['log', 'history'] },
   },
   vault: {
     id: 'vault',
@@ -313,4 +313,5 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   party: 'panel.party',
   mapSound: 'panel.mapSound',
   history: 'panel.history',
+  textures: 'panel.textures',
 };

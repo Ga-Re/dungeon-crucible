@@ -535,3 +535,17 @@ fieldset.plain:disabled { opacity: 0.55; }
 .check-square-input input { flex: 1 1 0; width: 0; box-sizing: border-box; }
 .check-square-input .seg { flex: 0 0 auto; }
 .cmd-body .check-square-refused { color: var(--crit); }
+
+/* Panel "Texturen" (E-102, DC-144): packs as chips (an added one can be removed), tiles like the asset picker. */
+.texture-packs { margin: 4px 0 8px; }
+.texture-packs .chip { color: var(--fg); }
+.texture-packs .chip > button { color: inherit; font: inherit; padding: 0; }
+.texture-packs .chip.on { border-color: var(--sel); background: var(--sel-soft); }
+.texture-packs .chip.missing { color: var(--fg-faint); border-style: dashed; }
+.texture-packs .chip-x { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: -3px; border-radius: 50%; color: var(--fg-dim); }
+.texture-packs .chip-x:hover { background: var(--line); color: var(--fg); }
+.texture-packs .chip-x .ic { width: 10px; height: 10px; }
+.texture-packs .chip.add { cursor: pointer; color: var(--accent); border-color: var(--accent); }
+.texture-packs .chip.add .ic { width: 11px; height: 11px; }
+.texture-tile { cursor: default; }
+.texture-tile .vault-thumb img { object-fit: cover; }

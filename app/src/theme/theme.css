@@ -195,6 +195,10 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .btn.danger { color: var(--crit); border-color: rgba(226, 85, 76, 0.5); }
 .btn.sm { height: 22px; padding: 0 7px; font-size: 11px; }
 .btn .ic { width: 14px; height: 14px; }
+/* A split button: the action, and an arrow beside it with more of its kind. */
+.split-btn { display: inline-flex; gap: 1px; }
+.split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-btn > .btn + .btn { padding: 0 3px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 11px; }
 .chip.cond { background: rgba(167, 123, 243, 0.14); border-color: rgba(167, 123, 243, 0.45); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }

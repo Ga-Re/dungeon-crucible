@@ -78,10 +78,14 @@ export function MapCatalogView() {
       <div className="vault-bar">
         <input type="search" value={filter.query ?? ''} placeholder={t('library.search')} aria-label={t('library.search')} onChange={(e) => setMapFilter({ query: e.target.value })} />
         <span className="hint">{t('mapCatalog.count', { n: shown.length, total: maps.length })}</span>
-        <button className="btn sm pri" aria-haspopup="menu" aria-expanded={!!newMenu} onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setNewMenu(newMenu ? null : { x: r.left, y: r.bottom + 4 });
-        }}><Icon name="plus" />{t('mapCatalog.new')}<Icon name="chev" /></button>
+        {/* A click makes a new map (DM 2026-11-30); the arrow holds the other ways to one. */}
+        <span className="split-btn">
+          <button type="button" className="btn sm pri" onClick={() => setDialog({ kind: 'built' })}><Icon name="plus" />{t('mapCatalog.new')}</button>
+          <button type="button" className="btn sm pri" aria-haspopup="menu" aria-expanded={!!newMenu} title={t('mapCatalog.newMore')} aria-label={t('mapCatalog.newMore')} onClick={(e) => {
+            const r = e.currentTarget.parentElement!.getBoundingClientRect();
+            setNewMenu(newMenu ? null : { x: r.left, y: r.bottom + 4 });
+          }}><Icon name="chev" /></button>
+        </span>
       </div>
       <FilterBar />
       {maps.length === 0 ? (
@@ -97,7 +101,6 @@ export function MapCatalogView() {
       )}
       {newMenu && (
         <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
-          <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'built' }); }}><Icon name="terrain" /><span>{t('mapCatalog.newBuilt')}</span></button>
           <button role="menuitem" onClick={() => { setNewMenu(null); void importLibraryMap().then((file) => (file ? openLibraryMap(file) : undefined)); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'duplicate', source: null }); }}><Icon name="copy" /><span>{t('mapCatalog.newFromMap')}</span></button>
         </CatalogMenu>

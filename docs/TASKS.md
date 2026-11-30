@@ -459,8 +459,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
   mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht
   über dem Katalog). Ergänzt die HUD-Regel der UI-Richtlinie (sonst nichts Dauerhaftes über der Karte).
-- ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): im Katalog unter „Neue Karte → Leere Karte“ eine Karte ohne
-  Kartenbild anlegen, wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
+- ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): ein Klick auf „Neue Karte“ im Katalog legt eine Karte ohne
+  Kartenbild an (der Pfeil daneben: „Kartendatei laden“, „Aus bestehender Karte“ – DM 2026-11-30), wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
   Biom für den Untergrund. Es entsteht `library/<name>.map.json` ohne `ground.media`, mit den vier Slots des Bioms;
   ohne Gewichte-Datei füllt der erste Slot den Boden (nichts geschrieben, bis gemalt wird). Der Katalog zeigt sie
   ohne „Kopie“, mit Untergrund-Symbol; sie öffnet sich nach dem Anlegen sofort (wie jede neue Karte aus „Neue Karte“:

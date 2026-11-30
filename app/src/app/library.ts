@@ -342,7 +342,7 @@ async function freeMapFile(name: string): Promise<string> {
 }
 
 /**
- * "Neue Karte → Leere Karte" (E-102, DC-163): a map without a picture, `cols` × `rows` cells, its
+ * "Neue Karte" (E-102, DC-163): a map without a picture, `cols` × `rows` cells, its
  * ground filled with the biome's first texture. The new map is picked in the catalog.
  */
 export async function createBuiltMap(name: string, cols: number, rows: number, biome: TerrainBiome): Promise<string | null> {

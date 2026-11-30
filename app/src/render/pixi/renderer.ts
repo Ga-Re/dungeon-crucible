@@ -32,6 +32,7 @@ import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
+import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
   DURATION_SHARES,
@@ -267,6 +268,8 @@ export interface Renderer {
   setPatterns(patterns: readonly PatternShape[]): void;
   /** Dungeon Crucible (E-102, DC-148): walls drawn as lines, over the patterns, under the grid. DM view only. */
   setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
+  /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
+  paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
@@ -1166,6 +1169,9 @@ export async function createRenderer(
     setWalls(groups, openings) {
       wallLayer.set(groups, openings);
       requestDraw();
+    },
+    paintPicture(input) {
+      return paintMapPicture(app.renderer, input);
     },
     setAssets(next) {
       drawAssets(next);

@@ -88,6 +88,21 @@ const joined = new Map<string, Polygon[]>();
 
 /** The walls of the storey shown as the map view draws them: joined by look, under walls first. */
 export function shownWallGroups(): WallGroup[] {
+  return wallGroups(openingsByWall(), joined);
+}
+
+/**
+ * The walls as the storey's picture shows them (DC-152): a secret door is wall there – the TV must not
+ * give it away; it shows it only once it is open. Worked out afresh (it is painted seldom).
+ */
+export function pictureWallGroups(): WallGroup[] {
+  const byWall = openingsByWall();
+  for (const [id, list] of byWall) byWall.set(id, list.filter((o) => o.kind !== 'secret-door'));
+  return wallGroups(byWall, new Map());
+}
+
+/** Walls joined by look, under walls first; `cache` keeps joined shapes while their walls do not change. */
+function wallGroups(byWall: Map<string, Opening[]>, cache: Map<string, Polygon[]>): WallGroup[] {
   const cell = state.scene.map.grid.cellWidth;
   const byLook = new Map<string, WallLine[]>();
   for (const w of shownWallLines()) {
@@ -99,16 +114,15 @@ export function shownWallGroups(): WallGroup[] {
   }
   const groups: WallGroup[] = [];
   const used = new Set<string>();
-  const byWall = openingsByWall();
   for (const [look, walls] of [...byLook].sort(([a], [b]) => a.localeCompare(b))) {
     // The openings on these walls change their shape too (their gaps).
     const gapKey = walls.flatMap((w) => byWall.get(w.id) ?? []).map((o) => `${o.id}:${o.wall}:${o.at}:${o.width}`).join(',');
     const shapeKey = `${look}|${cell}|${walls.map(serialOf).join(',')}|${gapKey}`;
-    let shape = joined.get(shapeKey);
+    let shape = cache.get(shapeKey);
     if (!shape) {
       const bodies = walls.flatMap((w) => bodyWithGaps(w, cell, byWall.get(w.id) ?? []));
       shape = bodies.length ? fromClip(union(asGeom([bodies[0]!]), ...bodies.slice(1).map((b) => asGeom([b])))) : [];
-      joined.set(shapeKey, shape);
+      cache.set(shapeKey, shape);
     }
     used.add(shapeKey);
     const first = walls[0]!;
@@ -123,7 +137,7 @@ export function shownWallGroups(): WallGroup[] {
       tilePx: WALL_TILE_CELLS * cell,
     });
   }
-  for (const k of joined.keys()) if (!used.has(k)) joined.delete(k);
+  for (const k of cache.keys()) if (!used.has(k)) cache.delete(k);
   return groups;
 }
 

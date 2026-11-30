@@ -460,8 +460,14 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Stil tauschen, löschen, kopieren/einfügen.
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
-- **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
-  Geheimtüren dürfen im Bild nur wie Wand aussehen (ihr Bild verrät sie sonst auf dem TV).
+- ◐ **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
+  Entscheidungen (DM 2026-11-30): Türen und Fenster zeichnet der TV live mit ihrem Zustand (nicht im Bild), eine
+  Geheimtür ist im Bild Wand und erscheint auf dem TV erst offen; große Karten bekommen weniger px je Feld (höchstens
+  64 Mio. Pixel, 16 383 px je Seite); gemalt wird nach jedem Speichern mit geänderter Bebauung; die App darf dafür
+  `<stockwerk>.render.webp` in den Datenordner der Karte schreiben, der TV bekommt nur das Bild seines Stockwerks.
+  Stand: das Bild entsteht (Untergrund, Muster, Wände mit Lücken, Geheimtüren als Wand) außerhalb des Bildschirms in
+  Kacheln, nach dem Speichern, nur bei Änderung; fehlt es beim Öffnen, wird es gemalt; Duplizieren, Export und Import
+  nehmen es mit. Offen: der TV zeigt es (mit Türen live), der Katalog als Vorschau.
 - ✓ **DC-164 Werkzeugleiste in der Karte** (DM 2026-11-30): eine kleine Leiste unten mittig über der Karte, wie die
   Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
   mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht

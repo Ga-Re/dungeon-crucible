@@ -167,13 +167,22 @@ gehen über den Namen) – das Protokoll sagt jeweils, warum.
 ## 5. Kartenbild beim Speichern
 
 - Je Stockwerk entsteht `<stockwerk>.render.webp` mit **140 px je Feld**: alles Gebaute (Untergrund-Slots, Muster,
-  Wände, Öffnungen, Pfade …), **durchsichtig, wo nichts gebaut ist**.
+  Wände, Pfade …), **durchsichtig, wo nichts gebaut ist**. Große Karten bekommen weniger px je Feld: das Bild hat
+  höchstens 64 Mio. Pixel und 16 383 px je Seite (Grenze von WebP; DM 2026-11-30) – bis etwa 57 × 57 Felder bleibt es
+  bei 140.
+- **Türen und Fenster** sind nicht im Bild, nur ihre Lücke in der Wand: der TV zeichnet sie selbst mit ihrem Zustand
+  (eine offene Tür sieht offen aus). Eine **Geheimtür ist im Bild Wand**; der TV zeigt sie erst, wenn sie offen ist
+  (DM 2026-11-30). Ein Loch bleibt eine Lücke.
+- Gemalt wird **nach jedem Speichern, bei dem sich Gebautes geändert hat** (DM 2026-11-30), außerhalb des
+  Bildschirms und in Kacheln, damit die Karte nicht hängt.
 - Der TV zeichnet `ground.media` (Bild oder **Video** – Videokarten bleiben bewegt) und darüber das Render-Bild; Nebel,
   Licht, Figuren, Assets und Dächer zeichnet er wie heute selbst darüber (Assets bleiben live, weil Szenen sie
   verstecken oder hinzufügen).
-- Ein Stockwerk ohne Gebautes hat kein Render-Bild; der Katalog nimmt Untergrund + Render-Bild als Vorschau.
-- Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt oder veraltet es (z. B. von Hand gelöscht), entsteht es beim
-  nächsten Öffnen neu.
+- Ein Stockwerk ohne Gebautes hat kein Render-Bild; wird alles Gebaute entfernt, wird es leer gemalt (ein altes Bild
+  zeigt nie, was nicht mehr da ist). Der Katalog nimmt Untergrund + Render-Bild als Vorschau.
+- Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt es (z. B. von Hand gelöscht), entsteht es beim nächsten
+  Öffnen neu. Ein vorhandenes gilt beim Öffnen als aktuell; nach der nächsten Änderung wird es neu gemalt.
+- Duplizieren mit allem, Export und Import nehmen es mit, wie die Gewichte.
 
 ## 6. Ältere Dateien (E-103)
 

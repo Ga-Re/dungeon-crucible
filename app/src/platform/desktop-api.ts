@@ -203,7 +203,7 @@ export interface DcApi {
   installStarterPack(files: { path: string; data: Uint8Array }[]): Promise<string[]>;
   /**
    * Writes a file of a map's data folder (E-102): `<map file without .json>.data/<name>` for a map
-   * file directly in the library; names `<storey>.weights.png` and `<storey>.weights2.png` only.
+   * file directly in the library; names `<storey>.weights.png`, `<storey>.weights2.png` and `<storey>.render.webp` only.
    */
   writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void>;
   /** Thumbnail cache on this device (app data folder): by key, PNG/WebP only. */

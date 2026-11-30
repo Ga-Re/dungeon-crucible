@@ -32,6 +32,7 @@ import { fitView, toMap, viewAt, type View } from '../render/viewTransform';
 import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
+import { setPicturePainter } from '../app/mapPicture';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
@@ -196,6 +197,14 @@ function DmMap() {
       }
       renderer = r;
       map = bindMap(r, wrap, (e) => console.error(e));
+      // The storey picture made on saving (DC-152) is painted on this window's GPU.
+      setPicturePainter(async (input) => {
+        const canvas = await r.paintPicture(input);
+        // Encoded beside the page, not in it.
+        const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9));
+        if (!blob) throw new Error('WebP');
+        return new Uint8Array(await blob.arrayBuffer());
+      });
     });
 
     const push = (r: Renderer) => {
@@ -324,6 +333,7 @@ function DmMap() {
       disposed = true;
       cancelAnimationFrame(raf);
       map?.dispose();
+      setPicturePainter(null);
       renderer?.destroy();
       gl.remove();
     };

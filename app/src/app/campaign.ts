@@ -37,6 +37,7 @@ import { SAMPLE_CREATURES } from '../sample/creatures';
 import { activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 import { saveTerrain } from './terrainFiles';
+import { saveMapPicture } from './mapPicture';
 
 const AUTOSAVE_MS = 1500;
 export const CREATURE_SUFFIX = '.creature.json';
@@ -728,6 +729,8 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
       await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
       // The painted ground's weights beside the map file (DC-146).
       await attempt(() => saveTerrain(state.mapFile));
+      // Its storey picture for the TV (DC-152), painted after the save if what it shows changed.
+      void saveMapPicture(state.mapFile);
     }
     if (state.scenePath && state.sceneDoc) await attempt(() => writeDoc(campaignPath(state.scenePath!), SceneOverrideSchema, state.sceneDoc));
     // Documents put away with changes (E-30); a map the shown document has too is written once, as shown.

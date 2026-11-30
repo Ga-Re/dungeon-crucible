@@ -699,6 +699,7 @@ export const en = {
   'mapCatalog.builtHint': '{min} to {max} cells per side.',
   'mapCatalog.builtCreate': 'Create',
   'log.mapBuilt': 'New map "{name}" created',
+  'log.pictureFailed': 'The picture of map "{name}" for the TV could not be made: {error}',
   'log.mapBuildFailed': 'New map "{name}" could not be created: {error}',
   'log.effectPlayed': 'Effect "{name}" played',
   'log.effectOn': 'Effect "{name}" on',

@@ -699,6 +699,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'mapCatalog.builtHint': '{min} bis {max} Felder je Seite.',
   'mapCatalog.builtCreate': 'Anlegen',
   'log.mapBuilt': 'Neue Karte „{name}“ angelegt',
+  'log.pictureFailed': 'Das Bild der Karte „{name}“ für den Fernseher ließ sich nicht erstellen: {error}',
   'log.mapBuildFailed': 'Neue Karte „{name}“ ließ sich nicht anlegen: {error}',
   'log.effectPlayed': 'Effekt „{name}“ abgespielt',
   'log.effectOn': 'Effekt „{name}“ an',

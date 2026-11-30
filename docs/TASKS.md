@@ -405,7 +405,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Kartenbild anlegen, wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
   Biom für den Untergrund. Es entsteht `library/<name>.map.json` ohne `ground.media`, mit den vier Slots des Bioms;
   ohne Gewichte-Datei füllt der erste Slot den Boden (nichts geschrieben, bis gemalt wird). Der Katalog zeigt sie
-  ohne „Kopie“, mit Untergrund-Symbol; Szenen lassen sich darauf anlegen; „Duplizieren → nur die Karte“ behält
+  ohne „Kopie“, mit Untergrund-Symbol; sie öffnet sich nach dem Anlegen sofort (wie jede neue Karte aus „Neue Karte“:
+  aus Datei, aus bestehender Karte – DM 2026-11-30); Szenen lassen sich darauf anlegen; „Duplizieren → nur die Karte“ behält
   ihre Slots. Ein Name, dessen Karte im Papierkorb liegt, aber ihren `.data`-Ordner zurückließ, wird nicht neu
   vergeben (sonst erbte die neue Karte das alte Gemalte). Offen: der TV zeigt eine solche Karte erst
   mit dem Kartenbild beim Speichern (DC-152), bis dahin nur Nebel und Figuren; das Katalog-Vorschaubild ebenfalls

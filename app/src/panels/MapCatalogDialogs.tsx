@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { log, useStore } from '../app/store';
-import { createBuiltMap, duplicateLibraryMap, mapIsOpen, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
+import { createBuiltMap, duplicateLibraryMap, mapIsOpen, openLibraryMap, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
 import { BUILT_MAP_CELLS } from '../core/mapCopy';
 import { TERRAIN_BIOME_IDS, type TerrainBiome } from '../core/terrain';
 import type { MessageKey } from '../i18n/en';
@@ -24,6 +24,7 @@ function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void): voi
 /**
  * "Neue Karte → Leere Karte" (DC-163), as Dungeondraft's new map: a name, the size in cells and the
  * biome whose first texture fills the ground; the map is built with the tools, no picture needed.
+ * Made, it opens.
  */
 export function NewBuiltMapDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
@@ -47,7 +48,11 @@ export function NewBuiltMapDialog({ onClose }: { onClose: () => void }) {
           e.preventDefault();
           if (!ok) return;
           setBusy(true);
-          createBuiltMap(name, cols, rows, biome).then(onClose, (err: unknown) => {
+          // A new map opens at once (DM 2026-11-30).
+          createBuiltMap(name, cols, rows, biome).then((file) => {
+            onClose();
+            if (file) void openLibraryMap(file);
+          }, (err: unknown) => {
             // Not made (the file could not be written): the dialog stays for another try.
             log('log.mapBuildFailed', { name: name.trim(), error: String(err) });
             setBusy(false);
@@ -120,7 +125,11 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
           e.preventDefault();
           if (!from || busy) return;
           setBusy(true);
-          void duplicateLibraryMap(from, name, withAll).then(onClose);
+          // "Neue Karte → aus bestehender Karte" opens the new map at once (DM 2026-11-30); a duplicate stays picked.
+          void duplicateLibraryMap(from, name, withAll).then((file) => {
+            onClose();
+            if (file && !source) void openLibraryMap(file);
+          });
         }}
       >
         <h2 id="dup-title">{t(source ? 'mapCatalog.duplicateTitle' : 'mapCatalog.fromExistingTitle')}</h2>

@@ -98,7 +98,7 @@ export function MapCatalogView() {
       {newMenu && (
         <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'built' }); }}><Icon name="terrain" /><span>{t('mapCatalog.newBuilt')}</span></button>
-          <button role="menuitem" onClick={() => { setNewMenu(null); void importLibraryMap(); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
+          <button role="menuitem" onClick={() => { setNewMenu(null); void importLibraryMap().then((file) => (file ? openLibraryMap(file) : undefined)); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'duplicate', source: null }); }}><Icon name="copy" /><span>{t('mapCatalog.newFromMap')}</span></button>
         </CatalogMenu>
       )}

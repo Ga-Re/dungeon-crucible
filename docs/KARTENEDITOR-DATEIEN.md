@@ -23,7 +23,6 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
         objects/ …                      alles andere: Assets (Vault)
       Forgotten-Adventures/             fremde Ordnung, Zuordnung über Regeln in pack.json
   campaigns/<kampagne>/scenes/*.scene.json   Szenendateien, ab jetzt Version 16
-app/public/textures/                  Grundset, wird mit der App ausgeliefert („builtin:textures/…“)
 ```
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
@@ -125,9 +124,12 @@ Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken lieg
 - **Große Packs:** die Forgotten-Adventures-Packs haben rund 2.200 Texturen und 146.000 Objekte. Bibliothek und Vault
   brauchen dafür einen Index (im Datenordner der App, nicht im Wurzelordner) und Vorschaubilder, die erst beim
   Ansehen entstehen.
-- **Grundset:** die 399 eigenen Texturen der alten Kartenschmiede (Higgsfield, vom DM abgenommen, Herkunft im
-  Archiv-README belegt) ziehen aus `archive/kartenschmiede-v1` nach `app/public/textures/<art>/` und erscheinen als
-  schreibgeschütztes Pack „Grundset“:
+- **Grundset:** die eigenen Texturen der alten Kartenschmiede (Higgsfield, vom DM abgenommen, Herkunft im
+  README belegt) liegen in der App unter `app/src/textures/<art>/`. **Beim ersten Start** (sobald ein Wurzelordner da
+  ist) legt die App sie als normales Pack `library/packs/Grundset/` an – mit `pack.json` (Herkunft „Dungeon
+  Crucible“, Version des Grundsets) – und der DM verwaltet sie wie jedes Pack. Eine neuere App-Version ergänzt nur
+  Dateien, die das Pack noch nie hatte; Geändertes und Gelöschtes bleibt, wie der DM es hinterlassen hat (DM
+  2026-11-30):
 
 | Art | Aus dem Archiv |
 |---|---|

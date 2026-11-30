@@ -2,7 +2,7 @@
 
 The built-in pack "Grundset" of the texture library: the project's own textures from the earlier Map Forge
 (branch `archive/kartenschmiede-v1`, `app/src/render/build/textures/`), sorted by kind. A file is addressed as
-`builtin:textures/<kind>/<name>`; `<name>.1.webp`, `.2.webp` … are variants of `<name>` (same palette and scale).
+`library/packs/Grundset/<kind>/<name>` once the app has copied the pack (E-102); `<name>.1.webp`, `.2.webp` … are variants of `<name>` (same palette and scale).
 
 | Folder | What | From the archive |
 |---|---|---|

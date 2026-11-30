@@ -149,6 +149,12 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 |---|---|---|---|
 | E-101 | Zwei Layouts in der Kartenschmiede, Einstellungsdialog | DM 2026-11-30: Die Kartenschmiede hat **zwei Layouts**: die **Kartenbibliothek** (Katalog) zeigt nur **Browser** und **Eigenschaften**, der **Karteneditor** (eine Karte offen) sein bisheriges Layout mit Assets, Verlauf usw. Das Layout wechselt **von selbst** mit der Ansicht; jedes merkt sich seine Anpassungen und seine Panel-Auswahl („Fenster“) getrennt. **Theme und Sprache** verlassen die Titelleiste; oben rechts bleiben nur der **Tisch-Status** und ein **Zahnrad** für den neuen **Einstellungsdialog** (modal, Rubriken links): **Darstellung** (Theme, Sprache), **Nebel** (die Geräteeinstellungen: Ausbreitung, Übergang, Verdecken ab, Qualität, Rand, Bewegung, weiche Kanten) und **Tisch / TV** (Diagonale, Auflösung, Zoll je Feld, Feinabgleich). Änderungen wirken sofort. Die Felder verlassen ihre Panels; Nebel- und Tisch-Panel bekommen einen Knopf, der den Dialog an ihrer Rubrik öffnet. Die **Tisch-Kalibrierung wird Geräteeinstellung** (gilt in allen Kampagnen); `campaign.dm.json` behält den Block `table` unverändert als Rückfall für ältere Versionen (beim Speichern mit den Gerätewerten geschrieben). Ohne Gerätewert übernimmt das Gerät einmalig die Werte der ersten geöffneten Kampagne, die kalibriert war (nicht die Standardwerte). Die Drehung bleibt je Kampagne. Ein **Rechtsklick auf den Tisch-Status** öffnet ein Menü mit den wichtigsten Tisch-Befehlen. Nachtrag DM 2026-11-30: **Kalibriert wird mit dem Prüfquadrat** (E-8, DC-054): „Tisch kalibrieren …“ (nur bei offenem Tischfenster, sonst ausgegraut) zeigt auf dem TV **nur Schwarz und ein helles Quadrat** (ein Drittel der kürzeren Seite); ein kleines Popup nimmt die gemessene Seite in **cm oder Zoll** (umschaltbar, gemerkt) und übernimmt mit OK. **Diagonale und Lineal-Korrektur** verschwinden aus der Oberfläche (die Werte bleiben in den Daten). Die TV-Nachricht trägt dafür das Feld `checkSquarePx` (Frame-Version 13). | Ergänzt E-39 (Panels je Arbeitsbereich) um ein zweites Layout der Kartenschmiede; ändert, wo die Tisch-Kalibrierung gilt (kein neues Dateiformat). |
 
+### Nachtrag: Interview 2026-11-30 – Neuer Karteneditor nach dem Vorbild Dungeondraft
+
+| Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
+|---|---|---|---|
+| E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) unter `library/textures/<Pack>/<terrain\|patterns\|walls\|openings\|paths\|materials>/` (nur englische Ordnernamen), Art je Bild änderbar, `pack.json` mit Name und Herkunft; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); ein **gemaltes, selbst erzeugtes Grundset** liegt im Repo; die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
+
 ---
 
 ## 2. Funktionsabgleich
@@ -324,6 +330,51 @@ Branch `feature/settings-and-layouts`.
   `checkSquarePx`, nur mit leerer Szene), Popup mit gemessener Seite in cm oder Zoll, Ablehnung unplausibler Längen
   (TV unter 10″ oder über 200″). Dabei behoben: „Felder passen auf den Tisch“ rechnete die Korrektur verkehrt herum
   ein.
+
+### Als Nächstes: Neuer Karteneditor (E-102)
+
+Je Stufe soll der Editor schon brauchbare Karten erlauben. Vor der ersten Task: Datei- und Migrationsplan im Detail
+(Feldnamen, Versionsnummer) mit dem DM an einer Testkarte prüfen. Abschnitte 3.3 und 3.9 bleiben ruhend.
+
+**Stufe 1**
+
+- **DC-143 Datenmodell und Migration** (E-102): Kartendatei mit Stockwerken (zunächst eins), Untergrund-Slots, Muster,
+  Wände, Öffnungen, Objekte je Stockwerk; bisherige Karten werden zu „Erdgeschoss“ mit ihrem Bild als Untergrund,
+  Wände/Türen/Licht/Bereiche/Assets wandern mit; Nebel und TV kennen das Stockwerk.
+- **DC-144 Texturbibliothek** (E-102): `library/textures/<Pack>/<art>/`, `pack.json`, Art je Bild änderbar, Ordner als
+  Pack hinzufügen; die Vault-Art „Textur“ zieht um.
+- **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Terrain · Objekte · Nebel, je Werkzeug ein Panel
+  rechts mit Optionen und Musterauswahl (Suche, Pack-Filter); Eigenschaften- und Ebenen-Panel.
+- **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
+- **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
+  Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
+- **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
+  T-/X-Kreuzungen, Punkte bearbeiten; jede Wand Sichtwand (abschaltbar).
+- **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
+  umdrehen, Startzustand.
+- **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
+  Stil tauschen, löschen, kopieren/einfügen.
+- **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
+  den neuen Panels.
+- **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
+- **DC-153 Grundset gemalter Texturen** (E-102): kachelbare Draufsicht-Texturen je Art (braucht Higgsfield-Guthaben).
+
+**Stufe 2**
+
+- **DC-154 Gebäude** (E-102): Umriss (Rechteck, Kreis, frei) → Boden und Wand, Alt schneidet heraus, Punkte bearbeiten.
+- **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche.
+- **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
+  Klippen-Sicht.
+- **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
+- **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
+
+**Stufe 3**
+
+- **DC-159 Generator** (E-102): Dungeon oder Höhle, Rand, Komplexität, Dichte, Stile, Türen/Geheimtüren, Licht,
+  Gangbreite, Einrichtung; bei neuer Karte und als Werkzeug in einem Bereich; Vorschau, neu würfeln, ein Rückgängig-Schritt.
+- **DC-160 Dächer und Stockwerke** (E-102): Dachtypen wie Dungeondraft; mehrere Stockwerke bedienen, TV-Stockwerk wählen,
+  Nebel je Stockwerk, Dach verschwindet beim Eintreten.
+- **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
 
 ### 3.0 Fundament (zuerst)
 

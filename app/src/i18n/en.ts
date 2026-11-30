@@ -627,6 +627,7 @@ export const en = {
   'log.objectsMade': '{n} groups of variants became objects (their variants now share kind, subkind and size of the first)',
   'log.mapUnreadable': 'The map file "{file}" could not be read or its picture is missing (left out)',
   'log.mapDuplicated': 'Map "{name}" made as a copy',
+  'log.mapDataCopyFailed': 'The painted ground of "{name}" could not be copied ({error}); the copy has none.',
   'mapCatalog.newBuilt': 'Empty map',
   'mapCatalog.builtTitle': 'New empty map',
   'mapCatalog.builtLead': 'A map without a picture, built with the tools. The first texture of the biome fills the ground.',

@@ -627,6 +627,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'log.objectsMade': '{n} Variantengruppen wurden zu Objekten (ihre Varianten teilen jetzt Art, Unterart und Größe der ersten)',
   'log.mapUnreadable': 'Die Kartendatei „{file}“ ließ sich nicht lesen oder ihr Bild fehlt (ausgelassen)',
   'log.mapDuplicated': 'Karte „{name}“ als Kopie angelegt',
+  'log.mapDataCopyFailed': 'Der gemalte Untergrund von „{name}“ ließ sich nicht kopieren ({error}); die Kopie hat keinen.',
   'mapCatalog.newBuilt': 'Leere Karte',
   'mapCatalog.builtTitle': 'Neue leere Karte',
   'mapCatalog.builtLead': 'Eine Karte ohne Kartenbild, gebaut mit den Werkzeugen. Die erste Textur des Bioms füllt den Boden.',

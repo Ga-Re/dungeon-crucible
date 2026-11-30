@@ -387,7 +387,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   ein Undo-Schritt. Die Ebene liegt über dem Kartenbild, unter Raster, Assets, Licht und Nebel – nur im DM-Fenster.
   Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export nehmen den `.data`-Ordner einer Karte mit, der
   Import legt ihn zur Kartendatei (umbenannt mit ihr; behält die Bibliothek ihre eigene Karte, bleibt deren
-  Gemaltes) – DM 2026-11-30. Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152);
+  Gemaltes; gleich ist eine Karte nur mit gleichem Gemaltem, sonst kommt sie umbenannt; ein zurückgebliebener
+  `.data`-Ordner ohne Karte wird nie vermischt) – DM 2026-11-30. Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152);
   Undo kopiert die Gewichte je Strich ganz und das Malen lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr
   großen Karten speicher- und zeithungrig – später nur den geänderten Ausschnitt).
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;

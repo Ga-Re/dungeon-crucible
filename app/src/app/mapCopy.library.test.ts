@@ -191,6 +191,16 @@ describe('a new empty map (DC-163)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('painted ground that cannot be read: the copy is made all the same, and the log says why it has none', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 403 }));
+    files.set('library/hall.png.dm.data/eg.weights.png', 'paint');
+    await refreshLibraryMaps();
+    expect(await duplicateLibraryMap('library/hall.png.dm.json', 'Hall 4', true)).toBe('library/hall-4.map.json');
+    expect(state.log.some((l) => l.key === 'log.mapDataCopyFailed')).toBe(true);
+    expect(state.mapSelected).toBe('library/hall-4.map.json');
+    vi.unstubAllGlobals();
+  });
+
   it('"only the map" of a built map keeps its ground’s slots', async () => {
     await refreshLibraryMaps();
     const file = await createBuiltMap('Sumpfhütte', 5, 5, 'swamp');

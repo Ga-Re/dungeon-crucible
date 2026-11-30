@@ -214,8 +214,9 @@ export class RootFolder {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const base = path.join(root, '.trash', stamp);
     for (const relPath of trashPaths(rel, withSidecar)) {
-      // Next to the confined file, in its folder: inside the root too. A link is moved, not followed.
-      const from = path.join(path.dirname(src), path.basename(relPath));
+      // Source and target from the same path; the siblings share the confined file's folder. A link is
+      // moved, not followed.
+      const from = relPath === rel ? src : safeJoin(root, relPath);
       if (!(await present(from))) continue;
       const dest = safeJoin(base, relPath);
       await fs.promises.mkdir(path.dirname(dest), { recursive: true });

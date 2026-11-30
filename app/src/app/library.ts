@@ -329,7 +329,8 @@ export const openLibraryMap = openMapTab;
 
 /**
  * A free map file for `name`: no file of the library has it, and no data folder is left of one
- * (a map in the trash leaves its painted ground behind – a new map must not take it over).
+ * (from a map deleted outside the app, or trashed before maps took their data folder along – a new
+ * map must not take its painted ground over).
  */
 async function freeMapFile(name: string): Promise<string> {
   const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);
@@ -379,7 +380,14 @@ export async function duplicateLibraryMap(mapFile: string, name: string, withCon
   const file = await freeMapFile(name.trim() || doc.name);
   await writeDoc(file, MapSidecarSchema, duplicateMap(doc, name.trim() || doc.name, withContent, fresh));
   // With everything: the painted ground too (storeys keep their ids, so their files their names).
-  if (withContent) await copyMapData(mapFile, file);
+  // The copy is made either way; what could not come along is said.
+  if (withContent) {
+    try {
+      await copyMapData(mapFile, file);
+    } catch (e) {
+      log('log.mapDataCopyFailed', { name: name.trim() || doc.name, error: String(e) });
+    }
+  }
   log('log.mapDuplicated', { name: name.trim() || doc.name });
   await refreshLibraryMaps();
   state.mapSelected = file;

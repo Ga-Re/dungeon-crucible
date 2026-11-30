@@ -8,6 +8,7 @@ import { decodePng, encodePng, type RgbaImage, type Zlib } from '../core/png';
 import { emptyTerrain, terrainSize, usesUpperSlots, weightsFileNames, type TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
 import { absolutePath, isDesktop, listFiles, writeMapData } from '../platform/bridge';
+import { mapDataDirOf, WEIGHTS_FILE } from '../platform/map-data';
 import { emit, log, shownTerrainKey, state } from './store';
 import {
   isTerrainDirty, isTerrainUnreadable, markTerrainUnreadable, nextTerrainRevision, setTerrainEntry, terrainEntriesOf, terrainEntry,
@@ -25,7 +26,7 @@ const inflate: Zlib = (d) => through(d, new DecompressionStream('deflate'));
 
 const loading = new Set<string>();
 
-const dataDir = (mapFile: string) => `${mapFile.slice(0, -'.json'.length)}.data`;
+const dataDir = (mapFile: string) => mapDataDirOf(mapFile) ?? `${mapFile}.data`;
 
 /** A file of a map's data folder as it is (it is there: anything refused is an error, never "no file"). */
 async function readDataFile(rel: string): Promise<Uint8Array> {
@@ -44,7 +45,7 @@ export async function copyMapData(from: string, to: string): Promise<void> {
   const dir = dataDir(from);
   for (const rel of await listFiles(dir)) {
     const name = rel.slice(dir.length + 1);
-    if (/^[a-z0-9][a-z0-9_-]{0,63}\.weights2?\.png$/.test(name)) await writeMapData(to, name, await readDataFile(rel));
+    if (WEIGHTS_FILE.test(name)) await writeMapData(to, name, await readDataFile(rel));
   }
 }
 

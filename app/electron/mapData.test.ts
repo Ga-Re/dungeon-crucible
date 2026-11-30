@@ -54,5 +54,7 @@ describe('what goes to the trash with a file', () => {
     expect(trashPaths('library/turm.map.json', false)).toEqual(['library/turm.map.json', 'library/turm.map.data']);
     expect(trashPaths('library/hall.png', true)).toEqual(['library/hall.png', 'library/hall.png.dm.json', 'library/hall.png.dm.data']);
     expect(trashPaths('library/hall.png', false)).toEqual(['library/hall.png']);
+    // Not a map file of the library: no data folder.
+    expect(trashPaths('campaigns/c/scenes/a.scene.json', false)).toEqual(['campaigns/c/scenes/a.scene.json']);
   });
 });

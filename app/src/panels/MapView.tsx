@@ -32,6 +32,9 @@ import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
+import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
+import { loadShownTerrain } from '../app/terrainFiles';
+import { terrainVersion } from '../app/terrainState';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
 import {
@@ -40,7 +43,7 @@ import {
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, cancelWallCommand, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
-  clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool,
+  clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey,
 } from '../app/store';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
@@ -51,7 +54,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide',
+  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide', ground: 'hint.ground',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -78,6 +81,8 @@ type Drag =
   | { kind: 'template'; shape: TemplateShape; a: Point; b: Point }
   | { kind: 'fog-rect' | 'fog-ellipse'; a: Point; b: Point; invert: boolean; circle: boolean }
   | { kind: 'fog-path'; tool: 'fog-lasso' | 'fog-brush'; path: Point[]; invert: boolean }
+  /** The ground brush held (DC-146): it paints in every frame, from where it was to where it is. */
+  | { kind: 'ground'; stroke: GroundStroke; last: Point; at: Point; time: number }
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
@@ -117,6 +122,7 @@ function DmMap() {
     let disposed = false;
     let raf = 0;
     let pushed = -1;
+    let pushedTerrain = '';
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
@@ -156,6 +162,8 @@ function DmMap() {
       const sc = state.scene;
       const cell = sc.map.grid.cellWidth;
       void map?.set(sc.map.imageUrl, sc.map.isVideo);
+      // The painted ground (DC-146): read once when its map shows.
+      void loadShownTerrain();
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
@@ -206,6 +214,25 @@ function DmMap() {
         if (v !== pushed) {
           pushed = v;
           push(r);
+        }
+        // The ground brush held paints as long as it is held (Dungeondraft: the longer, the more).
+        const d = drag.current;
+        if (d?.kind === 'ground') {
+          const now = performance.now();
+          // Undone, or another map shown while held: the stroke is over.
+          if (paintGround(d.stroke, d.last, d.at, Math.min(0.1, (now - d.time) / 1000))) {
+            d.time = now;
+            d.last = d.at;
+          } else {
+            drag.current = null;
+            endGroundStroke(d.stroke);
+          }
+        }
+        // The ground shown: another map or storey, painted, its textures there or the grid changed.
+        const terrainKey = `${shownTerrainKey()}|${terrainVersion()}|${state.scene.map.grid.cellWidth}|${state.textures.entries.length}`;
+        if (terrainKey !== pushedTerrain) {
+          pushedTerrain = terrainKey;
+          r.setTerrain(shownTerrainLook());
         }
         const v2 = view.current;
         const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}`;
@@ -311,6 +338,8 @@ function DmMap() {
         if (k === 'r') setPlacing({ randomRotation: false, rotation: (((state.placeOptions.rotation + (e.shiftKey ? -ROTATE_STEP : ROTATE_STEP)) % 360) + 360) % 360 });
         else if (k === 'f') setPlacing({ randomFlip: false, flip: !state.placeOptions.flip });
       }
+      // The ground brush's size (Dungeondraft: [ and ]).
+      if (state.tool === 'ground' && (e.key === '[' || e.key === ']')) stepGroundSize(e.key === ']' ? 1 : -1);
       // "Nebel ausblenden" (N): DM window only; the TV never changes.
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) toggleDmFog();
     };
@@ -343,7 +372,7 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf(),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
-      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : null,
+      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
@@ -426,6 +455,12 @@ function DmMap() {
     }
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
       drag.current = { kind: 'pan', sx: e.clientX - r.left, sy: e.clientY - r.top, vx: view.current.x, vy: view.current.y };
+      return;
+    }
+    // The ground brush (DC-146): Alt erases on a picture map.
+    if (state.tool === 'ground') {
+      const stroke = beginGroundStroke(e.altKey);
+      if (stroke) drag.current = { kind: 'ground', stroke, last: p, at: p, time: performance.now() };
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
@@ -613,6 +648,10 @@ function DmMap() {
       moveStamp(p);
       return;
     }
+    if (d.kind === 'ground') {
+      d.at = p;
+      return;
+    }
     if (d.kind === 'pan') {
       const r = glRef.current!.getBoundingClientRect();
       view.current = { ...view.current, x: d.vx + e.clientX - r.left - d.sx, y: d.vy + e.clientY - r.top - d.sy };
@@ -665,7 +704,19 @@ function DmMap() {
     }
   };
 
+  /** A ground stroke ends however the pointer goes (up, cancelled, capture lost): never left painting. */
+  const endGround = () => {
+    const d = drag.current;
+    if (d?.kind !== 'ground') return;
+    drag.current = null;
+    endGroundStroke(d.stroke);
+  };
+
   const onPointerUp = (e: React.PointerEvent) => {
+    if (drag.current?.kind === 'ground') {
+      endGround();
+      return;
+    }
     if (drag.current?.kind === 'stamp') {
       drag.current = null;
       endStamp();
@@ -716,6 +767,12 @@ function DmMap() {
   };
 
   const onWheel = (e: React.WheelEvent) => {
+    // The ground brush: Shift+wheel changes its size (the wheel alone zooms, as everywhere).
+    if (state.tool === 'ground' && e.shiftKey) {
+      const delta = e.deltaY || e.deltaX;
+      if (delta) stepGroundSize(delta < 0 ? 1 : -1);
+      return;
+    }
     const r = glRef.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
@@ -733,6 +790,8 @@ function DmMap() {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={endGround}
+        onLostPointerCapture={endGround}
         onPointerLeave={() => state.placing && previewPlacing(null)}
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);

@@ -36,6 +36,7 @@ import { createSampleScene } from '../sample/crypt';
 import { SAMPLE_CREATURES } from '../sample/creatures';
 import { activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
+import { saveTerrain } from './terrainFiles';
 
 const AUTOSAVE_MS = 1500;
 export const CREATURE_SUFFIX = '.creature.json';
@@ -721,7 +722,11 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
     // A campaign without a map yet has no scene: only the manifest and creatures are written.
     commitView();
     // The document shown: a scene and its map, or a map open on its own (E-30).
-    if (state.mapDoc && state.mapFile && (state.sceneDoc || !state.scenePath)) await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
+    if (state.mapDoc && state.mapFile && (state.sceneDoc || !state.scenePath)) {
+      await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
+      // The painted ground's weights beside the map file (DC-146).
+      await attempt(() => saveTerrain(state.mapFile));
+    }
     if (state.scenePath && state.sceneDoc) await attempt(() => writeDoc(campaignPath(state.scenePath!), SceneOverrideSchema, state.sceneDoc));
     // Documents put away with changes (E-30); a map the shown document has too is written once, as shown.
     const written = new Set(state.mapDoc ? [state.mapFile] : []);
@@ -729,6 +734,7 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
       let ok = true;
       if (u.mapDoc && u.mapFile && !written.has(u.mapFile)) {
         ok = await attempt(() => writeDoc(u.mapFile!, MapSidecarSchema, u.mapDoc));
+        ok = (await attempt(() => saveTerrain(u.mapFile!))) && ok;
         written.add(u.mapFile);
       }
       if (u.scenePath && u.sceneDoc) ok = (await attempt(() => writeDoc(campaignPath(u.scenePath!), SceneOverrideSchema, u.sceneDoc))) && ok;

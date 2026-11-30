@@ -42,7 +42,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
       "id": "eg", "name": "Erdgeschoss",
       "ground": {
         "media": { "resource": "library/testkarte.png", "isVideo": false },
-        "slots": ["builtin:textures/terrain/temperate-earth", "builtin:textures/terrain/temperate-grass"],
+        "slots": ["pack:Grundset/terrain/temperate-earth.webp", "pack:Grundset/terrain/temperate-grass.webp"],
         "blend": "organic"
       },
       "patterns": [
@@ -68,7 +68,9 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 
 - **ground:** `media` ist das Bild oder Video einer Bildkarte (fehlt bei gebauten Karten); `slots` sind die 0–8
   Untergrund-Texturen, ihre Gewichte liegen als PNG in `<karte>.data/<stockwerk>.weights.png` (RGBA = Slot 1–4,
-  `weights2.png` = Slot 5–8).
+  `weights2.png` = Slot 5–8, nur geschrieben, sobald einer davon bemalt ist). Die Kanäle sind unabhängige Gewichte
+  0–255 (nicht vormultipliert), 8 Texel je Feld, über die ganze Karte gestreckt (DC-146). Eine Gewichte-Datei, die
+  sich nicht lesen lässt, wird nie überschrieben.
 - **walls:** Linienzüge statt einzelner Strecken; `bend` biegt das Segment bis zum nächsten Punkt (Shift beim
   Zeichnen); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
   `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar).

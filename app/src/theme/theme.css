@@ -553,3 +553,26 @@ fieldset.plain:disabled { opacity: 0.55; }
 /* Tools' panels of the Map Forge (E-102, DC-145): a command shows in its panel, not over the map. */
 .tool-panel .command-panel { position: static; width: auto; max-height: none; margin: -8px -8px 8px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; box-shadow: none; background: none; }
 .tool-panel .tool-start { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* Panel "Untergrund" (E-102, DC-146): the slots as in Dungeondraft – the chosen one marked with the accent. */
+.ground-panel .hint.warn { color: var(--warn); }
+.ground-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ground-slots li { display: flex; align-items: center; gap: 4px; }
+.ground-slot { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 3px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--fg-dim); text-align: left; }
+.ground-slot:hover { border-color: var(--line); color: var(--fg); }
+.ground-slot:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+.ground-slots li.on .ground-slot { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.ground-thumb { width: 32px; height: 32px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: var(--input); }
+.ground-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ground-name { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ground-slots .btn.on { border-color: var(--sel); background: var(--sel-soft); }
+.ground-picker { margin-top: 6px; padding: 6px; border: 1px solid var(--line-soft); border-radius: 4px; }
+.ground-picker .picker-grid li { list-style: none; }
+.ground-picker .picker-tile { width: 100%; padding: 0; text-align: left; color: var(--fg-dim); }
+.ground-picker .picker-tile.on { border-color: var(--accent); }
+.ground-panel .row { grid-template-columns: 80px 1fr; }
+.range-value { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.range-value input { flex: 1; min-width: 0; }
+.range-value output { font-family: var(--font-mono); font-size: 11px; color: var(--fg-dim); min-width: 52px; text-align: right; }
+.ground-panel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ground-panel .chips .chip { cursor: pointer; color: var(--fg); }

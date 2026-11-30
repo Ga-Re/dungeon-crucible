@@ -374,7 +374,21 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   nach OK bleibt es aktiv (Wände, Bereiche), Abbrechen verwirft nur die laufende Zeichnung, ein Werkzeugwechsel
   übernimmt schon gezeichnete Wände. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je
   Werkzeug mit den neuen Werkzeugen.
-- **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
+- ◐ **DC-146 Untergrund-Pinsel** (E-102): wie Dungeondrafts Terrain Brush – Panel „Untergrund“ (Ribbon TERRAIN):
+  4 Slots bis 8 („Slots erweitern“), gewählter Slot hervorgehoben, Textur je Slot über die Rastertaste aus den
+  Untergrund-Texturen der Bibliothek; Halten malt, je länger, desto mehr, Texturen ersetzen einander; Größe
+  (Regler, `[` `]`, Shift+Rad – das Rad allein zoomt wie überall), Intensität, „Weiches Überblenden“ (aus:
+  organisch, helle Teile einer Textur setzen sich zuerst durch); Biome (Gemäßigt, Wüste, Sumpf, Winter, Dungeon)
+  setzen die ersten vier Slots; „Füllen“; Alt radiert nur bei Bildkarten (DM 2026-11-30). Eine Karte ohne Slots
+  bietet die vier gemäßigten Slots an und behält sie beim ersten Malen. Slots und Überblenden stehen im Stockwerk
+  der Kartendatei, die Gewichte als PNG in `<karte>.data/` (eigener PNG-Codec ohne Abhängigkeit, schmaler
+  IPC-Kanal `map:writeData`: nur Kartendateien direkt in der Bibliothek, feste Namen, Größengrenze, Ordner
+  wirklich in der Bibliothek, atomar – DM 2026-11-30). Ein Strich, ein Slot-Wechsel, ein Biom und „Füllen“ sind je
+  ein Undo-Schritt. Die Ebene liegt über dem Kartenbild, unter Raster, Assets, Licht und Nebel – nur im DM-Fenster.
+  Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152); Duplizieren und Papierkorb
+  einer Karte nehmen ihren `.data`-Ordner noch nicht mit; Undo kopiert die Gewichte je Strich ganz und das Malen
+  lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr großen Karten speicher- und zeithungrig – später nur den
+  geänderten Ausschnitt).
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
   Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
 - **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
@@ -386,6 +400,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
 - **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
+- **DC-163 Leere Karte** (E-102, DM 2026-11-30): im Katalog unter „Neue Karte“ eine Karte ohne Kartenbild anlegen, wie
+  Dungeondraft: Name, Breite × Höhe in Feldern, ein Biom-Set für den Untergrund; der erste Slot füllt den Boden. Nach dem
+  Kern des Untergrund-Pinsels (DC-146).
 - ✓ **DC-153 Grundset** (E-102): 198 eigene Texturen aus `archive/kartenschmiede-v1` nach Art in
   `app/src/textures/<art>/` (Untergrund mit Biom-Sets, Muster, Wände, Öffnungen, Pfade, Materialien; die 156
   Klippen-Bänder bleiben im Archiv, DM 2026-11-30), Herkunft im README, Liste `builtin:textures/<art>/<name>` mit Varianten. Wasser wie Dungeondraft über

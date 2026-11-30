@@ -29,6 +29,7 @@ import type { Camera, Size } from "./camera";
 import { disposeFog } from "./fog-dispose";
 import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
+import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import {
   coarseSpreadOrder,
   DURATION_SHARES,
@@ -93,6 +94,7 @@ export interface FogOptions {
 }
 
 export type { LivingFog } from "./fog-living";
+export type { TerrainLook } from "./terrain-layer";
 export { LIVING_EDGE_MAX, LIVING_HALO_CELLS } from "./fog-living";
 
 export interface RendererOptions {
@@ -250,6 +252,11 @@ export interface Renderer {
    */
   setGrid(grid: GridLines | null): void;
   /**
+   * Dungeon Crucible (E-102, DC-146): the painted ground over the map's picture, under the grid.
+   * The DM's view only – the TV gets it through the map's render picture (DC-152). `null` removes it.
+   */
+  setTerrain(terrain: TerrainLook | null): void;
+  /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
    * for it (T-107b), so dragging one rebuilds nothing. With `glide` (milliseconds) moved tokens
@@ -309,6 +316,9 @@ export async function createRenderer(
 
   const world = new Container();
   app.stage.addChild(world);
+  // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
+  const terrainLayer = createTerrainLayer();
+  world.addChild(terrainLayer.container);
   // Grid lines (T-106b): above the map (which goes in at index 0), below the fog (added last).
   const gridLayer = new Graphics();
   world.addChild(gridLayer);
@@ -1128,6 +1138,10 @@ export async function createRenderer(
       drawMemory();
       requestDraw();
     },
+    setTerrain(terrain) {
+      terrainLayer.set(terrain);
+      requestDraw();
+    },
     setAssets(next) {
       drawAssets(next);
       requestDraw();
@@ -1205,6 +1219,8 @@ export async function createRenderer(
       lightInput = null;
       drawLighting();
       glowTexture?.destroy(true);
+      world.removeChild(terrainLayer.container);
+      terrainLayer.destroy();
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });
       drawTokens([]);

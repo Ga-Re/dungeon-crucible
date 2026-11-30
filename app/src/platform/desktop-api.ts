@@ -201,6 +201,11 @@ export interface DcApi {
   removeTexturePack(dir: string): Promise<void>;
   /** Writes starter-set files the pack "Grundset" does not have; the paths written. */
   installStarterPack(files: { path: string; data: Uint8Array }[]): Promise<string[]>;
+  /**
+   * Writes a file of a map's data folder (E-102): `<map file without .json>.data/<name>` for a map
+   * file directly in the library; names `<storey>.weights.png` and `<storey>.weights2.png` only.
+   */
+  writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void>;
   /** Thumbnail cache on this device (app data folder): by key, PNG/WebP only. */
   readThumb(key: string): Promise<Uint8Array | null>;
   writeThumb(key: string, bytes: Uint8Array): Promise<void>;

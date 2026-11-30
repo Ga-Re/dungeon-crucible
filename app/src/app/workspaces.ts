@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -172,7 +172,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
           {
             label: 'group.tools',
             buttons: [
-              { id: 'soon:ground', icon: 'brush', label: 'tool.ground', soon: 1 },
+              { id: 'tool:ground', icon: 'brush', label: 'tool.ground', tool: 'ground', panel: 'toolGround' },
               { id: 'soon:water', icon: 'water', label: 'tool.water', soon: 2 },
               { id: 'soon:paths', icon: 'line', label: 'tool.paths', soon: 2 },
               { id: 'soon:material', icon: 'eraser', label: 'tool.material', soon: 3 },
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolAreas', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolAreas', 'toolGround', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -361,6 +361,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   textures: 'panel.textures',
   toolSelect: 'panel.toolSelect',
   toolWalls: 'panel.toolWalls',
+  toolGround: 'panel.toolGround',
   toolAreas: 'panel.toolAreas',
   toolLight: 'panel.toolLight',
   toolCalibrate: 'panel.toolCalibrate',

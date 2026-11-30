@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { MapFile, MapSidecar, Opening, PathLine, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { MapAside, MapFile, MapSidecar, Opening, PathLine, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 
 /** The storey a new map gets. */
 export const FIRST_STOREY = { id: 'eg', name: 'Erdgeschoss' } as const;
@@ -57,6 +57,24 @@ function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings:
 
 function emptyStorey(): Storey {
   return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
+}
+
+/** A storey's painted ground: its slots' textures and how they blend (E-102, DC-146). */
+export type GroundPaint = Pick<Storey['ground'], 'slots' | 'blend'>;
+
+/** The painted ground of the storey shown. */
+export function groundOf(aside: MapAside | undefined): GroundPaint {
+  const g = aside?.storeys.find((s) => s.id === aside.storey)?.ground;
+  return { slots: g?.slots ?? [], blend: g?.blend ?? 'organic' };
+}
+
+/** `aside` with the shown storey's painted ground replaced (none yet: the first storey, empty). */
+export function withGround(aside: MapAside | undefined, paint: GroundPaint): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  const shown = base.storeys.find((s) => s.id === base.storey) ?? { ...emptyStorey(), id: base.storey };
+  const next: Storey = { ...shown, ground: { ...shown.ground, slots: [...paint.slots], blend: paint.blend } };
+  const storeys = base.storeys.some((s) => s.id === base.storey) ? base.storeys.map((s) => (s.id === base.storey ? next : s)) : [...base.storeys, next];
+  return { ...base, storeys };
 }
 
 /** A map file in the flat form, showing storey `storeyId` (none or unknown: the first). */

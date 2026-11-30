@@ -157,6 +157,7 @@ function registerIpc(): void {
   handle('files:write', (_w, rel: unknown, content: unknown) => rootFolder.writeText(str(rel, 'path'), str(content, 'content')));
   handle('files:list', (_w, dir: unknown) => rootFolder.listFiles(str(dir, 'path')));
   handle('files:absolute', (_w, rel: unknown) => rootFolder.absolutePath(str(rel, 'path')));
+  handle('map:writeData', (_w, mapFile: unknown, name: unknown, data: unknown) => rootFolder.writeMapData(str(mapFile, 'mapFile'), str(name, 'name'), bytes(data)));
   handle('files:trash', (_w, rel: unknown, withSidecar: unknown) => rootFolder.trash(str(rel, 'path'), withSidecar !== false));
   handle('campaigns:list', () => rootFolder.listCampaigns());
   handle('campaigns:create', (_w, name: unknown) => rootFolder.createCampaign(str(name, 'name')));

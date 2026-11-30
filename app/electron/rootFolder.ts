@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan, PackAddResult } from '../src/platform/desktop-api';
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
+import { writeMapData } from './mapData';
 import { ArchiveError, CAMPAIGN_FILE_NAME, SIDECAR_SUFFIX, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
@@ -196,6 +197,11 @@ export class RootFolder {
     // Never through a link out of the root folder.
     if (!isInside(await fs.promises.realpath(root), await fs.promises.realpath(packDir))) throw new Error('Pack folder outside the root');
     return installStarterFiles(packDir, files);
+  }
+
+  /** Writes a file of a map's data folder (E-102, DC-146): see `mapData.ts`. */
+  async writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void> {
+    return writeMapData(this.requireRoot(), mapFile, name, data);
   }
 
   /** Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never overwriting. */

@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile } from './storeys';
+import { groundOf, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -115,6 +115,27 @@ describe('a map with storeys', () => {
     const file = mapToFile({ ...plain, resource: 'library/neu.png' });
     expect(file.storeys.map((s) => [s.id, s.name])).toEqual([['eg', 'Erdgeschoss']]);
     expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/neu.png', isVideo: false });
+  });
+});
+
+describe('the painted ground of the storey shown (DC-146)', () => {
+  it('slots and blending reach the shown storey in the file; its picture and the other storey stay', () => {
+    const flat = mapFromFile(built, 'og');
+    expect(groundOf(flat.aside)).toEqual({ slots: [], blend: 'organic' });
+    const aside = withGround(flat.aside, { slots: ['pack:Grundset/terrain/grass.webp'], blend: 'smooth' });
+    expect(groundOf(aside)).toEqual({ slots: ['pack:Grundset/terrain/grass.webp'], blend: 'smooth' });
+    const file = mapToFile({ ...flat, aside });
+    expect(file.storeys.find((s) => s.id === 'og')!.ground).toMatchObject({ slots: ['pack:Grundset/terrain/grass.webp'], blend: 'smooth' });
+    expect(file.storeys.find((s) => s.id === 'eg')).toEqual(built.storeys.find((s) => s.id === 'eg'));
+  });
+
+  it('a map without anything aside gets the first storey with the ground', () => {
+    const r = readMapFile(JSON.stringify(map19));
+    if (!r.ok) throw new Error('unreadable');
+    const { aside: _a, ...plain } = r.value;
+    const file = mapToFile({ ...plain, aside: withGround(undefined, { slots: ['a', 'b'], blend: 'organic' }) });
+    expect(file.storeys.map((s) => [s.id, s.ground.slots])).toEqual([['eg', ['a', 'b']]]);
+    expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/testkarte.png', isVideo: false });
   });
 });
 

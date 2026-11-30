@@ -115,6 +115,7 @@ export const scanTexturePack = (dir: string) => dc().scanTexturePack(dir);
 export const addTexturePack = () => dc().addTexturePack();
 export const removeTexturePack = (dir: string) => dc().removeTexturePack(dir);
 export const installStarterPack = (files: { path: string; data: Uint8Array }[]) => dc().installStarterPack(files);
+export const writeMapData = (mapFile: string, name: string, data: Uint8Array) => dc().writeMapData(mapFile, name, data);
 export const importPack = (token: string, folders: string[]) => dc().importPack(token, folders);
 export const cancelPack = (token: string) => dc().cancelPack(token);
 export const onPackProgress = (cb: Parameters<DcApi['onPackProgress']>[0]) => dc().onPackProgress(cb);

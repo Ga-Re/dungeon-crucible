@@ -53,6 +53,7 @@ import type { TextureLibrary } from './textureLibrary';
 import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
+import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
@@ -61,7 +62,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste';
+  | 'selection' | 'paste' | 'ground';
 
 export interface LogEntry {
   at: number;
@@ -118,6 +119,8 @@ export interface AppState {
   wallCommand: WallCommand | null;
   /** The wall tool's options (E-102): kept while it is not in use; a new command draws with them. */
   wallOptions: Pick<WallCommand, 'kind' | 'chain' | 'flip'>;
+  /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
+  groundOptions: { slot: number; size: number; intensity: number };
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
@@ -262,6 +265,7 @@ function initial(): AppState {
     wallCommand: null,
     areaOptions: { tool: 'rect' },
     wallOptions: { kind: 'wall', chain: true, flip: false },
+    groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
@@ -407,17 +411,25 @@ function previousLayer(doc: SceneOverride | null) {
 /** A step of undo: the documents as JSON. */
 interface Snapshot {
   docs: string;
+  /** The painted ground's weights then (binary, not in `docs`; DC-146). */
+  terrain?: TerrainSnap;
   /** What the step after it did (Verlauf, E-96). */
   label?: MessageKey;
 }
 
 function snapshot(): Snapshot {
-  return { docs: JSON.stringify(docsFromView()) };
+  const terrain = snapTerrain(shownTerrainKey());
+  return { docs: JSON.stringify(docsFromView()), ...(terrain ? { terrain } : {}) };
+}
+
+/** The weights of the storey shown (DC-146). */
+export function shownTerrainKey(): string {
+  return terrainKey(state.mapFile, state.scene.mapAside?.storey ?? 'eg');
 }
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -433,6 +445,7 @@ export function checkpoint(label: MessageKey = stepLabel()): void {
 
 function restore(snap: Snapshot): void {
   const { map, ov } = JSON.parse(snap.docs) as { map: MapSidecar; ov: SceneOverride | null };
+  restoreTerrain(snap.terrain);
   // The scene file too: it holds what the view does not show (orphaned changes, the other state).
   if (ov) state.sceneDoc = ov;
   const keepTable = state.scene.table;
@@ -753,12 +766,14 @@ export function closeSessionTab(tabId: string): void {
 function forgetClosedMaps(): void {
   const open = new Set([state.mapFile, ...[...sessions.values()].map((x) => x.mapFile)]);
   for (const file of openMaps.keys()) if (!open.has(file)) openMaps.delete(file);
+  forgetTerrainExcept(open);
 }
 
 /** All tabs closed (the campaign closes). */
 export function clearTabs(): void {
   sessions.clear();
   openMaps.clear();
+  clearTerrain();
   state.tabs = [];
   state.activeTab = null;
   state.creatureTab = null;

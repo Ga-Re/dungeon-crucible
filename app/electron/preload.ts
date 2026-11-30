@@ -46,6 +46,7 @@ const api: DcApi = {
   addTexturePack: () => ipcRenderer.invoke('packs:add'),
   removeTexturePack: (dir) => ipcRenderer.invoke('packs:remove', dir),
   installStarterPack: (files) => ipcRenderer.invoke('packs:installStarter', files),
+  writeMapData: (mapFile, name, data) => ipcRenderer.invoke('map:writeData', mapFile, name, data),
   cancelPack: (token) => ipcRenderer.invoke('library:cancelPack', token),
   onPackProgress: (cb) => {
     const listener = (_e: unknown, p: PackProgress) => cb(p);

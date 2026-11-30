@@ -23,10 +23,21 @@ export interface WallGroup {
   readonly tilePx: number;
 }
 
+/** An opening's picture in its gap (DC-149): `length` along the wall, as deep as the picture is. */
+export interface OpeningPicture {
+  readonly key: string;
+  readonly image: WallImage | null;
+  readonly x: number;
+  readonly y: number;
+  /** Along the wall, radians; turned round by half a turn when flipped. */
+  readonly angle: number;
+  readonly length: number;
+}
+
 export interface WallLayer {
   readonly container: Container;
-  /** The groups in drawing order (under walls first). */
-  set(groups: readonly WallGroup[]): void;
+  /** The groups in drawing order (under walls first), then the openings' pictures over them. */
+  set(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
   destroy(): void;
 }
 
@@ -44,6 +55,7 @@ export function createWallLayer(renderer: Renderer): WallLayer {
   const container = new Container();
   container.label = "walls";
   const built = new Map<string, Built>();
+  const pictures = new Map<string, Sprite>();
   const textures = new Map<WallImage, Texture>();
 
   const textureOf = (image: WallImage): Texture => {
@@ -111,7 +123,7 @@ export function createWallLayer(renderer: Renderer): WallLayer {
 
   return {
     container,
-    set(groups) {
+    set(groups, openings) {
       const keep = new Set(groups.map((x) => x.key));
       for (const [key, b] of built) {
         if (!keep.has(key)) {
@@ -127,7 +139,30 @@ export function createWallLayer(renderer: Renderer): WallLayer {
         }
         container.addChildAt(b.node, Math.min(index, container.children.length));
       });
-      const used = new Set(groups.map((x) => x.image));
+      // The openings' pictures, over the walls.
+      const keepPictures = new Set(openings.filter((o) => o.image).map((o) => o.key));
+      for (const [key, sprite] of pictures) {
+        if (!keepPictures.has(key)) {
+          container.removeChild(sprite);
+          sprite.destroy();
+          pictures.delete(key);
+        }
+      }
+      for (const o of openings) {
+        if (!o.image) continue;
+        let sprite = pictures.get(o.key);
+        if (!sprite) {
+          const texture = textureOf(o.image);
+          sprite = new Sprite({ texture, anchor: 0.5 });
+          sprite.width = o.length;
+          sprite.height = (o.length * texture.height) / texture.width;
+          sprite.position.set(o.x, o.y);
+          sprite.rotation = o.angle;
+          pictures.set(o.key, sprite);
+        }
+        container.addChild(sprite);
+      }
+      const used = new Set([...groups.map((x) => x.image), ...openings.map((o) => o.image)]);
       for (const [image, t] of textures) {
         if (!used.has(image)) {
           t.destroy(true);
@@ -138,6 +173,8 @@ export function createWallLayer(renderer: Renderer): WallLayer {
     destroy() {
       for (const b of built.values()) drop(b);
       built.clear();
+      for (const sprite of pictures.values()) sprite.destroy();
+      pictures.clear();
       for (const t of textures.values()) t.destroy(true);
       textures.clear();
       container.destroy();

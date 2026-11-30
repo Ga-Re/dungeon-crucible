@@ -7,11 +7,13 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { state, useStore } from '../app/store';
-import { deleteSelectedShape, selectedPattern, selectedWallLine, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
+import { deleteSelectedShape, selectedOpening, selectedPattern, selectedWallLine, updateSelectedOpening, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
+import { openingWidth } from '../core/openings';
+import { OPENING_KINDS } from './OpeningToolPanel';
 import { wallThickness } from '../core/wallLines';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
-function TextureSelect({ id, art, value, sightOnly, onChange }: { id: string; art: 'patterns' | 'walls'; value: string | null; sightOnly?: boolean; onChange: (ref: string | null) => void }) {
+function TextureSelect({ id, art, value, sightOnly, noLook, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings'; value: string | null; sightOnly?: boolean; noLook?: boolean; onChange: (ref: string | null) => void }) {
   const { t } = useI18n();
   const entries = useStore((s) => s.textures.entries);
   const list = entries.filter((e) => e.art === art);
@@ -19,6 +21,7 @@ function TextureSelect({ id, art, value, sightOnly, onChange }: { id: string; ar
   return (
     <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       {sightOnly && <option value="">{t('walls.sightOnly')}</option>}
+      {noLook && <option value="">{t('openings.noLook')}</option>}
       {!known && value && <option value={value}>{value.slice(value.lastIndexOf('/') + 1)}</option>}
       {list.map((e) => <option key={e.ref} value={e.ref}>{e.name} · {e.pack}</option>)}
     </select>
@@ -122,8 +125,45 @@ function WallLineProperties() {
   );
 }
 
-/** The pattern or wall chosen, if any (Map Forge). */
+function OpeningProperties() {
+  const { t } = useI18n();
+  const o = useStore(() => selectedOpening());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!o) return null;
+  const door = o.kind === 'door' || o.kind === 'secret-door';
+  const width = openingWidth(o, cell) / cell;
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('openings.one')}</span></div>
+      <div className="row">
+        <span className="label">{t('openings.kind')}</span>
+        <div className="cmd-row" role="radiogroup" aria-label={t('openings.kind')}>
+          {OPENING_KINDS.map((k) => (
+            <button key={k.id} type="button" role="radio" aria-checked={o.kind === k.id} className={`cmd-icon ${o.kind === k.id ? 'on' : ''}`} title={t(k.label)} aria-label={t(k.label)} onClick={() => updateSelectedOpening({ kind: k.id })}>
+              <Icon name={k.icon} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="row"><label htmlFor="so-look">{t('openings.looks')}</label><TextureSelect id="so-look" art="openings" noLook value={o.look} onChange={(look) => updateSelectedOpening({ look })} /></div>
+      {o.wall !== undefined && (
+        <div className="row">
+          <label htmlFor="so-width">{t('openings.width')}</label>
+          <span className="range-value">
+            <input id="so-width" type="range" min={0.5} max={4} step={0.25} value={width} onChange={(e) => updateSelectedOpening({ width: Number(e.target.value) * state.scene.map.grid.cellWidth })} />
+            <output htmlFor="so-width">{t('ground.cells', { n: Math.round(width * 100) / 100 })}</output>
+          </span>
+        </div>
+      )}
+      <label className="cmd-check"><input type="checkbox" checked={!!o.flipped} onChange={(e) => updateSelectedOpening({ flipped: e.target.checked })} />{t('openings.flip')}</label>
+      {door && <label className="cmd-check"><input type="checkbox" checked={!!o.open} onChange={(e) => updateSelectedOpening({ open: e.target.checked })} />{t('openings.startOpen')}</label>}
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('openings.delete')}</button>
+    </div>
+  );
+}
+
+/** The pattern, wall or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  return kind === 'pattern' ? <PatternProperties /> : kind === 'wall' ? <WallLineProperties /> : null;
+  return kind === 'pattern' ? <PatternProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
 }

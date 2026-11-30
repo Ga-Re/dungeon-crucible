@@ -435,8 +435,17 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   oder einer gewählten Wand tauschen (dieselben Optionen wie im Werkzeug; ein gezogener Regler ist ein Undo-Schritt)
   und das Element löschen. Offen: Drehen/Skalieren, Filter nach Art, Mehrfachauswahl und Kopieren/Einfügen für Muster und Wandlinien; Bereiche und die einfachen
   Wände früherer Karten über dieselbe Punktbearbeitung (heute noch über Doppelklick bzw. Wandenden).
-- **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
-  umdrehen, Startzustand.
+- ◐ **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
+  umdrehen, Startzustand. Stand: Panel „Öffnungen“ (Ribbon DESIGN) wie Dungeondrafts Portale – Art, Aussehen (Bilder der
+  Bibliothek oder „Ohne Bild“; eine Art bringt ihr passendes mit), Breite, Umdrehen, „Startet offen“, frei stehend
+  (ziehen von Ende zu Ende); ein Klick auf eine Wandlinie setzt die Öffnung auf deren Mitte (Vorschau beim Überfahren).
+  Die Wand bekommt dort eine Lücke (Körper und Sicht), Tür/Fenster/Geheimtür füllen sie mit ihrer Sichtlinie (Tür zu:
+  blockiert), ein Loch lässt sie offen; das Bild sitzt in der Lücke. Türen schalten wie bisher im Spiel; der Zustand
+  steht in den Türen der Szene, sonst gilt der Startzustand der Karte. „Auswählen“ wählt eine Öffnung, schiebt sie
+  entlang ihrer Wand (auch auf eine andere), ändert Art/Aussehen/Breite/Umdrehen/Startzustand (Eigenschaften), löscht
+  sie; eine gelöschte Wand nimmt ihre Öffnungen mit. Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
+  schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
   Stil tauschen, löschen, kopieren/einfügen.
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in

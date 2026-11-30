@@ -31,7 +31,7 @@ import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
-import { createWallLayer, type WallGroup } from "./wall-layer";
+import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import {
   coarseSpreadOrder,
   DURATION_SHARES,
@@ -98,7 +98,7 @@ export interface FogOptions {
 export type { LivingFog } from "./fog-living";
 export type { TerrainLook } from "./terrain-layer";
 export type { PatternShape } from "./pattern-layer";
-export type { WallGroup } from "./wall-layer";
+export type { OpeningPicture, WallGroup } from "./wall-layer";
 export { LIVING_EDGE_MAX, LIVING_HALO_CELLS } from "./fog-living";
 
 export interface RendererOptions {
@@ -266,7 +266,7 @@ export interface Renderer {
    */
   setPatterns(patterns: readonly PatternShape[]): void;
   /** Dungeon Crucible (E-102, DC-148): walls drawn as lines, over the patterns, under the grid. DM view only. */
-  setWalls(groups: readonly WallGroup[]): void;
+  setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
   /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
@@ -1163,8 +1163,8 @@ export async function createRenderer(
       patternLayer.set(patterns);
       requestDraw();
     },
-    setWalls(groups) {
-      wallLayer.set(groups);
+    setWalls(groups, openings) {
+      wallLayer.set(groups, openings);
       requestDraw();
     },
     setAssets(next) {

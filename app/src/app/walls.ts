@@ -7,7 +7,11 @@ import { union } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import type { Polygon } from '../core/poly/types';
 import type { WallLine } from '../core/sidecar';
-import { flattenWall, lineSightWalls, wallBody, wallThickness } from '../core/wallLines';
+import { flattenWall, lineSightWalls, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
+import { openingCut, openingFrame, sightWithOpenings } from '../core/openings';
+import { subtractShape } from '../core/areas';
+import type { Opening } from '../core/sidecar';
+import type { OpeningPicture } from '../render/pixi/wall-layer';
 import type { Wall } from '../core/scene';
 import type { WallGroup } from '../render/pixi/wall-layer';
 import { state } from './store';
@@ -20,6 +24,53 @@ export function shownWallLines(): readonly WallLine[] {
   return state.scene.mapAside?.walls ?? NO_WALLS;
 }
 const NO_WALLS: readonly WallLine[] = Object.freeze([]);
+
+/** The openings kept aside on the storey shown (DC-149). */
+export function shownOpenings(): readonly Opening[] {
+  return state.scene.mapAside?.openings ?? NO_OPENINGS;
+}
+const NO_OPENINGS: readonly Opening[] = Object.freeze([]);
+
+/** The openings on a wall, by wall id. */
+function openingsByWall(): Map<string, Opening[]> {
+  const by = new Map<string, Opening[]>();
+  for (const o of shownOpenings()) {
+    if (o.wall === undefined) continue;
+    const list = by.get(o.wall);
+    if (list) list.push(o);
+    else by.set(o.wall, [o]);
+  }
+  return by;
+}
+
+/** A wall's body less the gaps of its openings. */
+function bodyWithGaps(w: WallLine, cell: number, openings: readonly Opening[]) {
+  const thick = wallThickness(w, cell);
+  const body = wallBody(w, thick);
+  if (!openings.length) return body;
+  const middle = wallMiddle(w, thick);
+  return openings.reduce((shape, o) => {
+    const f = openingFrame(o, middle, cell);
+    return f ? subtractShape(shape, openingCut(f, thick)) : shape;
+  }, body);
+}
+
+/** The openings' pictures as the map view draws them (those with a look). */
+export function shownOpeningPictures(): OpeningPicture[] {
+  const cell = state.scene.map.grid.cellWidth;
+  const lines = new Map(shownWallLines().map((w) => [w.id, w]));
+  const out: OpeningPicture[] = [];
+  for (const o of shownOpenings()) {
+    if (!o.look) continue;
+    const w = o.wall !== undefined ? lines.get(o.wall) : undefined;
+    const f = openingFrame(o, w ? wallMiddle(w, wallThickness(w, cell)) : null, cell);
+    if (!f) continue;
+    const angle = f.angle + (o.flipped ? Math.PI : 0);
+    const image = textureImage(o.look);
+    out.push({ key: `${o.id}|${o.look}|${f.center.x}|${f.center.y}|${angle}|${f.s1 - f.s0}|${image ? 1 : 0}`, image, x: f.center.x, y: f.center.y, angle, length: f.s1 - f.s0 });
+  }
+  return out;
+}
 
 /** A number per wall object: a changed wall is a new object, so a new number. */
 const serial = new WeakMap<WallLine, number>();
@@ -48,11 +99,14 @@ export function shownWallGroups(): WallGroup[] {
   }
   const groups: WallGroup[] = [];
   const used = new Set<string>();
+  const byWall = openingsByWall();
   for (const [look, walls] of [...byLook].sort(([a], [b]) => a.localeCompare(b))) {
-    const shapeKey = `${look}|${cell}|${walls.map(serialOf).join(',')}`;
+    // The openings on these walls change their shape too (their gaps).
+    const gapKey = walls.flatMap((w) => byWall.get(w.id) ?? []).map((o) => `${o.id}:${o.at}:${o.width}`).join(',');
+    const shapeKey = `${look}|${cell}|${walls.map(serialOf).join(',')}|${gapKey}`;
     let shape = joined.get(shapeKey);
     if (!shape) {
-      const bodies = walls.flatMap((w) => wallBody(w, wallThickness(w, cell)));
+      const bodies = walls.flatMap((w) => bodyWithGaps(w, cell, byWall.get(w.id) ?? []));
       shape = bodies.length ? fromClip(union(asGeom([bodies[0]!]), ...bodies.slice(1).map((b) => asGeom([b])))) : [];
       joined.set(shapeKey, shape);
     }
@@ -98,4 +152,19 @@ export function sightOnlyWallSegments(): Wall[] {
     sightOnly = { lines, cell, out: lineSightWalls(lines.filter((w) => !w.style), (w) => wallThickness(w, cell)) };
   }
   return sightOnly.out;
+}
+
+let openingSight: { lines: readonly WallLine[]; openings: readonly Opening[]; open: unknown; cell: number; out: Wall[] } | null = null;
+/** The sight lines of openings without a picture (door, window, secret door), as the DM sees them in the Map Forge; one with a picture shows as it. */
+export function openingSegments(): Wall[] {
+  const lines = shownWallLines();
+  const openings = shownOpenings();
+  const cell = state.scene.map.grid.cellWidth;
+  const open = state.scene.openingsOpen;
+  if (!openingSight || openingSight.lines !== lines || openingSight.openings !== openings || openingSight.open !== open || openingSight.cell !== cell) {
+    const ids = new Set(openings.filter((o) => !o.look).map((o) => o.id));
+    const all = sightWithOpenings(lines, openings, (w) => wallThickness(w, cell), cell, (o) => open[o.id] ?? o.open ?? false);
+    openingSight = { lines, openings, open, cell, out: all.filter((w) => ids.has(w.id)) };
+  }
+  return openingSight.out;
 }

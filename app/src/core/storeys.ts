@@ -91,6 +91,12 @@ export function withLineWalls(aside: MapAside | undefined, walls: readonly WallL
   return { ...base, walls: [...walls] };
 }
 
+/** `aside` with the openings kept aside on the storey shown replaced (DC-149: on walls drawn as lines, or with a look). */
+export function withOpenings(aside: MapAside | undefined, openings: readonly Opening[]): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  return { ...base, openings: [...openings] };
+}
+
 /** The pattern areas of the storey shown (DC-147), in drawing order. */
 export function patternsOf(aside: MapAside | undefined): readonly Pattern[] {
   return aside?.storeys.find((s) => s.id === aside.storey)?.patterns ?? NO_PATTERNS;

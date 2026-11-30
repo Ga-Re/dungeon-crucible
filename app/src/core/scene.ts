@@ -224,6 +224,11 @@ export interface Scene {
   effectsOn: Record<string, boolean>;
   /** Doors of placed assets by door id (`<placement>:door`, inside `<placement>:in<n>`; E-29) → open. Not listed: closed. */
   assetDoorsOpen: Record<string, boolean>;
+  /**
+   * Openings on walls drawn as lines and free ones with a look (E-102, DC-149) – kept aside in the
+   * flat form – by id → open. Not listed: their start state in the map. Saved with the scene's doors.
+   */
+  openingsOpen: Record<string, boolean>;
   /** Houses showing their interior (E-29), by placement id. Not listed: outside. */
   interiorsOn: Record<string, boolean>;
   tokens: Token[];

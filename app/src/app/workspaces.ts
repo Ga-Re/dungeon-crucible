@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -148,7 +148,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             buttons: [
               { id: 'tool:selection', icon: 'selection', label: 'tool.select', tool: 'selection', panel: 'toolSelect' },
               { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
-              { id: 'soon:openings', icon: 'door', label: 'tool.openings', soon: 1 },
+              { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
               { id: 'soon:building', icon: 'home', label: 'tool.building', soon: 2 },
               { id: 'soon:cave', icon: 'terrain', label: 'tool.cave', soon: 2 },
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -363,6 +363,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolWalls: 'panel.toolWalls',
   toolGround: 'panel.toolGround',
   toolPatterns: 'panel.toolPatterns',
+  toolOpenings: 'panel.toolOpenings',
   toolAreas: 'panel.toolAreas',
   toolLight: 'panel.toolLight',
   toolCalibrate: 'panel.toolCalibrate',

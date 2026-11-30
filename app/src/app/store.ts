@@ -24,7 +24,8 @@ import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
 import { asideIds, lockedAreas } from '../core/persistence';
-import { lineSightWalls, wallThickness } from '../core/wallLines';
+import { wallThickness } from '../core/wallLines';
+import { sightWithOpenings } from '../core/openings';
 import { withLineWalls } from '../core/storeys';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
@@ -64,7 +65,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings';
 
 export interface LogEntry {
   at: number;
@@ -132,7 +133,12 @@ export interface AppState {
    * A pattern or wall drawn as a line, chosen with "Auswählen" (DC-150, DM 2026-11-30: the selection
    * edits points): its points show and can be dragged, added and removed; it can be moved whole.
    */
-  shapeSelection: { kind: 'pattern' | 'wall'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening'; id: string } | null;
+  /**
+   * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
+   * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
+   */
+  openingOptions: { kind: 'door' | 'window' | 'secret-door' | 'hole'; look: string | null; width: number; flipped: boolean; open: boolean; freestanding: boolean };
   /** Its point clicked last: Delete removes that point; none, Delete removes the whole element. A wall's points are ring 0 of part 0. */
   shapePoint: { part: number; ring: number; index: number } | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
@@ -281,6 +287,7 @@ function initial(): AppState {
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
+    openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
     shapePoint: null,
     selectionCommand: null,
@@ -446,7 +453,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', patterns: 'tool.patterns',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', patterns: 'tool.patterns', openings: 'tool.openings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -1139,6 +1146,18 @@ export function toggleDoor(id: string): void {
     emit();
     return;
   }
+  // A door kept aside (DC-149): its state in the scene, the map's start state until switched.
+  const opening = (state.scene.mapAside?.openings ?? []).find((o) => o.id === id);
+  if (opening) {
+    if (opening.kind !== 'door' && opening.kind !== 'secret-door') return;
+    checkpoint();
+    const open = !(state.scene.openingsOpen[id] ?? opening.open ?? false);
+    state.scene.openingsOpen = { ...state.scene.openingsOpen, [id]: open };
+    log(open ? 'log.doorOpened' : 'log.doorClosed');
+    recomputeVision();
+    emit();
+    return;
+  }
   const w = state.scene.walls.find((x) => x.id === id);
   if (!w || (w.kind !== 'door' && w.kind !== 'secret-door')) return;
   checkpoint();
@@ -1196,7 +1215,7 @@ function keepShapeSelectionValid(): void {
   if (!sel) return;
   const aside = state.scene.mapAside;
   const shown = aside?.storeys.find((x) => x.id === aside.storey);
-  const there = sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id) : aside?.walls.some((x) => x.id === sel.id);
+  const there = sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id) : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id) : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }
 
@@ -1949,15 +1968,17 @@ export function sightWalls(scene: Scene): readonly Wall[] {
  * while nothing changed (sight and light keep what they computed for a list), per list of plain
  * walls: the DM's view and the TV's are computed in turn.
  */
-const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; cell: number; out: readonly Wall[] }>();
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
 function sightWithLines(scene: Scene): readonly Wall[] {
   const lines = scene.mapAside?.walls ?? [];
-  if (lines.length === 0) return scene.walls;
+  const openings = scene.mapAside?.openings ?? [];
+  if (lines.length === 0 && openings.length === 0) return scene.walls;
   const cell = scene.map.grid.cellWidth;
   const hit = lineWallsCache.get(scene.walls);
-  if (hit && hit.lines === lines && hit.cell === cell) return hit.out;
-  const out = [...scene.walls, ...lineSightWalls(lines, (l) => wallThickness(l, cell))];
-  lineWallsCache.set(scene.walls, { lines, cell, out });
+  if (hit && hit.lines === lines && hit.openings === openings && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
+  // Openings (DC-149) leave gaps; a door is open as the scene has it, else as the map starts it.
+  const out = [...scene.walls, ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false)];
+  lineWallsCache.set(scene.walls, { lines, openings, open: scene.openingsOpen, cell, out });
   return out;
 }
 

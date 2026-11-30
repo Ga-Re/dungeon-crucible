@@ -42,11 +42,14 @@ import {
 } from '../app/patterns';
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
-  selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition,
+  selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
+  selectedOpening, frameOf,
 } from '../app/shapeSelection';
-import type { Pattern, WallLine } from '../core/sidecar';
-import { shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
-import { flattenWall } from '../core/wallLines';
+import type { Opening, Pattern, WallLine } from '../core/sidecar';
+import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
+import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
+import { openingFrame } from '../core/openings';
+import { flattenWall, wallMiddle, wallThickness } from '../core/wallLines';
 import { bendThrough, freeformOutline, freeformPart, patternAt, type FreePoint } from '../core/patterns';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
@@ -67,7 +70,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns',
+  area: 'hint.area', wall: 'hint.wall', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -100,10 +103,12 @@ type Drag =
   | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
   | { kind: 'pattern-brush'; path: Point[]; cut: boolean; preview: readonly Pattern[] | null; previewOf: number; previewAt: number }
+  /** A free-standing opening dragged from one end to the other (DC-149). */
+  | { kind: 'opening-free'; a: Point; b: Point }
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | WallLine; start: Point; moved: boolean; dx: number; dy: number }
+  | { kind: 'shape-move'; base: Pattern | WallLine | Opening; start: Point; moved: boolean; dx: number; dy: number }
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
@@ -153,7 +158,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; key: string } = { list: null, key: '' };
-    let pushedWalls: { list: unknown; key: string } = { list: null, key: '' };
+    let pushedWalls: { list: unknown; openings: unknown; key: string } = { list: null, openings: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
@@ -287,9 +292,10 @@ function DmMap() {
         }
         // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed.
         const wallLines = shownWallLines();
-        if (wallLines !== pushedWalls.list || patternKey !== pushedWalls.key) {
-          pushedWalls = { list: wallLines, key: patternKey };
-          r.setWalls(shownWallGroups());
+        const openingList = shownOpenings();
+        if (wallLines !== pushedWalls.list || openingList !== pushedWalls.openings || patternKey !== pushedWalls.key) {
+          pushedWalls = { list: wallLines, openings: openingList, key: patternKey };
+          r.setWalls(shownWallGroups(), shownOpeningPictures());
         }
         const v2 = view.current;
         const camKey = `${v2.zoom}|${v2.x}|${v2.y}|${v2.rot}|${s.width}|${s.height}`;
@@ -307,7 +313,8 @@ function DmMap() {
       const g = overlay.getContext('2d');
       // Doors of placed assets are drawn like other doors (E-29); in a scene with their gaps.
       // Walls without a picture show as their sight lines to the DM in the Map Forge (DC-148).
-      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene), ...sightOnlyWallSegments()] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
+      // Openings kept aside (DC-149) show as their door, window and secret-door lines, as the plain ones do.
+      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene), ...sightOnlyWallSegments(), ...openingSegments()] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
     };
     raf = requestAnimationFrame(tick);
     return () => {
@@ -449,7 +456,7 @@ function DmMap() {
       soundGhost: state.placing?.at && isSoundRef(state.placing.next.path) ? state.placing.at : null,
       measure: d?.kind === 'measure' ? { a: d.a, b: d.b, ft: gridDistanceFeet(state.scene.map.grid, d.a, d.b) } : null,
       selectedWallIds: state.selectedWallIds,
-      wallDraft: wallDraftOf(),
+      wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2 } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
@@ -475,6 +482,21 @@ function DmMap() {
     const walls = pts.slice(1).map((b, i) => ({ kind: 'wall' as const, x1: pts[i]!.x, y1: pts[i]!.y, x2: b.x, y2: b.y }));
     const last = c.points.at(-1)!;
     return { kind: 'wall', walls, next: { a: last, b: wallTarget(mouse.current, altHeld.current) } };
+  };
+
+  /** The openings tool (DC-149): where a click would put the opening – on the wall under the pointer, or dragged free. */
+  const openingDraftOf = (d: Drag | null): OverlayState['wallDraft'] => {
+    if (state.tool !== 'openings' || state.layer !== 'map') return null;
+    const o = state.openingOptions;
+    // How the preview is drawn: a hole as an open gap (a window's thin line).
+    const kind = o.kind === 'hole' ? 'window' : o.kind;
+    if (d?.kind === 'opening-free') return { kind, walls: [{ kind, x1: d.a.x, y1: d.a.y, x2: d.b.x, y2: d.b.y }], next: null };
+    if (o.freestanding) return null;
+    const spot = openingSpot(mouse.current, HANDLE_PX / view.current.zoom);
+    if (!spot) return null;
+    const cell = state.scene.map.grid.cellWidth;
+    const f = openingFrame({ id: '', kind: o.kind, look: o.look, wall: spot.wall.id, at: spot.at, width: o.width * cell }, wallMiddle(spot.wall, wallThickness(spot.wall, cell)), cell);
+    return f ? { kind, walls: [{ kind, x1: f.from.x, y1: f.from.y, x2: f.to.x, y2: f.to.y }], next: null } : null;
   };
 
   /**
@@ -530,6 +552,10 @@ function DmMap() {
 
   /** The wall chosen with "Auswählen" (DC-150): its line and points, the point chosen marked. */
   const selectedWallDraft = (): OverlayState['lineEdit'] => {
+    // An opening chosen (DC-149): its line, no points to drag.
+    const opening = state.tool === 'select' && state.layer === 'map' ? selectedOpening() : null;
+    const f = opening ? frameOf(opening) : null;
+    if (f) return { line: [f.from, f.to], points: [], corner: null };
     const wall = state.tool === 'select' && state.layer === 'map' ? selectedWallLine() : null;
     if (!wall) return null;
     return { line: flattenWall(wall), points: wall.points.map((q) => ({ x: q.x, y: q.y })), corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null };
@@ -672,6 +698,13 @@ function DmMap() {
             drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0 };
             return;
           }
+          // An opening (DC-149): over its wall – chosen, and dragged along it.
+          if (pickOpening(p, tol)) {
+            selectWall(null);
+            selectPlacedAsset(null);
+            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0 };
+            return;
+          }
           // The pattern or wall chosen (DC-150): its points first – grabbed and dragged; on an edge a new one, dragged on.
           const at = shapePointAt(p, tol);
           if (at) {
@@ -774,6 +807,12 @@ function DmMap() {
         }
         return;
       }
+      case 'openings': {
+        // Dungeondraft's portals: on a wall by a click; free-standing, dragged from end to end.
+        if (state.openingOptions.freestanding) drag.current = { kind: 'opening-free', a: snapCorner(p), b: snapCorner(p) };
+        else placeOpening(p, HANDLE_PX / view.current.zoom);
+        return;
+      }
       case 'patterns': {
         const o = state.patternOptions;
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey };
@@ -846,6 +885,10 @@ function DmMap() {
       d.at = p;
       return;
     }
+    if (d.kind === 'opening-free') {
+      d.b = e.altKey ? p : snapCorner(p);
+      return;
+    }
     if (d.kind === 'pattern-drag') {
       d.b = p;
       return;
@@ -878,7 +921,9 @@ function DmMap() {
       const step = (v: number, size: number) => (state.snap && !e.altKey ? Math.round(v / size) * size : v);
       d.dx = step(p.x - d.start.x, g.cellWidth);
       d.dy = step(p.y - d.start.y, g.cellHeight);
-      moveSelectedShape(d.base, d.dx, d.dy);
+      // An opening on a wall slides along it to the pointer (DC-149).
+      if ('look' in d.base) moveOpening(d.base, p, d.dx, d.dy, HANDLE_PX / view.current.zoom);
+      else moveSelectedShape(d.base, d.dx, d.dy);
       return;
     }
     if (d.kind === 'pan') {
@@ -969,6 +1014,8 @@ function DmMap() {
       const tk = state.scene.tokens.find((x) => x.id === d.id)!;
       moveToken(d.id, { x: tk.x, y: tk.y }, true);
       if (d.moved) log('log.moved', { name: tk.name, ft: gridDistanceFeet(state.scene.map.grid, d.start, tk) });
+    } else if (d.kind === 'opening-free') {
+      placeFreeOpening(d.a, d.b);
     } else if (d.kind === 'pattern-drag') {
       // Alt cuts holes here, so snapping follows only the grid switch.
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));

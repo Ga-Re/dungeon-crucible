@@ -9,7 +9,10 @@ import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
 import type { Polygon } from '../core/poly/types';
 import type { Pattern, WallLine } from '../core/sidecar';
-import { patternsOf, withLineWalls, withPatterns } from '../core/storeys';
+import { patternsOf, withLineWalls, withOpenings, withPatterns } from '../core/storeys';
+import { openingFrame, wallPlaceAt, type OpeningFrame } from '../core/openings';
+import { wallMiddle } from '../core/wallLines';
+import type { Opening } from '../core/sidecar';
 import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
 import { checkpoint, emit, recomputeVision, state } from './store';
 
@@ -154,21 +157,28 @@ export function removeShapePoint(at: VertexRef): void {
   emit();
 }
 
-/** Delete with no point chosen: the whole element goes. */
+/** Delete with no point chosen: the whole element goes (a wall with the openings on it). */
 export function deleteSelectedShape(): void {
   const pattern = selectedPattern();
   const wall = selectedWallLine();
-  if (!pattern && !wall) return;
+  const opening = selectedOpening();
+  if (!pattern && !wall && !opening) return;
   checkpoint('history.delete');
   if (pattern) setPattern(null, pattern.id);
-  if (wall) setWall(null, wall.id);
+  if (wall) {
+    setWall(null, wall.id);
+    state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings().filter((o) => o.wall !== wall.id)) };
+  }
+  if (opening) setOpening(null, opening.id);
   state.shapeSelection = null;
   state.shapePoint = null;
   emit();
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | WallLine | Opening, dx: number, dy: number, done = false): void {
+  // Openings move through `moveOpening` (they follow their wall).
+  if (!('shape' in base) && !('points' in base)) return;
   if ('shape' in base) {
     const shape: Polygon[] = base.shape.map((poly) => ({
       outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
@@ -180,8 +190,8 @@ export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: numb
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | WallLine | null {
-  return selectedPattern() ?? selectedWallLine();
+export function selectedShape(): Pattern | WallLine | Opening | null {
+  return selectedPattern() ?? selectedWallLine() ?? selectedOpening();
 }
 
 /* ---------- its look, in the Properties panel (DC-150: style and look swapped) ---------- */
@@ -231,5 +241,73 @@ export function updateSelectedWall(patch: WallLookPatch): void {
   else if (align !== undefined) next.align = align;
   // Sight, thickness and position change what it blocks.
   setWall(next, w.id);
+  emit();
+}
+
+/* ---------- openings (DC-149): chosen, moved along a wall, their kind and look ---------- */
+
+const openings = (): readonly Opening[] => state.scene.mapAside?.openings ?? [];
+
+export function selectedOpening(): Opening | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'opening' ? (openings().find((o) => o.id === s.id) ?? null) : null;
+}
+
+/** Where an opening lies now (its wall's middle, or its own ends). */
+export function frameOf(o: Opening): OpeningFrame | null {
+  const cell = state.scene.map.grid.cellWidth;
+  const w = o.wall !== undefined ? walls().find((x) => x.id === o.wall) : undefined;
+  return openingFrame(o, w ? wallMiddle(w, wallThickness(w, cell)) : null, cell);
+}
+
+/** The opening under the pointer (on its line, within `tol`): chosen. */
+export function pickOpening(p: Point, tol: number): boolean {
+  for (const o of [...openings()].reverse()) {
+    const f = frameOf(o);
+    if (!f) continue;
+    const dx = f.to.x - f.from.x;
+    const dy = f.to.y - f.from.y;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - f.from.x) * dx + (p.y - f.from.y) * dy) / len2));
+    if (Math.hypot(f.from.x + t * dx - p.x, f.from.y + t * dy - p.y) <= tol) {
+      state.shapeSelection = { kind: 'opening', id: o.id };
+      state.shapePoint = null;
+      emit();
+      return true;
+    }
+  }
+  return false;
+}
+
+function setOpening(next: Opening | null, id: string): void {
+  const list = next ? openings().map((o) => (o.id === id ? next : o)) : openings().filter((o) => o.id !== id);
+  state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, list) };
+  recomputeVision();
+}
+
+/** The opening chosen, dragged: on a wall it slides along it (or onto another wall) to the pointer; free, it moves by (dx, dy). */
+export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number): void {
+  if (base.wall !== undefined) {
+    const cell = state.scene.map.grid.cellWidth;
+    const spot = wallPlaceAt(walls(), p, tol * 4, (l) => wallThickness(l, cell));
+    if (!spot) return;
+    setOpening({ ...base, wall: spot.wall.id, at: spot.at }, base.id);
+  } else if (base.from && base.to) {
+    setOpening({ ...base, from: { x: base.from.x + dx, y: base.from.y + dy }, to: { x: base.to.x + dx, y: base.to.y + dy } }, base.id);
+  }
+  emit();
+}
+
+export type OpeningPatch = Partial<Pick<Opening, 'kind' | 'look' | 'width' | 'flipped' | 'open'>>;
+
+/** The chosen opening's kind, look, width (px), turn or start state changed (a width dragged is one step). */
+export function updateSelectedOpening(patch: OpeningPatch): void {
+  const o = selectedOpening();
+  if (!o) return;
+  lookStep(o.id, patch);
+  const next: Opening = { ...o, ...patch };
+  if (patch.flipped === false) delete next.flipped;
+  if (patch.open === false) delete next.open;
+  setOpening(next, o.id);
   emit();
 }

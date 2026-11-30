@@ -226,7 +226,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     mapSidecar,
     fog: copyFog(scene.fog),
     ...(scene.fogEffect ? { fogEffect: { ...scene.fogEffect } } : {}),
-    doors: { ...keptDoors, ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors },
+    doors: { ...keptDoors, ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors, ...ofAside(scene.openingsOpen) },
     lights: { ...keptLights, ...Object.fromEntries(all('lights').map((l) => [l.id, l.on])), ...scene.assetLightsOn },
     discoveredZones: [...all('zones').filter((z) => z.secret && z.discovered).map((z) => z.id), ...keptDiscovered],
     hidden: [...hiddenIds(scene.hidden), ...orphanedHidden],
@@ -298,6 +298,9 @@ export function sceneFromDocuments(map: MapSidecar, read: SceneOverride | null, 
   const assetLightsOn = Object.fromEntries(Object.entries(lightsOn).filter(([id]) => id.endsWith(':light')));
   // Likewise doors of assets with the map doors, by `<placement>:door` and `<placement>:in<n>` (E-29).
   const assetDoorsOpen = Object.fromEntries(Object.entries(doors).filter(([id]) => /:(door|in\d+)$/.test(id)));
+  // Openings kept aside (DC-149): their states with the doors, by their ids.
+  const asideOpenings = new Set((map.aside?.openings ?? []).map((o) => o.id));
+  const openingsOpen = Object.fromEntries(Object.entries(doors).filter(([id]) => asideOpenings.has(id)));
   return {
     map: {
       id: slugify(map.name),
@@ -331,6 +334,7 @@ export function sceneFromDocuments(map: MapSidecar, read: SceneOverride | null, 
     ...(Object.keys(assetSoundLevels).length ? { assetSoundLevels } : {}),
     assetLightsOn,
     assetDoorsOpen,
+    openingsOpen,
     effectsOn: onMap ? {} : { ...(state?.effects ?? {}) },
     ...(onMap || state?.ambientSound === undefined ? {} : { ambientOverride: copyAmbientSound(state.ambientSound).ambientSound }),
     ambient: map.ambient,

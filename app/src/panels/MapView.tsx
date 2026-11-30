@@ -111,6 +111,12 @@ function DmMap() {
   const space = useRef(false);
   /** Alt held: area parts are drawn without snapping (shown so in the preview). */
   const altHeld = useRef(false);
+  /**
+   * The view's size when the map was last fitted, for a moment: the layout may still change right
+   * after (leaving the map catalog, which has a dock layout of its own), and the map is fitted again
+   * then. Moving or zooming the map ends it.
+   */
+  const fitSettle = useRef<{ until: number; width: number; height: number } | null>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
@@ -134,6 +140,7 @@ function DmMap() {
         return;
       }
       view.current = fitView({ x: 0, y: 0, w: m.widthPx, h: m.heightPx }, s, 0);
+      fitSettle.current = { until: performance.now() + 1500, ...s };
     };
     mapCommands.fit = fit;
     // The middle of what the map view shows, in map pixels (placing from the keyboard).
@@ -210,6 +217,11 @@ function DmMap() {
       const s = size();
       if (r) {
         r.resize(s);
+        const settle = fitSettle.current;
+        if (settle && (s.width !== settle.width || s.height !== settle.height)) {
+          if (performance.now() < settle.until) fit();
+          else fitSettle.current = null;
+        }
         const v = getVersion();
         if (v !== pushed) {
           pushed = v;
@@ -454,6 +466,7 @@ function DmMap() {
       return;
     }
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
+      fitSettle.current = null;
       drag.current = { kind: 'pan', sx: e.clientX - r.left, sy: e.clientY - r.top, vx: view.current.x, vy: view.current.y };
       return;
     }
@@ -767,6 +780,7 @@ function DmMap() {
   };
 
   const onWheel = (e: React.WheelEvent) => {
+    fitSettle.current = null;
     // The ground brush: Shift+wheel changes its size (the wheel alone zooms, as everywhere).
     if (state.tool === 'ground' && e.shiftKey) {
       const delta = e.deltaY || e.deltaX;

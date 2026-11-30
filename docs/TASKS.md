@@ -410,8 +410,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   ihre Slots. Ein Name, dessen Karte im Papierkorb liegt, aber ihren `.data`-Ordner zurückließ, wird nicht neu
   vergeben (sonst erbte die neue Karte das alte Gemalte). Offen: der TV zeigt eine solche Karte erst
   mit dem Kartenbild beim Speichern (DC-152), bis dahin nur Nebel und Figuren; das Katalog-Vorschaubild ebenfalls
-  mit DC-152. Gefunden (vorhanden, nicht DC-163): aus dem Katalog geöffnet wird eine Karte nicht richtig eingepasst
-  (sie ragt unten aus der Ansicht).
+  mit DC-152. Mit behoben: aus dem Katalog geöffnet wurde eine Karte mit der Größe des Katalog-Layouts eingepasst
+  und ragte unten aus der Ansicht; ändert sich die Ansicht kurz nach dem Einpassen, wird jetzt nachgepasst.
 - ✓ **DC-153 Grundset** (E-102): 198 eigene Texturen aus `archive/kartenschmiede-v1` nach Art in
   `app/src/textures/<art>/` (Untergrund mit Biom-Sets, Muster, Wände, Öffnungen, Pfade, Materialien; die 156
   Klippen-Bänder bleiben im Archiv, DM 2026-11-30), Herkunft im README, Liste `builtin:textures/<art>/<name>` mit Varianten. Wasser wie Dungeondraft über

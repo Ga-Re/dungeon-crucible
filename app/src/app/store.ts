@@ -476,6 +476,8 @@ function restore(snap: Snapshot): void {
   const walls = new Set(state.scene.walls.map((w) => w.id));
   state.selectedWallIds = state.selectedWallIds.filter((id) => walls.has(id));
   if (state.selectedAssetId && !editableAssets().some((a) => a.id === state.selectedAssetId)) state.selectedAssetId = null;
+  // A pattern or wall chosen that the step took away, or a point of it that is gone, is no longer chosen.
+  keepShapeSelectionValid();
   // Who is in which house as of this step (E-29): stepping back into a house is no new entering.
   interiorInside = charactersInHouses();
   recomputeVision();
@@ -1178,11 +1180,32 @@ export interface WallDraft {
   reversed: boolean;
 }
 
+/** No pattern or wall drawn as a line is chosen any more (DC-150): another selection, layer or scene. */
+function dropShapeSelection(): void {
+  state.shapeSelection = null;
+  state.shapePoint = null;
+}
+
+/**
+ * After undo/redo: the pattern or wall chosen stays chosen if it is still there; its point does not
+ * (the step may have moved, added or removed points – the same number may now be another point).
+ */
+function keepShapeSelectionValid(): void {
+  const sel = state.shapeSelection;
+  state.shapePoint = null;
+  if (!sel) return;
+  const aside = state.scene.mapAside;
+  const shown = aside?.storeys.find((x) => x.id === aside.storey);
+  const there = sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id) : aside?.walls.some((x) => x.id === sel.id);
+  if (!there) dropShapeSelection();
+}
+
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
 function clearWallEditing(): void {
   state.wallCommand = null;
   state.selectedWallIds = [];
   state.selectedAssetId = null;
+  dropShapeSelection();
   state.calibration = null;
 }
 
@@ -1604,6 +1627,7 @@ export function cancelWallCommand(): void {
 export function selectWall(id: string | null, toggle = false): void {
   if (state.layer !== 'map') return;
   const sel = state.selectedWallIds;
+  if (id !== null) dropShapeSelection();
   if (id !== null) state.selectedAssetId = null;
   if (id !== null) state.selectedSoundId = null;
   if (id === null) state.selectedWallIds = toggle ? sel : [];
@@ -1615,6 +1639,7 @@ export function selectWall(id: string | null, toggle = false): void {
 /** Selects every wall joined to `id` end to end (double-click). */
 export function selectWallChain(id: string): void {
   if (state.layer !== 'map') return;
+  dropShapeSelection();
   state.selectedWallIds = chainOf(state.scene.walls, id);
   emit();
 }
@@ -2156,6 +2181,7 @@ export function selectPlacedAsset(id: string | null): void {
   if (id && !editableAssets().some((a) => a.id === id)) return;
   state.selectedAssetId = id;
   if (id) {
+    dropShapeSelection();
     state.selectedSoundId = null;
     state.selectedWallIds = [];
     state.selectedZoneId = null;
@@ -2673,6 +2699,7 @@ export function toggleCondition(id: string, c: Condition): void {
 export function selectToken(id: string | null): void {
   state.selectedTokenId = id;
   if (id) state.selectedSoundId = null;
+  if (id) dropShapeSelection();
   emit();
 }
 
@@ -2723,6 +2750,7 @@ export function removeLight(id: string): void {
 export function selectLight(id: string | null): void {
   state.selectedLightId = id;
   if (id) state.selectedSoundId = null;
+  if (id) dropShapeSelection();
   emit();
 }
 
@@ -2824,6 +2852,7 @@ export function setSceneAmbientSound(v: { sound: string; volume: number } | 'non
 export function selectSound(id: string | null): void {
   state.selectedSoundId = id;
   if (id) {
+    dropShapeSelection();
     state.selectedTokenId = null;
     state.selectedLightId = null;
     state.selectedAssetId = null;
@@ -3018,6 +3047,7 @@ export function selectZone(id: string | null): void {
   state.selectedZoneId = id;
   // One kind of selection at a time in the Properties panel.
   if (id) {
+    dropShapeSelection();
     state.selectedSoundId = null;
     state.selectedWallIds = [];
     state.selectedAssetId = null;

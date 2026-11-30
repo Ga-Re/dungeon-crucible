@@ -93,15 +93,16 @@ function setPattern(next: Pattern | null, id: string): void {
   state.scene = { ...state.scene, mapAside: withPatterns(state.scene.mapAside, list) };
 }
 
-function setWall(next: WallLine | null, id: string): void {
+/** `final` false while dragging: sight is worked out as a preview (no fog remembered on the way). */
+function setWall(next: WallLine | null, id: string, final = true): void {
   const list = next ? walls().map((w) => (w.id === id ? next : w)) : walls().filter((w) => w.id !== id);
   state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, list) };
-  recomputeVision();
+  recomputeVision(final);
 }
 
-/** A drag of a point or the whole element really begins (its first move): one undo step for all of it. */
-export function beginShapeEdit(): void {
-  checkpoint('history.points');
+/** A drag of a point (or, `whole`, of the element) really begins – its first move: one undo step for all of it. */
+export function beginShapeEdit(whole = false): void {
+  checkpoint(whole ? 'history.move' : 'history.points');
 }
 
 /** A point dragged to `to` (live; `done`: a pattern's shape is made valid again, the point found again where it is). */
@@ -112,9 +113,10 @@ export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
     const shape = done ? normalizeShape(moved) : moved;
     setPattern(shape.length ? { ...pattern, shape } : null, pattern.id);
     if (done) state.shapePoint = shape.length ? vertexAt(shape, to, 0.5) : null;
+    if (!shape.length) state.shapeSelection = null;
   } else {
     const wall = selectedWallLine();
-    if (wall) setWall(moveWallPoint(wall, at.index, to), wall.id);
+    if (wall) setWall(moveWallPoint(wall, at.index, to), wall.id, done);
   }
   emit();
 }
@@ -131,8 +133,9 @@ export function addShapePoint(at: VertexRef, point: Point): VertexRef {
   return at;
 }
 
-/** Delete with a point chosen: that point goes (an element left with too few goes too). */
+/** Delete with a point chosen: that point goes (an element left with too few goes too); a point that is not there: nothing. */
 export function removeShapePoint(at: VertexRef): void {
+  if (!shapePointPosition(at)) return;
   checkpoint('history.points');
   const pattern = selectedPattern();
   if (pattern) {
@@ -164,15 +167,15 @@ export function deleteSelectedShape(): void {
   emit();
 }
 
-/** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging. */
-export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: number): void {
+/** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
+export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: number, done = false): void {
   if ('shape' in base) {
     const shape: Polygon[] = base.shape.map((poly) => ({
       outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
       holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])),
     }));
     setPattern({ ...base, shape }, base.id);
-  } else setWall(moveWall(base, dx, dy), base.id);
+  } else setWall(moveWall(base, dx, dy), base.id, done);
   emit();
 }
 

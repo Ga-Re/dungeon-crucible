@@ -102,8 +102,9 @@ describe('editing through the selection (DC-150)', () => {
   it('moves, adds and removes points; too few left, the wall goes; a closed wall opens at two', () => {
     const w = wall();
     expect(moveWallPoint(w, 1, { x: 120, y: 10 }).points[1]).toMatchObject({ x: 120, y: 10 });
-    const four = insertWallPoint(wall({ points: [{ x: 0, y: 0, bend: 9 }, { x: 100, y: 0 }] }), 0, { x: 50, y: 0 });
-    expect(four.points).toEqual([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }]);
+    const split = insertWallPoint(wall({ points: [{ x: 0, y: 0, bend: 8 }, { x: 100, y: 0 }] }), 0, { x: 50, y: 8 });
+    expect(split.points).toEqual([{ x: 0, y: 0, bend: 2 }, { x: 50, y: 8, bend: 2 }, { x: 100, y: 0 }]);
+    expect(insertWallPoint(wall({ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] }), 0, { x: 50, y: 0 }).points[1]).toEqual({ x: 50, y: 0 });
     expect(removeWallPoint(wall({ points: [{ x: 0, y: 0 }, { x: 9, y: 0 }] }), 0)).toBeNull();
     const tri = wall({ closed: true, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }] });
     const opened = removeWallPoint(tri, 2)!;

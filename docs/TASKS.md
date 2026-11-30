@@ -427,10 +427,13 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   („Punkte bearbeiten“ im Muster-Panel fällt dann weg). Stand: „Auswählen“ wählt in der Kartenschmiede auch Muster
   und Wandlinien (Wände vor Assets, Muster unter Assets und über Bereichen); ein gewähltes zeigt seine Punkte – ziehen
   (rastet am Raster, Alt frei), Klick auf eine Kante setzt einen Punkt und zieht ihn mit demselben Klick, Entf löscht
-  den gewählten Punkt bzw. das Ganze, Ziehen am Element verschiebt es (feldweise beim Einrasten), Esc wählt ab; jede
-  Änderung ein Undo-Schritt; „Punkte bearbeiten“ ist aus dem Muster-Panel heraus. Offen: Drehen/Skalieren, Filter nach
-  Art, Stil/Textur eines gewählten Elements tauschen (Eigenschaften), Mehrfachauswahl und Kopieren/Einfügen für Muster
-  und Wandlinien.
+  den gewählten Punkt bzw. das Ganze; ein Muster verschiebt sich durch Ziehen, eine Wand mit **Strg + Ziehen** (DM
+  2026-11-30: ein Druck auf eine gewählte Wand setzt einen Punkt), feldweise beim Einrasten; eine Biegung bleibt
+  erhalten, wenn ein Punkt in sie gesetzt wird; Esc wählt ab; jede Änderung ein Undo-Schritt; eine andere Auswahl,
+  ein Ebenen-/Szenenwechsel oder ein Undo, das das Element entfernt, hebt die Wahl auf; „Punkte bearbeiten“ ist aus dem
+  Muster-Panel heraus. Offen: Drehen/Skalieren, Filter nach Art, Stil/Textur eines gewählten Elements tauschen
+  (Eigenschaften), Mehrfachauswahl und Kopieren/Einfügen für Muster und Wandlinien; Bereiche und die einfachen
+  Wände früherer Karten über dieselbe Punktbearbeitung (heute noch über Doppelklick bzw. Wandenden).
 - **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
   umdrehen, Startzustand.
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und

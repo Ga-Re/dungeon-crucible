@@ -9,7 +9,7 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
   selectedPattern, selectedShape, selectedWallLine, shapeEdgeAt, shapePointAt,
 } from './shapeSelection';
-import { addWallPoint, finishWallCommand, setTool, startWallCommand } from './store';
+import { addWallPoint, finishWallCommand, selectToken, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
 
 /** Editing through the selection (DC-150): patterns and walls drawn as lines – points, edges, the whole element. */
@@ -71,8 +71,12 @@ describe('patterns', () => {
     expect(selectedPattern()!.shape[0]!.outer).toHaveLength(5);
     removeShapePoint(state.shapePoint!);
     expect(selectedPattern()!.shape[0]!.outer).toHaveLength(4);
+    // Each change its own step, back one at a time.
     undo();
+    expect(selectedPattern()!.shape[0]!.outer).toHaveLength(5);
     undo();
+    expect(selectedPattern()!.shape[0]!.outer).toHaveLength(4);
+    expect(selectedPattern()!.shape[0]!.outer).toContainEqual([210, 210]);
     undo();
     expect(selectedPattern()!.shape[0]!.outer).not.toContainEqual([210, 210]);
     clearShapeSelection();
@@ -120,11 +124,45 @@ describe('walls drawn as lines', () => {
     expect(selectedWallLine()!.points[1]).toMatchObject({ x: 100, y: 300 });
     removeShapePoint({ part: 0, ring: 0, index: 1 });
     expect(selectedWallLine()!.points).toHaveLength(3);
+    undo();
+    expect(selectedWallLine()!.points).toHaveLength(4);
+    undo();
+    expect(selectedWallLine()!.points).toHaveLength(3);
+    undo();
+    expect(selectedWallLine()!.points[1]).toMatchObject({ x: 200, y: 300 });
     clearShapeSelection();
     pickWallLine({ x: 150, y: 300 }, 5);
     deleteSelectedShape();
     expect(walls().some((w) => w.id === id)).toBe(false);
     undo();
     expect(walls().some((w) => w.id === id)).toBe(true);
+  });
+});
+
+describe('the choice stays honest', () => {
+  it('undone away, another layer, or another element chosen: no pattern or wall stays chosen (Delete cannot reach it)', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    setTool('select');
+    pickPattern({ x: 70, y: 70 });
+    const edge = shapeEdgeAt({ x: 70, y: 1 }, 5)!;
+    addShapePoint(edge.at, edge.point);
+    // The point added is undone: the point chosen goes, the pattern stays chosen; a Delete of a point not there takes no step.
+    undo();
+    expect(state.shapePoint).toBeNull();
+    expect(selectedPattern()).not.toBeNull();
+    const steps = state.canRedo;
+    removeShapePoint({ part: 0, ring: 0, index: 9 });
+    expect(state.canRedo).toBe(steps);
+    // The pattern itself undone: nothing chosen.
+    undo();
+    expect(state.shapeSelection).toBeNull();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    pickPattern({ x: 70, y: 70 });
+    selectToken(state.scene.tokens[0]?.id ?? null);
+    if (state.scene.tokens.length) expect(state.shapeSelection).toBeNull();
+    pickPattern({ x: 70, y: 70 });
+    setWorkspace('play');
+    expect(state.shapeSelection).toBeNull();
   });
 });

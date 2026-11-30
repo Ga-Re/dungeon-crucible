@@ -198,10 +198,15 @@ export function moveWallPoint(line: WallLine, i: number, to: Point): WallLine {
   return { ...line, points: line.points.map((q, k) => (k === i ? { ...q, x: to.x, y: to.y } : q)) };
 }
 
-/** The wall with a point at `point` in section `index`; that section turns straight (its bend no longer fits). */
+/**
+ * The wall with a point at `point` in section `index`. A bent section is split in two bent halves:
+ * half of a curve bows about a quarter as far, so the wall keeps its look.
+ */
 export function insertWallPoint(line: WallLine, index: number, point: Point): WallLine {
-  const pts = line.points.map((q, k) => (k === index ? { x: q.x, y: q.y } : q));
-  return { ...line, points: [...pts.slice(0, index + 1), { x: point.x, y: point.y }, ...pts.slice(index + 1)] };
+  const bend = line.points[index]?.bend;
+  const half = bend ? { bend: bend / 4 } : {};
+  const pts = line.points.map((q, k) => (k === index ? { x: q.x, y: q.y, ...half } : q));
+  return { ...line, points: [...pts.slice(0, index + 1), { x: point.x, y: point.y, ...half }, ...pts.slice(index + 1)] };
 }
 
 /** The wall without point `i`; null when too few are left (a closed wall needs three, an open one two). */

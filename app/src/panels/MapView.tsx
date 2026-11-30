@@ -478,6 +478,9 @@ function DmMap() {
     if (free) return p;
     const tol = HANDLE_PX / view.current.zoom;
     const others = [...state.scene.walls, ...wallLineSegments()].filter((w) => !skip?.has(w.id));
+    // The wall being drawn closes on its first point: that point is a target too.
+    const first = state.tool === 'wall' ? state.wallCommand?.points[0] : undefined;
+    if (first && Math.hypot(first.x - p.x, first.y - p.y) <= tol) return { x: first.x, y: first.y };
     return nearestEnd(others, p, tol) ?? (state.snap ? snapCorner(p) : (pointOnWall(others, p, tol) ?? p));
   };
 
@@ -761,7 +764,7 @@ function DmMap() {
           const tol = HANDLE_PX / view.current.zoom;
           if (state.wallCommand?.points.length ? mergeWallAt(target, tol) : continueWallAt(target, tol)) return;
         }
-        addWallPoint(target);
+        addWallPoint(target, HANDLE_PX / view.current.zoom);
         return;
       }
       case 'calibrate': {
@@ -1110,8 +1113,6 @@ function soundRadiusFt(px: number, free: boolean): number {
 /** Screen pixels within which a corner of the area is grabbed. */
 const HANDLE_PX = 8;
 
-
-/** Where a dragged corner goes: the nearest grid corner, or exactly the pointer with Alt. */
 /** The nearest point on a wall within `tol` of `p` (a new wall meets it there), or null. */
 function pointOnWall(walls: readonly Wall[], p: Point, tol: number): Point | null {
   let best: Point | null = null;
@@ -1132,6 +1133,7 @@ function pointOnWall(walls: readonly Wall[], p: Point, tol: number): Point | nul
   return best;
 }
 
+/** Where a dragged corner goes: the nearest grid corner, or exactly the pointer with Alt. */
 function cornerTarget(p: Point, free: boolean): Point {
   const grid = areaGrid(free);
   return grid ? snapToCorner(grid, p) : p;

@@ -52,7 +52,7 @@ export function alignOffset(align: WallLine['align'], thickness: number): number
   return align === 'left' ? thickness / 2 : align === 'right' ? -thickness / 2 : 0;
 }
 
-/** A polyline moved `d` to its left (mitred corners, at most four times `d` out; a closed one stays closed). */
+/** A polyline moved `d` to its left (mitred corners, bevelled where too sharp; a closed one stays closed). */
 export function offsetLine(line: readonly Point[], d: number, closed: boolean): Point[] {
   if (d === 0 || line.length < 2) return line.map((p) => ({ x: p.x, y: p.y }));
   const n = line.length;
@@ -78,11 +78,19 @@ export function offsetLine(line: readonly Point[], d: number, closed: boolean): 
     }
     const dir = { x: m.x / ml, y: m.y / ml };
     const cos = dir.x * a.x + dir.y * a.y;
-    const reach = Math.min(4 * Math.abs(d), Math.abs(d) / Math.max(cos, 1e-6)) * Math.sign(d);
-    out.push({ x: p.x + dir.x * reach, y: p.y + dir.y * reach });
+    if (cos >= 1 / MITRE_LIMIT) {
+      const reach = d / cos;
+      out.push({ x: p.x + dir.x * reach, y: p.y + dir.y * reach });
+    } else {
+      // Too sharp for a mitre (it would reach far out): bevelled – both sections' edges end at the corner.
+      out.push({ x: p.x + a.x * d, y: p.y + a.y * d }, { x: p.x + b.x * d, y: p.y + b.y * d });
+    }
   }
   return out;
 }
+
+/** A mitre reaches at most this many times the offset out; sharper corners are bevelled. */
+const MITRE_LIMIT = 4;
 
 /** The sight line: the middle of the wall's body. */
 export function wallMiddle(line: WallLine, thicknessPx: number): Point[] {

@@ -100,7 +100,7 @@ describe('a file of an earlier development version (E-103)', () => {
     expect(await readDoc(OLD, 'map', MapSidecarSchema, { quiet: true })).toBeNull();
     await writeDoc(OLD, MapSidecarSchema, { ...mapFromFile(MapFileSchema.parse(mapFile)), name: 'Neu' });
     expect(trashed).toEqual([OLD]);
-    expect(JSON.parse(files.get(OLD)!)).toMatchObject({ schemaVersion: 20, name: 'Neu' });
+    expect(JSON.parse(files.get(OLD)!)).toMatchObject({ schemaVersion: MAP_VERSION, name: 'Neu' });
     // Only once: a later save just writes.
     await writeDoc(OLD, MapSidecarSchema, { ...mapFromFile(MapFileSchema.parse(mapFile)), name: 'Neuer' });
     expect(trashed).toEqual([OLD]);

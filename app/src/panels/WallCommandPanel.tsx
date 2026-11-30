@@ -28,8 +28,8 @@ export function WallCommandPanel() {
     const q = query.trim().toLowerCase();
     return entries.filter((e) => e.art === 'walls' && (!q || e.path.toLowerCase().includes(q)));
   }, [entries, query]);
-  // No style chosen yet: the first wall texture (DM 2026-11-30: new walls always with a texture).
-  const chosen = o.style ?? textures[0]?.ref ?? null;
+  // No style chosen yet: the first wall texture of the library (DM 2026-11-30: new walls always with a texture).
+  const chosen = o.style ?? entries.find((e) => e.art === 'walls')?.ref ?? null;
 
   if (!onMap) return <p className="hint">{t('walls.noMap')}</p>;
   return (

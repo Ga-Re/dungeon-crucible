@@ -334,7 +334,7 @@ export async function createRenderer(
   const patternLayer = createPatternLayer(app.renderer);
   world.addChild(patternLayer.container);
   // Walls drawn as lines (DC-148): over the patterns, below the grid.
-  const wallLayer = createWallLayer();
+  const wallLayer = createWallLayer(app.renderer);
   world.addChild(wallLayer.container);
   // Grid lines (T-106b): above the map (which goes in at index 0), below the fog (added last).
   const gridLayer = new Graphics();

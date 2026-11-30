@@ -72,8 +72,9 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   0–255 (nicht vormultipliert), 8 Texel je Feld, über die ganze Karte gestreckt (DC-146). Eine Gewichte-Datei, die
   sich nicht lesen lässt, wird nie überschrieben. Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export
   nehmen den `.data`-Ordner mit (im Archiv `library/<karte>.data/<stockwerk>.weights(2).png`).
-- **walls:** Linienzüge statt einzelner Strecken; `bend` biegt das Segment bis zum nächsten Punkt (Shift beim
-  Zeichnen); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
+- **walls:** Linienzüge statt einzelner Strecken; `bend` an einem Punkt biegt die Strecke **ab diesem Punkt** bis zum
+  nächsten (Shift beim Zeichnen): so viele Pixel weicht ihre Mitte von der Geraden ab, **positiv nach links** in
+  Zeichenrichtung (y nach unten); `thickness` in Pixeln (fehlt sie: ein Viertel Feld); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
   `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar); `align: "left" | "center" | "right"` sagt,
   wo die Wand zum gezeichneten Strich liegt (fehlt es: mittig; Version 20, DM 2026-11-30).
 - **openings:** `kind` = `door | window | secret-door | hole`, `look` = Aussehen (getrennt wählbar). In einer Wand:

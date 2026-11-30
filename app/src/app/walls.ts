@@ -73,12 +73,20 @@ export function shownWallGroups(): WallGroup[] {
   return groups;
 }
 
-/** The drawn lines of the walls of the storey shown, as segments: their ends and sections to snap onto. */
+let lineSegments: { lines: readonly WallLine[]; out: Wall[] } | null = null;
+/** The drawn lines of the walls of the storey shown, as segments: their ends and sections to snap onto (worked out once per change). */
 export function wallLineSegments(): Wall[] {
-  return shownWallLines().flatMap((w) => {
-    const pts = flattenWall(w);
-    return pts.slice(1).map((b, i) => ({ id: `${w.id}~${String(i)}`, kind: 'wall' as const, x1: pts[i]!.x, y1: pts[i]!.y, x2: b.x, y2: b.y }));
-  });
+  const lines = shownWallLines();
+  if (lineSegments?.lines !== lines) {
+    lineSegments = {
+      lines,
+      out: lines.flatMap((w) => {
+        const pts = flattenWall(w);
+        return pts.slice(1).map((b, i) => ({ id: `${w.id}~${String(i)}`, kind: 'wall' as const, x1: pts[i]!.x, y1: pts[i]!.y, x2: b.x, y2: b.y }));
+      }),
+    };
+  }
+  return lineSegments.out;
 }
 
 let sightOnly: { lines: readonly WallLine[]; cell: number; out: Wall[] } | null = null;

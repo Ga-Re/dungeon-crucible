@@ -1164,10 +1164,16 @@ export interface WallOptions {
   sight: boolean;
 }
 
-/** The wall being drawn: its points (`bend` bows the section after a point), and the wall it continues (Ctrl). */
+/**
+ * The wall being drawn: its points (`bend` bows the section after a point); with Ctrl, the wall it
+ * continues – its points come first (`kept` of them, never taken back), turned round if it was
+ * continued from its start (`reversed`: turned back when saved, so its left stays its left).
+ */
 export interface WallDraft {
   points: WallLine['points'];
   continues: string | null;
+  kept: number;
+  reversed: boolean;
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
@@ -1416,7 +1422,7 @@ export function pasteAt(p: Point): boolean {
 
 /** Nothing drawn yet. */
 function freshWallCommand(): WallDraft {
-  return { points: [], continues: null };
+  return { points: [], continues: null, kept: 0, reversed: false };
 }
 
 /** The wall tool (E-102): ready to draw with its options. */
@@ -1428,7 +1434,7 @@ export function startWallCommand(): void {
 /** Changes the wall tool's options; changing one while another tool is in use makes the wall tool active. */
 export function setWallOption(patch: Partial<WallOptions>): void {
   const o = { ...state.wallOptions, ...patch };
-  o.thickness = Math.max(1 / 16, Math.min(2, o.thickness));
+  o.thickness = Math.max(1 / 16, Math.min(1, o.thickness));
   state.wallOptions = o;
   if (state.tool !== 'wall') {
     startWallCommand();
@@ -1446,14 +1452,17 @@ function setLines(lines: readonly WallLine[]): void {
   state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, lines) };
 }
 
-/** A click on the map while drawing walls: the next point (on the first point again: the wall closes and is done). */
-export function addWallPoint(p: Point): void {
+/**
+ * A click on the map while drawing walls: the next point – on the first point again (within
+ * `closeTolerance` map px), the wall closes and is done.
+ */
+export function addWallPoint(p: Point, closeTolerance = 2): void {
   const c = state.wallCommand;
   if (!c) return;
   const first = c.points[0];
   const last = c.points.at(-1);
   if (last && Math.hypot(last.x - p.x, last.y - p.y) < 2) return;
-  if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) < 2) {
+  if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
     finishWallCommand(true);
     return;
   }
@@ -1482,12 +1491,12 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
-      state.wallCommand = { points: [...w.points], continues: w.id };
+      state.wallCommand = { points: [...w.points], continues: w.id, kept: w.points.length, reversed: false };
       emit();
       return true;
     }
     if (Math.hypot(a.x - p.x, a.y - p.y) <= tolerance) {
-      state.wallCommand = { points: reversedLine(w.points), continues: w.id };
+      state.wallCommand = { points: reversedLine(w.points), continues: w.id, kept: w.points.length, reversed: true };
       emit();
       return true;
     }
@@ -1511,7 +1520,7 @@ function reversedLine(points: WallLine['points']): WallLine['points'] {
  */
 export function mergeWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
-  if (!c || c.points.length === 0) return false;
+  if (!c || c.points.length === 0 || state.layer !== 'map') return false;
   for (const w of shownLines()) {
     if (w.closed || w.id === c.continues) continue;
     const a = w.points[0]!;
@@ -1529,10 +1538,10 @@ export function mergeWallAt(p: Point, tolerance: number): boolean {
   return false;
 }
 
-/** Backspace while drawing: the last point goes (Dungeondraft). */
+/** Backspace while drawing: the last point goes (Dungeondraft) – never one of the wall continued. */
 export function undoWallPoint(): void {
   const c = state.wallCommand;
-  if (!c || c.points.length === 0) return;
+  if (!c || c.points.length <= c.kept) return;
   const points = c.points.slice(0, -1);
   // The section after the new last point is gone: so is its bend.
   const last = points.at(-1);
@@ -1561,9 +1570,9 @@ function commitWallDraft(step = true, closed = false): void {
   const cell = state.scene.map.grid.cellWidth;
   const firstTexture = state.textures.entries.find((e) => e.art === 'walls')?.ref ?? null;
   const style = o.style === 'sight' ? null : (o.style ?? firstTexture);
-  // A wall continued keeps its look (Dungeondraft joins walls of one type).
+  // A wall continued keeps its look (Dungeondraft joins walls of one type) and its direction (its left stays its left).
   const line: WallLine = before
-    ? { ...before, points: c.points, ...(closed ? { closed: true } : {}) }
+    ? { ...before, points: c.reversed ? reversedLine(c.points) : c.points, ...(closed ? { closed: true } : {}) }
     : {
         id: freshId('wall'),
         style,
@@ -1908,15 +1917,20 @@ export function sightWalls(scene: Scene): readonly Wall[] {
   return wallsWithAssetDoors(sightWithLines(scene), placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner);
 }
 
-/** The walls drawn as lines (E-102, DC-148) as sight segments, added to the plain ones – the same list while nothing changed. */
-let lineWallsCache: { walls: readonly Wall[]; lines: unknown; cell: number; out: readonly Wall[] } | null = null;
+/**
+ * The walls drawn as lines (E-102, DC-148) as sight segments, added to the plain ones – the same list
+ * while nothing changed (sight and light keep what they computed for a list), per list of plain
+ * walls: the DM's view and the TV's are computed in turn.
+ */
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; cell: number; out: readonly Wall[] }>();
 function sightWithLines(scene: Scene): readonly Wall[] {
   const lines = scene.mapAside?.walls ?? [];
   if (lines.length === 0) return scene.walls;
   const cell = scene.map.grid.cellWidth;
-  if (lineWallsCache && lineWallsCache.walls === scene.walls && lineWallsCache.lines === lines && lineWallsCache.cell === cell) return lineWallsCache.out;
+  const hit = lineWallsCache.get(scene.walls);
+  if (hit && hit.lines === lines && hit.cell === cell) return hit.out;
   const out = [...scene.walls, ...lineSightWalls(lines, (l) => wallThickness(l, cell))];
-  lineWallsCache = { walls: scene.walls, lines, cell, out };
+  lineWallsCache.set(scene.walls, { lines, cell, out });
   return out;
 }
 

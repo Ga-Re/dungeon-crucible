@@ -59,7 +59,7 @@ describe('map files', () => {
   });
 });
 
-/** A map of version 19 with what the old tools cannot show and a second storey. */
+/** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
   kind: 'map', schemaVersion: 20, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [

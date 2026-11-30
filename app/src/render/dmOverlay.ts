@@ -125,6 +125,8 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   // Wall ends (Map Forge): joints and loose ends to grab; selected walls' ends as handles.
   if (o.editMode) {
     for (const w of scene.walls) {
+      // Sight lines worked out from a wall line (`<line id>~<n>`, DC-148) have no ends to grab.
+      if (w.id.includes('~')) continue;
       const sel = selWalls.has(w.id);
       for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]] as const) drawEnd(g, x, y, px, sel);
     }

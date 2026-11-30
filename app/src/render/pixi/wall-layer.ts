@@ -5,7 +5,7 @@
  * X junctions – they join without a seam. "Under" walls are drawn before the others. Walls without
  * a style (sight only) are not drawn here.
  */
-import { BlurFilter, Container, FillPattern, Graphics, ImageSource, Matrix, Texture } from "pixi.js";
+import { BlurFilter, Container, FillPattern, Graphics, ImageSource, Matrix, Rectangle, Sprite, Texture, type Renderer } from "pixi.js";
 import type { Polygon } from "../../core/poly/types";
 
 export type WallImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
@@ -18,7 +18,7 @@ export interface WallGroup {
   readonly image: WallImage | null;
   readonly color: string | null;
   readonly shadow: boolean;
-  /** The shadow's reach, in map px. */
+  /** The shadow's reach, in map px (the same at every zoom). */
   readonly shadowPx: number;
   readonly tilePx: number;
 }
@@ -31,11 +31,19 @@ export interface WallLayer {
 }
 
 const flat = (ring: readonly (readonly [number, number])[]) => ring.flatMap(([x, y]) => [x, y]);
+/** The shadow is made once at a lower resolution: it is blurred anyway. */
+const SHADOW_RESOLUTION = 0.5;
 
-export function createWallLayer(): WallLayer {
+interface Built {
+  readonly node: Container;
+  /** The baked shadow, freed with the node. */
+  readonly shadow: Texture | null;
+}
+
+export function createWallLayer(renderer: Renderer): WallLayer {
   const container = new Container();
   container.label = "walls";
-  const built = new Map<string, Container>();
+  const built = new Map<string, Built>();
   const textures = new Map<WallImage, Texture>();
 
   const textureOf = (image: WallImage): Texture => {
@@ -58,13 +66,26 @@ export function createWallLayer(): WallLayer {
     }
   };
 
-  const build = (group: WallGroup): Container => {
+  const build = (group: WallGroup): Built => {
     const node = new Container();
+    let shadow: Texture | null = null;
     if (group.shadow) {
+      // Blurred once, in map pixels (the same reach at every zoom), not on every frame.
       const shade = new Graphics();
       fillShape(shade, group.shape, () => shade.fill({ color: 0x000000, alpha: 0.55 }));
-      shade.filters = [new BlurFilter({ strength: group.shadowPx, quality: 3 })];
-      node.addChild(shade);
+      const b = shade.getLocalBounds();
+      const pad = Math.ceil(group.shadowPx * 2);
+      const blur = new BlurFilter({ strength: group.shadowPx * SHADOW_RESOLUTION, quality: 3, resolution: SHADOW_RESOLUTION });
+      shade.filters = [blur];
+      const holder = new Container();
+      holder.addChild(shade);
+      const frame = new Rectangle(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
+      shadow = renderer.generateTexture({ target: holder, frame, resolution: SHADOW_RESOLUTION, clearColor: [0, 0, 0, 0] });
+      holder.destroy({ children: true });
+      blur.destroy();
+      const sprite = new Sprite(shadow);
+      sprite.position.set(frame.x, frame.y);
+      node.addChild(sprite);
     }
     const g = new Graphics();
     if (group.image) {
@@ -79,27 +100,32 @@ export function createWallLayer(): WallLayer {
       fillShape(g, group.shape, () => g.fill({ color: group.color ?? 0x3a3530 }));
     }
     node.addChild(g);
-    return node;
+    return { node, shadow };
+  };
+
+  const drop = (b: Built) => {
+    container.removeChild(b.node);
+    b.node.destroy({ children: true });
+    b.shadow?.destroy(true);
   };
 
   return {
     container,
     set(groups) {
       const keep = new Set(groups.map((x) => x.key));
-      for (const [key, node] of built) {
+      for (const [key, b] of built) {
         if (!keep.has(key)) {
-          container.removeChild(node);
-          node.destroy({ children: true });
+          drop(b);
           built.delete(key);
         }
       }
       groups.forEach((group, index) => {
-        let node = built.get(group.key);
-        if (!node) {
-          node = build(group);
-          built.set(group.key, node);
+        let b = built.get(group.key);
+        if (!b) {
+          b = build(group);
+          built.set(group.key, b);
         }
-        container.addChildAt(node, Math.min(index, container.children.length));
+        container.addChildAt(b.node, Math.min(index, container.children.length));
       });
       const used = new Set(groups.map((x) => x.image));
       for (const [image, t] of textures) {
@@ -110,7 +136,7 @@ export function createWallLayer(): WallLayer {
       }
     },
     destroy() {
-      for (const node of built.values()) node.destroy({ children: true });
+      for (const b of built.values()) drop(b);
       built.clear();
       for (const t of textures.values()) t.destroy(true);
       textures.clear();

@@ -54,6 +54,23 @@ describe('the body', () => {
   });
 });
 
+describe('sharp corners (review)', () => {
+  it('an acute corner is bevelled: the body covers the line drawn all along, with no gaps', () => {
+    const acute = wall({ points: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 0, y: 30 }] });
+    const body = wallBody(acute, 20);
+    for (const p of [{ x: 100, y: -9 }, { x: 150, y: -9 }, { x: 180, y: 9 }, { x: 180, y: -9 }, { x: 50, y: 0 }]) expect(areaContains(body, p)).toBe(true);
+    // Along the second arm too (its middle and both edges; the arms overlap near the corner, so no fixed area).
+    for (const p of [{ x: 100, y: 15 }, { x: 101, y: 24 }, { x: 99, y: 6 }]) expect(areaContains(body, p)).toBe(true);
+  });
+
+  it('a hairpin keeps both arms whole', () => {
+    const pin = wall({ points: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 0, y: 4 }] });
+    const body = wallBody(pin, 10);
+    expect(areaContains(body, { x: 100, y: -4 })).toBe(true);
+    expect(areaContains(body, { x: 150, y: 3 })).toBe(true);
+  });
+});
+
 describe('sight', () => {
   it('the middle of the body blocks sight, one segment per section; switched off, nothing', () => {
     const w = wall({ align: 'left' });

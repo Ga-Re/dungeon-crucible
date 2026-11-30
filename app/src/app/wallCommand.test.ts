@@ -42,7 +42,7 @@ describe('drawing walls as lines (DC-148)', () => {
     expect(w).toMatchObject({ style: 'pack:Grundset/walls/brick.webp', thickness: 0.5 * state.scene.map.grid.cellWidth, align: 'left', color: '#806040', shadow: false, rounded: true, order: 'under', sight: 'block' });
     expect(w.points).toEqual([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }]);
     expect(/^wall-/.test(w.id)).toBe(true);
-    expect(state.wallCommand).toEqual({ points: [], continues: null });
+    expect(state.wallCommand).toEqual({ points: [], continues: null, kept: 0, reversed: false });
     expect(state.tool).toBe('wall');
     commitView();
     expect(state.mapDoc!.aside!.walls.some((x) => x.id === w.id)).toBe(true);
@@ -111,6 +111,38 @@ describe('drawing walls as lines (DC-148)', () => {
     expect(joined.thickness).toBe(a.thickness);
     expect(lines().some((w) => w.id === b.id)).toBe(false);
     expect(continueWallAt({ x: 9999, y: 9999 }, 5)).toBe(false);
+  });
+
+  it('continued from its start, a wall keeps its direction: left stays left, bends stay where they were; its own points are never taken back', () => {
+    setWorkspace('forge');
+    startWallCommand();
+    setWallOption({ align: 'left' });
+    addWallPoint({ x: 0, y: 6000 });
+    addWallPoint({ x: 100, y: 6000 });
+    bendLastWallSection(15);
+    addWallPoint({ x: 200, y: 6000 });
+    finishWallCommand();
+    const w = lines().at(-1)!;
+    expect(continueWallAt({ x: 0, y: 6000 }, 5)).toBe(true);
+    undoWallPoint();
+    expect(state.wallCommand!.points).toHaveLength(3);
+    addWallPoint({ x: -100, y: 6000 });
+    finishWallCommand();
+    const after = lines().find((x) => x.id === w.id)!;
+    expect(after.points.map((p) => p.x)).toEqual([-100, 0, 100, 200]);
+    expect(after.points[1]).toMatchObject({ bend: 15 });
+    expect(after.align).toBe('left');
+  });
+
+  it('a click near the first point closes the wall', () => {
+    setWorkspace('forge');
+    startWallCommand();
+    addWallPoint({ x: 0, y: 7000 }, 8);
+    addWallPoint({ x: 100, y: 7000 }, 8);
+    addWallPoint({ x: 100, y: 7100 }, 8);
+    addWallPoint({ x: 5, y: 7003 }, 8);
+    expect(lines().at(-1)!).toMatchObject({ closed: true });
+    expect(lines().at(-1)!.points).toHaveLength(3);
   });
 
   it('another tool takes the wall drawn so far; Escape drops it; the Orchestrator cannot draw', () => {

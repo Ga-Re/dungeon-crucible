@@ -9,9 +9,9 @@ import {
   biomeOfSlots, biomeSlots, copyTerrain, starterTerrainRef, fillTerrain, paintTerrain, TERRAIN_BIOMES, TERRAIN_SLOTS, TERRAIN_TILE_CELLS, usesUpperSlots,
   type TerrainBiome, type TerrainWeights,
 } from '../core/terrain';
-import type { TerrainImage, TerrainLook } from '../render/pixi/terrain-layer';
+import type { TerrainLook } from '../render/pixi/terrain-layer';
 import { checkpoint, emit, markDirty, shownTerrainKey, state } from './store';
-import { textureUrl } from './textureLibrary';
+import { textureImage } from './textureImages';
 import { nextTerrainRevision, terrainEntry, touchTerrain, type TerrainEntry } from './terrainState';
 
 /* ---------- slots ---------- */
@@ -180,28 +180,6 @@ export function shownTerrainReady(): boolean {
 
 /* ---------- drawing ---------- */
 
-const images = new Map<string, HTMLImageElement | 'loading' | 'failed'>();
-
-/** A slot's picture once loaded (loaded on first ask; the map view draws again then). */
-function imageOf(ref: string): TerrainImage | null {
-  const have = images.get(ref);
-  if (have instanceof HTMLImageElement) return have;
-  if (have) return null;
-  const entry = state.textures.entries.find((x) => x.ref === ref);
-  const url = entry ? textureUrl(entry) : null;
-  if (!url) return null;
-  images.set(ref, 'loading');
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    images.set(ref, img);
-    touchTerrain();
-  };
-  img.onerror = () => images.set(ref, 'failed');
-  img.src = url;
-  return null;
-}
-
 /** What the map view draws of the ground shown, or nothing. */
 export function shownTerrainLook(): TerrainLook | null {
   const e = shownEntry();
@@ -213,7 +191,7 @@ export function shownTerrainLook(): TerrainLook | null {
     height: m.heightPx,
     weights: e.weights,
     revision: e.revision,
-    textures: g.slots.map(imageOf),
+    textures: g.slots.map(textureImage),
     blend: g.blend,
     tilePx: TERRAIN_TILE_CELLS * m.grid.cellWidth,
   };

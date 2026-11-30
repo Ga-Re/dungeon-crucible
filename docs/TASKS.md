@@ -391,19 +391,95 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   `.data`-Ordner ohne Karte wird nie vermischt) – DM 2026-11-30. Offen: der TV zeigt den Untergrund erst mit dem Kartenbild beim Speichern (DC-152);
   Undo kopiert die Gewichte je Strich ganz und das Malen lädt beide Gewichte-Texturen je Bild neu hoch (bei sehr
   großen Karten speicher- und zeithungrig – später nur den geänderten Ausschnitt).
-- **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
-  Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
-- **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
-  T-/X-Kreuzungen, Punkte bearbeiten; jede Wand Sichtwand (abschaltbar).
-- **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
-  umdrehen, Startzustand.
+- ◐ **DC-147 Muster-Flächen** (E-102): wie Dungeondrafts Pattern Tool – Panel „Muster“ (Ribbon DESIGN): Rechteck,
+  Kreis, Freiform (Punkte klicken, Shift biegt die zuletzt gezogene Linie zur Maus, Klick auf den ersten Punkt oder
+  Enter schließt, Rücktaste nimmt den letzten Punkt zurück), Pinsel; Textur aus den Muster-Texturen der Bibliothek,
+  Drehung, Farbe (Tönung, zurücksetzbar), Deckkraft, Umrandung, weicher Rand; „Punkte bearbeiten“ (Ecken ziehen,
+  Klick auf eine Kante fügt eine hinzu, Entf löscht die Ecke unter dem Zeiger). Entscheidungen DM 2026-11-30:
+  **erst ohne Ebenen** (alle Muster in Zeichenreihenfolge, `drawLayer` 100), **Alt schneidet Löcher in alle Muster**,
+  die die Form berührt (auch mit dem Pinsel), **Pinselstriche verschmelzen** mit berührenden Mustern gleichen
+  Aussehens, **Punkte bearbeiten mit DC-147**. Jede Form, jeder Strich, jede Punktänderung ist ein Undo-Schritt; die
+  Muster stehen im gezeigten Stockwerk der Kartendatei. Darstellung über dem Untergrund, unter dem Raster – nur im
+  DM-Fenster (TV mit DC-152). Eine Kachel deckt 2 Felder. Nach dem ersten Test (DM 2026-11-30): der Pinsel malt
+  sofort sichtbar (das Muster wächst beim Malen, kein Pfad); in „Punkte bearbeiten“ wählt ein Klick einen Punkt
+  (Entf löscht nur ihn) oder ein Muster (Entf löscht es ganz), ein Klick auf eine Kante setzt einen Punkt, der sich
+  mit demselben Klick weiterziehen lässt; „Aussehen“ steht oben unter den Formen, die Texturen darunter. Offen:
+  erneute Prüfung durch den DM; Ebenen und Ebenen-Panel
+  später; Verschieben/Drehen/Löschen fertiger Muster mit dem Auswahlwerkzeug (DC-150); Dungeondrafts „reine Farbe“
+  als Muster.
+- ◐ **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
+  T-/X-Kreuzungen; jede Wand Sichtwand (abschaltbar). Entscheidungen DM 2026-11-30: neue Wände **immer mit Textur**
+  (wie Dungeondraft; „Nur Sicht“ als Stil wählbar); **Stärke im Panel**; **Lage links/mittig/rechts** vom gezeichneten
+  Strich als Feld `align` (Kartendatei **Version 20**; Karten der Version 19 werden nach E-103 nicht mehr gelesen);
+  Türen, Fenster, Geheimtüren und Klippen **sofort heraus** aus dem Wand-Werkzeug (Öffnungen mit DC-149, Klippen als
+  Pfad in Stufe 2); Punkte bearbeiten über das Auswahlwerkzeug (DC-150). Sichtwände entstehen für die Sicht aus allen
+  Wandlinien (auch gebogenen), nicht nur aus einfachen Strecken. Stand: das Wand-Werkzeug zeichnet Wandlinien wie
+  Dungeondraft (Punkte klicken, Shift biegt die letzte Strecke, auf dem ersten Punkt schließt sich die Wand, Enter/
+  Doppel-/Rechtsklick beendet, Rücktaste nimmt den letzten Punkt zurück, Strg an einem Ende setzt fort bzw. verbindet;
+  Punkte rasten an Wandenden und Rasterecken, ohne Einrasten auch auf Wände für T-/X-Kreuzungen, Alt frei); Panel mit
+  Stärke, Lage, Farbe, Reihenfolge, Schatten, runden Ecken, Sicht und den Wandstilen samt „Nur Sicht“; Wände gleichen
+  Aussehens werden als eine Fläche gezeichnet (nahtlose Ecken und Kreuzungen), „Nur Sicht“-Wände zeigt die Kartenschmiede
+  als Linie; jede Wand blockiert Sicht und Licht entlang ihrer Mitte (auch auf dem TV). Offen: Prüfung durch den DM;
+  Öffnungen in Wänden (DC-149); Bearbeiten über die Auswahl (DC-150); die Wände auf dem TV als Bild (DC-152).
+- ◐ **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
+  den Werkzeugen: ein ausgewähltes Element (Muster, Wand, Bereich …) zeigt seine Punkte – ziehen, Klick auf eine Kante
+  fügt einen hinzu, Entf löscht den gewählten Punkt bzw. das ganze Element; die Zeichenwerkzeuge zeichnen nur noch
+  („Punkte bearbeiten“ im Muster-Panel fällt dann weg). Stand: „Auswählen“ wählt in der Kartenschmiede auch Muster
+  und Wandlinien (Wände vor Assets, Muster unter Assets und über Bereichen); ein gewähltes zeigt seine Punkte – ziehen
+  (rastet am Raster, Alt frei), Klick auf eine Kante setzt einen Punkt und zieht ihn mit demselben Klick, Entf löscht
+  den gewählten Punkt bzw. das Ganze; ein Muster verschiebt sich durch Ziehen, eine Wand mit **Strg + Ziehen** (DM
+  2026-11-30: ein Druck auf eine gewählte Wand setzt einen Punkt), feldweise beim Einrasten; eine Biegung bleibt
+  erhalten, wenn ein Punkt in sie gesetzt wird; Esc wählt ab; jede Änderung ein Undo-Schritt; eine andere Auswahl,
+  ein Ebenen-/Szenenwechsel oder ein Undo, das das Element entfernt, hebt die Wahl auf; „Punkte bearbeiten“ ist aus dem
+  Muster-Panel heraus. Im Eigenschaften-Panel lassen sich Stil bzw. Textur und das Aussehen eines gewählten Musters
+  oder einer gewählten Wand tauschen (dieselben Optionen wie im Werkzeug; ein gezogener Regler ist ein Undo-Schritt)
+  und das Element löschen. **Bereiche** gehen über dieselbe Punktbearbeitung: ein Klick wählt sie (Eigenschaften zeigen
+  den Bereich), Punkte ziehen, Klick auf eine Kante setzt einen, Entf löscht Punkt bzw. Bereich, **Strg + Ziehen**
+  verschiebt ihn (ein Raum wird sonst leicht versehentlich verschoben). **Einfache Wände früherer Karten** ebenso als
+  Kette: ein Klick wählt die ganze Kette (Umschalt: einzelne Wände), ein Endpunkt zieht alle dort verbundenen Enden und
+  ist danach gewählt, ein Druck auf die gewählte Kette setzt dort einen Punkt (die Wand wird geteilt) und zieht ihn,
+  Entf löscht den gewählten Punkt (zwei Wände dort werden eine gerade, ein freies Ende nimmt seine Wand mit), Strg +
+  Ziehen verschiebt die Kette. Der Doppelklick auf der Karte fällt weg (Bereich bearbeiten bleibt in den
+  Eigenschaften und im Browser). Mehrfachauswahl, Drehen/Skalieren und Kopieren/Einfügen für Muster und Wandlinien
+  sind vorerst nicht nötig (DM 2026-11-30). Offen: Filter nach Art.
+- ◐ **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
+  umdrehen, Startzustand. Stand: Panel „Öffnungen“ (Ribbon DESIGN) wie Dungeondrafts Portale – Art, Aussehen (Bilder der
+  Bibliothek oder „Ohne Bild“; eine Art bringt ihr passendes mit), Breite, Umdrehen, „Startet offen“, frei stehend
+  (ziehen von Ende zu Ende); ein Klick auf eine Wandlinie setzt die Öffnung auf deren Mitte (Vorschau beim Überfahren).
+  Die Wand bekommt dort eine Lücke (Körper und Sicht), Tür/Fenster/Geheimtür füllen sie mit ihrer Sichtlinie (Tür zu:
+  blockiert), ein Loch lässt sie offen; das Bild sitzt in der Lücke. Türen schalten wie bisher im Spiel; der Zustand
+  steht in den Türen der Szene, sonst gilt der Startzustand der Karte. „Auswählen“ wählt eine Öffnung, schiebt sie
+  entlang ihrer Wand (auch auf eine andere), ändert Art/Aussehen/Breite/Umdrehen/Startzustand (Eigenschaften), löscht
+  sie; eine gelöschte Wand nimmt ihre Öffnungen mit (auch wenn sie über ihre Punkte verschwindet). Eine Wand, die am
+  Anfang weitergezeichnet oder an eine andere gehängt wird, behält bzw. übernimmt deren Öffnungen an ihrer Stelle; eine
+  Öffnung reicht nie um eine Ecke. Eine entdeckte Geheimzone öffnet auch die Geheimtüren dieses Werkzeugs. Öffnungen
+  bleiben beim Laden immer Öffnungen (nie flache Strecken). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
+  schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
   Stil tauschen, löschen, kopieren/einfügen.
 - **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels.
-- **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
-- ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): im Katalog unter „Neue Karte → Leere Karte“ eine Karte ohne
-  Kartenbild anlegen, wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
+- ◐ **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
+  Entscheidungen (DM 2026-11-30): Türen und Fenster zeichnet der TV live mit ihrem Zustand (nicht im Bild), eine
+  Geheimtür ist im Bild Wand und erscheint auf dem TV erst offen; große Karten bekommen weniger px je Feld (höchstens
+  64 Mio. Pixel, 16 383 px je Seite); gemalt wird nach jedem Speichern mit geänderter Bebauung; die App darf dafür
+  `<stockwerk>.render.webp` in den Datenordner der Karte schreiben, der TV bekommt nur das Bild seines Stockwerks.
+  Stand: das Bild entsteht (Untergrund, Muster, Wände mit Lücken, Geheimtüren als Wand) außerhalb des Bildschirms in
+  Kacheln, nach dem Speichern, nur bei Änderung; fehlt es beim Öffnen, wird es gemalt; Duplizieren, Export und Import
+  nehmen es mit. Der TV zeichnet es über dem Kartenbild oder -video (eine gebaute Karte bekommt ihre Größe aus dem
+  Frame, also auch Raster, Nebel und Licht); Tür- und Fensterbilder kommen live mit ihrem Zustand (offen um ihr
+  Scharnier geschwenkt, wie jetzt auch in der Ansicht des DM), eine Geheimtür erst offen; solange die Kartenänderungen
+  auf den DM warten (E-30), bleibt auf dem TV das Bild, das er mit der Karte bekam. Der Katalog zeigt als Vorschau
+  Kartenbild + gebautes Bild (eine gebaute Karte das gebaute allein); die Vorschau entsteht neu, wenn sich eines der
+  beiden ändert. Eine offene Geheimtür: der TV schneidet ihre Lücke aus dem Bild (DM 2026-11-30); bei einer gebauten
+  Karte ist sie vorerst schwarz (offen: dort den Untergrund zeigen). Offen: Prüfung durch den DM (TV am echten Fernseher, große Karten); Stockwerke wählen (DC-160).
+- ✓ **DC-164 Werkzeugleiste in der Karte** (DM 2026-11-30): eine kleine Leiste unten mittig über der Karte, wie die
+  Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
+  mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht
+  über dem Katalog). Ergänzt die HUD-Regel der UI-Richtlinie (sonst nichts Dauerhaftes über der Karte).
+- ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): ein Klick auf „Neue Karte“ im Katalog legt eine Karte ohne
+  Kartenbild an (der Pfeil daneben: „Kartendatei laden“, „Aus bestehender Karte“ – DM 2026-11-30), wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
   Biom für den Untergrund. Es entsteht `library/<name>.map.json` ohne `ground.media`, mit den vier Slots des Bioms;
   ohne Gewichte-Datei füllt der erste Slot den Boden (nichts geschrieben, bis gemalt wird). Der Katalog zeigt sie
   ohne „Kopie“, mit Untergrund-Symbol; sie öffnet sich nach dem Anlegen sofort (wie jede neue Karte aus „Neue Karte“:

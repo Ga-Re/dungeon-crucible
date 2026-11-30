@@ -11,7 +11,7 @@ import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, S
 import { hearingPoints, isSoundRef } from '../core/sound';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
-import type { InteriorTrigger } from '../core/sidecar';
+import type { InteriorTrigger, WallLine } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
@@ -24,6 +24,11 @@ import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
 import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
 import { asideIds, lockedAreas } from '../core/persistence';
+import { wallThickness } from '../core/wallLines';
+import { sightWithOpenings } from '../core/openings';
+import { withLineWalls, withOpenings } from '../core/storeys';
+import { flattenWall } from '../core/wallLines';
+import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
 import { addShape, areaContains, distanceToArea, moveVertex, normalizeShape, subtractShape, type AreaTool, type VertexRef } from '../core/areas';
@@ -49,7 +54,8 @@ import type { CampaignInfo, RootInfo } from '../platform/bridge';
 import type { RecentCampaign } from './recent';
 import type { LibraryMap, MapScenes } from './library';
 import type { MapFilter } from '../core/mapCatalog';
-import type { TextureLibrary } from './textureLibrary';
+import { textureUrl, type TextureLibrary } from './textureLibrary';
+import { pictureUrl, pictureVersion, saveMapPicture } from './mapPicture';
 import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
@@ -62,7 +68,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings';
 
 export interface LogEntry {
   at: number;
@@ -116,18 +122,37 @@ export interface AppState {
   /** "Calibrate grid" while it runs (Map Forge, E-7). */
   calibration: CalibrationCommand | null;
   /** "Draw walls" while it runs (Map Forge, DC-014). */
-  wallCommand: WallCommand | null;
+  wallCommand: WallDraft | null;
   /** The wall tool's options (E-102): kept while it is not in use; a new command draws with them. */
-  wallOptions: Pick<WallCommand, 'kind' | 'chain' | 'flip'>;
+  wallOptions: WallOptions;
   /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
   groundOptions: { slot: number; size: number; intensity: number };
+  /**
+   * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
+   * is not in use; `texture` null: the first pattern texture of the library.
+   */
+  patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
+  /**
+   * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
+   * the selection edits points): its points show and can be dragged, added and removed; it can be moved whole.
+   */
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone'; id: string } | null;
+  /**
+   * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
+   * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
+   */
+  openingOptions: { kind: 'door' | 'window' | 'secret-door' | 'hole'; look: string | null; width: number; flipped: boolean; open: boolean; freestanding: boolean };
+  /** Its point clicked last: Delete removes that point; none, Delete removes the whole element. A wall's points are ring 0 of part 0. */
+  shapePoint: { part: number; ring: number; index: number } | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
   /** "Einfügen" (E-96): how the clipboard goes in – turned, mirrored. */
   pasteCommand: PasteCommand | null;
-  /** Selected walls of the map (Map Forge): one, several (Shift) or a chain (double-click). */
+  /** Selected walls of the map (Map Forge): a chain (a click, DC-150) or single walls (Shift). */
   selectedWallIds: string[];
+  /** The point of the selected walls clicked last (DC-150): Delete removes it; none, Delete removes the walls. */
+  wallJoint: Point | null;
   log: LogEntry[];
   rolls: RollResult[];
   monitors: MonitorInfo[];
@@ -264,12 +289,17 @@ function initial(): AppState {
     calibration: null,
     wallCommand: null,
     areaOptions: { tool: 'rect' },
-    wallOptions: { kind: 'wall', chain: true, flip: false },
+    wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
+    patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
+    openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
+    shapeSelection: null,
+    shapePoint: null,
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
     selectedWallIds: [],
+    wallJoint: null,
     log: [],
     rolls: [],
     monitors: [],
@@ -429,7 +459,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', patterns: 'tool.patterns', openings: 'tool.openings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -459,6 +489,8 @@ function restore(snap: Snapshot): void {
   const walls = new Set(state.scene.walls.map((w) => w.id));
   state.selectedWallIds = state.selectedWallIds.filter((id) => walls.has(id));
   if (state.selectedAssetId && !editableAssets().some((a) => a.id === state.selectedAssetId)) state.selectedAssetId = null;
+  // A pattern or wall chosen that the step took away, or a point of it that is gone, is no longer chosen.
+  keepShapeSelectionValid();
   // Who is in which house as of this step (E-29): stepping back into a house is no new entering.
   interiorInside = charactersInHouses();
   recomputeVision();
@@ -866,11 +898,23 @@ function snapshotTvMap(): void {
 
 /** Counts the maps the TV took over: what is drawn from them is rebuilt then. */
 let tvMapVersion = 0;
+/** Whether `mapFile` is the TV's map and its changes wait for the DM (E-30): its storey picture waits too (DC-152). */
+export function tvMapWaits(mapFile: string): boolean {
+  return state.tvMapPending && tvMapFile() === mapFile;
+}
+
+/** The URL of a texture of the library (door and window pictures on the TV). */
+function textureRefUrl(ref: string): string | null {
+  const entry = state.textures.entries.find((e) => e.ref === ref);
+  return entry ? textureUrl(entry) : null;
+}
 
 /** "On the TV": the changes of the TV scene's map go there (E-30). */
 export function applyMapToTv(): void {
   if (!state.tvMapPending) return;
   snapshotTvMap();
+  // Its storey picture, held back meanwhile (DC-152), is painted now.
+  void saveMapPicture(state.mapFile);
   log('log.mapToTv');
   emit();
 }
@@ -1021,7 +1065,7 @@ export function setTool(tool: ToolId): void {
   // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
   if (tool !== 'wall' && state.wallCommand) {
-    commitWalls(state.wallCommand);
+    commitWallDraft();
     state.wallCommand = null;
   }
   if (tool !== 'selection') state.selectionCommand = null;
@@ -1120,6 +1164,18 @@ export function toggleDoor(id: string): void {
     emit();
     return;
   }
+  // A door kept aside (DC-149): its state in the scene, the map's start state until switched.
+  const opening = (state.scene.mapAside?.openings ?? []).find((o) => o.id === id);
+  if (opening) {
+    if (opening.kind !== 'door' && opening.kind !== 'secret-door') return;
+    checkpoint();
+    const open = !(state.scene.openingsOpen[id] ?? opening.open ?? false);
+    state.scene.openingsOpen = { ...state.scene.openingsOpen, [id]: open };
+    log(open ? 'log.doorOpened' : 'log.doorClosed');
+    recomputeVision();
+    emit();
+    return;
+  }
   const w = state.scene.walls.find((x) => x.id === id);
   if (!w || (w.kind !== 'door' && w.kind !== 'secret-door')) return;
   checkpoint();
@@ -1131,33 +1187,68 @@ export function toggleDoor(id: string): void {
 
 /* ---------- "Draw walls" command and editing walls (DC-014) ---------- */
 
-/** The running "draw walls" command: options and the walls drawn so far (not saved yet). */
-export interface WallCommand {
-  kind: WallKind;
-  /** Each click continues from the last point; off: two clicks per piece. */
-  chain: boolean;
-  /** Cliffs: saved the other way round, so the upper side is right of the drawing direction. */
-  flip: boolean;
-  /** Drawn pieces; they get their ids on OK. */
-  walls: Omit<Wall, 'id'>[];
-  /** Where the next piece starts, if one was begun. */
-  start: Point | null;
+/**
+ * The wall tool's options (E-102, DC-148), as Dungeondraft's: kept while the tool is not in use. `style`
+ * a wall texture, `'sight'` a sight line without a picture, null the first wall texture of the library
+ * (DM 2026-11-30: new walls always with a texture); `thickness` in cells; `align` where the wall lies
+ * to the line drawn.
+ */
+export interface WallOptions {
+  style: string | null;
+  thickness: number;
+  align: 'left' | 'center' | 'right';
+  color: string | null;
+  shadow: boolean;
+  rounded: boolean;
+  order: 'over' | 'under';
+  /** Blocks sight (E-102: every wall does unless switched off). */
+  sight: boolean;
 }
 
-/** Walls, windows and cliffs run on; doors are placed one by one. */
-function chainsByDefault(kind: WallKind): boolean {
-  return kind === 'wall' || kind === 'window' || kind === 'cliff';
+/**
+ * The wall being drawn: its points (`bend` bows the section after a point); with Ctrl, the wall it
+ * continues – its points come first (`kept` of them, never taken back), turned round if it was
+ * continued from its start (`reversed`: turned back when saved, so its left stays its left).
+ */
+export interface WallDraft {
+  points: WallLine['points'];
+  continues: string | null;
+  kept: number;
+  reversed: boolean;
 }
 
-function reversed<T extends Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>>(w: T): T {
-  return { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 };
+/** No pattern or wall drawn as a line is chosen any more (DC-150): another selection, layer or scene. */
+function dropShapeSelection(): void {
+  state.shapeSelection = null;
+  state.shapePoint = null;
+}
+
+/**
+ * After undo/redo: the pattern or wall chosen stays chosen if it is still there; its point does not
+ * (the step may have moved, added or removed points – the same number may now be another point).
+ */
+function keepShapeSelectionValid(): void {
+  const sel = state.shapeSelection;
+  state.shapePoint = null;
+  state.wallJoint = null;
+  if (!sel) return;
+  const aside = state.scene.mapAside;
+  const shown = aside?.storeys.find((x) => x.id === aside.storey);
+  const there =
+    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id)
+    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
+    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
+    : aside?.openings.some((x) => x.id === sel.id);
+  if (!there) dropShapeSelection();
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
 function clearWallEditing(): void {
   state.wallCommand = null;
   state.selectedWallIds = [];
+  state.wallJoint = null;
   state.selectedAssetId = null;
+  dropShapeSelection();
   state.calibration = null;
 }
 
@@ -1397,9 +1488,9 @@ export function pasteAt(p: Point): boolean {
   return true;
 }
 
-/** Starts "draw walls" in the Map Forge (one command at a time: another tool ends it). */
-function freshWallCommand(): WallCommand {
-  return { ...state.wallOptions, walls: [], start: null };
+/** Nothing drawn yet. */
+function freshWallCommand(): WallDraft {
+  return { points: [], continues: null, kept: 0, reversed: false };
 }
 
 /** The wall tool (E-102): ready to draw with its options. */
@@ -1408,86 +1499,192 @@ export function startWallCommand(): void {
   setTool('wall');
 }
 
-/**
- * Changes the wall tool's options; a new kind brings its own chain default unless `chain` is given.
- * Changing one while another tool is in use makes the wall tool active.
- */
-export function updateWallCommand(patch: Partial<Pick<WallCommand, 'kind' | 'chain' | 'flip'>>): void {
-  const o = state.wallOptions;
-  const chain = patch.chain ?? (patch.kind && patch.kind !== o.kind ? chainsByDefault(patch.kind) : o.chain);
-  state.wallOptions = { ...o, ...patch, chain };
+/** Changes the wall tool's options; changing one while another tool is in use makes the wall tool active. */
+export function setWallOption(patch: Partial<WallOptions>): void {
+  const o = { ...state.wallOptions, ...patch };
+  o.thickness = Math.max(1 / 16, Math.min(1, o.thickness));
+  state.wallOptions = o;
   if (state.tool !== 'wall') {
     startWallCommand();
     return;
   }
-  const c = state.wallCommand;
-  if (c) state.wallCommand = { ...c, ...state.wallOptions, start: chain ? c.start : null };
   emit();
 }
 
-/** A click on the map: starts a piece, or ends it there (and goes on from there in a chain). */
-export function addWallPoint(p: Point): void {
+/** The walls drawn as lines on the storey shown. */
+function shownLines(): readonly WallLine[] {
+  return state.scene.mapAside?.walls ?? [];
+}
+
+function setLines(lines: readonly WallLine[]): void {
+  state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, lines) };
+}
+
+/**
+ * A click on the map while drawing walls: the next point – on the first point again (within
+ * `closeTolerance` map px), the wall closes and is done.
+ */
+export function addWallPoint(p: Point, closeTolerance = 2): void {
   const c = state.wallCommand;
   if (!c) return;
-  if (!c.start) {
-    state.wallCommand = { ...c, start: p };
-  } else if (Math.hypot(c.start.x - p.x, c.start.y - p.y) >= 2) {
-    const piece: Omit<Wall, 'id'> = { kind: c.kind, x1: c.start.x, y1: c.start.y, x2: p.x, y2: p.y, ...(c.kind === 'door' || c.kind === 'secret-door' ? { open: false } : {}) };
-    state.wallCommand = { ...c, walls: [...c.walls, piece], start: c.chain ? p : null };
+  const first = c.points[0];
+  const last = c.points.at(-1);
+  if (last && Math.hypot(last.x - p.x, last.y - p.y) < 2) return;
+  if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
+    finishWallCommand(true);
+    return;
   }
+  state.wallCommand = { ...c, points: [...c.points, { x: p.x, y: p.y }] };
   emit();
 }
 
-/** Esc, double-click: the chain ends; the next click starts a new one. */
-export function endWallChain(): void {
+/** Shift while drawing (Dungeondraft): the section drawn last bows by `bend` (map px, + to the left). */
+export function bendLastWallSection(bend: number): void {
   const c = state.wallCommand;
-  if (!c?.start) return;
-  state.wallCommand = { ...c, start: null };
+  if (!c || c.points.length < 2) return;
+  const i = c.points.length - 2;
+  state.wallCommand = { ...c, points: c.points.map((q, k) => (k === i ? { ...q, bend } : q)) };
   emit();
 }
 
-/** Takes the last drawn piece back (its start is where drawing goes on). */
+/**
+ * Ctrl on a wall's end (Dungeondraft): drawing goes on from there – the new points are added to
+ * that wall, which keeps its look. False: no wall ends there.
+ */
+export function continueWallAt(p: Point, tolerance: number): boolean {
+  const c = state.wallCommand;
+  if (!c || c.points.length > 0) return false;
+  for (const w of shownLines()) {
+    if (w.closed) continue;
+    const a = w.points[0]!;
+    const b = w.points.at(-1)!;
+    if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
+      state.wallCommand = { points: [...w.points], continues: w.id, kept: w.points.length, reversed: false };
+      emit();
+      return true;
+    }
+    if (Math.hypot(a.x - p.x, a.y - p.y) <= tolerance) {
+      state.wallCommand = { points: reversedLine(w.points), continues: w.id, kept: w.points.length, reversed: true };
+      emit();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A line the other way round (bends move with their sections and turn side). */
+function reversedLine(points: WallLine['points']): WallLine['points'] {
+  const n = points.length;
+  return points.map((_, i) => {
+    const q = points[n - 1 - i]!;
+    const bend = points[n - 2 - i]?.bend;
+    return bend ? { x: q.x, y: q.y, bend: -bend } : { x: q.x, y: q.y };
+  });
+}
+
+/**
+ * Ctrl on another wall's end while drawing: that wall joins this one (Dungeondraft's merge) and
+ * the wall is done. False: no wall ends there.
+ */
+export function mergeWallAt(p: Point, tolerance: number): boolean {
+  const c = state.wallCommand;
+  if (!c || c.points.length === 0 || state.layer !== 'map') return false;
+  for (const w of shownLines()) {
+    if (w.closed || w.id === c.continues) continue;
+    const a = w.points[0]!;
+    const b = w.points.at(-1)!;
+    const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;
+    if (!tail) continue;
+    checkpoint('tool.drawWalls');
+    // Its openings come along onto the wall drawn (re-measured when it is saved).
+    // Where it starts on the wall drawn: after the section that joins the two.
+    const merged = { id: w.id, tailStart: lineLength(flattenWall({ points: [...c.points, tail[0]!] })), wallLength: lineLength(flattenWall(w)), tailReversed: tail !== w.points };
+    setLines(shownLines().filter((x) => x.id !== w.id));
+    state.wallCommand = { ...c, points: [...c.points, ...tail] };
+    commitWallDraft(false, false, merged);
+    state.wallCommand = freshWallCommand();
+    emit();
+    return true;
+  }
+  return false;
+}
+
+/** Backspace while drawing: the last point goes (Dungeondraft) – never one of the wall continued. */
 export function undoWallPoint(): void {
   const c = state.wallCommand;
-  if (!c) return;
-  const last = c.walls.at(-1);
-  if (!last) {
-    state.wallCommand = { ...c, start: null };
-  } else {
-    state.wallCommand = { ...c, walls: c.walls.slice(0, -1), start: c.chain ? { x: last.x1, y: last.y1 } : null };
-  }
+  if (!c || c.points.length <= c.kept) return;
+  const points = c.points.slice(0, -1);
+  // The section after the new last point is gone: so is its bend.
+  const last = points.at(-1);
+  if (last?.bend !== undefined) points[points.length - 1] = { x: last.x, y: last.y };
+  state.wallCommand = { ...c, points };
   emit();
 }
 
-/** OK: adds the drawn walls to the map under new random ids, as one undoable step; the tool stays for the next ones. */
-export function finishWallCommand(): boolean {
+/** Enter, double click, right click (Dungeondraft): the wall is done; the tool stays for the next one. */
+export function finishWallCommand(closed = false): boolean {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map') return false;
-  commitWalls(c);
+  commitWallDraft(true, closed);
   state.wallCommand = freshWallCommand();
   emit();
   return true;
 }
 
-/** The drawn pieces into the map, as one undoable step (nothing when none). */
-function commitWalls(c: WallCommand): void {
-  if (state.layer !== 'map') return;
-  if (c.walls.length > 0) {
-    checkpoint();
-    const ids: string[] = [];
-    for (const w of c.walls) {
-      const id = freshId('wall');
-      // Pieces are kept in click order while drawing; "flip" applies to the cliffs on OK.
-      state.scene.walls.push({ ...(c.flip && w.kind === 'cliff' ? reversed(w) : w), id });
-      ids.push(id);
-    }
-    state.selectedWallIds = ids;
-    log('log.wallsAdded', { n: ids.length });
-    recomputeVision();
+/**
+ * The wall drawn into the storey shown, as one undoable step (nothing with fewer than two points).
+ * The openings on it stay where they were on the wall: a wall continued from its start moves them
+ * on by what was added; a wall joined on (`merged`) brings its openings along.
+ */
+function commitWallDraft(step = true, closed = false, merged?: { id: string; tailStart: number; wallLength: number; tailReversed: boolean }): void {
+  const c = state.wallCommand;
+  if (!c || state.layer !== 'map' || c.points.length < 2) return;
+  if (step) checkpoint('tool.drawWalls');
+  const before = c.continues ? shownLines().find((w) => w.id === c.continues) : undefined;
+  const o = state.wallOptions;
+  const cell = state.scene.map.grid.cellWidth;
+  const firstTexture = state.textures.entries.find((e) => e.art === 'walls')?.ref ?? null;
+  const style = o.style === 'sight' ? null : (o.style ?? firstTexture);
+  // A wall continued keeps its look (Dungeondraft joins walls of one type) and its direction (its left stays its left).
+  const line: WallLine = before
+    ? { ...before, points: c.reversed ? reversedLine(c.points) : c.points, ...(closed ? { closed: true } : {}) }
+    : {
+        id: freshId('wall'),
+        style,
+        thickness: o.thickness * cell,
+        ...(o.align !== 'center' ? { align: o.align } : {}),
+        ...(o.color ? { color: o.color } : {}),
+        shadow: o.shadow,
+        rounded: o.rounded,
+        order: o.order,
+        sight: o.sight ? 'block' : 'none',
+        ...(closed ? { closed: true } : {}),
+        points: c.points,
+      };
+  setLines(before ? shownLines().map((w) => (w.id === before.id ? line : w)) : [...shownLines(), line]);
+  if (before || merged) {
+    // Positions along the line drawn (the openings' `at` follow its length closely).
+    const total = lineLength(flattenWall(line));
+    const added = before && c.reversed ? total - lineLength(flattenWall(before)) : 0;
+    const openings = (state.scene.mapAside?.openings ?? []).map((op) => {
+      if (before && op.wall === before.id && op.at !== undefined) return { ...op, at: op.at + added };
+      if (merged && op.wall === merged.id && op.at !== undefined) {
+        const inDraft = merged.tailStart + (merged.tailReversed ? merged.wallLength - op.at : op.at);
+        // Turned round with its wall: a door opens to the same side as before.
+        const turned = merged.tailReversed !== c.reversed;
+        const flipped = turned ? !op.flipped : !!op.flipped;
+        const { flipped: _f, ...rest } = op;
+        return { ...rest, wall: line.id, at: c.reversed ? total - inDraft : inDraft, ...(flipped ? { flipped: true } : {}) };
+      }
+      return op;
+    });
+    state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings) };
   }
+  log('log.wallsAdded', { n: 1 });
+  recomputeVision();
 }
 
-/** Cancel: the pieces drawn since the last OK go; the tool stays. */
+/** Escape: the wall being drawn goes; the tool stays. */
 export function cancelWallCommand(): void {
   if (!state.wallCommand) return;
   state.wallCommand = freshWallCommand();
@@ -1498,18 +1695,25 @@ export function cancelWallCommand(): void {
 export function selectWall(id: string | null, toggle = false): void {
   if (state.layer !== 'map') return;
   const sel = state.selectedWallIds;
+  if (id !== null) dropShapeSelection();
   if (id !== null) state.selectedAssetId = null;
   if (id !== null) state.selectedSoundId = null;
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
+  state.wallJoint = null;
   emit();
 }
 
-/** Selects every wall joined to `id` end to end (double-click). */
+/** Selects every wall joined to `id` end to end (a click with "Auswählen", DC-150). */
 export function selectWallChain(id: string): void {
   if (state.layer !== 'map') return;
+  dropShapeSelection();
+  state.selectedAssetId = null;
+  state.selectedSoundId = null;
+  state.selectedZoneId = null;
   state.selectedWallIds = chainOf(state.scene.walls, id);
+  state.wallJoint = null;
   emit();
 }
 
@@ -1524,6 +1728,8 @@ export function moveWallEnds(ends: readonly WallEnd[], to: Point, done: boolean)
   if (done) {
     const left = new Set(state.scene.walls.map((w) => w.id));
     state.selectedWallIds = state.selectedWallIds.filter((id) => left.has(id));
+    // The point dragged stays chosen where it is now (DC-150).
+    if (state.wallJoint) state.wallJoint = to;
   }
   markDirty();
   recomputeVision(done);
@@ -1544,6 +1750,10 @@ export function setWallKind(kind: WallKind): void {
   emit();
 }
 
+function reversed<T extends Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>>(w: T): T {
+  return { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1 };
+}
+
 /** Turns the selected cliffs round (one step): their upper and lower sides swap. */
 export function flipSelectedCliffs(): void {
   const sel = new Set(state.selectedWallIds);
@@ -1561,6 +1771,7 @@ export function deleteSelectedWalls(): void {
   checkpoint();
   state.scene.walls = removeWalls(state.scene.walls, sel);
   state.selectedWallIds = [];
+  state.wallJoint = null;
   log('log.wallsDeleted', { n: sel.size });
   recomputeVision();
   emit();
@@ -1806,7 +2017,26 @@ function applyInteriorTriggers(): void {
 export function sightWalls(scene: Scene): readonly Wall[] {
   const placed = allPlacements(scene);
   const inner = interiorWalls(placed, state.assetInfo, scene.map.grid, scene.interiorsOn, scene.assetDoorsOpen);
-  return wallsWithAssetDoors(scene.walls, placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner);
+  return wallsWithAssetDoors(sightWithLines(scene), placed, state.assetInfo, scene.map.grid, scene.assetDoorsOpen, inner);
+}
+
+/**
+ * The walls drawn as lines (E-102, DC-148) as sight segments, added to the plain ones – the same list
+ * while nothing changed (sight and light keep what they computed for a list), per list of plain
+ * walls: the DM's view and the TV's are computed in turn.
+ */
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+function sightWithLines(scene: Scene): readonly Wall[] {
+  const lines = scene.mapAside?.walls ?? [];
+  const openings = scene.mapAside?.openings ?? [];
+  if (lines.length === 0 && openings.length === 0) return scene.walls;
+  const cell = scene.map.grid.cellWidth;
+  const hit = lineWallsCache.get(scene.walls);
+  if (hit && hit.lines === lines && hit.openings === openings && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
+  // Openings (DC-149) leave gaps; a door is open as the scene has it, else as the map starts it.
+  const out = [...scene.walls, ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false)];
+  lineWallsCache.set(scene.walls, { lines, openings, open: scene.openingsOpen, cell, out });
+  return out;
 }
 
 /** The scene with the walls sight and light use (itself if nothing adds any). */
@@ -2029,6 +2259,7 @@ export function selectPlacedAsset(id: string | null): void {
   if (id && !editableAssets().some((a) => a.id === id)) return;
   state.selectedAssetId = id;
   if (id) {
+    dropShapeSelection();
     state.selectedSoundId = null;
     state.selectedWallIds = [];
     state.selectedZoneId = null;
@@ -2344,11 +2575,14 @@ export function discoverZone(id: string): void {
   if (!z) return;
   checkpoint();
   z.discovered = true;
+  const touches = (w: Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>) => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }].some((p) => distanceToArea(z.shape, p) <= 1);
   for (const w of state.scene.walls) {
-    if (w.kind !== 'secret-door') continue;
-    const touches = [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }].some((p) => distanceToArea(z.shape, p) <= 1);
-    if (touches) w.open = true;
+    if (w.kind === 'secret-door' && touches(w)) w.open = true;
   }
+  // Secret doors kept aside (DC-149): opened in the scene's state.
+  const asideDoors = new Set((state.scene.mapAside?.openings ?? []).filter((o) => o.kind === 'secret-door').map((o) => o.id));
+  const found = sightWalls(state.scene).filter((w) => asideDoors.has(w.id) && touches(w)).map((w) => w.id);
+  if (found.length) state.scene.openingsOpen = { ...state.scene.openingsOpen, ...Object.fromEntries(found.map((id) => [id, true])) };
   recomputeVision();
   for (const part of z.shape) state.scene.fog = revealIn(state.scene.fog, part, [], true);
   state.fogQuick = false;
@@ -2546,6 +2780,7 @@ export function toggleCondition(id: string, c: Condition): void {
 export function selectToken(id: string | null): void {
   state.selectedTokenId = id;
   if (id) state.selectedSoundId = null;
+  if (id) dropShapeSelection();
   emit();
 }
 
@@ -2596,6 +2831,7 @@ export function removeLight(id: string): void {
 export function selectLight(id: string | null): void {
   state.selectedLightId = id;
   if (id) state.selectedSoundId = null;
+  if (id) dropShapeSelection();
   emit();
 }
 
@@ -2697,6 +2933,7 @@ export function setSceneAmbientSound(v: { sound: string; volume: number } | 'non
 export function selectSound(id: string | null): void {
   state.selectedSoundId = id;
   if (id) {
+    dropShapeSelection();
     state.selectedTokenId = null;
     state.selectedLightId = null;
     state.selectedAssetId = null;
@@ -2891,8 +3128,10 @@ export function selectZone(id: string | null): void {
   state.selectedZoneId = id;
   // One kind of selection at a time in the Properties panel.
   if (id) {
+    dropShapeSelection();
     state.selectedSoundId = null;
     state.selectedWallIds = [];
+    state.wallJoint = null;
     state.selectedAssetId = null;
   }
   emit();
@@ -2976,11 +3215,13 @@ export function produceFrame(now: number): PlayerFrame {
   state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
   state.frameSeq++;
   // No scene on the TV: black, and nothing of any scene in the frame.
-  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {} };
+  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {}, mapFile: '' };
   // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.
   if (state.checkSquare) blank.scene.map = { ...blank.scene.map, widthPx: 1, heightPx: 1 };
   const tv = state.checkSquare ? blank : tvView() ?? blank;
   const activeTokenId = state.ws === 'play' && tv.scene === state.scene ? initiativeOrder()[tv.turn]?.id ?? null : null;
+  // The storey picture (DC-152): not painted while the TV's map waits for the DM (E-30).
+  const pictureKey = tv.mapFile ? terrainKey(tv.mapFile, tv.scene.mapAside?.storey ?? 'eg') : '';
   state.frame = buildPlayerFrame(tv.scene, {
     seq: state.frameSeq,
     now,
@@ -3000,12 +3241,16 @@ export function produceFrame(now: number): PlayerFrame {
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
+    pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
+    textureUrl: textureRefUrl,
   });
   return state.frame;
 }
 
 interface TvView {
   scene: Scene;
+  /** The map file the scene is on ('' for none). */
+  mapFile: string;
   visible: Polygon[];
   lights: LitSource[];
   turn: number;
@@ -3027,7 +3272,7 @@ function tvView(): TvView | null {
   const untabbed = state.scenePath === null && state.tabs.length === 0;
   if (!state.tvScenePath && !untabbed) return null;
   if (state.tvScenePath && state.tvScenePath !== state.scenePath) return backgroundView(state.tvScenePath);
-  const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns };
+  const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns, mapFile: state.mapFile };
   const pending = state.tvMapPending && tvMap;
   if (!state.mapDoc || (state.layer === 'scene' && !pending)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.
@@ -3063,7 +3308,7 @@ function backgroundView(scenePath: string): TvView | null {
     const extras = assetExtras(scene);
     const seen = withAssetDoors(scene);
     const vision = updateVision(seen, extras);
-    backgroundTv = { session: s, info: state.assetInfo, map, view: { scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), turn: s.turn, resource: s.mapResource, runs: s.effectRuns } };
+    backgroundTv = { session: s, info: state.assetInfo, map, view: { scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
   }
   // The TV's settings stay live; the centre is the scene's own.
   backgroundTv.view.scene.table = { ...state.scene.table, centerX: s.center.x, centerY: s.center.y };

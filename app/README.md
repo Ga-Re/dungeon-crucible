@@ -104,7 +104,8 @@ while the DM window is open. Budget: at most 1 % missed refreshes at 4K/60 Hz.
    ```
 
    Open the table window on the TV. `VITE_BENCH_QUALITY=off|medium|high` picks the fog look,
-   `VITE_BENCH_SECONDS` the measurement length.
+   `VITE_BENCH_SECONDS` the measurement length, `VITE_BENCH_PICTURE` the absolute path of a storey
+   picture (DC-152, e.g. `<root folder>/library/<map>.data/eg.render.webp`) drawn over the video.
 
 4. After about 40 s the verdict appears on the TV and in the terminal between
    `===== BENCH RESULTS` and `===== END`; it is also saved in `app/bench-results/`.

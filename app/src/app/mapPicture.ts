@@ -1,0 +1,232 @@
+/**
+ * The storey picture made on saving (E-102, DC-152): what is built on the storey shown – ground,
+ * patterns, walls – painted into `<map>.data/<storey>.render.webp`, so the TV can show it over the
+ * map's own picture or video. It is painted again only when what it shows changed (DM 2026-11-30:
+ * on every save with a change); a storey with nothing built gets none, unless it had one before
+ * (then it is painted empty, so an old one never shows what is gone). Doors and windows are not
+ * in it (the TV draws them live), and a secret door is wall there.
+ *
+ * What to paint is taken when the save asks for it (a tab closed meanwhile still gets its picture);
+ * the map the TV shows is not painted while its changes wait for the DM (E-30) – it is when they go
+ * to the TV. A picture that failed is painted again on the next save.
+ */
+import { pictureSize } from '../core/mapPicture';
+import type { Opening, Pattern, WallLine } from '../core/sidecar';
+import type { TerrainWeights } from '../core/terrain';
+import { assetUrlFor } from '../platform/asset-url';
+import { absolutePath, isDesktop, listFiles, listLibrary, writeMapData } from '../platform/bridge';
+import { mapDataDirOf, renderFileOf } from '../platform/map-data';
+import type { PictureInput } from '../render/pixi/map-picture';
+import type { TerrainLook } from '../render/pixi/terrain-layer';
+import { shapesOfPatterns, shownPatterns } from './patterns';
+import { emit, log, shownTerrainKey, state, tvMapWaits } from './store';
+import { shownGround, shownTerrainLook } from './terrain';
+import { terrainEntry } from './terrainState';
+import { loadTextureImage, textureImage } from './textureImages';
+import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
+
+/** Paints a picture: its WebP bytes. Set by the map view, which has the GPU; none set: no picture is made. */
+export type PicturePainter = (input: PictureInput) => Promise<Uint8Array>;
+
+let painter: PicturePainter | null = null;
+
+/** Sets the painter; the returned function takes it away again – only if it is still the one set. */
+export function setPicturePainter(next: PicturePainter): () => void {
+  painter = next;
+  return () => {
+    if (painter === next) painter = null;
+  };
+}
+
+/** What each storey's picture shows (by `mapFile#storey`), as written or found when the map opened. */
+const painted = new Map<string, string>();
+/** What is waiting to be painted, so one change is not painted twice. */
+const queued = new Map<string, string>();
+/** Pictures written in this session, counted: the TV loads a picture again when its number changes. */
+const versions = new Map<string, number>();
+/** How long a picture waits for its textures to load; still loading after that, it is painted next time. */
+const TEXTURE_WAIT_MS = 15_000;
+/** Pictures are painted one after another. */
+let queue: Promise<void> = Promise.resolve();
+
+/** How often the picture of `key` (`mapFile#storey`) was written in this session. */
+export function pictureVersion(key: string): number {
+  return versions.get(key) ?? 0;
+}
+
+/** Done when every picture asked for so far is painted (before a copy or an export takes the files). */
+export function pictureIdle(): Promise<void> {
+  return queue;
+}
+
+/** Whether each storey's picture is there, and its address: found once, then known from writing it. */
+const files = new Map<string, { exists: boolean; url: string | null } | 'looking'>();
+
+/** A campaign closed or another root folder: what is known of pictures is known no more. */
+export function forgetPictures(): void {
+  painted.clear();
+  queued.clear();
+  versions.clear();
+  files.clear();
+}
+
+function knowFile(key: string, exists: boolean): void {
+  const had = files.get(key);
+  if (had && had !== 'looking' && had.url) files.set(key, { exists, url: had.url });
+  else void findFile(key, exists);
+}
+
+async function findFile(key: string, exists?: boolean): Promise<void> {
+  files.set(key, 'looking');
+  const mapFile = key.slice(0, key.lastIndexOf('#'));
+  const rel = `${mapDataDirOf(mapFile) ?? `${mapFile}.data`}/${renderFileOf(key.slice(key.lastIndexOf('#') + 1))}`;
+  try {
+    const there = exists ?? (await listFiles(rel.slice(0, rel.lastIndexOf('/')))).includes(rel);
+    files.set(key, { exists: there, url: assetUrlFor(await absolutePath(rel)) });
+  } catch {
+    files.set(key, { exists: false, url: null });
+  }
+  emit();
+}
+
+/**
+ * The address of the picture of `key` for the TV (DC-152), as of version `version` (a new version
+ * is loaded again); null while not known yet or when the storey has none.
+ */
+export function pictureUrl(key: string, version: number): string | null {
+  if (!key.includes('#') || !isDesktop()) return null;
+  const f = files.get(key);
+  if (!f) void findFile(key);
+  if (!f || f === 'looking' || !f.exists || !f.url) return null;
+  return `${f.url}?v=${String(version)}`;
+}
+
+/** What the picture of the storey shown would show: changed, it is painted again. */
+function contentKey(): string {
+  const m = state.scene.map;
+  const g = shownGround();
+  const terrain = terrainEntry(shownTerrainKey());
+  return JSON.stringify([
+    m.widthPx, m.heightPx, m.grid.cellWidth, g.slots, g.blend, terrain?.revision ?? null,
+    shownPatterns(),
+    shownWallLines().filter((w) => w.style),
+    // Only the gaps: doors and windows are drawn live, a secret door is wall.
+    shownOpenings().filter((o) => o.wall !== undefined && o.kind !== 'secret-door').map((o) => [o.id, o.wall, o.at, o.width]),
+  ]);
+}
+
+const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) => x > 0);
+
+/** Whether anything is built on the storey shown. */
+function hasBuilt(): boolean {
+  const terrain = terrainEntry(shownTerrainKey());
+  return shownPatterns().length > 0 || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+}
+
+/**
+ * The storey shown has opened and its ground is read: `exists` says whether its picture is there.
+ * Missing while something is built, it is painted now; there but older than its map file (the app
+ * ended before it was painted, or the map was changed elsewhere), it is painted again.
+ */
+export function notePicture(key: string, exists: boolean): void {
+  if (key !== shownTerrainKey()) return;
+  knowFile(key, exists);
+  if (!exists) {
+    if (hasBuilt()) void saveMapPicture(state.mapFile);
+    return;
+  }
+  const content = contentKey();
+  painted.set(key, content);
+  void paintIfOld(key, content);
+}
+
+const STALE = 'old picture';
+
+async function paintIfOld(key: string, content: string): Promise<void> {
+  const mapFile = key.slice(0, key.lastIndexOf('#'));
+  const name = mapFile.slice('library/'.length);
+  const copy = name.endsWith('.map.json');
+  const entry = (await listLibrary()).find((e) => e.name === (copy ? name : name.slice(0, -'.dm.json'.length)));
+  const mapTime = copy ? entry?.mtimeMs : entry?.sidecarMtimeMs;
+  const picture = entry?.pictures?.[renderFileOf(key.slice(key.lastIndexOf('#') + 1))];
+  if (mapTime === undefined || !picture || picture.mtimeMs >= mapTime) return;
+  // Changed meanwhile: it is painted anyway. Else painted now – also empty, when nothing is built any more.
+  if (painted.get(key) !== content || key !== shownTerrainKey()) return;
+  painted.set(key, STALE);
+  await saveMapPicture(mapFile);
+}
+
+/** A picture to paint, as the storey was when it was asked for. */
+interface Job {
+  readonly mapFile: string;
+  readonly key: string;
+  readonly name: string;
+  readonly content: string;
+  readonly paint: PicturePainter;
+  readonly size: { width: number; height: number; scale: number };
+  /** The ground without its pictures (looked up once loaded), its weights copied. */
+  readonly terrain: Omit<TerrainLook, 'textures'> & { slots: readonly string[] };
+  readonly patterns: readonly Pattern[];
+  readonly lines: readonly WallLine[];
+  readonly openings: readonly Opening[];
+  readonly cell: number;
+}
+
+/** Paints the picture of the storey shown of `mapFile` if what it shows changed (after the map is saved). */
+export function saveMapPicture(mapFile: string): Promise<void> {
+  const job = jobNow(mapFile);
+  if (job) queue = queue.then(() => paint(job)).catch((e: unknown) => log('log.pictureFailed', { name: job.name, error: String(e) }));
+  return queue;
+}
+
+function jobNow(mapFile: string): Job | null {
+  const key = shownTerrainKey();
+  const look = shownTerrainLook();
+  // Only the map shown, once its ground is read (else the picture would lack it).
+  if (!painter || mapFile !== state.mapFile || !mapFile.endsWith('.json') || !look) return null;
+  // The TV's map with changes waiting for the DM (E-30): painted when they go to the TV.
+  if (tvMapWaits(mapFile)) return null;
+  const content = contentKey();
+  if (painted.get(key) === content || queued.get(key) === content || (!painted.has(key) && !hasBuilt())) return null;
+  queued.set(key, content);
+  const m = state.scene.map;
+  const { textures: _pictures, ...ground } = look;
+  return {
+    mapFile, key, content, name: m.name, paint: painter,
+    size: pictureSize(m.widthPx, m.heightPx, m.grid.cellWidth),
+    terrain: { ...ground, weights: { ...look.weights, a: look.weights.a.slice(), b: look.weights.b.slice() }, slots: [...shownGround().slots] },
+    patterns: shownPatterns(),
+    lines: shownWallLines(),
+    openings: shownOpenings(),
+    cell: m.grid.cellWidth,
+  };
+}
+
+async function paint(job: Job): Promise<void> {
+  try {
+    const refs = [...job.terrain.slots, ...job.patterns.map((p) => p.texture), ...job.lines.flatMap((w) => (w.style ? [w.style] : []))];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const loaded = await Promise.race([
+      Promise.all(refs.map(loadTextureImage)).then(() => true),
+      new Promise<boolean>((done) => (timer = setTimeout(() => done(false), TEXTURE_WAIT_MS))),
+    ]);
+    clearTimeout(timer);
+    // Painted without its textures it would look wrong until the next change: tried again then.
+    if (!loaded) throw new Error('textures still loading');
+    const { slots, ...ground } = job.terrain;
+    const input: PictureInput = {
+      ...job.size,
+      terrain: { ...ground, textures: slots.map(textureImage) },
+      patterns: shapesOfPatterns(job.patterns, job.cell),
+      walls: pictureWallGroups(job.lines, job.openings, job.cell),
+    };
+    const bytes = await job.paint(input);
+    await writeMapData(job.mapFile, renderFileOf(job.key.slice(job.key.lastIndexOf('#') + 1)), bytes);
+    versions.set(job.key, pictureVersion(job.key) + 1);
+    painted.set(job.key, job.content);
+    knowFile(job.key, true);
+  } finally {
+    queued.delete(job.key);
+    emit();
+  }
+}

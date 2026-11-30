@@ -63,7 +63,7 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
 /** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94). */
-export const MAP_VERSION = 19;
+export const MAP_VERSION = 20;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
 export const SCENE_VERSION = 16;
 
@@ -131,7 +131,7 @@ export const MapSidecarSchema = z.object({
  */
 export type MapSidecar = z.infer<typeof MapSidecarSchema> & { aside?: MapAside };
 
-/* ---------- The map file, version 19 (E-102, docs/KARTENEDITOR-DATEIEN.md) ---------- */
+/* ---------- The map file, version 20 (E-102, docs/KARTENEDITOR-DATEIEN.md; 20: a wall's `align`) ---------- */
 
 const pointSchema = z.object({ x: z.number(), y: z.number() });
 /** A point of a line; `bend` bows the segment to the next point (Shift while drawing). */
@@ -145,6 +145,8 @@ export const wallLineSchema = z.object({
   color: color.optional(),
   shadow: z.boolean().optional(),
   rounded: z.boolean().optional(),
+  /** Where the wall lies to the line drawn (E-102, DM 2026-11-30): left or right of it, or on it (none: on it). */
+  align: z.enum(['left', 'center', 'right']).optional(),
   order: z.enum(['over', 'under']).optional(),
   sight: z.enum(['block', 'none']).default('block'),
   closed: z.boolean().optional(),
@@ -189,6 +191,8 @@ export const patternSchema = z.object({
   outline: z.boolean().default(false),
   softEdge: z.number().min(0).default(0),
 });
+
+export type Pattern = z.infer<typeof patternSchema>;
 
 /** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
 export const groundSchema = z.object({

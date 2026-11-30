@@ -14,6 +14,9 @@ import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, write
 import { builtMap, duplicateMap, mapFileFor } from '../core/mapCopy';
 import { biomeSlots, type TerrainBiome } from '../core/terrain';
 import { copyMapData } from './terrainFiles';
+import { pictureIdle } from './mapPicture';
+import { mapDataDirOf, renderFileOf } from '../platform/map-data';
+import type { LibraryEntry } from '../platform/desktop-api';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
 
@@ -45,6 +48,8 @@ export interface LibraryMap {
   cellPx: number | null;
   feetPerCell: number | null;
   hasSidecar: boolean;
+  /** The picture of what is built on its first storey (DC-152), if there is one: for the thumbnail. */
+  picture: { rel: string; size: number; mtimeMs: number } | null;
   /** Used by a scene of the open campaign. */
   used: boolean;
 }
@@ -78,7 +83,7 @@ export async function refreshLibraryMaps(): Promise<void> {
         unreadableCopies++;
         continue;
       }
-      maps.push(catalogEntry(mapFile, side.resource, side, pic, true, scenes));
+      maps.push(catalogEntry(mapFile, side.resource, side, pic, true, scenes, null, e.pictures));
       continue;
     }
     if (!MAP_FILE.test(e.name)) continue;
@@ -94,7 +99,7 @@ export async function refreshLibraryMaps(): Promise<void> {
       if (r.ok) side = r.value;
       else if (r.reason === 'older') current = null;
     }
-    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes, current));
+    maps.push(catalogEntry(mapSidecarPath(resource), resource, side, e, false, scenes, current, e.pictures));
   }
   state.libraryMaps = maps.sort((a, b) => a.name.localeCompare(b.name));
   state.mapScenes = scenes;
@@ -108,8 +113,12 @@ let libraryNames = new Set<string>();
 /** Copies that could not be read: their pictures are unknown, so no picture goes to the trash meanwhile. */
 let unreadableCopies = 0;
 
-function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes, sidecarText: string | null = null): LibraryMap {
+function catalogEntry(mapFile: string, resource: string, side: MapSidecar | null, pic: { name: string; size: number; mtimeMs: number }, copy: boolean, scenes: MapScenes, sidecarText: string | null = null, pictures: LibraryEntry['pictures'] = {}): LibraryMap {
+  // The first storey's picture (the one the TV shows until storeys can be chosen, DC-160).
+  const name = renderFileOf(side?.aside?.storey ?? 'eg');
+  const stat = side ? pictures[name] : undefined;
   return {
+    picture: stat ? { rel: `${mapDataDirOf(mapFile) ?? `${mapFile}.data`}/${name}`, size: stat.size, mtimeMs: stat.mtimeMs } : null,
     mapFile,
     resource,
     copy,
@@ -342,7 +351,7 @@ async function freeMapFile(name: string): Promise<string> {
 }
 
 /**
- * "Neue Karte → Leere Karte" (E-102, DC-163): a map without a picture, `cols` × `rows` cells, its
+ * "Neue Karte" (E-102, DC-163): a map without a picture, `cols` × `rows` cells, its
  * ground filled with the biome's first texture. The new map is picked in the catalog.
  */
 export async function createBuiltMap(name: string, cols: number, rows: number, biome: TerrainBiome): Promise<string | null> {
@@ -366,6 +375,8 @@ export async function createBuiltMap(name: string, cols: number, rows: number, b
  */
 export async function duplicateLibraryMap(mapFile: string, name: string, withContent: boolean): Promise<string | null> {
   await saveCampaign();
+  // The storey picture as it is now (DC-152), before its files are copied.
+  await pictureIdle();
   // A picture loaded before maps got their file on loading: its file first (E-100).
   const entry = state.libraryMaps.find((m) => m.mapFile === mapFile);
   if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return null;

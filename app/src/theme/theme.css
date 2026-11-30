@@ -195,6 +195,10 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .btn.danger { color: var(--crit); border-color: rgba(226, 85, 76, 0.5); }
 .btn.sm { height: 22px; padding: 0 7px; font-size: 11px; }
 .btn .ic { width: 14px; height: 14px; }
+/* A split button: the action, and an arrow beside it with more of its kind. */
+.split-btn { display: inline-flex; gap: 1px; }
+.split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-btn > .btn + .btn { padding: 0 3px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 11px; }
 .chip.cond { background: rgba(167, 123, 243, 0.14); border-color: rgba(167, 123, 243, 0.45); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -576,3 +580,41 @@ fieldset.plain:disabled { opacity: 0.55; }
 .range-value output { font-family: var(--font-mono); font-size: 11px; color: var(--fg-dim); min-width: 52px; text-align: right; }
 .ground-panel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .ground-panel .chips .chip { cursor: pointer; color: var(--fg); }
+
+/* Panel "Muster" (E-102, DC-147): shapes as in Dungeondraft, the textures as tiles, the chosen one marked. */
+.pattern-panel .cmd-row { margin-bottom: 8px; }
+.pattern-panel > .btn.sm { margin-bottom: 6px; }
+.pattern-panel .btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.pattern-grid li { list-style: none; }
+.pattern-grid .picker-tile { width: 100%; padding: 0; text-align: left; color: var(--fg-dim); cursor: pointer; }
+.pattern-grid .picker-tile.on { border-color: var(--accent); color: var(--fg); }
+.pattern-panel .row { grid-template-columns: 80px 1fr; }
+.pattern-panel input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }
+
+/* The map's own toolbar (DC-164), as Fusion 360's navigation bar: small, bottom centre, over the map. */
+.map-toolbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 16px; background: var(--overlay); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.map-toolbar button { display: inline-flex; align-items: center; gap: 5px; height: 26px; border-radius: 13px; color: var(--fg-dim); font-size: 11.5px; }
+.map-toolbar button:hover { color: var(--fg); background: var(--panel-2); }
+.map-toolbar button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+.map-toolbar .ic { width: 15px; height: 15px; }
+.map-toolbar-switch { padding: 0 9px 0 7px; }
+.map-toolbar-switch .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+.map-toolbar-switch.on { color: var(--fg); }
+.map-toolbar-switch.on .dot { background: var(--accent); border-color: var(--accent); }
+.map-toolbar-icon { width: 30px; justify-content: center; }
+.map-toolbar-icon.on { color: var(--fg); background: var(--accent-soft); }
+.map-toolbar-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+
+/* The wall tool's panel (DC-148): like the pattern panel – look first, styles as tiles below. */
+.wall-panel .row { grid-template-columns: 80px 1fr; }
+.wall-panel .row > .label { font-size: 11.5px; color: var(--fg-dim); }
+.wall-panel input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }
+.wall-panel .cmd-line { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.wall-panel .cmd-line .hint { flex: 1; }
+
+/* The pattern or wall chosen, in the Properties panel (DC-150). */
+.shape-props .row { grid-template-columns: 80px 1fr; }
+.shape-props .row > .label { font-size: 11.5px; color: var(--fg-dim); }
+.shape-props select { min-width: 0; width: 100%; }
+.shape-props input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }
+.shape-props > .btn { margin-top: 6px; }

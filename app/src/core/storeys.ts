@@ -1,5 +1,5 @@
 /**
- * Storeys (E-102): between the files (map version 19, scene version 16) and the flat form the app
+ * Storeys (E-102): between the files (map version 20, scene version 16) and the flat form the app
  * works with – one storey shown, walls, doors, windows and cliffs as segments, its picture as
  * `resource`, its fog as `fog`. What the flat form cannot show (other storeys; walls with a style,
  * bends or more points; openings in a wall or with a picture; paths with a texture; patterns and
@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { MapAside, MapFile, MapSidecar, Opening, PathLine, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { MapAside, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 
 /** The storey a new map gets. */
 export const FIRST_STOREY = { id: 'eg', name: 'Erdgeschoss' } as const;
@@ -18,19 +18,13 @@ type Segment = MapSidecar['walls'][number];
 const noFog = () => ({ revealed: [], remembered: [] });
 
 /** Fields of a wall line the flat form has no place for. */
-const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'order', 'closed'] as const;
+const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'align', 'order', 'closed'] as const;
 
 /** A plain sight line of two points as a segment; anything more stays aside. */
 function segmentOfLine(w: WallLine): Segment | null {
   const [a, b] = w.points;
   if (w.points.length !== 2 || !a || !b || w.style !== null || w.sight !== 'block' || a.bend !== undefined || b.bend !== undefined || STYLE_FIELDS.some((k) => w[k] !== undefined)) return null;
   return { id: w.id, kind: 'wall', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
-}
-
-/** A free-standing door, secret door or window without a picture as a segment. */
-function segmentOfOpening(o: Opening): Segment | null {
-  if (o.kind === 'hole' || o.look !== null || !o.from || !o.to || o.wall !== undefined || o.at !== undefined || o.width !== undefined || o.flipped !== undefined) return null;
-  return { id: o.id, kind: o.kind, x1: o.from.x, y1: o.from.y, x2: o.to.x, y2: o.to.y, ...(o.open === undefined ? {} : { open: o.open }) };
 }
 
 /** A cliff of two points without a texture as a segment. */
@@ -68,13 +62,43 @@ export function groundOf(aside: MapAside | undefined): GroundPaint {
   return { slots: g?.slots ?? [], blend: g?.blend ?? 'organic' };
 }
 
-/** `aside` with the shown storey's painted ground replaced (none yet: the first storey, empty). */
-export function withGround(aside: MapAside | undefined, paint: GroundPaint): MapAside {
+/** `aside` with the shown storey changed by `change` (none yet: the first storey, empty). */
+function withShownStorey(aside: MapAside | undefined, change: (s: Storey) => Storey): MapAside {
   const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
   const shown = base.storeys.find((s) => s.id === base.storey) ?? { ...emptyStorey(), id: base.storey };
-  const next: Storey = { ...shown, ground: { ...shown.ground, slots: [...paint.slots], blend: paint.blend } };
+  const next = change(shown);
   const storeys = base.storeys.some((s) => s.id === base.storey) ? base.storeys.map((s) => (s.id === base.storey ? next : s)) : [...base.storeys, next];
   return { ...base, storeys };
+}
+
+/** `aside` with the shown storey's painted ground replaced (none yet: the first storey, empty). */
+export function withGround(aside: MapAside | undefined, paint: GroundPaint): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, ground: { ...s.ground, slots: [...paint.slots], blend: paint.blend } }));
+}
+
+/** No patterns: always the same list, so "unchanged" can be told by identity (the map view draws on change only). */
+const NO_PATTERNS: readonly Pattern[] = Object.freeze([]);
+
+/** `aside` with the walls drawn as lines on the storey shown replaced (DC-148; the plain sight lines stay in the flat form). */
+export function withLineWalls(aside: MapAside | undefined, walls: readonly WallLine[]): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  return { ...base, walls: [...walls] };
+}
+
+/** `aside` with the openings kept aside on the storey shown replaced (DC-149: on walls drawn as lines, or with a look). */
+export function withOpenings(aside: MapAside | undefined, openings: readonly Opening[]): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  return { ...base, openings: [...openings] };
+}
+
+/** The pattern areas of the storey shown (DC-147), in drawing order. */
+export function patternsOf(aside: MapAside | undefined): readonly Pattern[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.patterns ?? NO_PATTERNS;
+}
+
+/** `aside` with the shown storey's pattern areas replaced. */
+export function withPatterns(aside: MapAside | undefined, patterns: readonly Pattern[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, patterns: [...patterns] }));
 }
 
 /** A map file in the flat form, showing storey `storeyId` (none or unknown: the first). */
@@ -87,11 +111,9 @@ export function mapFromFile(file: MapFile, storeyId?: string): MapSidecar {
     if (s) walls.push(s);
     else aside.walls.push(w);
   }
-  for (const o of storey.openings) {
-    const s = segmentOfOpening(o);
-    if (s) walls.push(s);
-    else aside.openings.push(o);
-  }
+  // Openings always stay aside (DC-149): a flat segment has neither the map's start state nor
+  // the selection's editing, and a free one would turn into a plain line on the next load.
+  aside.openings.push(...storey.openings);
   for (const p of storey.paths) {
     const s = segmentOfPath(p);
     if (s) walls.push(s);

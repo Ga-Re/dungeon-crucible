@@ -41,6 +41,10 @@ export interface LibraryEntry {
   mtimeMs: number;
   /** Text of `<name>.dm.json`, if there is one. */
   sidecar: string | null;
+  /** When `<name>.dm.json` was last written, if there is one (DC-152: a storey picture older than it is painted again). */
+  sidecarMtimeMs?: number;
+  /** The storey pictures (DC-152) in the data folder of its map file, by file name, with size and time; none: none there. */
+  pictures?: Record<string, { size: number; mtimeMs: number }>;
 }
 
 /** A pack of textures and pictures (E-102): in `library/packs/` or a folder the DM added (`external`, read only). */
@@ -203,7 +207,7 @@ export interface DcApi {
   installStarterPack(files: { path: string; data: Uint8Array }[]): Promise<string[]>;
   /**
    * Writes a file of a map's data folder (E-102): `<map file without .json>.data/<name>` for a map
-   * file directly in the library; names `<storey>.weights.png` and `<storey>.weights2.png` only.
+   * file directly in the library; names `<storey>.weights.png`, `<storey>.weights2.png` and `<storey>.render.webp` only.
    */
   writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void>;
   /** Thumbnail cache on this device (app data folder): by key, PNG/WebP only. */

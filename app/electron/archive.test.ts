@@ -25,6 +25,9 @@ describe('planExtraction', () => {
   it('takes a map file\'s painted ground (fixed names only) from its data folder', () => {
     const p = planExtraction([f('campaign/campaign.dm.json'), f('library/turm.map.data/eg.weights.png'), f('library/hall.png.dm.data/og.weights2.png'), f('library/turm.map.data/notes.txt'), f('library/.x.data/eg.weights.png'), f('library/a/b.data/eg.weights.png')]);
     expect([...p.mapData.values()]).toEqual([{ map: 'turm.map.json', file: 'eg.weights.png' }, { map: 'hall.png.dm.json', file: 'og.weights2.png' }]);
+    // The storey picture (DC-152) goes along; another name for it does not.
+    const pics = planExtraction([f('campaign/campaign.dm.json'), f('library/turm.map.data/eg.render.webp'), f('library/turm.map.data/eg.render.png')]);
+    expect([...pics.mapData.values()]).toEqual([{ map: 'turm.map.json', file: 'eg.render.webp' }]);
     // Larger than any weights file may be: left out.
     expect(planExtraction([f('campaign/campaign.dm.json'), f('library/turm.map.data/eg.weights.png', 200 * 1024 ** 2)]).mapData.size).toBe(0);
   });

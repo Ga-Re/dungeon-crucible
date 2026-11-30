@@ -8,7 +8,8 @@ import { decodePng, encodePng, type RgbaImage, type Zlib } from '../core/png';
 import { emptyTerrain, terrainSize, usesUpperSlots, weightsFileNames, type TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
 import { absolutePath, isDesktop, listFiles, writeMapData } from '../platform/bridge';
-import { mapDataDirOf, WEIGHTS_FILE } from '../platform/map-data';
+import { isMapDataFile, mapDataDirOf, renderFileOf } from '../platform/map-data';
+import { notePicture } from './mapPicture';
 import { emit, log, shownTerrainKey, state } from './store';
 import {
   isTerrainDirty, isTerrainUnreadable, markTerrainUnreadable, nextTerrainRevision, setTerrainEntry, terrainEntriesOf, terrainEntry,
@@ -40,12 +41,12 @@ async function readWeightsFile(rel: string): Promise<RgbaImage> {
   return decodePng(await readDataFile(rel), inflate);
 }
 
-/** The weights files of map file `from` copied for map file `to` (a duplicate with everything, E-102). */
+/** The data files (weights, pictures) of map file `from` copied for map file `to` (a duplicate with everything, E-102). */
 export async function copyMapData(from: string, to: string): Promise<void> {
   const dir = dataDir(from);
   for (const rel of await listFiles(dir)) {
     const name = rel.slice(dir.length + 1);
-    if (WEIGHTS_FILE.test(name)) await writeMapData(to, name, await readDataFile(rel));
+    if (isMapDataFile(name)) await writeMapData(to, name, await readDataFile(rel));
   }
 }
 
@@ -87,6 +88,8 @@ export async function loadShownTerrain(): Promise<void> {
     const revision = nextTerrainRevision();
     // As read: nothing to write until painted.
     setTerrainEntry(key, { weights, revision, saved: { weights, revision }, upperFile: has(names.b) });
+    // Its picture for the TV (DC-152): missing, it is painted now.
+    notePicture(key, has(renderFileOf(storey)));
   } catch (e) {
     markTerrainUnreadable(key);
     log('log.terrainUnreadable', { file: `${dir}/${names.a}`, error: String(e) });

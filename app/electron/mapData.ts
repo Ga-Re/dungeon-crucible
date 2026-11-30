@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAP_DATA_MAX_BYTES, mapDataDirOf, WEIGHTS_FILE } from '../src/platform/map-data';
+import { isMapDataFile, MAP_DATA_MAX_BYTES, mapDataDirOf } from '../src/platform/map-data';
 import { isInside, safeJoin, SIDECAR_SUFFIX, writeAtomic } from './files';
 
 export { MAP_DATA_MAX_BYTES };
@@ -27,7 +27,7 @@ export function trashPaths(rel: string, withSidecar: boolean): string[] {
 /** The data file's path relative to the root; anything else is an error. */
 export function mapDataRel(mapFile: string, name: string): string {
   if (!MAP_FILE.test(mapFile) || mapFile.split('/')[1]!.startsWith('.')) throw new Error(`Not a map file: ${mapFile}`);
-  if (!WEIGHTS_FILE.test(name)) throw new Error(`Not a map data name: ${name}`);
+  if (!isMapDataFile(name)) throw new Error(`Not a map data name: ${name}`);
   return `${mapFile.slice(0, -'.json'.length)}.data/${name}`;
 }
 

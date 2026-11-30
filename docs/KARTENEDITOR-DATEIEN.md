@@ -9,7 +9,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 <Wurzelordner>/
   library/
     testkarte.png                     Bild einer Bildkarte (unverändert)
-    testkarte.png.dm.json             Kartendatei, ab jetzt Version 19 (Stockwerke)
+    testkarte.png.dm.json             Kartendatei, Version 20 (Stockwerke; 20: Lage einer Wand)
     testkarte.png.dm.data/            neu: Dateien der Karte, die nicht ins JSON gehören
       eg.weights.png                    Untergrund-Gewichte von Stockwerk „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
@@ -27,7 +27,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
 
-## 2. Kartendatei, Version 19
+## 2. Kartendatei, Version 20
 
 Was für die ganze Karte gilt, bleibt oben: Name, Typ, Untertyp, Biom, Tags, Nebel-Art, Umgebungslicht, Übergang,
 Kartenklang, **Größe und Raster** (alle Stockwerke teilen Fläche und Raster, wie die Levels in Dungeondraft). Alles,
@@ -52,7 +52,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
       ],
       "walls": [
         { "id": "w-…", "style": "builtin:textures/walls/dungeon-stone", "thickness": 16, "shadow": true,
-          "rounded": false, "order": "over", "sight": "block", "closed": true,
+          "rounded": false, "align": "center", "order": "over", "sight": "block", "closed": true,
           "points": [{ "x": 350, "y": 150 }, { "x": 650, "y": 150, "bend": 0 }, { "x": 650, "y": 400 }] }
       ],
       "openings": [
@@ -72,12 +72,17 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   0–255 (nicht vormultipliert), 8 Texel je Feld, über die ganze Karte gestreckt (DC-146). Eine Gewichte-Datei, die
   sich nicht lesen lässt, wird nie überschrieben. Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export
   nehmen den `.data`-Ordner mit (im Archiv `library/<karte>.data/<stockwerk>.weights(2).png`).
-- **walls:** Linienzüge statt einzelner Strecken; `bend` biegt das Segment bis zum nächsten Punkt (Shift beim
-  Zeichnen); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
-  `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar).
+- **walls:** Linienzüge statt einzelner Strecken; `bend` an einem Punkt biegt die Strecke **ab diesem Punkt** bis zum
+  nächsten (Shift beim Zeichnen): so viele Pixel weicht ihre Mitte von der Geraden ab, **positiv nach links** in
+  Zeichenrichtung (y nach unten); `thickness` in Pixeln (fehlt sie: ein Viertel Feld); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);
+  `sight: "block" | "none"` (E-102: jede Wand ist Sichtwand, abschaltbar); `align: "left" | "center" | "right"` sagt,
+  wo die Wand zum gezeichneten Strich liegt (fehlt es: mittig; Version 20, DM 2026-11-30).
 - **openings:** `kind` = `door | window | secret-door | hole`, `look` = Aussehen (getrennt wählbar). In einer Wand:
-  `wall` + `at` (Abstand vom Wandanfang in px) + `width`; frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne
-  Rundung; Mitte, Drehung und Breite leiten sich daraus ab).
+  `wall` + `at` + `width` (fehlt sie: ein Feld). `at` ist die **Mitte** der Öffnung, gemessen in px entlang der
+  Wandmitte (der Sichtlinie, also nach `align` versetzt) vom ersten Punkt der Wand an. Die Öffnung bleibt auf dem geraden
+  Stück, auf dem `at` liegt: nahe einer Ecke (Knick über 30°) oder einem Ende rückt sie nach innen, ist das Stück kürzer
+  als sie, wird sie so breit wie das Stück. Frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne Rundung;
+  Mitte, Drehung und Breite leiten sich daraus ab).
 - **paths:** auch Klippen (`kind: "cliff"`). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
   als weitere Listen dazu (optional, die Version bleibt dann 19).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
@@ -162,13 +167,25 @@ gehen über den Namen) – das Protokoll sagt jeweils, warum.
 ## 5. Kartenbild beim Speichern
 
 - Je Stockwerk entsteht `<stockwerk>.render.webp` mit **140 px je Feld**: alles Gebaute (Untergrund-Slots, Muster,
-  Wände, Öffnungen, Pfade …), **durchsichtig, wo nichts gebaut ist**.
+  Wände, Pfade …), **durchsichtig, wo nichts gebaut ist**. Große Karten bekommen weniger px je Feld: das Bild hat
+  höchstens 64 Mio. Pixel und 16 383 px je Seite (Grenze von WebP; DM 2026-11-30) – bis etwa 57 × 57 Felder bleibt es
+  bei 140.
+- **Türen und Fenster** sind nicht im Bild, nur ihre Lücke in der Wand: der TV zeichnet sie selbst mit ihrem Zustand
+  (eine offene Tür sieht offen aus). Eine **Geheimtür ist im Bild Wand**; der TV zeigt sie erst, wenn sie offen ist,
+  und schneidet dann ihre Lücke aus dem Bild (DM 2026-11-30) – über einem Kartenbild oder -video sieht man dort den
+  Untergrund, bei einer gebauten Karte bleibt die Lücke vorerst schwarz. Ein Loch bleibt eine Lücke.
+- Gemalt wird **nach jedem Speichern, bei dem sich Gebautes geändert hat** (DM 2026-11-30), außerhalb des
+  Bildschirms und in Kacheln, damit die Karte nicht hängt.
 - Der TV zeichnet `ground.media` (Bild oder **Video** – Videokarten bleiben bewegt) und darüber das Render-Bild; Nebel,
   Licht, Figuren, Assets und Dächer zeichnet er wie heute selbst darüber (Assets bleiben live, weil Szenen sie
   verstecken oder hinzufügen).
-- Ein Stockwerk ohne Gebautes hat kein Render-Bild; der Katalog nimmt Untergrund + Render-Bild als Vorschau.
-- Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt oder veraltet es (z. B. von Hand gelöscht), entsteht es beim
-  nächsten Öffnen neu.
+- Ein Stockwerk ohne Gebautes hat kein Render-Bild; wird alles Gebaute entfernt, wird es leer gemalt (ein altes Bild
+  zeigt nie, was nicht mehr da ist). Der Katalog nimmt Untergrund + Render-Bild als Vorschau.
+- Das Render-Bild lässt sich jederzeit neu erzeugen; fehlt oder veraltet es (z. B. von Hand gelöscht, oder die App
+  wurde beendet, bevor es gemalt war – es ist dann älter als die Kartendatei), entsteht es beim nächsten Öffnen neu.
+  Ging das Malen schief, wird es beim nächsten Speichern erneut versucht.
+- Wartet die Karte des TV auf „Auf den TV“ (E-30), wird ihr Bild erst dann gemalt – der TV sieht vorher nichts davon.
+- Duplizieren mit allem, Export und Import nehmen es mit, wie die Gewichte.
 
 ## 6. Ältere Dateien (E-103)
 
@@ -189,14 +206,18 @@ Testkarte gezeigt und mit E-103 wieder entfernt.)
 
 ## 8. Wie die App damit arbeitet (DC-143)
 
-Die App liest eine Karte in eine **flache Form** – das gezeigte Stockwerk, Wände, Türen, Fenster und Klippen als
+Die App liest eine Karte in eine **flache Form** – das gezeigte Stockwerk, einfache Wände und Klippen als
 Strecken, sein Bild als Kartenbild – und schreibt sie beim Speichern zurück (`app/src/core/storeys.ts`). Eine Szene
 zeigt immer das Stockwerk, das ihre Karte zeigt (bis DC-160 das erste). Was die
 heutigen Werkzeuge noch nicht bearbeiten können (weitere Stockwerke, Wände mit Stil, Kurven oder mehr Punkten,
-Öffnungen in einer Wand oder mit Aussehen, Pfade mit Textur, Muster, Untergrund-Slots), liegt solange **beiseite**
+Öffnungen, Pfade mit Textur, Muster, Untergrund-Slots), liegt solange **beiseite**
 und geht unverändert in die Datei zurück. Mit jedem neuen Werkzeug wird mehr davon bearbeitbar. Bekannte Grenze bis
 dahin: Beiseitegelegtes wird beim ersten Speichern hinter die bearbeitbaren Elemente seiner Liste gestellt (die
 Reihenfolge innerhalb einer Liste kann sich einmal ändern, der Inhalt nicht).
+
+**Öffnungen liegen immer beiseite** (DC-149): auch eine frei stehende Tür ohne Bild wird keine Strecke, denn eine
+Strecke hätte weder den Startzustand der Karte (`open`) noch die Bearbeitung über „Auswählen“. Ihr Zustand im Spiel
+steht in den Türen der Szene (`doors`, nach Id); fehlt er, gilt `open` der Karte.
 
 ## 9. Entschieden beim Freigeben (DM, 2026-11-30)
 

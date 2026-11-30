@@ -297,3 +297,18 @@ describe('start state and play state', () => {
 });
 
 
+
+describe('openings kept aside (DC-149)', () => {
+  it('a door\'s state in a scene goes into the scene\'s doors and comes back as it was', () => {
+    const scene = createSampleScene();
+    const map = mapSidecarFromScene(scene, 'library/x.png', 'map');
+    const opening = { id: 'opening-a', kind: 'door' as const, look: null, wall: 'w-line', at: 50, width: 70 };
+    const withAside = { ...map, aside: { storey: 'eg', storeys: [], walls: [{ id: 'w-line', style: null, sight: 'block' as const, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] }], openings: [opening], paths: [] } };
+    const inScene = sceneFromDocuments(withAside, null, null);
+    expect(inScene.openingsOpen).toEqual({});
+    inScene.openingsOpen = { 'opening-a': true };
+    const ov = sceneOverrideFromScene(inScene, 'S', 'library/x.png.dm.json', { round: 1, turn: 0 }, withAside);
+    expect(ov.doors['opening-a']).toBe(true);
+    expect(sceneFromDocuments(withAside, ov, null).openingsOpen).toEqual({ 'opening-a': true });
+  });
+});

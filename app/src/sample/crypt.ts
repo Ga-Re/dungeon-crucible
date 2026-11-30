@@ -122,6 +122,7 @@ export function createSampleScene(): Scene {
     ownAssets: [],
     assetLightsOn: {},
     assetDoorsOpen: {},
+    openingsOpen: {},
     interiorsOn: {},
     effectsOn: {},
     tokens,

@@ -6,6 +6,7 @@ import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
 import type { InteriorTrigger } from '../core/sidecar';
 import { useI18n } from '../i18n/i18n';
+import { ShapeProperties } from './ShapeProperties';
 import type { MessageKey } from '../i18n/en';
 import { TableView, type FrameSource } from '../table/TableView';
 import { BIOMES } from '../render/pixi/fog-living';
@@ -244,6 +245,8 @@ function MapProperties() {
   const zone = state.scene.zones.find((z) => z.id === selZone);
   const selWalls = useStore((s) => s.selectedWallIds);
   const placedAsset = useStore((s) => s.selectedAssetId);
+  // A pattern, wall drawn as a line or opening chosen with "Auswählen" (DC-150); an area chosen shows as the area below.
+  const shapeChosen = useStore((s) => s.layer === 'map' && !!s.shapeSelection && s.shapeSelection.kind !== 'zone');
   const editable = useStore((s) => s.layer === 'map');
   const allWalls = useStore((s) => s.scene.walls);
   const walls = allWalls.filter((w) => selWalls.includes(w.id));
@@ -276,7 +279,9 @@ function MapProperties() {
       )}
       {selSound && <SoundProperties id={selSound} />}
       <div className="sec">{t('props.selection')}</div>
-      {placedAsset ? (
+      {shapeChosen ? (
+        <ShapeProperties />
+      ) : placedAsset ? (
         <PlacedAssetProperties id={placedAsset} />
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />

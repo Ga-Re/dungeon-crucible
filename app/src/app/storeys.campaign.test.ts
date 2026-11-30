@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab, readDoc, saveCampaign, switchScene, writeDoc } from './campaign';
-import { MapFileSchema, MapSidecarSchema } from '../core/sidecar';
+import { MAP_VERSION, MapFileSchema, MapSidecarSchema } from '../core/sidecar';
 import { mapFromFile } from '../core/storeys';
-import { addLight, setWorkspace, state } from './store';
+import { addLight, setWorkspace, sightWalls, state } from './store';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
@@ -13,7 +13,7 @@ const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 19, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 20, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -53,12 +53,13 @@ describe('editing a map with storeys', () => {
   it('the Map Forge shows the first storey; a light added is saved there, the rest of the file stays', async () => {
     await newCampaign('C', false);
     await openMapTab(MAP);
-    // The flat view: the plain sight line and the door, not the styled wall.
-    expect(state.scene.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall'], ['o1', 'door']]);
+    // The flat view: the plain sight line, not the styled wall; the door stays an opening (DC-149) and still blocks sight.
+    expect(state.scene.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall']]);
+    expect(sightWalls(state.scene).find((w) => w.id === 'o1')).toMatchObject({ kind: 'door', open: false });
     addLight({ x: 350, y: 350 });
     await saveCampaign(true);
     const saved = JSON.parse(files.get(MAP)!);
-    expect(saved.schemaVersion).toBe(19);
+    expect(saved.schemaVersion).toBe(MAP_VERSION);
     const [eg, og] = saved.storeys;
     expect(eg.lights).toHaveLength(1);
     expect(eg.walls.map((w: { id: string }) => w.id)).toEqual(['w1', 'w2']);
@@ -100,7 +101,7 @@ describe('a file of an earlier development version (E-103)', () => {
     expect(await readDoc(OLD, 'map', MapSidecarSchema, { quiet: true })).toBeNull();
     await writeDoc(OLD, MapSidecarSchema, { ...mapFromFile(MapFileSchema.parse(mapFile)), name: 'Neu' });
     expect(trashed).toEqual([OLD]);
-    expect(JSON.parse(files.get(OLD)!)).toMatchObject({ schemaVersion: 19, name: 'Neu' });
+    expect(JSON.parse(files.get(OLD)!)).toMatchObject({ schemaVersion: MAP_VERSION, name: 'Neu' });
     // Only once: a later save just writes.
     await writeDoc(OLD, MapSidecarSchema, { ...mapFromFile(MapFileSchema.parse(mapFile)), name: 'Neuer' });
     expect(trashed).toEqual([OLD]);

@@ -18,7 +18,9 @@ describe('the data folder of a map', () => {
   it('next to the map file, with fixed names only', () => {
     expect(mapDataRel('library/hall.png.dm.json', 'eg.weights.png')).toBe('library/hall.png.dm.data/eg.weights.png');
     expect(mapDataRel('library/tower.map.json', 'og-1.weights2.png')).toBe('library/tower.map.data/og-1.weights2.png');
-    for (const name of ['../x.weights.png', 'eg.render.png', 'EG.weights.png', 'eg.weights.png/x', 'eg.txt', '.weights.png']) {
+    // The storey's picture made on saving (DC-152).
+    expect(mapDataRel('library/tower.map.json', 'eg.render.webp')).toBe('library/tower.map.data/eg.render.webp');
+    for (const name of ['../x.weights.png', 'eg.render.png', 'eg.render2.webp', '../eg.render.webp', 'EG.weights.png', 'eg.weights.png/x', 'eg.txt', '.weights.png', '.render.webp']) {
       expect(() => mapDataRel('library/hall.png.dm.json', name)).toThrow();
     }
     for (const map of ['campaigns/a/scene.json', 'library/sub/hall.json', 'library/../hall.json', '/library/hall.json', 'library/hall.png', 'library/.hidden.json']) {

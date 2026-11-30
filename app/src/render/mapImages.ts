@@ -30,6 +30,20 @@ export function loadMapImage(url: string): Promise<HTMLImageElement | HTMLCanvas
   return p;
 }
 
+/**
+ * Loads a picture without keeping it (DC-152: a storey picture may be large and is replaced by newer
+ * ones; the renderer owns its texture once set).
+ */
+export function loadImageOnce(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Picture could not be loaded: ${url}`));
+    img.src = url;
+  });
+}
+
 /** A muted, looping video element for a video map (ADR-0010: a `<video>` under the canvas). */
 export function createMapVideo(url: string): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {

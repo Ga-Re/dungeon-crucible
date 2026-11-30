@@ -19,7 +19,7 @@ import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { SIDECAR_SUFFIX } from './files';
-import { MAP_DATA_MAX_BYTES, mapDataDirOf, WEIGHTS_FILE } from '../src/platform/map-data';
+import { isMapDataFile, MAP_DATA_MAX_BYTES, mapDataDirOf } from '../src/platform/map-data';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
 export const CAMPAIGN_FILE_NAME = 'campaign.dm.json';
@@ -91,7 +91,7 @@ export function planExtraction(entries: readonly ArchiveEntryInfo[]): Extraction
       else if (/^library\/[^/]+$/.test(f.rel)) library.set(f.name, f.rel.slice('library/'.length));
       else {
         const m = /^library\/([^/]+)\.data\/([^/]+)$/.exec(f.rel);
-        if (m && !m[1]!.startsWith('.') && WEIGHTS_FILE.test(m[2]!) && f.size <= MAP_DATA_MAX_BYTES) mapData.set(f.name, { map: `${m[1]!}.json`, file: m[2]! });
+        if (m && !m[1]!.startsWith('.') && isMapDataFile(m[2]!) && f.size <= MAP_DATA_MAX_BYTES) mapData.set(f.name, { map: `${m[1]!}.json`, file: m[2]! });
       }
     }
     return { campaign, library, mapData, totalBytes };
@@ -370,12 +370,12 @@ export async function filesUnder(dir: string, base = dir): Promise<string[]> {
   return out.sort();
 }
 
-/** The weights files in a map's data folder: regular files of the fixed names; none for a link or nothing there. */
+/** The data files in a map's data folder: regular files of the fixed names; none for a link or nothing there. */
 async function mapDataFiles(dir: string): Promise<string[]> {
   try {
     if (!(await fs.promises.lstat(dir)).isDirectory()) return [];
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    return entries.filter((d) => d.isFile() && WEIGHTS_FILE.test(d.name)).map((d) => d.name).sort();
+    return entries.filter((d) => d.isFile() && isMapDataFile(d.name)).map((d) => d.name).sort();
   } catch {
     return [];
   }

@@ -17,6 +17,9 @@ export interface OverlayView {
   y: number;
 }
 
+/** The map's accent for drafts drawn over it (as `--accent` in the dark theme; the canvas has no CSS). */
+export const MAP_ACCENT = '#e2a03c';
+
 export interface OverlayState {
   editMode: boolean;
   selectedTokenId: string | null;
@@ -44,7 +47,9 @@ export interface OverlayState {
   calibBox: { box: GridBox; cells: number } | null;
   draftTemplate: TemplateLike | null;
   /** "Create area": the shape so far, the part being drawn and a polygon or lasso path (DC-013). */
-  areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null } | null;
+  areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null } | null;
+  /** A wall drawn as a line, chosen with "Auswählen" (DC-150): its line, its points to drag, the point chosen. */
+  lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null } | null;
   /** Outline of a fog tool's shape while drawing. */
   fogDraft: { polygon: Polygon | null; path: Point[]; mode: 'reveal' | 'hide' } | null;
   /** "Auswahl" and "Einfügen" (E-96): the area selected, the copy's ghost at the pointer, an area being drawn. */
@@ -121,7 +126,11 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   }
   // Wall ends (Map Forge): joints and loose ends to grab; selected walls' ends as handles.
   if (o.editMode) {
+    // Sight lines worked out from a wall line (`<line id>~<n>`, DC-148) and openings kept aside
+    // (DC-149: moved through the selection) have no ends to grab.
+    const asideOpenings = new Set((scene.mapAside?.openings ?? []).map((x) => x.id));
     for (const w of scene.walls) {
+      if (w.id.includes('~') || asideOpenings.has(w.id)) continue;
       const sel = selWalls.has(w.id);
       for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]] as const) drawEnd(g, x, y, px, sel);
     }
@@ -281,6 +290,14 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
           g.fillRect(x - h, y - h, 2 * h, 2 * h);
           g.strokeRect(x - h, y - h, 2 * h, 2 * h);
         }
+    // The corner chosen (pattern points, DC-147): larger, ringed – Delete removes it.
+    if (a.corner) {
+      g.save();
+      g.strokeStyle = 'rgba(255,255,255,.95)';
+      g.lineWidth = 2 * px;
+      g.strokeRect(a.corner.x - 2 * h, a.corner.y - 2 * h, 4 * h, 4 * h);
+      g.restore();
+    }
     g.lineWidth = 2 * px;
     // The part being drawn: dashed, red when it cuts out.
     g.setLineDash([8 * px, 5 * px]);
@@ -290,6 +307,32 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
       g.beginPath();
       a.path.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
       g.stroke();
+    }
+    g.restore();
+  }
+
+  if (o.lineEdit) {
+    const l = o.lineEdit;
+    g.save();
+    g.strokeStyle = MAP_ACCENT;
+    g.lineWidth = 2 * px;
+    g.setLineDash([8 * px, 5 * px]);
+    g.beginPath();
+    l.line.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+    g.stroke();
+    g.setLineDash([]);
+    const h = 4 * px;
+    g.fillStyle = MAP_ACCENT;
+    g.strokeStyle = 'rgba(0,0,0,.6)';
+    g.lineWidth = px;
+    for (const q of l.points) {
+      g.fillRect(q.x - h, q.y - h, 2 * h, 2 * h);
+      g.strokeRect(q.x - h, q.y - h, 2 * h, 2 * h);
+    }
+    if (l.corner) {
+      g.strokeStyle = 'rgba(255,255,255,.95)';
+      g.lineWidth = 2 * px;
+      g.strokeRect(l.corner.x - 2 * h, l.corner.y - 2 * h, 4 * h, 4 * h);
     }
     g.restore();
   }
@@ -321,7 +364,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   if (o.measure) {
     const { a, b, ft } = o.measure;
     g.save();
-    g.strokeStyle = '#e2a03c';
+    g.strokeStyle = MAP_ACCENT;
     g.lineWidth = 3 * px;
     g.setLineDash([10 * px, 6 * px]);
     g.beginPath();
@@ -572,7 +615,7 @@ function drawSpeaker(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
 function drawChangedMark(g: CanvasRenderingContext2D, x: number, y: number, px: number): void {
   const r = 5 * px;
   g.save();
-  g.fillStyle = '#e2a03c';
+  g.fillStyle = MAP_ACCENT;
   g.strokeStyle = 'rgba(0,0,0,.75)';
   g.lineWidth = 1.5 * px;
   g.beginPath();

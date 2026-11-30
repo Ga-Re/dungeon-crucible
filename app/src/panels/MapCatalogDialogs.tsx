@@ -22,7 +22,7 @@ function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void): voi
 }
 
 /**
- * "Neue Karte → Leere Karte" (DC-163), as Dungeondraft's new map: a name, the size in cells and the
+ * "Neue Karte" (DC-163), as Dungeondraft's new map: a name, the size in cells and the
  * biome whose first texture fills the ground; the map is built with the tools, no picture needed.
  * Made, it opens.
  */

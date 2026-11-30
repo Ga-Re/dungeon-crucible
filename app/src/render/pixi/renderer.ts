@@ -30,6 +30,9 @@ import { disposeFog } from "./fog-dispose";
 import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
+import { createPatternLayer, type PatternShape } from "./pattern-layer";
+import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
+import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
   DURATION_SHARES,
@@ -95,6 +98,8 @@ export interface FogOptions {
 
 export type { LivingFog } from "./fog-living";
 export type { TerrainLook } from "./terrain-layer";
+export type { PatternShape } from "./pattern-layer";
+export type { OpeningPicture, WallGroup } from "./wall-layer";
 export { LIVING_EDGE_MAX, LIVING_HALO_CELLS } from "./fog-living";
 
 export interface RendererOptions {
@@ -226,6 +231,18 @@ export interface Renderer {
   /** Replaces the map image (`null` removes it). The renderer owns the texture from now on. */
   setMap(image: MapImage | null): void;
   /**
+   * The map's size when it has no picture or video (a map built with the tools, DC-163): grid, fog
+   * and light need one. A picture or video, when there, gives the size.
+   */
+  setMapSize(size: Size | null): void;
+  /**
+   * The picture of what is built on the storey (DC-152; the TV): drawn over the map picture or video,
+   * scaled to the map. `null` removes it. The renderer owns its texture from now on.
+   */
+  setPicture(image: MapImage | null): void;
+  /** Gaps cut out of the storey picture (map px; DC-152: open secret doors, which it shows as wall). */
+  setPictureCuts(cuts: readonly Polygon[]): void;
+  /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
    * playing, removing). It stays hidden until a frame was drawn with the fog known, and on
@@ -256,6 +273,15 @@ export interface Renderer {
    * The DM's view only – the TV gets it through the map's render picture (DC-152). `null` removes it.
    */
   setTerrain(terrain: TerrainLook | null): void;
+  /**
+   * Dungeon Crucible (E-102, DC-147): pattern areas over the ground, under the grid, in the order
+   * given. The DM's view only, like the ground. An empty list removes them.
+   */
+  setPatterns(patterns: readonly PatternShape[]): void;
+  /** Dungeon Crucible (E-102, DC-148): walls drawn as lines, over the patterns, under the grid. DM view only. */
+  setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
+  /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
+  paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
@@ -319,6 +345,12 @@ export async function createRenderer(
   // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
   const terrainLayer = createTerrainLayer();
   world.addChild(terrainLayer.container);
+  // Pattern areas (DC-147): over the ground, below the grid.
+  const patternLayer = createPatternLayer(app.renderer);
+  world.addChild(patternLayer.container);
+  // Walls drawn as lines (DC-148): over the patterns, below the grid.
+  const wallLayer = createWallLayer(app.renderer);
+  world.addChild(wallLayer.container);
   // Grid lines (T-106b): above the map (which goes in at index 0), below the fog (added last).
   const gridLayer = new Graphics();
   world.addChild(gridLayer);
@@ -675,6 +707,34 @@ export async function createRenderer(
     readonly options: FogOptions;
   } | null = null;
   let mapSize: Size | null = null;
+  // The size without picture or video (`setMapSize`), and the built storey's picture over the map.
+  let fallbackSize: Size | null = null;
+  let picture: { node: Container; width: number; height: number } | null = null;
+  let pictureCuts: readonly Polygon[] = [];
+  let pictureCutsKey = "[]";
+  let cutMask: Graphics | null = null;
+  const dropCuts = () => {
+    if (!cutMask) return;
+    if (picture) picture.node.mask = null;
+    world.removeChild(cutMask);
+    cutMask.destroy();
+    cutMask = null;
+  };
+  // The cuts as an inverse mask of the picture, in map pixels (the picture's parent's space).
+  const applyCuts = () => {
+    dropCuts();
+    if (!picture || pictureCuts.length === 0) return;
+    const g = new Graphics();
+    for (const p of pictureCuts) g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill(0xffffff);
+    world.addChild(g);
+    picture.node.setMask({ mask: g, inverse: true });
+    cutMask = g;
+  };
+  const placePicture = () => {
+    if (!picture) return;
+    picture.node.visible = mapSize !== null;
+    if (mapSize) picture.node.scale.set(mapSize.width / picture.width, mapSize.height / picture.height);
+  };
   // What the current fog was built from: an equal request (the player view gets the whole
   // scene with every message, also for a rotation) keeps it instead of rebuilding.
   let fogBuiltFrom: string | null = null;
@@ -1076,7 +1136,8 @@ export async function createRenderer(
         world.addChildAt(map, 0);
         mapImageSize = { width: image.width, height: image.height };
       }
-      mapSize = mapImageSize ? mapImageSize : video ? videoSize : null;
+      mapSize = mapImageSize ? mapImageSize : video ? videoSize : fallbackSize;
+      placePicture();
       // A new map never fades: its fog is there at once, also if the map's size and fog are
       // the same as before (a running fade must not freeze half-way).
       dropFade();
@@ -1086,6 +1147,47 @@ export async function createRenderer(
       drawMemory();
       drawLighting();
       drawGrid();
+      requestDraw();
+    },
+    setMapSize(size) {
+      const same = size && fallbackSize ? size.width === fallbackSize.width && size.height === fallbackSize.height : size === fallbackSize;
+      if (same) return;
+      fallbackSize = size;
+      if (mapImageSize || video) return;
+      mapSize = fallbackSize;
+      placePicture();
+      dropFade();
+      shownFog = null;
+      fogBuiltFrom = null;
+      if (fogInput) applyFog();
+      drawMemory();
+      drawLighting();
+      drawGrid();
+      requestDraw();
+    },
+    setPicture(image) {
+      dropCuts();
+      if (picture) {
+        world.removeChild(picture.node);
+        picture.node.destroy({ children: true, texture: true, textureSource: true });
+        picture = null;
+      }
+      if (image) {
+        const node = mapSprites(image, maxTextureSize);
+        // Over the map (index 0 when there is one), under the painted ground and all else.
+        world.addChildAt(node, world.getChildIndex(terrainLayer.container));
+        picture = { node, width: image.width, height: image.height };
+        placePicture();
+        applyCuts();
+      }
+      requestDraw();
+    },
+    setPictureCuts(cuts) {
+      const key = JSON.stringify(cuts);
+      if (key === pictureCutsKey) return;
+      pictureCutsKey = key;
+      pictureCuts = cuts;
+      applyCuts();
       requestDraw();
     },
     setVideo(next) {
@@ -1110,7 +1212,8 @@ export async function createRenderer(
         next.style.transformOrigin = "0 0";
         next.style.visibility = "hidden";
         mapSize = videoSize;
-      } else mapSize = mapImageSize;
+      } else mapSize = mapImageSize ?? fallbackSize;
+      placePicture();
       dropFade();
       shownFog = null;
       fogBuiltFrom = null;
@@ -1141,6 +1244,17 @@ export async function createRenderer(
     setTerrain(terrain) {
       terrainLayer.set(terrain);
       requestDraw();
+    },
+    setPatterns(patterns) {
+      patternLayer.set(patterns);
+      requestDraw();
+    },
+    setWalls(groups, openings) {
+      wallLayer.set(groups, openings);
+      requestDraw();
+    },
+    paintPicture(input) {
+      return paintMapPicture(app.renderer, input);
     },
     setAssets(next) {
       drawAssets(next);
@@ -1219,6 +1333,10 @@ export async function createRenderer(
       lightInput = null;
       drawLighting();
       glowTexture?.destroy(true);
+      world.removeChild(wallLayer.container);
+      wallLayer.destroy();
+      world.removeChild(patternLayer.container);
+      patternLayer.destroy();
       world.removeChild(terrainLayer.container);
       terrainLayer.destroy();
       world.removeChild(gridLayer);

@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { groundOf, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -27,12 +27,12 @@ const map19 = {
 };
 
 describe('map files', () => {
-  it('the flat form shows the storey: its picture, walls, doors, secret doors, windows and cliffs as segments with their ids', () => {
+  it('the flat form shows the storey: its picture, plain walls and cliffs as segments with their ids; openings always aside (DC-149)', () => {
     const r = readMapFile(JSON.stringify(map19));
     if (!r.ok) throw new Error(r.errors.join());
     expect(r.value).toMatchObject({ name: 'testkarte', resource: 'library/testkarte.png', isVideo: false, subtype: 'Schwertküste' });
-    expect(r.value.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall'], ['d1', 'door'], ['s1', 'secret-door'], ['f1', 'window'], ['c1', 'cliff']]);
-    expect(r.value.walls[1]).toMatchObject({ x1: 560, y1: 140, x2: 560, y2: 210 });
+    expect(r.value.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall'], ['c1', 'cliff']]);
+    expect(r.value.aside!.openings.map((o) => o.id)).toEqual(['d1', 's1', 'f1']);
     expect(r.value.lights).toEqual(map19.storeys[0]!.lights);
   });
 
@@ -59,9 +59,9 @@ describe('map files', () => {
   });
 });
 
-/** A map of version 19 with what the old tools cannot show and a second storey. */
+/** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 19, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 20, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -86,10 +86,9 @@ const built: MapFile = MapFileSchema.parse({
 describe('a map with storeys', () => {
   it('shows the old tools only what they can edit; the rest goes back unchanged', () => {
     const flat = mapFromFile(built);
-    expect(flat.walls.map((w) => w.id)).toEqual(['w1', 'o1']);
-    expect(flat.walls[1]).toMatchObject({ kind: 'door', x1: 10, x2: 50, open: true });
+    expect(flat.walls.map((w) => w.id)).toEqual(['w1']);
     expect(flat.resource).toBe('');
-    expect(flat.aside).toMatchObject({ storey: 'eg', walls: [{ id: 'w2' }], openings: [{ id: 'o2' }, { id: 'o3' }], paths: [{ id: 'p1' }] });
+    expect(flat.aside).toMatchObject({ storey: 'eg', walls: [{ id: 'w2' }], openings: [{ id: 'o1', open: true }, { id: 'o2' }, { id: 'o3' }], paths: [{ id: 'p1' }] });
     expect(mapToFile(flat)).toEqual(built);
   });
 
@@ -136,6 +135,19 @@ describe('the painted ground of the storey shown (DC-146)', () => {
     const file = mapToFile({ ...plain, aside: withGround(undefined, { slots: ['a', 'b'], blend: 'organic' }) });
     expect(file.storeys.map((s) => [s.id, s.ground.slots])).toEqual([['eg', ['a', 'b']]]);
     expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/testkarte.png', isVideo: false });
+  });
+});
+
+describe('the pattern areas of the storey shown (DC-147)', () => {
+  it('replaced on the storey shown only; the other storey keeps its own', () => {
+    const flat = mapFromFile(built, 'og');
+    const p = { id: 'pn', texture: 't', drawLayer: 100, shape: [{ outer: [[0, 0], [9, 0], [9, 9]] as [number, number][], holes: [] }], rotation: 0, opacity: 1, outline: false, softEdge: 0 };
+    const aside = withPatterns(flat.aside, [p]);
+    expect(patternsOf(aside)).toEqual([p]);
+    const file = mapToFile({ ...flat, aside });
+    expect(file.storeys.find((s) => s.id === 'og')!.patterns).toEqual([p]);
+    expect(file.storeys.find((s) => s.id === 'eg')!.patterns).toEqual(built.storeys.find((s) => s.id === 'eg')!.patterns);
+    expect(patternsOf(undefined)).toEqual([]);
   });
 });
 
@@ -192,7 +204,7 @@ describe('the scene follows the storey the map shows', () => {
 });
 
 describe('states of what a scene does not show', () => {
-  it('kept for what lies aside and what is only hidden; dropped for what is gone; a shown door’s own state wins', () => {
+  it('kept for what lies aside and what is only hidden; dropped for what is gone; an opening’s state is the scene’s', () => {
     const file = MapFileSchema.parse({
       ...built,
       storeys: [built.storeys[0], { id: 'og', name: 'Obergeschoss', lights: [{ id: 'l9', x: 1, y: 1, brightFt: 5, dimFt: 10, color: '#ffffff' }], assets: [{ id: 'kiste', assetPath: 'library/kiste.png', x: 1, y: 1 }] }],
@@ -200,7 +212,7 @@ describe('states of what a scene does not show', () => {
     const map = mapFromFile(file);
     const read = sceneFromFile(SceneFileSchema.parse({
       kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'm', fogs: { eg: fog(1) },
-      // o2: an opening aside (with a look); l9 and kiste: on the other storey; zz: gone; o1: a shown door; l1: hidden here.
+      // o1, o2: openings aside; l9 and kiste: on the other storey; zz: gone; l1: hidden here.
       doors: { o2: true, o1: true, zz: true, 'kiste:door': true },
       lights: { l9: false, l1: false, zz: false },
       soundLevels: { 'kiste:sound': 0.4, zz: 0.1 },
@@ -208,8 +220,8 @@ describe('states of what a scene does not show', () => {
       hidden: ['l1'],
     }));
     const view = sceneFromDocuments(map, read, null);
-    expect(view.walls.find((w) => w.id === 'o1')!.open).toBe(true);
-    view.walls.find((w) => w.id === 'o1')!.open = false;
+    expect(view.openingsOpen).toMatchObject({ o1: true, o2: true });
+    view.openingsOpen = { ...view.openingsOpen, o1: false };
     const out = sceneOverrideFromScene(view, 'S', 'm', { round: 1, turn: 0 }, map, { overrides: read.overrides, added: read.added, hidden: read.hidden, doors: read.doors, lights: read.lights, discoveredZones: read.discoveredZones, soundLevels: read.soundLevels });
     expect(out.doors).toMatchObject({ o2: true, o1: false, 'kiste:door': true });
     expect(out.doors).not.toHaveProperty('zz');

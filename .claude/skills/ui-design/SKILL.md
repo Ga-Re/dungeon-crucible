@@ -24,7 +24,8 @@ adapted to this app.
   `app/src/app/docking.tsx`, titles in `PANEL_TITLES`), placed in the workspace's default layout – not fixed zones,
   not overlays on the map.
 - **Over the map** only small HUD parts: the hint (`.map-hint`, top left), the workspace badge (`.map-badge`, bottom
-  left), the empty state (`.map-empty`). Nothing permanent that covers the map.
+  left), the map toolbar (`.map-toolbar`, bottom centre: grid, snap, select, pan, fit – DC-164, like Fusion 360's
+  navigation bar), the empty state (`.map-empty`). Nothing else permanent that covers the map.
 - **Tools** (decision E-6): drawing and playing act directly on the map. A tool **with options** (create area,
   calibrate the grid, import) opens a small floating **command panel** with OK / Cancel. An object's settings open
   from the browser (double-click or context menu); the Properties panel shows facts and simple fields.

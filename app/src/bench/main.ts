@@ -11,7 +11,7 @@
 import { assetUrlFor } from '../platform/asset-url';
 import { createRenderer, type FogOptions } from '../render/pixi/renderer';
 import type { Size } from '../render/pixi/camera';
-import { createMapVideo } from '../render/mapImages';
+import { createMapVideo, loadImageOnce } from '../render/mapImages';
 import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
 import { MAX_MISSED_PERCENT, TARGET_FPS, summarize, verdict, type FrameStats } from './frame-stats';
 
@@ -21,6 +21,8 @@ const REFRESH_SAMPLE_MS = 2_000;
 const STABLE_MS = 1_500;
 /** Absolute path of the 4K video map inside the root folder's library (served through the dc-asset protocol). */
 const VIDEO_PATH: string = import.meta.env.VITE_BENCH_VIDEO ?? '';
+/** Absolute path of a storey picture (DC-152, e.g. a large `<map>.data/eg.render.webp`) drawn over the video; none: without. */
+const PICTURE_PATH: string = import.meta.env.VITE_BENCH_PICTURE ?? '';
 const QUALITY = (import.meta.env.VITE_BENCH_QUALITY ?? 'medium') as 'off' | 'medium' | 'high';
 const TARGET_BACKING = { width: 3840, height: 2160 };
 const MISSED_LISTED = 50;
@@ -91,6 +93,8 @@ interface BenchReport {
   readonly scene: string;
   readonly fog: string;
   readonly video: string;
+  /** The storey picture over the video (DC-152), if any. */
+  readonly picture: string;
   readonly frames: FrameStats;
   readonly missedAtMs: readonly number[];
   readonly droppedVideoFrames: number | null;
@@ -130,6 +134,16 @@ async function main() {
   } catch (error) {
     videoNote = `none – ${VIDEO_PATH || '(no path)'} could not be played (${String(error)}); see README "Renderer benchmark"`;
   }
+  let pictureNote = 'none';
+  if (PICTURE_PATH) {
+    try {
+      const picture = await loadImageOnce(assetUrlFor(PICTURE_PATH));
+      renderer.setPicture(picture);
+      pictureNote = `${picture.naturalWidth}×${picture.naturalHeight} (${PICTURE_PATH})`;
+    } catch (error) {
+      pictureNote = `none – ${PICTURE_PATH} could not be loaded (${String(error)})`;
+    }
+  }
 
   const moveCamera = (elapsed: number) => {
     const size = viewSize();
@@ -164,6 +178,7 @@ async function main() {
     scene: 'video map',
     fog: QUALITY === 'off' ? 'soft edges (still)' : `living fog, quality ${QUALITY}`,
     video: videoNote,
+    picture: pictureNote,
     frames,
     missedAtMs: at.filter((_, i) => (intervals[i] ?? 0) > threshold).slice(0, MISSED_LISTED).map((ms) => Math.round(ms)),
     droppedVideoFrames: before === null || after === null ? null : after - before,

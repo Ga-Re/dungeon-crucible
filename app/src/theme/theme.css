@@ -588,6 +588,15 @@ fieldset.plain:disabled { opacity: 0.55; }
 .pattern-grid li { list-style: none; }
 .pattern-grid .picker-tile { width: 100%; padding: 0; text-align: left; color: var(--fg-dim); cursor: pointer; }
 .pattern-grid .picker-tile.on { border-color: var(--accent); color: var(--fg); }
+/* The sounds tool (DC-151): one row per sound – chosen, and listened to. */
+.sound-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sound-list li { display: flex; align-items: center; gap: 4px; border: 1px solid transparent; border-radius: 3px; }
+.sound-list li.on { border-color: var(--accent); background: var(--accent-soft); }
+.sound-list .sound-pick { flex: 1; text-align: left; padding: 3px 6px; background: none; border: 0; color: var(--fg); font-size: 12px; cursor: pointer; }
+.sound-list .sound-pick:focus-visible { outline: 1px solid var(--sel); }
+/* Scattering (DC-151): a range from–to, two small fields side by side. */
+.range-pair { display: inline-flex; align-items: center; gap: 4px; }
+.range-pair input[type='number'] { width: 64px; }
 .pattern-panel .row { grid-template-columns: 80px 1fr; }
 .pattern-panel input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }
 

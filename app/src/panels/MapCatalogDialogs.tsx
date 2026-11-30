@@ -24,7 +24,7 @@ function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void): voi
  */
 export function DuplicateMapDialog({ source, onClose }: { source: string | null; onClose: () => void }) {
   const { t } = useI18n();
-  const maps = useStore((s) => s.libraryMaps.filter((m) => m.hasSidecar));
+  const maps = useStore((s) => s.libraryMaps);
   const [from, setFrom] = useState(source ?? maps[0]?.mapFile ?? '');
   const map = maps.find((m) => m.mapFile === from);
   const [name, setName] = useState(map ? t('mapCatalog.copyName', { name: map.name }) : '');

@@ -808,16 +808,17 @@ export async function openMapResource(resource: string): Promise<void> {
 /** Library map `resource` as in its sidecar, or a fresh sidecar for a picture that has none yet. */
 async function mapOf(resource: string, sidecar: MapSidecar | null): Promise<{ map: MapSidecar; url: string }> {
   const url = await urlForResource(resource);
-  if (sidecar) return { map: sidecar, url };
+  return { map: sidecar ?? (await freshMapSidecar(resource, url)), url };
+}
+
+/** A new map file's content for library picture or video `resource`: its size, the default grid, nothing on it. */
+export async function freshMapSidecar(resource: string, url?: string): Promise<MapSidecar> {
   const isVideo = /\.(mp4|webm)$/i.test(resource);
-  const { w, h } = await mediaSize(url, isVideo);
+  const { w, h } = await mediaSize(url ?? (await urlForResource(resource)), isVideo);
   const name = resource.split('/').pop()!.replace(/\.[^.]+$/, '');
   return {
-    url,
-    map: {
-      kind: 'map', schemaVersion: MAP_VERSION, name, resource, isVideo, widthPx: w, heightPx: h,
-      tags: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID }, walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], ambient: 'dark',
-    },
+    kind: 'map', schemaVersion: MAP_VERSION, name, resource, isVideo, widthPx: w, heightPx: h,
+    tags: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, grid: { ...DEFAULT_GRID }, walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], ambient: 'dark',
   };
 }
 

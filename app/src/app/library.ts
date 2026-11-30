@@ -8,7 +8,7 @@ import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type Map
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
 import { importDropped, importToLibrary, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
-import { campaignPath, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
+import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { duplicateMap, mapFileFor } from '../core/mapCopy';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
@@ -162,6 +162,9 @@ export function mapIsOpen(mapFile: string): boolean {
 export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapSidecar, 'name' | 'mapType' | 'tags' | 'subtype' | 'mapBiome'>>): Promise<boolean> {
   if (mapIsOpen(mapFile)) return false;
   const path = mapFile;
+  // A picture loaded before maps got their file on loading: its file now (E-100).
+  const entry = state.libraryMaps.find((m) => m.mapFile === mapFile);
+  if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return false;
   const doc = await readDoc(path, 'map', MapSidecarSchema);
   if (!doc) return false;
   // An emptied subtype or biome leaves the file.
@@ -237,6 +240,22 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
 }
 
 /**
+ * The map file of library picture or video `resource` (E-100): made at once, so its catalog data
+ * can be set before it is ever opened. An existing one stays; false if the picture cannot be read.
+ */
+async function createMapFile(resource: string): Promise<boolean> {
+  const mapFile = mapSidecarPath(resource);
+  if (await readDoc(mapFile, 'map', MapSidecarSchema, { quiet: true })) return true;
+  try {
+    await writeDoc(mapFile, MapSidecarSchema, await freshMapSidecar(resource));
+    return true;
+  } catch {
+    log('log.mapUnreadable', { file: resource.replace(/^library\//, '') });
+    return false;
+  }
+}
+
+/**
  * "Neue Karte → Kartendatei laden" (E-100): a picture or video into the library, picked in the
  * catalog; no campaign needed. Its map file, or null when nothing was loaded.
  */
@@ -244,6 +263,7 @@ export async function importLibraryMap(): Promise<string | null> {
   if (!isDesktop()) return null;
   const f = await importToLibrary('map');
   if (!f) return null;
+  await createMapFile(f.relPath);
   await refreshLibraryMaps();
   const mapFile = mapSidecarPath(f.relPath);
   state.mapSelected = mapFile;
@@ -267,6 +287,7 @@ export async function importDroppedMaps(files: readonly File[]): Promise<string 
     }
     try {
       const r = await importDropped(f.name, new Uint8Array(await f.arrayBuffer()));
+      await createMapFile(r.relPath);
       last = mapSidecarPath(r.relPath);
       log(r.reused ? 'log.mapReused' : 'log.mapImported', { file: r.relPath });
     } catch {
@@ -289,6 +310,9 @@ export const openLibraryMap = openMapTab;
  */
 export async function duplicateLibraryMap(mapFile: string, name: string, withContent: boolean): Promise<string | null> {
   await saveCampaign();
+  // A picture loaded before maps got their file on loading: its file first (E-100).
+  const entry = state.libraryMaps.find((m) => m.mapFile === mapFile);
+  if (entry && !entry.hasSidecar && !entry.copy && !(await createMapFile(entry.resource))) return null;
   const doc = latestMap(mapFile) ?? (await readDoc(mapFile, 'map', MapSidecarSchema));
   if (!doc) return null;
   const taken = new Set([...libraryNames, ...state.libraryMaps.map((m) => m.mapFile)]);

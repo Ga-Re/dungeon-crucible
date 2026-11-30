@@ -54,7 +54,6 @@ export function MapCatalogView() {
   useEffect(() => {
     void refreshLibraryMaps();
   }, []);
-  const menuMap = menu ? maps.find((m) => m.mapFile === menu.mapFile) : undefined;
   return (
     <div
       className={`vault map-catalog ${dropping ? 'dropping' : ''}`}
@@ -106,7 +105,7 @@ export function MapCatalogView() {
         <CatalogMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <button role="menuitem" onClick={() => { setMenu(null); void openLibraryMap(menu.mapFile); }}><Icon name="map" /><span>{t('mapCatalog.open')}</span></button>
           <button role="menuitem" onClick={() => { setMenu(null); void newSceneOnMap(menu.mapFile); }}><Icon name="plus" /><span>{t('tabs.newScene')}</span></button>
-          <button role="menuitem" disabled={!menuMap?.hasSidecar} title={menuMap?.hasSidecar ? undefined : t('mapCatalog.noSidecar')} onClick={() => { setMenu(null); setDialog({ kind: 'duplicate', source: menu.mapFile }); }}><Icon name="copy" /><span>{t('mapCatalog.duplicateMenu')}</span></button>
+          <button role="menuitem" onClick={() => { setMenu(null); setDialog({ kind: 'duplicate', source: menu.mapFile }); }}><Icon name="copy" /><span>{t('mapCatalog.duplicateMenu')}</span></button>
           <button role="menuitem" className="danger" onClick={() => { setMenu(null); setDialog({ kind: 'trash', mapFile: menu.mapFile }); }}><Icon name="trash" /><span>{t('mapCatalog.trashMenu')}</span></button>
         </CatalogMenu>
       )}
@@ -362,7 +361,7 @@ export function MapDetails() {
   if (!map || !mapFile) return <div className="panel-body hint">{t('mapCatalog.noSelection')}</div>;
   const open = mapIsOpen(mapFile);
   const blocked = usage ? trashBlocked(map, usage) : null;
-  const editable = map.hasSidecar && !open;
+  const editable = !open;
   const others = usage ? usage.length - scenes.length : 0;
   return (
     <div className="panel-body vault-props">
@@ -384,7 +383,6 @@ export function MapDetails() {
       {map.widthPx !== null && <div className="row"><label>{t('mapCatalog.size')}</label><span>{map.widthPx} × {map.heightPx} px</span></div>}
       {map.cellPx !== null && <div className="row"><label>{t('mapCatalog.grid')}</label><span>{Number(map.cellPx.toFixed(1))} px · {map.feetPerCell} ft</span></div>}
       {open && <p className="hint">{t('mapCatalog.openHint')}</p>}
-      {!map.hasSidecar && <p className="hint">{t('mapCatalog.noSidecar')}</p>}
       <button className="btn sm pri" onClick={() => void openLibraryMap(mapFile)}><Icon name="map" />{t('mapCatalog.edit')}</button>
       {campaign && (
         <>
@@ -401,7 +399,7 @@ export function MapDetails() {
         </>
       )}
       <div className="sec">{t('mapCatalog.manage')}</div>
-      <button className="btn sm" disabled={!map.hasSidecar} onClick={() => setDialog({ kind: 'duplicate', source: mapFile })}><Icon name="copy" />{t('mapCatalog.duplicateMenu')}</button>
+      <button className="btn sm" onClick={() => setDialog({ kind: 'duplicate', source: mapFile })}><Icon name="copy" />{t('mapCatalog.duplicateMenu')}</button>
       {blocked && <p className="hint">{t(blocked === 'copyUsed' ? 'mapCatalog.copyUsed' : 'mapCatalog.pictureShared')}</p>}
       <button className="btn sm danger" disabled={open || !!blocked} title={open ? t('mapCatalog.openHint') : undefined} onClick={() => setDialog({ kind: 'trash', mapFile })}><Icon name="trash" />{t('mapCatalog.trashMenu')}</button>
       {dialog?.kind === 'duplicate' && <DuplicateMapDialog source={dialog.source} onClose={() => setDialog(null)} />}

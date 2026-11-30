@@ -1,9 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { MAP_VERSION } from '../core/sidecar';
 import { duplicateLibraryMap, importDroppedMaps, importLibraryMap, refreshLibraryMaps, trashBlocked, updateLibraryMap } from './library';
 import { state } from './store';
+
+// Reading a picture's size needs a real browser: a fixed size here.
+vi.mock('./campaign', async (original) => ({
+  ...(await original<typeof import('./campaign')>()),
+  freshMapSidecar: async (resource: string) => ({ ...hall, name: resource.split('/').pop()!.replace(/\.[^.]+$/, ''), resource, tags: [], walls: [], zones: [], pois: [], assets: [], lights: [], sounds: [], biome: '', mapType: 'dungeon', fogBiome: 'nebel', fogStrength: 1, isVideo: false, ambient: 'dark' }),
+}));
 
 /** Map copies in the library (E-32, DC-118), files kept in memory. */
 let files: Map<string, string>;
@@ -69,6 +75,9 @@ describe('new maps in the catalog (E-100)', () => {
     };
     expect(await importLibraryMap()).toBe('library/cave.png.dm.json');
     expect(state.libraryMaps.map((m) => m.name)).toContain('cave');
+    // Its map file is there at once: its type, tags, subtype and biome can be set right away.
+    expect(state.libraryMaps.find((m) => m.name === 'cave')!.hasSidecar).toBe(true);
+    expect(JSON.parse(files.get('library/cave.png.dm.json')!)).toMatchObject({ kind: 'map', resource: 'library/cave.png' });
     expect(state.mapSelected).toBe('library/cave.png.dm.json');
     window.dc!.importToLibrary = async () => null;
     expect(await importLibraryMap()).toBeNull();
@@ -93,10 +102,21 @@ describe('maps dropped from the Finder or Explorer (E-100)', () => {
       return { relPath: `library/${name}`, absPath: `/root/library/${name}`, reused: false };
     };
     const file = (name: string) => new File([new Uint8Array([1, 2, 3])], name);
-    expect(await importDroppedMaps([file('cave.png'), file('notes.txt'), file('river.webm')])).toBe('library/river.webm.dm.json');
-    expect(sent).toEqual(['cave.png', 'river.webm']);
-    expect(state.libraryMaps.map((m) => m.name)).toEqual(expect.arrayContaining(['cave', 'river']));
+    expect(await importDroppedMaps([file('hoehle.png'), file('notes.txt'), file('river.webm')])).toBe('library/river.webm.dm.json');
+    expect(sent).toEqual(['hoehle.png', 'river.webm']);
+    expect(state.libraryMaps.map((m) => m.name)).toEqual(expect.arrayContaining(['hoehle', 'river']));
     expect(state.mapSelected).toBe('library/river.webm.dm.json');
+    expect(files.has('library/hoehle.png.dm.json') && files.has('library/river.webm.dm.json')).toBe(true);
     expect(state.log.some((l) => l.key === 'log.notAMapFile')).toBe(true);
+  });
+});
+
+describe('a picture without its map file yet (loaded by an older version)', () => {
+  it('gets one when its catalog data are first changed', async () => {
+    files.set('library/old.png', '');
+    await refreshLibraryMaps();
+    expect(state.libraryMaps.find((m) => m.name === 'old')!.hasSidecar).toBe(false);
+    expect(await updateLibraryMap('library/old.png.dm.json', { mapType: 'region', subtype: 'Nordmark' })).toBe(true);
+    expect(JSON.parse(files.get('library/old.png.dm.json')!)).toMatchObject({ kind: 'map', mapType: 'region', subtype: 'Nordmark' });
   });
 });

@@ -14,8 +14,10 @@ import type { TransitionPlay } from './transition';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
+import { tvOpenings } from './openings';
+import { wallThickness } from './wallLines';
 
-export const FRAME_VERSION = 13;
+export const FRAME_VERSION = 14;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -57,6 +59,11 @@ export const PlayerFrameSchema = z.object({
   map: z.object({
     imageUrl: z.string().nullable(),
     isVideo: z.boolean(),
+    /**
+     * The picture of what is built on the storey the TV shows (DC-152): drawn over the map's own
+     * picture or video, scaled to the map. Doors and windows are not in it; a secret door is wall.
+     */
+    pictureUrl: z.string().nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -113,6 +120,11 @@ export const PlayerFrameSchema = z.object({
    * only with an empty, blacked-out scene: the TV shows the square on black and nothing else.
    */
   checkSquarePx: z.number().int().positive().nullable().default(null),
+  /**
+   * Door and window pictures as they are now (DC-152): an open door swung open; a secret door only
+   * while open. Under the fog like the map.
+   */
+  openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });
@@ -142,6 +154,23 @@ export interface ProjectionOptions {
   cut?: { n: number; play: TransitionPlay; ms: number };
   /** The check square's side while the TV is calibrated (DC-054). */
   checkSquarePx?: number | null;
+  /** The URL of the storey picture of the TV's map (DC-152); none: the map has none. */
+  pictureUrl?: string | null;
+  /** The URL of a texture of the library (door and window pictures); none: not drawn. */
+  textureUrl?: (ref: string) => string | null;
+}
+
+/** The door and window pictures the TV draws (DC-152), by URL; what `tvOpenings` leaves out never goes. */
+function frameOpenings(scene: Scene, o: ProjectionOptions): PlayerFrame['openings'] {
+  const aside = scene.mapAside;
+  const url = o.textureUrl;
+  if (!aside || !url) return [];
+  const cell = scene.map.grid.cellWidth;
+  const isOpen = (x: { id: string; open?: boolean }) => scene.openingsOpen[x.id] ?? x.open ?? false;
+  return tvOpenings(aside.walls, aside.openings, (l) => wallThickness(l, cell), cell, isOpen).flatMap((p) => {
+    const u = url(p.look);
+    return u && p.length > 0 ? [{ url: u, x: p.x, y: p.y, angle: p.angle, length: p.length }] : [];
+  });
 }
 
 /** Light for the players: only inside what they see now, so a light in remembered or hidden areas gives nothing away. */
@@ -178,6 +207,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     map: {
       imageUrl: scene.map.imageUrl,
       isVideo: scene.map.isVideo,
+      pictureUrl: o.pictureUrl ?? null,
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,
@@ -208,6 +238,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),
     pings: scene.pings.map((p) => ({ x: p.x, y: p.y, age: Math.max(0, o.now - p.at) })),
     checkSquarePx: o.checkSquarePx ?? null,
+    openings: frameOpenings(scene, o),
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
 }

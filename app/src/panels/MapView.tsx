@@ -162,7 +162,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; key: string } = { list: null, key: '' };
-    let pushedWalls: { list: unknown; openings: unknown; key: string } = { list: null, openings: null, key: '' };
+    let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
 
@@ -211,6 +211,8 @@ function DmMap() {
       const sc = state.scene;
       const cell = sc.map.grid.cellWidth;
       void map?.set(sc.map.imageUrl, sc.map.isVideo);
+      // A map built with the tools has no picture of its own: grid, fog and light take its size.
+      r.setMapSize({ width: sc.map.widthPx, height: sc.map.heightPx });
       // The painted ground (DC-146): read once when its map shows.
       void loadShownTerrain();
       // While calibrating, the grid is always shown: it is what is being adjusted.
@@ -302,11 +304,12 @@ function DmMap() {
           pushedPatterns = { list: patterns, key: patternKey };
           r.setPatterns(patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns));
         }
-        // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed.
+        // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed, a door opened or closed.
         const wallLines = shownWallLines();
         const openingList = shownOpenings();
-        if (wallLines !== pushedWalls.list || openingList !== pushedWalls.openings || patternKey !== pushedWalls.key) {
-          pushedWalls = { list: wallLines, openings: openingList, key: patternKey };
+        const open = state.scene.openingsOpen;
+        if (wallLines !== pushedWalls.list || openingList !== pushedWalls.openings || open !== pushedWalls.open || patternKey !== pushedWalls.key) {
+          pushedWalls = { list: wallLines, openings: openingList, open, key: patternKey };
           r.setWalls(shownWallGroups(), shownOpeningPictures());
         }
         const v2 = view.current;

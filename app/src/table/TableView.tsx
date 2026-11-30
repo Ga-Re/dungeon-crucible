@@ -16,6 +16,8 @@ import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
 import { fogOptions, lookFromWire } from '../render/fogOptions';
 import { bindMap } from '../render/mapBinding';
+import { loadImageOnce } from '../render/mapImages';
+import type { OpeningPicture } from '../render/pixi/wall-layer';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { templatePath } from '../render/shared';
@@ -48,6 +50,12 @@ export function TableView({ source }: { source: FrameSource }) {
     let raf = 0;
     let lastSeq = -1;
     let map: ReturnType<typeof bindMap> | null = null;
+    /** The storey picture shown (DC-152): its URL; a new version replaces it once loaded. */
+    let pictureUrl: string | null = null;
+    let pictureToken = 0;
+    /** Door and window pictures (DC-152), by URL; a newly loaded one has the openings set again. */
+    const doorImages = new Map<string, HTMLImageElement | 'loading' | 'failed'>();
+    let doorsLoaded = false;
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
 
@@ -64,6 +72,42 @@ export function TableView({ source }: { source: FrameSource }) {
       host.style.visibility = 'hidden';
       lastSeq = -1;
     };
+
+    /**
+     * The storey picture: another map's goes at once (it must never show over the next scene); a
+     * newer one of the same map replaces it once loaded.
+     */
+    const showPicture = (r: Renderer, url: string | null) => {
+      if (url === pictureUrl) return;
+      const sameFile = !!url && !!pictureUrl && url.split('?')[0] === pictureUrl.split('?')[0];
+      pictureUrl = url;
+      const mine = ++pictureToken;
+      if (!sameFile) r.setPicture(null);
+      if (!url) return;
+      loadImageOnce(url).then(
+        (img) => mine === pictureToken && r.setPicture(img),
+        () => mine === pictureToken && r.setPicture(null),
+      );
+    };
+
+    /** The door and window pictures of the frame, those loaded; the others ask to be loaded. */
+    const doorPictures = (f: PlayerFrame): OpeningPicture[] =>
+      f.openings.map((o) => {
+        let img = doorImages.get(o.url);
+        if (!img) {
+          img = 'loading';
+          doorImages.set(o.url, img);
+          loadImageOnce(o.url).then(
+            (loaded) => {
+              doorImages.set(o.url, loaded);
+              doorsLoaded = true;
+            },
+            () => doorImages.set(o.url, 'failed'),
+          );
+        }
+        const image = img instanceof HTMLImageElement ? img : null;
+        return { key: `${o.url}|${o.x}|${o.y}|${o.angle}|${o.length}|${image ? 1 : 0}`, image, x: o.x, y: o.y, angle: o.angle, length: o.length };
+      });
 
     /** What this view shows now, as one still: the map with its fog, then templates and pings. */
     const still = (r: Renderer): HTMLCanvasElement => {
@@ -164,10 +208,15 @@ export function TableView({ source }: { source: FrameSource }) {
       // CSS pixels per physical TV pixel; on the TV itself this is 1 / devicePixelRatio.
       const fit = Math.min(s.width / f.display.widthPx, s.height / f.display.heightPx);
       const camera = { centerX: f.center.x, centerY: f.center.y, zoom: f.zoom * fit, rotation: f.rotation };
-      if (f.seq !== lastSeq) {
+      if (f.seq !== lastSeq || doorsLoaded) {
         lastSeq = f.seq;
+        doorsLoaded = false;
         const cell = f.map.grid.cellWidth;
         void map?.set(f.map.imageUrl, f.map.isVideo);
+        // A map built with the tools has no picture of its own: its size comes with the frame.
+        r.setMapSize({ width: f.map.widthPx, height: f.map.heightPx });
+        showPicture(r, f.map.pictureUrl);
+        r.setWalls([], doorPictures(f));
         r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
         r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active })), { glide: 120 });

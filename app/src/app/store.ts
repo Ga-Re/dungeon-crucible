@@ -54,7 +54,8 @@ import type { CampaignInfo, RootInfo } from '../platform/bridge';
 import type { RecentCampaign } from './recent';
 import type { LibraryMap, MapScenes } from './library';
 import type { MapFilter } from '../core/mapCatalog';
-import type { TextureLibrary } from './textureLibrary';
+import { textureUrl, type TextureLibrary } from './textureLibrary';
+import { pictureUrl, pictureVersion } from './mapPicture';
 import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
@@ -889,6 +890,10 @@ function currentMapOf(scenePath: string): MapSidecar | null {
 function snapshotTvMap(): void {
   const map = state.tvScenePath ? currentMapOf(state.tvScenePath) : null;
   tvMap = map ? structuredClone(map) : null;
+  // Its storey picture as painted now (DC-152): newer ones wait with the map's other changes (E-30).
+  const file = state.tvScenePath === state.scenePath ? state.mapFile : state.tvScenePath ? sessions.get(state.tvScenePath)?.mapFile : undefined;
+  const key = file && map ? terrainKey(file, map.aside?.storey ?? 'eg') : null;
+  tvPicture = key ? { key, version: pictureVersion(key) } : null;
   tvMapVersion++;
   state.tvMapPending = false;
   tvCache = null;
@@ -897,6 +902,14 @@ function snapshotTvMap(): void {
 
 /** Counts the maps the TV took over: what is drawn from them is rebuilt then. */
 let tvMapVersion = 0;
+/** The storey picture the TV took with its map (DC-152): its key and version. */
+let tvPicture: { key: string; version: number } | null = null;
+
+/** The URL of a texture of the library (door and window pictures on the TV). */
+function textureRefUrl(ref: string): string | null {
+  const entry = state.textures.entries.find((e) => e.ref === ref);
+  return entry ? textureUrl(entry) : null;
+}
 
 /** "On the TV": the changes of the TV scene's map go there (E-30). */
 export function applyMapToTv(): void {
@@ -3202,11 +3215,14 @@ export function produceFrame(now: number): PlayerFrame {
   state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
   state.frameSeq++;
   // No scene on the TV: black, and nothing of any scene in the frame.
-  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {} };
+  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {}, mapFile: '' };
   // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.
   if (state.checkSquare) blank.scene.map = { ...blank.scene.map, widthPx: 1, heightPx: 1 };
   const tv = state.checkSquare ? blank : tvView() ?? blank;
   const activeTokenId = state.ws === 'play' && tv.scene === state.scene ? initiativeOrder()[tv.turn]?.id ?? null : null;
+  // The storey picture (DC-152): while the TV's map waits for the DM (E-30), the one it took with it.
+  const pictureKey = tv.mapFile ? terrainKey(tv.mapFile, tv.scene.mapAside?.storey ?? 'eg') : '';
+  const version = state.tvMapPending && tvPicture?.key === pictureKey ? tvPicture.version : pictureVersion(pictureKey);
   state.frame = buildPlayerFrame(tv.scene, {
     seq: state.frameSeq,
     now,
@@ -3226,12 +3242,16 @@ export function produceFrame(now: number): PlayerFrame {
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
+    pictureUrl: pictureKey ? pictureUrl(pictureKey, version) : null,
+    textureUrl: textureRefUrl,
   });
   return state.frame;
 }
 
 interface TvView {
   scene: Scene;
+  /** The map file the scene is on ('' for none). */
+  mapFile: string;
   visible: Polygon[];
   lights: LitSource[];
   turn: number;
@@ -3253,7 +3273,7 @@ function tvView(): TvView | null {
   const untabbed = state.scenePath === null && state.tabs.length === 0;
   if (!state.tvScenePath && !untabbed) return null;
   if (state.tvScenePath && state.tvScenePath !== state.scenePath) return backgroundView(state.tvScenePath);
-  const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns };
+  const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns, mapFile: state.mapFile };
   const pending = state.tvMapPending && tvMap;
   if (!state.mapDoc || (state.layer === 'scene' && !pending)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.
@@ -3289,7 +3309,7 @@ function backgroundView(scenePath: string): TvView | null {
     const extras = assetExtras(scene);
     const seen = withAssetDoors(scene);
     const vision = updateVision(seen, extras);
-    backgroundTv = { session: s, info: state.assetInfo, map, view: { scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), turn: s.turn, resource: s.mapResource, runs: s.effectRuns } };
+    backgroundTv = { session: s, info: state.assetInfo, map, view: { scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
   }
   // The TV's settings stay live; the centre is the scene's own.
   backgroundTv.view.scene.table = { ...state.scene.table, centerX: s.center.x, centerY: s.center.y };

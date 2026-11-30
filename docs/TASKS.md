@@ -467,7 +467,10 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   `<stockwerk>.render.webp` in den Datenordner der Karte schreiben, der TV bekommt nur das Bild seines Stockwerks.
   Stand: das Bild entsteht (Untergrund, Muster, Wände mit Lücken, Geheimtüren als Wand) außerhalb des Bildschirms in
   Kacheln, nach dem Speichern, nur bei Änderung; fehlt es beim Öffnen, wird es gemalt; Duplizieren, Export und Import
-  nehmen es mit. Offen: der TV zeigt es (mit Türen live), der Katalog als Vorschau.
+  nehmen es mit. Der TV zeichnet es über dem Kartenbild oder -video (eine gebaute Karte bekommt ihre Größe aus dem
+  Frame, also auch Raster, Nebel und Licht); Tür- und Fensterbilder kommen live mit ihrem Zustand (offen um ihr
+  Scharnier geschwenkt, wie jetzt auch in der Ansicht des DM), eine Geheimtür erst offen; solange die Kartenänderungen
+  auf den DM warten (E-30), bleibt auf dem TV das Bild, das er mit der Karte bekam. Offen: der Katalog als Vorschau.
 - ✓ **DC-164 Werkzeugleiste in der Karte** (DM 2026-11-30): eine kleine Leiste unten mittig über der Karte, wie die
   Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
   mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht

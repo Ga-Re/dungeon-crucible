@@ -195,3 +195,44 @@ export function wallPlaceAt(lines: readonly WallLine[], p: Point, tol: number, t
   }
   return best ? { wall: best.wall, at: best.at } : null;
 }
+
+/** Where an opening's picture lies: its middle, direction (radians) and length along it. */
+export interface OpeningPose {
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly length: number;
+}
+
+/**
+ * An opening's picture in frame `f`: closed, in its gap (turned round when flipped); an open door or
+ * secret door swung a quarter turn round its hinge at the gap's start – to the left, flipped to the
+ * right (DC-152: drawn live with its state). A window or hole never opens.
+ */
+export function openingPose(f: OpeningFrame, o: Pick<Opening, 'kind' | 'flipped'>, open: boolean): OpeningPose {
+  const length = f.s1 - f.s0;
+  const turn = o.flipped ? Math.PI : 0;
+  if (!open || (o.kind !== 'door' && o.kind !== 'secret-door')) return { x: f.center.x, y: f.center.y, angle: f.angle + turn, length };
+  const dir = f.angle + (o.flipped ? Math.PI / 2 : -Math.PI / 2);
+  return { x: f.from.x + (Math.cos(dir) * length) / 2, y: f.from.y + (Math.sin(dir) * length) / 2, angle: dir + turn, length };
+}
+
+/**
+ * The opening pictures the TV may draw (DC-152, DM 2026-11-30): doors and windows with a look, posed
+ * as they are now; a secret door only while open (closed, the map's picture shows it as wall); holes
+ * and openings without a look never. `isOpen` says whether a door is open.
+ */
+export function tvOpenings(lines: readonly WallLine[], openings: readonly Opening[], thicknessPx: (line: WallLine) => number, cellPx: number, isOpen: (o: Opening) => boolean): (OpeningPose & { readonly look: string })[] {
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const out: (OpeningPose & { look: string })[] = [];
+  for (const o of openings) {
+    if (!o.look || o.kind === 'hole') continue;
+    const open = isOpen(o);
+    if (o.kind === 'secret-door' && !open) continue;
+    const w = o.wall !== undefined ? byId.get(o.wall) : undefined;
+    if (o.wall !== undefined && !w) continue;
+    const f = openingFrame(o, w ? wallMiddle(w, thicknessPx(w)) : null, cellPx);
+    if (f) out.push({ ...openingPose(f, o, open), look: o.look });
+  }
+  return out;
+}

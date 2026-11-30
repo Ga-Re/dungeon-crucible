@@ -8,7 +8,7 @@ import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import type { Polygon } from '../core/poly/types';
 import type { WallLine } from '../core/sidecar';
 import { flattenWall, lineSightWalls, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
-import { openingCut, openingFrame, sightWithOpenings } from '../core/openings';
+import { openingCut, openingFrame, openingPose, sightWithOpenings } from '../core/openings';
 import { subtractShape } from '../core/areas';
 import type { Opening } from '../core/sidecar';
 import type { OpeningPicture } from '../render/pixi/wall-layer';
@@ -55,7 +55,7 @@ function bodyWithGaps(w: WallLine, cell: number, openings: readonly Opening[]) {
   }, body);
 }
 
-/** The openings' pictures as the map view draws them (those with a look). */
+/** The openings' pictures as the map view draws them (those with a look): an open door swung open, as on the TV (DC-152). */
 export function shownOpeningPictures(): OpeningPicture[] {
   const cell = state.scene.map.grid.cellWidth;
   const lines = new Map(shownWallLines().map((w) => [w.id, w]));
@@ -65,9 +65,9 @@ export function shownOpeningPictures(): OpeningPicture[] {
     const w = o.wall !== undefined ? lines.get(o.wall) : undefined;
     const f = openingFrame(o, w ? wallMiddle(w, wallThickness(w, cell)) : null, cell);
     if (!f) continue;
-    const angle = f.angle + (o.flipped ? Math.PI : 0);
+    const p = openingPose(f, o, state.scene.openingsOpen[o.id] ?? o.open ?? false);
     const image = textureImage(o.look);
-    out.push({ key: `${o.id}|${o.look}|${f.center.x}|${f.center.y}|${angle}|${f.s1 - f.s0}|${image ? 1 : 0}`, image, x: f.center.x, y: f.center.y, angle, length: f.s1 - f.s0 });
+    out.push({ key: `${o.id}|${o.look}|${p.x}|${p.y}|${p.angle}|${p.length}|${image ? 1 : 0}`, image, ...p });
   }
   return out;
 }

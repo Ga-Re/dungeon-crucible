@@ -252,8 +252,27 @@ describe('player projection (fail-closed)', () => {
     scene.table.rotation = 270;
     const frame = buildPlayerFrame(scene, frameOpts(1, 0, visiblePolygons(updateVision(scene))));
     expect(frame.rotation).toBe(270);
-    expect(Object.keys(frame.map).sort()).toEqual(['grid', 'heightPx', 'imageUrl', 'isVideo', 'seedKey', 'showGrid', 'widthPx']);
+    expect(Object.keys(frame.map).sort()).toEqual(['grid', 'heightPx', 'imageUrl', 'isVideo', 'pictureUrl', 'seedKey', 'showGrid', 'widthPx']);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+  it('door pictures go as they are; a closed secret door never – not even its look (DC-152)', () => {
+    const scene = createSampleScene();
+    const wall = { id: 'w1', style: 'pack:walls/brick', sight: 'block' as const, points: [{ x: 0, y: 0 }, { x: 700, y: 0 }] };
+    scene.mapAside = {
+      storey: 'eg', storeys: [], walls: [wall], paths: [],
+      openings: [
+        { id: 'door', kind: 'door', look: 'pack:doors/oak', wall: 'w1', at: 100 },
+        { id: 'secret', kind: 'secret-door', look: 'pack:doors/hidden-panel', wall: 'w1', at: 400 },
+      ],
+    };
+    const opts = { ...frameOpts(1, 0, visiblePolygons(updateVision(scene))), pictureUrl: 'dc-asset://file/pic?v=1', textureUrl: (ref: string) => `dc-asset://file/${ref}` };
+    const closed = buildPlayerFrame(scene, opts);
+    expect(closed.map.pictureUrl).toBe('dc-asset://file/pic?v=1');
+    expect(closed.openings.map((o) => o.url)).toEqual(['dc-asset://file/pack:doors/oak']);
+    expect(JSON.stringify(closed)).not.toContain('hidden-panel');
+    expect(parsePlayerFrame(closed, 0, 0).ok).toBe(true);
+    scene.openingsOpen = { secret: true };
+    expect(buildPlayerFrame(scene, opts).openings.map((o) => o.url)).toContain('dc-asset://file/pack:doors/hidden-panel');
   });
   it('rejects stale, out-of-order and malformed frames', () => {
     const scene = createSampleScene();

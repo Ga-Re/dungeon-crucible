@@ -231,6 +231,16 @@ export interface Renderer {
   /** Replaces the map image (`null` removes it). The renderer owns the texture from now on. */
   setMap(image: MapImage | null): void;
   /**
+   * The map's size when it has no picture or video (a map built with the tools, DC-163): grid, fog
+   * and light need one. A picture or video, when there, gives the size.
+   */
+  setMapSize(size: Size | null): void;
+  /**
+   * The picture of what is built on the storey (DC-152; the TV): drawn over the map picture or video,
+   * scaled to the map. `null` removes it. The renderer owns its texture from now on.
+   */
+  setPicture(image: MapImage | null): void;
+  /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
    * playing, removing). It stays hidden until a frame was drawn with the fog known, and on
@@ -695,6 +705,14 @@ export async function createRenderer(
     readonly options: FogOptions;
   } | null = null;
   let mapSize: Size | null = null;
+  // The size without picture or video (`setMapSize`), and the built storey's picture over the map.
+  let fallbackSize: Size | null = null;
+  let picture: { node: Container; width: number; height: number } | null = null;
+  const placePicture = () => {
+    if (!picture) return;
+    picture.node.visible = mapSize !== null;
+    if (mapSize) picture.node.scale.set(mapSize.width / picture.width, mapSize.height / picture.height);
+  };
   // What the current fog was built from: an equal request (the player view gets the whole
   // scene with every message, also for a rotation) keeps it instead of rebuilding.
   let fogBuiltFrom: string | null = null;
@@ -1096,7 +1114,8 @@ export async function createRenderer(
         world.addChildAt(map, 0);
         mapImageSize = { width: image.width, height: image.height };
       }
-      mapSize = mapImageSize ? mapImageSize : video ? videoSize : null;
+      mapSize = mapImageSize ? mapImageSize : video ? videoSize : fallbackSize;
+      placePicture();
       // A new map never fades: its fog is there at once, also if the map's size and fog are
       // the same as before (a running fade must not freeze half-way).
       dropFade();
@@ -1106,6 +1125,37 @@ export async function createRenderer(
       drawMemory();
       drawLighting();
       drawGrid();
+      requestDraw();
+    },
+    setMapSize(size) {
+      const same = size && fallbackSize ? size.width === fallbackSize.width && size.height === fallbackSize.height : size === fallbackSize;
+      if (same) return;
+      fallbackSize = size;
+      if (mapImageSize || video) return;
+      mapSize = fallbackSize;
+      placePicture();
+      dropFade();
+      shownFog = null;
+      fogBuiltFrom = null;
+      if (fogInput) applyFog();
+      drawMemory();
+      drawLighting();
+      drawGrid();
+      requestDraw();
+    },
+    setPicture(image) {
+      if (picture) {
+        world.removeChild(picture.node);
+        picture.node.destroy({ children: true, texture: true, textureSource: true });
+        picture = null;
+      }
+      if (image) {
+        const node = mapSprites(image, maxTextureSize);
+        // Over the map (index 0 when there is one), under the painted ground and all else.
+        world.addChildAt(node, world.getChildIndex(terrainLayer.container));
+        picture = { node, width: image.width, height: image.height };
+        placePicture();
+      }
       requestDraw();
     },
     setVideo(next) {
@@ -1130,7 +1180,8 @@ export async function createRenderer(
         next.style.transformOrigin = "0 0";
         next.style.visibility = "hidden";
         mapSize = videoSize;
-      } else mapSize = mapImageSize;
+      } else mapSize = mapImageSize ?? fallbackSize;
+      placePicture();
       dropFade();
       shownFog = null;
       fogBuiltFrom = null;

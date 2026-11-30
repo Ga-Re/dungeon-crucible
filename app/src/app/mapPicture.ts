@@ -8,8 +8,9 @@
  */
 import { pictureSize } from '../core/mapPicture';
 import type { TerrainWeights } from '../core/terrain';
-import { writeMapData } from '../platform/bridge';
-import { renderFileOf } from '../platform/map-data';
+import { assetUrlFor } from '../platform/asset-url';
+import { absolutePath, isDesktop, listFiles, writeMapData } from '../platform/bridge';
+import { mapDataDirOf, renderFileOf } from '../platform/map-data';
 import type { PictureInput } from '../render/pixi/map-picture';
 import { shapesOfPatterns, shownPatterns } from './patterns';
 import { emit, log, shownTerrainKey, state } from './store';
@@ -41,6 +42,40 @@ export function pictureVersion(key: string): number {
   return versions.get(key) ?? 0;
 }
 
+/** Whether each storey's picture is there, and its address: found once, then known from writing it. */
+const files = new Map<string, { exists: boolean; url: string | null } | 'looking'>();
+
+function knowFile(key: string, exists: boolean): void {
+  const had = files.get(key);
+  if (had && had !== 'looking' && had.url) files.set(key, { exists, url: had.url });
+  else void findFile(key, exists);
+}
+
+async function findFile(key: string, exists?: boolean): Promise<void> {
+  files.set(key, 'looking');
+  const mapFile = key.slice(0, key.lastIndexOf('#'));
+  const rel = `${mapDataDirOf(mapFile) ?? `${mapFile}.data`}/${renderFileOf(key.slice(key.lastIndexOf('#') + 1))}`;
+  try {
+    const there = exists ?? (await listFiles(rel.slice(0, rel.lastIndexOf('/')))).includes(rel);
+    files.set(key, { exists: there, url: assetUrlFor(await absolutePath(rel)) });
+  } catch {
+    files.set(key, { exists: false, url: null });
+  }
+  emit();
+}
+
+/**
+ * The address of the picture of `key` for the TV (DC-152), as of version `version` (a new version
+ * is loaded again); null while not known yet or when the storey has none.
+ */
+export function pictureUrl(key: string, version: number): string | null {
+  if (!key.includes('#') || !isDesktop()) return null;
+  const f = files.get(key);
+  if (!f) void findFile(key);
+  if (!f || f === 'looking' || !f.exists || !f.url) return null;
+  return `${f.url}?v=${String(version)}`;
+}
+
 /** What the picture of the storey shown would show: changed, it is painted again. */
 function contentKey(): string {
   const m = state.scene.map;
@@ -69,6 +104,7 @@ function hasBuilt(): boolean {
  */
 export function notePicture(key: string, exists: boolean): void {
   if (key !== shownTerrainKey()) return;
+  knowFile(key, exists);
   if (exists) painted.set(key, contentKey());
   else if (hasBuilt()) void saveMapPicture(state.mapFile);
 }
@@ -104,6 +140,7 @@ async function paint(mapFile: string): Promise<void> {
     const bytes = await painter(input);
     await writeMapData(mapFile, renderFileOf(storey), bytes);
     versions.set(key, pictureVersion(key) + 1);
+    knowFile(key, true);
   } catch (e) {
     log('log.pictureFailed', { name: m.name, error: String(e) });
   }

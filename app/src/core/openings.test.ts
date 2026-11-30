@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
-import { lineLength, openingCut, openingFrame, pointAlong, sightWithOpenings, sliceLine, straightRun, wallPlaceAt } from './openings';
+import { lineLength, openingCut, openingFrame, openingPose, pointAlong, sightWithOpenings, sliceLine, straightRun, tvOpenings, wallPlaceAt } from './openings';
 import type { Opening, WallLine } from './sidecar';
 
 /** Openings (E-102, DC-149): on a wall drawn as a line, or free-standing. */
@@ -62,5 +62,39 @@ describe('an opening on a wall', () => {
     expect(areaContains(cut, { x: 100, y: 0 })).toBe(false);
     expect(wallPlaceAt([wall], { x: 120, y: 6 }, 5, thick)).toMatchObject({ wall: { id: 'w1' }, at: 120 });
     expect(wallPlaceAt([wall], { x: 120, y: 60 }, 5, thick)).toBeNull();
+  });
+});
+
+/** Doors on the TV (DC-152, DM 2026-11-30): drawn live with their state; a secret door only once open. */
+describe('an opening\u2019s picture', () => {
+  const f = openingFrame(door(), [{ x: 0, y: 0 }, { x: 300, y: 0 }], 70)!;
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+
+  it('closed: in its gap along the wall, turned round when flipped', () => {
+    expect(openingPose(f, { kind: 'door' }, false)).toEqual({ x: 150, y: 0, angle: 0, length: 70 });
+    expect(openingPose(f, { kind: 'door', flipped: true }, false).angle).toBeCloseTo(Math.PI);
+  });
+
+  it('an open door swings round its hinge (the gap\u2019s start) a quarter turn, to the other side when flipped; a window never opens', () => {
+    const open = openingPose(f, { kind: 'door' }, true);
+    expect([r(open.x), r(open.y), r(open.angle)]).toEqual([115, -35, r(-Math.PI / 2)]);
+    const other = openingPose(f, { kind: 'door', flipped: true }, true);
+    expect([r(other.x), r(other.y)]).toEqual([115, 35]);
+    expect(openingPose(f, { kind: 'window' }, true)).toEqual(openingPose(f, { kind: 'window' }, false));
+  });
+
+  it('what the TV gets: doors and windows with a look; a secret door only when open; holes and plain openings never', () => {
+    const list: Opening[] = [
+      door({ id: 'd', look: 'pack:door' }),
+      door({ id: 'w', kind: 'window', look: 'pack:window', at: 60 }),
+      door({ id: 's', kind: 'secret-door', look: 'pack:secret', at: 240 }),
+      door({ id: 'h', kind: 'hole', look: null }),
+      door({ id: 'p', look: null }),
+    ];
+    const closed = tvOpenings([wall], list, thick, 70, () => false);
+    expect(closed.map((o) => o.look)).toEqual(['pack:door', 'pack:window']);
+    const open = tvOpenings([wall], list, thick, 70, (o) => o.id === 's' || o.id === 'd');
+    expect(open.map((o) => o.look)).toEqual(['pack:door', 'pack:window', 'pack:secret']);
+    expect(open[0]!.angle).toBeCloseTo(-Math.PI / 2);
   });
 });

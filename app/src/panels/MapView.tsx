@@ -524,7 +524,16 @@ function DmMap() {
     const pts = flattenWall({ points: c.points });
     const walls = pts.slice(1).map((b, i) => ({ kind: 'wall' as const, x1: pts[i]!.x, y1: pts[i]!.y, x2: b.x, y2: b.y }));
     const last = c.points.at(-1)!;
-    return { kind: 'wall', walls, next: { a: last, b: wallTarget(mouse.current, altHeld.current) } };
+    // The points clicked, and of a bent section only its middle (DM 2026-12-01: not every bit of the curve).
+    const anchors = c.points.flatMap((q, i) => {
+      const b = c.points[i + 1];
+      if (!q.bend || !b) return [{ x: q.x, y: q.y }];
+      const len = Math.hypot(b.x - q.x, b.y - q.y) || 1;
+      // The curve's middle lies `bend` to the left of the straight section's (see `wallLines.section`).
+      const mid = { x: (q.x + b.x) / 2 + ((b.y - q.y) / len) * q.bend, y: (q.y + b.y) / 2 - ((b.x - q.x) / len) * q.bend };
+      return [{ x: q.x, y: q.y }, mid];
+    });
+    return { kind: 'wall', walls, anchors, next: { a: last, b: wallTarget(mouse.current, altHeld.current), line: state.drawGuide } };
   };
 
   /** The openings tool (DC-149): where a click would put the opening – on the wall under the pointer, or dragged free. */

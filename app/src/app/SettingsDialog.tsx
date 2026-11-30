@@ -8,7 +8,7 @@ import { LOCALES, resolveLocale, useI18n, type LocaleSetting } from '../i18n/i18
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { FADE_MAX_SECONDS, FADE_STEP_SECONDS, FOG_EDGE, FOG_MOTION, FOG_QUALITIES, FOG_SPEED, speedOfStep, stepOfSpeed } from './fog-settings';
-import { SETTINGS_SECTIONS, openSettings, setFogLook, showCheckSquare, updateCalibration, useStore, type SettingsSection } from './store';
+import { SETTINGS_SECTIONS, openSettings, setDrawGuide, setFogLook, showCheckSquare, updateCalibration, useStore, type SettingsSection } from './store';
 import { SKINS, applySkin, readSkin, type Skin } from './skin';
 import { deviceStorage } from './deviceStorage';
 import './start.css';
@@ -90,6 +90,19 @@ function AppearanceSettings() {
           {LOCALES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </div>
+      <MapEditorSettings />
+    </>
+  );
+}
+
+/** How the Map Forge draws (DM 2026-12-01): the dashed guide to the pointer while drawing. */
+function MapEditorSettings() {
+  const { t } = useI18n();
+  const guide = useStore((s) => s.drawGuide);
+  return (
+    <>
+      <div className="sec">{t('settings.mapEditor')}</div>
+      <label className="settings-check"><input type="checkbox" checked={guide} onChange={(e) => setDrawGuide(e.target.checked)} />{t('settings.drawGuide')}</label>
     </>
   );
 }

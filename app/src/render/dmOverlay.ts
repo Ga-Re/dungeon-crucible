@@ -33,7 +33,12 @@ export interface OverlayState {
   /** Walls selected in the Map Forge (DC-014). */
   selectedWallIds: readonly string[];
   /** "Draw walls": the pieces drawn so far and the one following the pointer. */
-  wallDraft: { kind: WallKind; walls: readonly Omit<Wall, 'id'>[]; next: { a: Point; b: Point } | null } | null;
+  /**
+   * A wall or path being drawn: its lines; `anchors` – the points to show (clicked points and a bent
+   * section's middle; none: every line's ends); `next` – from the last point to the pointer, its
+   * dashed guide only with `line` (DM 2026-12-01: a setting).
+   */
+  wallDraft: { kind: WallKind; walls: readonly Omit<Wall, 'id'>[]; anchors?: readonly Point[]; next: { a: Point; b: Point; line?: boolean } | null } | null;
   /** Placed assets for the DM (DC-041): their footprints, the selected one, missing files, hidden ones. */
   assets: readonly { fp: Footprint; name: string; selected: boolean; missing: boolean; hidden: boolean }[];
   /** Cover masks of placed assets (Map Forge, DC-108): dashed outlines. */
@@ -138,18 +143,23 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   }
   if (o.wallEnds) drawEnd(g, o.wallEnds.x, o.wallEnds.y, px, true);
   if (o.wallDraft) {
+    const anchors = o.wallDraft.anchors;
     for (const w of o.wallDraft.walls) {
       strokeWall(g, w, px);
+      if (anchors) continue;
       drawEnd(g, w.x1, w.y1, px, false);
       drawEnd(g, w.x2, w.y2, px, false);
     }
+    for (const q of anchors ?? []) drawEnd(g, q.x, q.y, px, false);
     const next = o.wallDraft.next;
     if (next) {
-      g.save();
-      g.globalAlpha = 0.7;
-      g.setLineDash([8 * px, 5 * px]);
-      strokeWall(g, { kind: o.wallDraft.kind, x1: next.a.x, y1: next.a.y, x2: next.b.x, y2: next.b.y }, px);
-      g.restore();
+      if (next.line !== false) {
+        g.save();
+        g.globalAlpha = 0.7;
+        g.setLineDash([8 * px, 5 * px]);
+        strokeWall(g, { kind: o.wallDraft.kind, x1: next.a.x, y1: next.a.y, x2: next.b.x, y2: next.b.y }, px);
+        g.restore();
+      }
       // Both ends: where the piece starts and where it would end (snapped).
       drawEnd(g, next.a.x, next.a.y, px, true);
       drawEnd(g, next.b.x, next.b.y, px, true);

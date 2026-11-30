@@ -88,6 +88,8 @@ export interface AppState {
   roofsSeeThrough: boolean;
   /** The fog's look on this device (Dungeon-Manager's fog settings). */
   fogLook: FogLook;
+  /** The dashed guide from the last point to the pointer while walls or paths are drawn (this device; DM 2026-12-01). */
+  drawGuide: boolean;
   memoryOpacity: number;
   brushCells: number;
   /** "Nebel ausblenden" (key N): fog hidden in the DM window only; the TV never changes. */
@@ -269,6 +271,7 @@ function initial(): AppState {
     dmSeeThrough: true,
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
+    drawGuide: readDrawGuide(),
     memoryOpacity: 0.6,
     brushCells: 1.5,
     dmFogHidden: false,
@@ -1105,6 +1108,27 @@ export function setFogLook(patch: Partial<FogLook>): void {
   if (patch.speed !== undefined) saveFogSpeed(st, patch.speed);
   if (patch.coverFrom !== undefined) saveCoverFrom(st, patch.coverFrom as CoverFrom);
   state.fogLook = readFogLook(st);
+  emit();
+}
+
+const DRAW_GUIDE_KEY = 'dc.drawGuide';
+
+function readDrawGuide(): boolean {
+  try {
+    return typeof localStorage === 'undefined' || localStorage.getItem(DRAW_GUIDE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+/** Shows or hides the dashed guide while drawing walls and paths (kept on this device). */
+export function setDrawGuide(on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(DRAW_GUIDE_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+  state.drawGuide = on;
   emit();
 }
 

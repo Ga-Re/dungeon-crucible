@@ -523,7 +523,10 @@ seit DC-148 nicht mehr gezeichnet werden können).
   auf seinem Anfangspunkt endet, schließt sich zur Schleife und wird auch dort gerundet, der Streifen ohne Naht; ein
   gewählter Pfad zeigt seine Punkte mit dem dünnen Vieleck zwischen ihnen (wie im Video des DM aus Dungeondraft,
   2026-12-01). Beim Zeichnen ist der Pfad schon zu sehen, wie er wird – bis zum Mauszeiger, auf dem Anfangspunkt als
-  geschlossene Schleife (DM 2026-12-01). Offen: Prüfung durch den DM; Ebenen.
+  geschlossene Schleife (DM 2026-12-01). Beim Zeichnen von Wänden und Pfaden zeigt der Entwurf nur die geklickten
+  Punkte und bei einem gebogenen Abschnitt dessen Mitte (nicht jedes Stück der Kurve); die gestrichelte Hilfslinie zum
+  Mauszeiger lässt sich in den Einstellungen (Darstellung → Kartenschmiede) abschalten, je Gerät (DM 2026-12-01).
+  Offen: Prüfung durch den DM; Ebenen.
 - **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
 

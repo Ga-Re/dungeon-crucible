@@ -125,6 +125,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'settings.appearance': 'Darstellung',
   'settings.fog': 'Nebel',
   'settings.table': 'Tisch / TV',
+  'settings.mapEditor': 'Kartenschmiede',
+  'settings.drawGuide': 'Gestrichelte Hilfslinie zum Mauszeiger beim Zeichnen von Wänden und Pfaden',
   'settings.close': 'Schließen',
   'settings.fogHint': 'Wie der Nebel auf diesem Gerät aussieht und sich ausbreitet – in allen Kampagnen.',
   'settings.tableHint': 'Der Tisch-TV dieses Geräts – gilt in allen Kampagnen. Die Drehung bleibt je Kampagne.',

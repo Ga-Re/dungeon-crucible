@@ -125,6 +125,8 @@ export const en = {
   'settings.appearance': 'Appearance',
   'settings.fog': 'Fog',
   'settings.table': 'Table / TV',
+  'settings.mapEditor': 'Map Forge',
+  'settings.drawGuide': 'Dashed guide to the pointer while drawing walls and paths',
   'settings.close': 'Close',
   'settings.fogHint': 'How the fog looks and spreads on this device – in every campaign.',
   'settings.tableHint': 'The table TV of this device – in every campaign. The rotation stays with each campaign.',

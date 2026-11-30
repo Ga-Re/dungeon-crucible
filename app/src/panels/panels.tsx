@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sceneIssues, type ElementChange } from '../core/persistence';
-import { cellsVisibleOnTable, pixelsPerInch, ppiCorrectionFromMeasurement } from '../core/grid';
 import { FOG_BIOMES, type TableRotation, type Wall, type WallKind } from '../core/scene';
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
@@ -10,14 +9,13 @@ import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { TableView, type FrameSource } from '../table/TableView';
 import { BIOMES } from '../render/pixi/fog-living';
-import { FADE_MAX_SECONDS, FADE_STEP_SECONDS, FOG_EDGE, FOG_MOTION, FOG_QUALITIES, FOG_SPEED, speedOfStep, stepOfSpeed } from '../app/fog-settings';
 import { tileCount } from '../render/mapImages';
 import { Icon } from '../ui/Icon';
 import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogLook, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, updateTable, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -392,7 +390,6 @@ function biomeSwatch(b: string): string {
 
 export function FogPanel() {
   const { t } = useI18n();
-  const look = useStore((s) => s.fogLook);
   const mem = useStore((s) => s.memoryOpacity);
   const brush = useStore((s) => s.brushCells);
   const dmSee = useStore((s) => s.dmSeeThrough);
@@ -404,8 +401,6 @@ export function FogPanel() {
   const effect = useStore((s) => s.scene.fogEffect);
   const biome = effect?.biome ?? map.biome;
   const strength = effect?.strength ?? map.biomeStrength;
-  const step = stepOfSpeed(look.speed);
-  const living = look.quality !== 'off';
   return (
     <div className="panel-body">
       <div className="sec">{t('fog.mode')}</div>
@@ -426,43 +421,14 @@ export function FogPanel() {
       <div className="row" style={{ marginTop: 8 }}><label htmlFor="f-str">{t('fog.strength')}</label><input id="f-str" type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => setBiomeStrength(Number(e.target.value))} /></div>
       {ws === 'play' && effect && <button className="btn sm" onClick={resetSceneFogEffect}>{t('fog.resetScene')}</button>}
 
-      <div className="sec">{t('fog.spread')}</div>
-      <div className="row"><label htmlFor="f-speed">{t('fog.speed')}</label>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <input id="f-speed" type="range" min={0} max={FOG_SPEED.steps} step={1} value={step} onChange={(e) => setFogLook({ speed: speedOfStep(Number(e.target.value)) })} style={{ flex: 1 }} />
-          <span className="mono hint" style={{ minWidth: 54 }}>{Number.isFinite(look.speed) ? `${look.speed} ${t('fog.cellsPerSecond')}` : t('fog.instant')}</span>
-        </div>
-      </div>
-      <div className="row"><label htmlFor="f-fade">{t('fog.transition')}</label>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <input id="f-fade" type="range" min={0} max={FADE_MAX_SECONDS} step={FADE_STEP_SECONDS} value={look.fadeSeconds} onChange={(e) => setFogLook({ fadeSeconds: Number(e.target.value) })} style={{ flex: 1 }} />
-          <span className="mono hint" style={{ minWidth: 54 }}>{look.fadeSeconds.toFixed(2)} s</span>
-        </div>
-      </div>
-      <div className="row"><label>{t('fog.coverFrom')}</label>
-        <div className="seg">
-          <button className={look.coverFrom === 'middle' ? 'on' : ''} onClick={() => setFogLook({ coverFrom: 'middle' })}>{t('fog.middle')}</button>
-          <button className={look.coverFrom === 'random' ? 'on' : ''} onClick={() => setFogLook({ coverFrom: 'random' })}>{t('fog.random')}</button>
-        </div>
-      </div>
-
-      <div className="sec">{t('fog.animation')}</div>
-      <div className="row"><label>{t('fog.quality')}</label>
-        <div className="seg">
-          {FOG_QUALITIES.map((q) => <button key={q} className={look.quality === q ? 'on' : ''} onClick={() => setFogLook({ quality: q })}>{t(`fog.quality.${q}`)}</button>)}
-        </div>
-      </div>
-      <div className="row"><label htmlFor="f-edge">{t('fog.edge')}</label><input id="f-edge" type="range" min={0} max={FOG_EDGE.max} step={FOG_EDGE.step} value={look.edge} disabled={!living} onChange={(e) => setFogLook({ edge: Number(e.target.value) })} /></div>
-      <div className="row"><label htmlFor="f-motion">{t('fog.motion')}</label><input id="f-motion" type="range" min={0} max={FOG_MOTION.max} step={FOG_MOTION.step} value={look.motion} disabled={!living} onChange={(e) => setFogLook({ motion: Number(e.target.value) })} /></div>
-      <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={look.softEdges} disabled={living} onChange={(e) => setFogLook({ softEdges: e.target.checked })} />{t('fog.softEdges')}</label>
-      {living && <p className="hint">{t('fog.softEdgesLiving')}</p>}
-
       <div className="sec">{t('fog.dmView')}</div>
       <div className="row"><label htmlFor="f-mem">{t('fog.memoryOpacity')}</label><input id="f-mem" type="range" min={0.2} max={0.95} step={0.05} value={mem} onChange={(e) => setFogOption('memoryOpacity', Number(e.target.value))} /></div>
       <div className="row"><label htmlFor="f-brush">{t('fog.brushSize')}</label><input id="f-brush" type="range" min={0.5} max={6} step={0.5} value={brush} onChange={(e) => setFogOption('brushCells', Number(e.target.value))} /></div>
       <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dmSee} onChange={() => toggle('dmSeeThrough')} />{t('fog.dmSeeThrough')}</label>
       <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={roofsSee} onChange={() => toggle('roofsSeeThrough')} />{t('fog.roofsSeeThrough')}</label>
       <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={dmHidden} onChange={toggleDmFog} />{t('fog.hideInDm')}</label>
+      {/* How the fog looks and spreads is a device setting (E-101). */}
+      <button className="btn sm settings-link" onClick={() => { window.focus(); openSettings('fog'); }}><Icon name="gear" />{t('settings.fogLink')}</button>
     </div>
   );
 }
@@ -588,9 +554,6 @@ export function TablePanel() {
   const tableOpen = useStore((s) => s.tableOpen);
   const monitors = useStore((s) => s.monitors);
   const tableMonitor = useStore((s) => s.tableMonitor);
-  const [measured, setMeasured] = useState(4);
-  const ppi = pixelsPerInch(table.display) * table.ppiCorrection;
-  const fit = cellsVisibleOnTable(table.display, table.inchesPerCell / table.ppiCorrection);
   const [chosen, setChosen] = useState<number>(tableMonitor ?? monitors.find((m) => m.index !== 0)?.index ?? 0);
   const nextTransition = useStore((s) => s.nextTransition);
   return (
@@ -615,24 +578,8 @@ export function TablePanel() {
           {TRANSITION_KINDS.map((k) => <option key={k} value={k}>{t(`transition.${k}` as MessageKey)}</option>)}
         </select>
       </div>
-      <div className="sec">{t('table.physical')}</div>
-      <div className="row"><label htmlFor="t-diag">{t('table.diagonal')}</label><input id="t-diag" type="number" min={10} step={0.1} value={table.display.diagonalInches} onChange={(e) => { const v = Number(e.target.value); if (v > 0) updateTable({ display: { ...table.display, diagonalInches: v } }); }} /></div>
-      <div className="row"><label>{t('table.resolution')}</label>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <input aria-label="width" type="number" value={table.display.widthPx} onChange={(e) => updateTable({ display: { ...table.display, widthPx: Math.max(1, Number(e.target.value)) } })} />
-          <input aria-label="height" type="number" value={table.display.heightPx} onChange={(e) => updateTable({ display: { ...table.display, heightPx: Math.max(1, Number(e.target.value)) } })} />
-        </div>
-      </div>
-      <div className="row"><label htmlFor="t-ipc">{t('table.inchPerCell')}</label><input id="t-ipc" type="number" min={0.25} step={0.25} value={table.inchesPerCell} onChange={(e) => { const v = Number(e.target.value); if (v > 0) updateTable({ inchesPerCell: v }); }} /></div>
-      <div className="row"><label>{t('table.ppi')}</label><span className="mono">{ppi.toFixed(1)}</span></div>
-      <div className="row"><label /><span className="hint">{t('table.cellsFit', { cols: fit.cols, rows: fit.rows })}</span></div>
-      <div className="row"><label htmlFor="t-meas">{t('table.measured')}</label>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <input id="t-meas" type="number" step={0.01} min={0.5} value={measured} onChange={(e) => setMeasured(Number(e.target.value))} />
-          <button className="btn sm" onClick={() => updateTable({ ppiCorrection: table.ppiCorrection * ppiCorrectionFromMeasurement(4, measured) })}>{t('table.applyMeasure')}</button>
-        </div>
-      </div>
-      <div className="row"><label>{t('table.correction')}</label><span className="mono">×{table.ppiCorrection.toFixed(4)}</span></div>
+      {/* The calibration is a device setting (E-101). */}
+      <button className="btn sm settings-link" onClick={() => { window.focus(); openSettings('table'); }}><Icon name="gear" />{t('settings.tableSettings')}</button>
       <div className="notice" style={{ marginTop: 10 }}>
         <b>{t('table.safe')}</b>
         <p className="hint" style={{ margin: '4px 0 0' }}>{t('table.safeText')}</p>

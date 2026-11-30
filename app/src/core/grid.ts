@@ -104,19 +104,42 @@ export function tableZoomForPhysicalGrid(
   return tableCellPx / grid.cellWidth;
 }
 
-/** How many grid cells fit on the table at physical scale. */
-export function cellsVisibleOnTable(display: DisplaySpec, inchesPerCell = 1): { cols: number; rows: number } {
-  const size = displaySizeInches(display);
-  return { cols: Math.floor(size.width / inchesPerCell), rows: Math.floor(size.height / inchesPerCell) };
+/** How many grid cells fit on the table at physical scale, with the TV's fine-tuning (from the check square). */
+export function cellsVisibleOnTable(display: DisplaySpec, inchesPerCell = 1, ppiCorrection = 1): { cols: number; rows: number } {
+  const cellPx = pixelsPerInch(display) * ppiCorrection * inchesPerCell;
+  return { cols: Math.floor(display.widthPx / cellPx), rows: Math.floor(display.heightPx / cellPx) };
+}
+
+/** Units the DM measures the check square in (E-8). */
+export const MEASURE_UNITS = ['cm', 'in'] as const;
+export type MeasureUnit = (typeof MEASURE_UNITS)[number];
+export const CM_PER_INCH = 2.54;
+
+/** A plausible table TV (E-8, DC-054): a measurement giving a diagonal outside this is refused. */
+export const TV_DIAGONAL_INCHES = { min: 10, max: 200 } as const;
+
+/** Side of the TV's check square (DC-054, T-106d): a third of the display's shorter side, in display pixels. */
+export function checkSquarePx(d: Pick<DisplaySpec, 'widthPx' | 'heightPx'>): number {
+  return Math.max(1, Math.round(Math.min(d.widthPx, d.heightPx) / 3));
+}
+
+/** How long the check square's side is now, at the current calibration, in `unit`. */
+export function checkSquareSide(d: DisplaySpec, ppiCorrection: number, unit: MeasureUnit): number {
+  const inches = checkSquarePx(d) / (pixelsPerInch(d) * ppiCorrection);
+  return unit === 'cm' ? inches * CM_PER_INCH : inches;
 }
 
 /**
- * Correction factor from a ruler check: the user draws a test square that should
- * be `expectedInches` wide and measures `measuredInches`.
+ * The fine-tuning that gives the TV the measured scale: one side of the check square measured
+ * `measured` `unit` long. Null when that length cannot be right (not a positive number, or a TV
+ * outside `TV_DIAGONAL_INCHES`).
  */
-export function ppiCorrectionFromMeasurement(expectedInches: number, measuredInches: number): number {
-  if (measuredInches <= 0) throw new Error('Measured size must be positive');
-  return expectedInches / measuredInches;
+export function ppiCorrectionFromCheckSquare(d: DisplaySpec, measured: number, unit: MeasureUnit): number | null {
+  if (!Number.isFinite(measured) || measured <= 0) return null;
+  const ppi = checkSquarePx(d) / (unit === 'cm' ? measured / CM_PER_INCH : measured);
+  const diagonal = Math.hypot(d.widthPx, d.heightPx) / ppi;
+  if (diagonal < TV_DIAGONAL_INCHES.min || diagonal > TV_DIAGONAL_INCHES.max) return null;
+  return ppi / pixelsPerInch(d);
 }
 
 /* ---------- Cell addressing ---------- */

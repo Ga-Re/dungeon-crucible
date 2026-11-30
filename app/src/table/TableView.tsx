@@ -4,7 +4,8 @@
  *
  * Fail-closed: without a fresh, valid, non-blackout frame the whole view is hidden on black.
  * Scene transitions (DC-105) lay only a still of what this view already showed, and black, over
- * the new scene; a stale frame ends them at once.
+ * the new scene; a stale frame ends them at once. While the TV is calibrated (DC-054) the frame
+ * carries an empty, blacked-out scene and the check square, drawn on top at its pixel size.
  * With a frame, the opaque fog covers everything outside `fog.open`; memory fog and the living
  * fog only ever darken. Templates are clipped to the open area. This module must not import
  * DM-side state (src/app/store.ts and friends).
@@ -30,6 +31,7 @@ export function TableView({ source }: { source: FrameSource }) {
   const glRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const cutRef = useRef<HTMLCanvasElement>(null);
+  const checkRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -37,6 +39,7 @@ export function TableView({ source }: { source: FrameSource }) {
     const canvas = gl.canvas;
     const overlay = overlayRef.current!;
     const cutCanvas = cutRef.current!;
+    const checkCanvas = checkRef.current!;
     let renderer: Renderer | null = null;
     /** The last change of picture played, and the one playing (with the still of the picture before). */
     let lastCut = -1;
@@ -102,13 +105,37 @@ export function TableView({ source }: { source: FrameSource }) {
       cutCanvas.style.visibility = 'visible';
     };
 
+    /** The check square (DC-054): a light square in the middle, `side` display pixels wide; null: none. */
+    const drawCheck = (f: PlayerFrame | null, s: { width: number; height: number }) => {
+      const side = f?.checkSquarePx ?? null;
+      const g = checkCanvas.getContext('2d');
+      if (side === null || !f || !g) {
+        checkCanvas.style.visibility = 'hidden';
+        return;
+      }
+      const dpr = window.devicePixelRatio || 1;
+      if (checkCanvas.width !== Math.round(s.width * dpr) || checkCanvas.height !== Math.round(s.height * dpr)) {
+        checkCanvas.width = Math.round(s.width * dpr);
+        checkCanvas.height = Math.round(s.height * dpr);
+      }
+      // Laid out like the map: display pixels to this view's pixels.
+      const fit = Math.min(s.width / f.display.widthPx, s.height / f.display.heightPx) * dpr;
+      const px = side * fit;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, checkCanvas.width, checkCanvas.height);
+      g.fillStyle = '#d9d9d9';
+      g.fillRect(Math.round((checkCanvas.width - px) / 2), Math.round((checkCanvas.height - px) / 2), Math.round(px), Math.round(px));
+      checkCanvas.style.visibility = 'visible';
+    };
+
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const r = renderer;
       const latest = source.current();
       const now = Date.now();
       if (!r || !latest || now - latest.receivedAt > MAX_FRAME_AGE_MS) {
-        // No fresh frame: black at once, a transition included.
+        // No fresh frame: black at once, a transition and the check square included.
+        drawCheck(null, size());
         blank();
         cut = null;
         cutCanvas.style.visibility = 'hidden';
@@ -117,6 +144,7 @@ export function TableView({ source }: { source: FrameSource }) {
       }
       const f = latest.frame;
       const s = size();
+      drawCheck(f, s);
       // A new change of picture (E-38): the still of what is shown now, before the new frame is drawn.
       const newCut = f.cut.n !== lastCut;
       if (newCut) {
@@ -172,6 +200,7 @@ export function TableView({ source }: { source: FrameSource }) {
         <canvas ref={overlayRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />
       </div>
       <canvas ref={cutRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', visibility: 'hidden' }} />
+      <canvas ref={checkRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', visibility: 'hidden' }} />
     </div>
   );
 }

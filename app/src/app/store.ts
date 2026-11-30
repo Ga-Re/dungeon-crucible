@@ -5,7 +5,7 @@
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
-import { fromCellSpace, gridFromBox, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig } from '../core/grid';
+import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import { buildPlayerFrame, type PlayerFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { hearingPoints, isSoundRef } from '../core/sound';
@@ -50,6 +50,8 @@ import type { RecentCampaign } from './recent';
 import type { LibraryMap, MapScenes } from './library';
 import type { MapFilter } from '../core/mapCatalog';
 import type { VaultState } from './vault';
+import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
+import { deviceStorage } from './deviceStorage';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
@@ -130,6 +132,10 @@ export interface AppState {
   players: Player[];
   /** The "Map settings" dialog is open (Map Forge, DC-011). */
   mapSettingsOpen: boolean;
+  /** The settings dialog (E-101), open at a section; null: closed. */
+  settingsOpen: SettingsSection | null;
+  /** The TV shows its check square to be measured (DC-054); the popup for the measurement is open. */
+  checkSquare: boolean;
   selectedCreatureIdx: number;
   mapFileName: string;
   /** Map resource: path relative to the campaign folder or `builtin:<id>`. */
@@ -261,6 +267,8 @@ function initial(): AppState {
     creatures: SAMPLE_CREATURES,
     players: [],
     mapSettingsOpen: false,
+    settingsOpen: null,
+    checkSquare: false,
     selectedCreatureIdx: 0,
     mapFileName: 'builtin: crypt-of-vhal-durn',
     mapResource: 'builtin:crypt',
@@ -2679,6 +2687,16 @@ export interface MapSettings {
   transition: Transition;
 }
 
+/** Sections of the settings dialog (E-101). */
+export const SETTINGS_SECTIONS = ['appearance', 'fog', 'table'] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** Opens the settings dialog at `section`; null closes it. */
+export function openSettings(section: SettingsSection | null): void {
+  state.settingsOpen = section;
+  emit();
+}
+
 export function openMapSettings(open = true): void {
   state.mapSettingsOpen = open && state.layer === 'map';
   emit();
@@ -2859,10 +2877,35 @@ export function toggleBlackout(): void {
   emit();
 }
 
-export function updateTable(patch: Partial<Scene['table']>): void {
-  markDirty();
+/** Changes this device's table calibration (E-101): it holds in every campaign, not saved with this one. */
+export function updateCalibration(patch: Partial<TableCalibration>): void {
   state.scene.table = { ...state.scene.table, ...patch };
+  saveCalibration(deviceStorage(), state.scene.table);
   emit();
+}
+
+/** Shows the check square on the TV for calibrating it (DC-054), or takes it away; only with the table open. */
+export function showCheckSquare(on: boolean): void {
+  state.checkSquare = on && state.tableOpen;
+  emit();
+}
+
+/**
+ * Calibrates the TV from the check square measured `measured` `unit` long (DC-054) and ends the
+ * calibration. False, changing nothing, when that length cannot be right.
+ */
+export function finishCheckSquare(measured: number, unit: MeasureUnit): boolean {
+  const correction = ppiCorrectionFromCheckSquare(state.scene.table.display, measured, unit);
+  if (correction === null) return false;
+  updateCalibration({ ppiCorrection: correction });
+  showCheckSquare(false);
+  return true;
+}
+
+/** The table starts with this device's calibration, before any campaign opens. */
+export function applyDeviceCalibration(): void {
+  const calibration = readCalibration(deviceStorage());
+  if (calibration) state.scene.table = { ...state.scene.table, ...calibration };
 }
 
 /** The TV's zoom for a true-size grid: of `grid` (the TV scene's), else of the scene shown. */
@@ -2877,7 +2920,10 @@ export function produceFrame(now: number): PlayerFrame {
   state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
   state.frameSeq++;
   // No scene on the TV: black, and nothing of any scene in the frame.
-  const tv = tvView() ?? { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {} };
+  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {} };
+  // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.
+  if (state.checkSquare) blank.scene.map = { ...blank.scene.map, widthPx: 1, heightPx: 1 };
+  const tv = state.checkSquare ? blank : tvView() ?? blank;
   const activeTokenId = state.ws === 'play' && tv.scene === state.scene ? initiativeOrder()[tv.turn]?.id ?? null : null;
   state.frame = buildPlayerFrame(tv.scene, {
     seq: state.frameSeq,
@@ -2897,6 +2943,7 @@ export function produceFrame(now: number): PlayerFrame {
     assets: assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }),
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
+    checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
   });
   return state.frame;
 }

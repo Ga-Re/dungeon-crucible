@@ -27,6 +27,8 @@ import { emptyScene } from '../core/emptyScene';
 import type { MessageKey } from '../i18n/en';
 import { closeAssetTab, openAssetEditor, refreshVault } from './vault';
 import { loadOpenTabs, saveOpenTabs, type OpenTabs } from './openTabs';
+import { calibrationForCampaign } from './tableDevice';
+import { deviceStorage } from './deviceStorage';
 import { addRecent, loadRecent, saveRecent } from './recent';
 import type { WorkspaceId } from './store';
 import { createSampleScene } from '../sample/crypt';
@@ -141,13 +143,7 @@ export interface CampaignEntry {
   status: 'ok' | 'newer' | 'invalid';
 }
 
-function storage(): Storage | null {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
+const storage = (): Storage | null => deviceStorage() ?? null;
 
 /** Recent-list key of a campaign: root folder and slug (the list is per device, across root folders). */
 function recentKey(slug: string): string {
@@ -469,8 +465,11 @@ async function openFiles(info: CampaignInfo, kept: OpenTabs | null): Promise<boo
   // The TV is black until the DM releases it (E-30): nothing shows while the campaign opens.
   state.scene.table.blackout = true;
   state.blackUntilRelease = true;
-  if (manifest.activeScene) await loadScene(manifest.activeScene, { ...tableFromManifest(manifest), blackout: true });
-  else replaceScene(emptyScene({ ...state.scene.table, ...tableFromManifest(manifest) }), { resource: '', fileName: '', scenePath: null, sceneName: '' });
+  // The calibration is this device's (E-101); the campaign keeps its rotation.
+  const fromCampaign = tableFromManifest(manifest);
+  const table = { ...fromCampaign, ...calibrationForCampaign(deviceStorage(), { ...state.scene.table, ...fromCampaign }) };
+  if (manifest.activeScene) await loadScene(manifest.activeScene, { ...table, blackout: true });
+  else replaceScene(emptyScene({ ...state.scene.table, ...table }), { resource: '', fileName: '', scenePath: null, sceneName: '' });
   await refreshSceneList();
   if (kept) await reopen(kept);
   await applyTvAmbience();

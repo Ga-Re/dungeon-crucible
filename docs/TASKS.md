@@ -143,6 +143,12 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-99 | Rückbau der Kartenschmiede | DM 2026-11-29: Der Karteneditor und seine Werkzeuge werden **komplett neu gedacht**. Der bisherige Stand (`main` plus der unfertige DC-135-Export nach E-98) liegt im Branch **`archive/kartenschmiede-v1`**. Auf `main` kann die Kartenschmiede danach nur noch: **Karten aus Bild- und Videodateien importieren**, **Karteneinstellungen und Rastereinmessung**, **Wände, Türen, Geheimtüren, Fenster, Klippen und Licht**, **Bereiche**, **Auswahl, Kopieren, Ausschneiden und Einfügen** (Wände, Bereiche, Licht, Klangquellen, Assets) und **Assets platzieren**. Nachtrag DM 2026-11-30: **Prefabs entfallen vorerst** (kommen mit dem neuen Editor); **Elemente und Figuren auf alten Stockwerken oder Ebenen werden beiseitegelegt** (nicht gezeigt, nie auf dem TV, unverändert zurückgeschrieben); **Klänge von Assets** bekommen wieder einen Pegel je Szene (Kartenklang-Panel). **Der Code wird gelöscht** (nicht nur ausgeblendet): die prozedurale Kartenschmiede (Gelände, Wasser, Fels und Dungeons, Wandlinien, Öffnungen, Untergrund, Wege und Übergänge, Streuung und Regeln, Ebenen-Patches, Stimmung und Wetter samt abgeleiteten Klängen, gezeichnete und neue leere Karten), außerdem Stockwerke, Treppen, Kartenvarianten, Zuschneiden/Drehen/Bildanpassung, Ebenen sowie Leck-Prüfung und Testfigur. Vorhandene Karten mit solchen Daten sind nicht wichtig (DM); ihre Felder bleiben beim Speichern als unbekannte Felder erhalten (`keepUnknown`), werden aber nicht mehr gezeigt; keine neue Dateiversion. Spiel, TV, Nebel, Tokens, Klangquellen, Soundboard, Szenen und die Asset-Funktionen (Türen, Licht, Effekte, Innenansicht) bleiben. | Hebt auf `main` E-28, E-40 – E-44 und E-46 – E-97 auf, soweit sie die Kartenschmiede betreffen; E-98 gilt nur im Archiv. Danach: Änderungen an der Kartenauswahl (DM). |
 | E-100 | Kartenauswahl (DC-139) | DM 2026-11-30: Im Katalog öffnet ein **Rechtsklick** auf eine Karte auch **„Karte duplizieren“** und **„Karte löschen“**. Ein Knopf **„Neue Karte“** fragt: **Kartendatei laden** (Bild/Video in die Bibliothek) oder **aus einer bestehenden Karte** (das Duplizieren). **Filter** nach Typ, **Untertyp**, **Biom** und Tags sitzen **in einer Leiste über den Karten und im Browser links**. **Biom** ist ein neues Feld je Karte mit fester Liste (Wald, Gebirge, Wüste …), die der DM um eigene Einträge erweitern kann (eigener Text). **Untertyp** ist ein neues Feld je Karte, freier Text mit Vorschlägen aus den Karten desselben Typs (z. B. Typ Region → Regionsname); der Filter bietet die Untertypen der gewählten Typen. Beide Felder sind optional in der Kartendatei (`mapBiome`, `subtype`); ältere Dateien kommen ohne sie aus, keine neue Version. | Ergänzt E-32 (Katalog); die „Landschaft“ bleibt. |
 
+### Nachtrag: Layouts und Einstellungen (DM, 2026-11-30)
+
+| Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
+|---|---|---|---|
+| E-101 | Zwei Layouts in der Kartenschmiede, Einstellungsdialog | DM 2026-11-30: Die Kartenschmiede hat **zwei Layouts**: die **Kartenbibliothek** (Katalog) zeigt nur **Browser** und **Eigenschaften**, der **Karteneditor** (eine Karte offen) sein bisheriges Layout mit Assets, Verlauf usw. Das Layout wechselt **von selbst** mit der Ansicht; jedes merkt sich seine Anpassungen und seine Panel-Auswahl („Fenster“) getrennt. **Theme und Sprache** verlassen die Titelleiste; oben rechts bleiben nur der **Tisch-Status** und ein **Zahnrad** für den neuen **Einstellungsdialog** (modal, Rubriken links): **Darstellung** (Theme, Sprache), **Nebel** (die Geräteeinstellungen: Ausbreitung, Übergang, Verdecken ab, Qualität, Rand, Bewegung, weiche Kanten) und **Tisch / TV** (Diagonale, Auflösung, Zoll je Feld, Feinabgleich). Änderungen wirken sofort. Die Felder verlassen ihre Panels; Nebel- und Tisch-Panel bekommen einen Knopf, der den Dialog an ihrer Rubrik öffnet. Die **Tisch-Kalibrierung wird Geräteeinstellung** (gilt in allen Kampagnen); `campaign.dm.json` behält den Block `table` unverändert als Rückfall für ältere Versionen (beim Speichern mit den Gerätewerten geschrieben). Ohne Gerätewert übernimmt das Gerät einmalig die Werte der ersten geöffneten Kampagne, die kalibriert war (nicht die Standardwerte). Die Drehung bleibt je Kampagne. Ein **Rechtsklick auf den Tisch-Status** öffnet ein Menü mit den wichtigsten Tisch-Befehlen. Nachtrag DM 2026-11-30: **Kalibriert wird mit dem Prüfquadrat** (E-8, DC-054): „Tisch kalibrieren …“ (nur bei offenem Tischfenster, sonst ausgegraut) zeigt auf dem TV **nur Schwarz und ein helles Quadrat** (ein Drittel der kürzeren Seite); ein kleines Popup nimmt die gemessene Seite in **cm oder Zoll** (umschaltbar, gemerkt) und übernimmt mit OK. **Diagonale und Lineal-Korrektur** verschwinden aus der Oberfläche (die Werte bleiben in den Daten). Die TV-Nachricht trägt dafür das Feld `checkSquarePx` (Frame-Version 13). | Ergänzt E-39 (Panels je Arbeitsbereich) um ein zweites Layout der Kartenschmiede; ändert, wo die Tisch-Kalibrierung gilt (kein neues Dateiformat). |
+
 ---
 
 ## 2. Funktionsabgleich
@@ -296,6 +302,28 @@ Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Kar
   geladene Karte bekommt sofort ihre Kartendatei, ein älteres Bild ohne sie beim ersten Bearbeiten oder Duplizieren:
   Name, Typ, Untertyp, Biom und Tags sind gleich im Katalog setzbar. Dabei behoben: eine Karte, deren Tabs alle zu sind, wurde noch
   aus dem Zwischenstand der Tabs statt aus ihrer Datei gelesen (z. B. beim Duplizieren).
+
+### Jetzt: Layouts und Einstellungen (E-101)
+
+Branch `feature/settings-and-layouts`.
+
+- ✓ **DC-140 Zwei Layouts in der Kartenschmiede** (E-101): Kartenbibliothek nur mit Browser und Eigenschaften,
+  Karteneditor mit seinem bisherigen Layout; Wechsel mit der Ansicht (die Kartenansicht bleibt dabei erhalten),
+  Anpassungen (`dc.dock.catalog`) und Panel-Auswahl im Menü „Fenster“ (`dc.panels.catalog`) je Layout.
+- ✓ **DC-141 Einstellungsdialog** (E-101): Zahnrad in der Titelleiste und auf dem Startbildschirm, Dialog mit
+  Rubriken Darstellung (Theme, Sprache), Nebel (Ausbreitung, Übergang, Verdecken ab, Qualität, Rand, Bewegung, weiche
+  Kanten) und Tisch / TV (Kalibrierung); Änderungen wirken sofort. Theme und Sprache verlassen die Titelleiste; Nebel-
+  und Tisch-Panel verlieren diese Felder und öffnen den Dialog an ihrer Rubrik.
+- ✓ **DC-142 Tisch-Kalibrierung als Geräteeinstellung, Tisch-Menü** (E-101, PLAN §Geräte-Einstellungen): Kalibrierung
+  im Gerätespeicher (`dc.table.calibration`), einmalige Übernahme aus der ersten geöffneten, kalibrierten Kampagne;
+  eine Änderung macht die Kampagne nicht „ungespeichert“, `table` in `campaign.dm.json` bekommt die Gerätewerte beim
+  nächsten Speichern als Rückfall. Rechtsklick auf den Tisch-Status: Tischfenster öffnen/schließen, Blackout, Drehung,
+  Monitor, „Tisch kalibrieren …“, „Tisch / TV-Einstellungen …“. Der Ribbon-Knopf „Echte Größe“ öffnet die Rubrik
+  Tisch / TV.
+- ✓ **DC-054 (Teil) Kalibrierung per Prüfquadrat** (E-8, E-101): TV zeigt Schwarz und das Quadrat (Frame v13,
+  `checkSquarePx`, nur mit leerer Szene), Popup mit gemessener Seite in cm oder Zoll, Ablehnung unplausibler Längen
+  (TV unter 10″ oder über 200″). Dabei behoben: „Felder passen auf den Tisch“ rechnete die Korrektur verkehrt herum
+  ein.
 
 ### 3.0 Fundament (zuerst)
 
@@ -1020,8 +1048,8 @@ Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Kar
   aktiver Token auf dem TV (T-111a–d, T-213).
 - **DC-052 Zustände mit Rundendauer, temporäre TP** (T-112a/b) – Stand in DC prüfen.
 - **DC-053 Sichtbarkeit pro Element** mit „ungefähr“ für TP (T-110).
-- **DC-054 TV-Kalibrierung per Prüfquadrat**, Feldgröße in Zoll oder cm, Standard-Einheit in den Einstellungen
-  (T-106d).
+- ◐ **DC-054 TV-Kalibrierung per Prüfquadrat**, Feldgröße in Zoll oder cm, Standard-Einheit in den Einstellungen
+  (T-106d). Prüfquadrat mit Messung in cm oder Zoll erledigt (E-101); offen: Feldgröße in cm, Standard-Einheit.
 - **DC-055 TV-Ausschnitt im DM-Fenster ziehen, Rasterlinien auf dem TV** (T-106b/c).
 - **DC-056 Szenenübergänge** (Überblenden, durch Schwarz, sofort), Vorladen (T-135, später T-147).
 - **DC-057 Pause- und Titelbild** per Knopf; der TV läuft außerhalb des Orchestrators weiter (E-19; T-175).

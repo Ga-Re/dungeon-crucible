@@ -11,7 +11,9 @@ import {
   DEFAULT_GRID,
   gridDistanceFeet,
   pixelsPerInch,
-  ppiCorrectionFromMeasurement,
+  checkSquarePx,
+  checkSquareSide,
+  ppiCorrectionFromCheckSquare,
   tableZoomForPhysicalGrid,
 } from './grid';
 import { EMPTY_LEVEL_FOG, hideIn, mapPolygon, openArea, rectPolygon, rememberSeen, revealAll, revealIn, seenNow, sightPolygon } from './fogModel';
@@ -93,9 +95,27 @@ describe('physical table calibration (55" 4K)', () => {
   });
   it('fits about 47 × 26 one-inch squares', () => {
     expect(cellsVisibleOnTable(tv)).toEqual({ cols: 47, rows: 26 });
+    // A TV measured smaller than its diagonal says (more pixels per real inch) fits fewer cells.
+    expect(cellsVisibleOnTable(tv, 1, 1.1)).toEqual({ cols: 43, rows: 24 });
   });
-  it('derives a correction from a ruler measurement', () => {
-    expect(ppiCorrectionFromMeasurement(4, 3.9)).toBeCloseTo(1.0256, 3);
+  it('shows a check square a third of the shorter side; its measured side gives the scale (DC-054)', () => {
+    expect(checkSquarePx(tv)).toBe(720);
+    // At the nominal 80.1 px per inch the square is about 9 inches (22.8 cm).
+    expect(checkSquareSide(tv, 1, 'in')).toBeCloseTo(8.99, 2);
+    expect(checkSquareSide(tv, 1, 'cm')).toBeCloseTo(22.83, 2);
+    // Measured 24 cm: the TV has fewer pixels per inch than its diagonal says.
+    const c = ppiCorrectionFromCheckSquare(tv, 24, 'cm')!;
+    expect(c).toBeCloseTo(22.83 / 24, 3);
+    // With it, one cell of 1 inch is 720 px / (24 / 2.54) inches wide on the glass, and the square measures 24 cm.
+    expect(140 * tableZoomForPhysicalGrid({ cellWidth: 140 }, tv, 1, c)).toBeCloseTo(720 / (24 / 2.54), 6);
+    expect(checkSquareSide(tv, c, 'cm')).toBeCloseTo(24, 6);
+    expect(ppiCorrectionFromCheckSquare(tv, 9, 'in')).toBeCloseTo(8.99 / 9, 2);
+  });
+  it('refuses a length that cannot be right', () => {
+    for (const bad of [0, -3, Number.NaN, Number.POSITIVE_INFINITY]) expect(ppiCorrectionFromCheckSquare(tv, bad, 'cm')).toBeNull();
+    // 1 cm would make the 4K TV 2.4 inches across, 200 cm about 480 inches.
+    expect(ppiCorrectionFromCheckSquare(tv, 1, 'cm')).toBeNull();
+    expect(ppiCorrectionFromCheckSquare(tv, 200, 'cm')).toBeNull();
   });
 });
 

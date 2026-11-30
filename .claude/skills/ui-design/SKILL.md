@@ -12,7 +12,8 @@ adapted to this app.
 ## 1. Spatial layout (Fusion 360)
 
 - **Title bar** (`.appbar`, `App.tsx`): brand, start screen (🏠), save, export, undo/redo, campaign name with save
-  status, the "Windows" menu (panels), TV status, theme and language. No tools here.
+  status, the "Windows" menu (panels), TV status (right click: table menu) and the gear for the settings dialog
+  (theme, language, device settings; E-101). No tools here.
 - **Ribbon** (`.ribbon`): workspace switcher on the left ("WORKSPACE" over the name), then the tabs and groups of the
   current workspace from `WORKSPACES` in `app/src/app/workspaces.ts`. Tools are large icon buttons with a short label,
   grouped with a caption below. New tools go into the ribbon of their workspace, never into ad-hoc toolbars.

@@ -143,6 +143,12 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-99 | Rückbau der Kartenschmiede | DM 2026-11-29: Der Karteneditor und seine Werkzeuge werden **komplett neu gedacht**. Der bisherige Stand (`main` plus der unfertige DC-135-Export nach E-98) liegt im Branch **`archive/kartenschmiede-v1`**. Auf `main` kann die Kartenschmiede danach nur noch: **Karten aus Bild- und Videodateien importieren**, **Karteneinstellungen und Rastereinmessung**, **Wände, Türen, Geheimtüren, Fenster, Klippen und Licht**, **Bereiche**, **Auswahl, Kopieren, Ausschneiden und Einfügen** (Wände, Bereiche, Licht, Klangquellen, Assets) und **Assets platzieren**. Nachtrag DM 2026-11-30: **Prefabs entfallen vorerst** (kommen mit dem neuen Editor); **Elemente und Figuren auf alten Stockwerken oder Ebenen werden beiseitegelegt** (nicht gezeigt, nie auf dem TV, unverändert zurückgeschrieben); **Klänge von Assets** bekommen wieder einen Pegel je Szene (Kartenklang-Panel). **Der Code wird gelöscht** (nicht nur ausgeblendet): die prozedurale Kartenschmiede (Gelände, Wasser, Fels und Dungeons, Wandlinien, Öffnungen, Untergrund, Wege und Übergänge, Streuung und Regeln, Ebenen-Patches, Stimmung und Wetter samt abgeleiteten Klängen, gezeichnete und neue leere Karten), außerdem Stockwerke, Treppen, Kartenvarianten, Zuschneiden/Drehen/Bildanpassung, Ebenen sowie Leck-Prüfung und Testfigur. Vorhandene Karten mit solchen Daten sind nicht wichtig (DM); ihre Felder bleiben beim Speichern als unbekannte Felder erhalten (`keepUnknown`), werden aber nicht mehr gezeigt; keine neue Dateiversion. Spiel, TV, Nebel, Tokens, Klangquellen, Soundboard, Szenen und die Asset-Funktionen (Türen, Licht, Effekte, Innenansicht) bleiben. | Hebt auf `main` E-28, E-40 – E-44 und E-46 – E-97 auf, soweit sie die Kartenschmiede betreffen; E-98 gilt nur im Archiv. Danach: Änderungen an der Kartenauswahl (DM). |
 | E-100 | Kartenauswahl (DC-139) | DM 2026-11-30: Im Katalog öffnet ein **Rechtsklick** auf eine Karte auch **„Karte duplizieren“** und **„Karte löschen“**. Ein Knopf **„Neue Karte“** fragt: **Kartendatei laden** (Bild/Video in die Bibliothek) oder **aus einer bestehenden Karte** (das Duplizieren). **Filter** nach Typ, **Untertyp**, **Biom** und Tags sitzen **in einer Leiste über den Karten und im Browser links**. **Biom** ist ein neues Feld je Karte mit fester Liste (Wald, Gebirge, Wüste …), die der DM um eigene Einträge erweitern kann (eigener Text). **Untertyp** ist ein neues Feld je Karte, freier Text mit Vorschlägen aus den Karten desselben Typs (z. B. Typ Region → Regionsname); der Filter bietet die Untertypen der gewählten Typen. Beide Felder sind optional in der Kartendatei (`mapBiome`, `subtype`); ältere Dateien kommen ohne sie aus, keine neue Version. | Ergänzt E-32 (Katalog); die „Landschaft“ bleibt. |
 
+### Nachtrag: Interview 2026-11-30 – Neuer Karteneditor nach dem Vorbild Dungeondraft
+
+| Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
+|---|---|---|---|
+| E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) unter `library/textures/<Pack>/<terrain\|patterns\|walls\|openings\|paths\|materials>/` (nur englische Ordnernamen), Art je Bild änderbar, `pack.json` mit Name und Herkunft; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); ein **gemaltes, selbst erzeugtes Grundset** liegt im Repo; die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
+
 ---
 
 ## 2. Funktionsabgleich
@@ -296,6 +302,51 @@ Branch `feature/forge-reset`. Die Abschnitte 3.3 und 3.9 ruhen, bis der neue Kar
   geladene Karte bekommt sofort ihre Kartendatei, ein älteres Bild ohne sie beim ersten Bearbeiten oder Duplizieren:
   Name, Typ, Untertyp, Biom und Tags sind gleich im Katalog setzbar. Dabei behoben: eine Karte, deren Tabs alle zu sind, wurde noch
   aus dem Zwischenstand der Tabs statt aus ihrer Datei gelesen (z. B. beim Duplizieren).
+
+### Als Nächstes: Neuer Karteneditor (E-102)
+
+Je Stufe soll der Editor schon brauchbare Karten erlauben. Vor der ersten Task: Datei- und Migrationsplan im Detail
+(Feldnamen, Versionsnummer) mit dem DM an einer Testkarte prüfen. Abschnitte 3.3 und 3.9 bleiben ruhend.
+
+**Stufe 1**
+
+- **DC-143 Datenmodell und Migration** (E-102): Kartendatei mit Stockwerken (zunächst eins), Untergrund-Slots, Muster,
+  Wände, Öffnungen, Objekte je Stockwerk; bisherige Karten werden zu „Erdgeschoss“ mit ihrem Bild als Untergrund,
+  Wände/Türen/Licht/Bereiche/Assets wandern mit; Nebel und TV kennen das Stockwerk.
+- **DC-144 Texturbibliothek** (E-102): `library/textures/<Pack>/<art>/`, `pack.json`, Art je Bild änderbar, Ordner als
+  Pack hinzufügen; die Vault-Art „Textur“ zieht um.
+- **DC-145 Ribbon und Werkzeug-Panels** (E-102): Reiter Karte · Design · Terrain · Objekte · Nebel, je Werkzeug ein Panel
+  rechts mit Optionen und Musterauswahl (Suche, Pack-Filter); Eigenschaften- und Ebenen-Panel.
+- **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
+- **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
+  Löcher mit Alt; weiche Ränder; Punkte bearbeiten.
+- **DC-148 Wände** (E-102): Stile, Stärke, Farbe, Schatten, runde Ecken, über/unter; Kurven mit Shift, Strg verbindet,
+  T-/X-Kreuzungen, Punkte bearbeiten; jede Wand Sichtwand (abschaltbar).
+- **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
+  umdrehen, Startzustand.
+- **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
+  Stil tauschen, löschen, kopieren/einfügen.
+- **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
+  den neuen Panels.
+- **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
+- **DC-153 Grundset gemalter Texturen** (E-102): kachelbare Draufsicht-Texturen je Art (braucht Higgsfield-Guthaben).
+
+**Stufe 2**
+
+- **DC-154 Gebäude** (E-102): Umriss (Rechteck, Kreis, frei) → Boden und Wand, Alt schneidet heraus, Punkte bearbeiten.
+- **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche.
+- **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
+  Klippen-Sicht.
+- **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
+- **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
+
+**Stufe 3**
+
+- **DC-159 Generator** (E-102): Dungeon oder Höhle, Rand, Komplexität, Dichte, Stile, Türen/Geheimtüren, Licht,
+  Gangbreite, Einrichtung; bei neuer Karte und als Werkzeug in einem Bereich; Vorschau, neu würfeln, ein Rückgängig-Schritt.
+- **DC-160 Dächer und Stockwerke** (E-102): Dachtypen wie Dungeondraft; mehrere Stockwerke bedienen, TV-Stockwerk wählen,
+  Nebel je Stockwerk, Dach verschwindet beim Eintreten.
+- **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
 
 ### 3.0 Fundament (zuerst)
 

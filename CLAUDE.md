@@ -58,7 +58,9 @@ If several related decisions are open, work them out with `/topic-interviewer`. 
   older version is not read and no migration code is written; a format change just raises the version. No special
   handling of earlier development states either.
 - **Root folder** (`app/electron/rootFolder.ts`): all file access is confined to it; the asset protocol serves the
-  library only, never campaign data. Device settings stay in the app's data folder, never in the root folder.
+  library only, never campaign data. Exception (E-102): pack folders the DM added with "Paket hinzufügen" (picked in
+  the system dialog, remembered per device) are read – scan and asset protocol, real paths checked – and never
+  written. Device settings stay in the app's data folder, never in the root folder.
 - **Pure core:** `app/src/core/` has no I/O, no React, no PixiJS; time and randomness are injected where it matters.
 - **Validate at the edges:** files and IPC messages go through zod schemas / type checks in the main process.
 - **Errors are handled, not swallowed;** messages for the DM are actionable and translated.

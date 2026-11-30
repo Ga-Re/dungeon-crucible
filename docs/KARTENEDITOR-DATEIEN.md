@@ -95,6 +95,14 @@ Die TV-Projektion bekommt nur das TV-Stockwerk; was auf anderen Stockwerken lieg
 
 ## 4. Texturbibliothek
 
+**Nachtrag DM 2026-11-30 – Packs außerhalb des Wurzelordners:** Ein Button **„Paket hinzufügen“** meldet einen
+Paketordner an (Systemdialog, je Gerät im Datenordner der App gemerkt, entfernbar). Solche Packs werden nur gelesen
+(Scan und Asset-Protokoll prüfen den echten Pfad) und nie beschrieben. Karten verweisen auf Pack-Texturen mit
+**`pack:<Packname>/<Pfad im Pack>`**, egal wo das Pack liegt; fehlt es auf einem Gerät, zeigt die Karte einen
+Platzhalter mit Hinweis, und der Kampagnen-Export nimmt die benutzten Texturen mit. Die Einstellungen jedes Packs
+(Arten, Regeln, Herkunft) liegen im Wurzelordner unter `library/packs/<Packname>.pack.json`; eine `pack.json`, die
+ein Pack selbst mitbringt, gilt als Vorgabe.
+
 - **Ein Pack ist ein Ordner** unter `library/packs/` und bleibt in seiner **Originalordnung** (kein Umkopieren; ein
   Pack-Update heißt: Ordner ersetzen). Texturbibliothek und Vault lesen denselben Ordner: Bilder mit einer
   Textur-Art erscheinen in der Texturbibliothek, alles andere als Assets im Vault.

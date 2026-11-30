@@ -155,4 +155,19 @@ describe('drawing paths', () => {
     expect(paths()).toHaveLength(0);
     expect(state.log[0]!.key).toBe('log.pathNoTexture');
   });
+
+  it('ended on its first point, a path closes (as in Dungeondraft): a loop, rounded where it closed, not continued at its ends', async () => {
+    await openMap();
+    setPathOption({ kind: 'path', smooth: 1 });
+    addWallPoint({ x: 100, y: 100 });
+    addWallPoint({ x: 500, y: 100 });
+    addWallPoint({ x: 500, y: 500 });
+    // A click near the first point closes it.
+    addWallPoint({ x: 100, y: 102 }, 5);
+    expect(paths()).toHaveLength(1);
+    expect(paths()[0]).toMatchObject({ closed: true });
+    expect(paths()[0]!.points).toHaveLength(3);
+    // Its first point is no longer an end to go on from.
+    expect(continueWallAt({ x: 100, y: 100 }, 5)).toBe(false);
+  });
 });

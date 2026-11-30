@@ -41,7 +41,7 @@ export function shapesOfPaths(lines: readonly PathLine[], cell = state.scene.map
     const key = `${serialOf(line)}|${cell}|${tile}`;
     let hit = strips.get(line);
     if (hit?.key !== key) {
-      hit = { key, strip: pathStrip(pathMiddle(line), width, tile, line.start ?? 'hard', line.end ?? 'hard') };
+      hit = { key, strip: pathStrip(pathMiddle(line), width, tile, line.start ?? 'hard', line.end ?? 'hard', !!line.closed) };
       strips.set(line, hit);
     }
     return [{ key: `${key}|${image ? 1 : 0}`, strip: hit.strip, image }];

@@ -64,6 +64,30 @@ describe('the strip keeps its width', () => {
   });
 });
 
+describe('a closed path (DC-156: as in Dungeondraft, ended on its first point)', () => {
+  const square = (extra: Partial<PathLine> = {}) => path({ points: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }], closed: true, ...extra });
+
+  it('its middle runs round and back to where it began; smoothed, every corner is rounded – where it closes too', () => {
+    const sharp = pathMiddle(square());
+    expect(sharp[0]).toEqual(sharp.at(-1));
+    expect(sharp).toHaveLength(5);
+    const round = pathMiddle(square({ smooth: 1 }));
+    expect(round[0]).toEqual(round.at(-1));
+    // No corner of the square is left, the one it began on neither.
+    for (const c of [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }]) expect(round.some((p) => p.x === c.x && p.y === c.y)).toBe(false);
+  });
+
+  it('its strip closes without a seam: the last edge vertices are the first, the texture a whole number of tiles round', () => {
+    const middle = pathMiddle(square({ smooth: 1 }));
+    const s = pathStrip(middle, 40, 70, 'fade', 'grow', true);
+    expect(s.positions.slice(-4).map(r)).toEqual(s.positions.slice(0, 4).map(r));
+    const tiles = s.uvs.at(-2)!;
+    expect(Math.abs(tiles - Math.round(tiles))).toBeLessThan(1e-9);
+    // A loop has no ends: nothing fades, nothing narrows.
+    expect(s.alphas.every((a) => a === 1)).toBe(true);
+  });
+});
+
 describe('what a path does to sight', () => {
   it('a cliff blocks from below along its middle; a path only when it blocks light', () => {
     const cliff = pathSightWalls([path({ kind: 'cliff' })]);

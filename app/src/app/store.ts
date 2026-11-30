@@ -1575,8 +1575,8 @@ export function addWallPoint(p: Point, closeTolerance = 2): void {
   const first = c.points[0];
   const last = c.points.at(-1);
   if (last && Math.hypot(last.x - p.x, last.y - p.y) < 2) return;
-  // A wall closes on its first point; a path does not close.
-  if (c.target === 'wall' && first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
+  // Ended on its first point, a wall or path closes (Dungeondraft: a path becomes a loop, rounded there too).
+  if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
     finishWallCommand(true);
     return;
   }
@@ -1687,7 +1687,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
   if (!c || state.layer !== 'map' || c.points.length < 2) return;
   if (step) checkpoint(c.target === 'path' ? 'tool.paths' : 'tool.drawWalls');
   if (c.target === 'path') {
-    commitPathDraft(c);
+    commitPathDraft(c, closed);
     return;
   }
   const before = c.continues ? (shownLines() as readonly WallLine[]).find((w) => w.id === c.continues) : undefined;
@@ -1735,7 +1735,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
 }
 
 /** The path drawn into the storey shown (DC-156): a path continued keeps its look and direction (a cliff's high side stays). */
-function commitPathDraft(c: WallDraft): void {
+function commitPathDraft(c: WallDraft, closed: boolean): void {
   const paths = shownLines() as readonly PathLine[];
   // Without a path texture it could not be seen: none is drawn (the panel says how to get one).
   const texture = state.pathOptions.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null;
@@ -1748,9 +1748,10 @@ function commitPathDraft(c: WallDraft): void {
   const cell = state.scene.map.grid.cellWidth;
   const points = before && c.reversed ? reversedLine(c.points) : c.points;
   const line: PathLine = before
-    ? { ...before, points }
+    ? { ...before, points, ...(closed ? { closed: true } : {}) }
     : {
         id: freshId('path'),
+        ...(closed ? { closed: true } : {}),
         kind: o.kind,
         texture,
         points,

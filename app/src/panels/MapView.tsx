@@ -541,7 +541,7 @@ function DmMap() {
     // Paths snap to path ends (so Ctrl finds the end it continues), walls to walls.
     const others = (state.tool === 'paths' ? pathPointSegments() : [...state.scene.walls, ...wallLineSegments()]).filter((w) => !skip?.has(w.id));
     // The wall being drawn closes on its first point: that point is a target too.
-    const first = state.tool === 'wall' ? state.wallCommand?.points[0] : undefined;
+    const first = state.tool === 'wall' || state.tool === 'paths' ? state.wallCommand?.points[0] : undefined;
     if (first && Math.hypot(first.x - p.x, first.y - p.y) <= tol) return { x: first.x, y: first.y };
     return nearestEnd(others, p, tol) ?? (state.snap ? snapCorner(p) : (pointOnWall(others, p, tol) ?? p));
   };
@@ -592,7 +592,11 @@ function DmMap() {
     const f = opening ? frameOf(opening) : null;
     if (f) return { line: [f.from, f.to], points: [], corner: null };
     const path = state.tool === 'select' && state.layer === 'map' ? selectedPathLine() : null;
-    if (path) return { line: pathMiddle(path), points: path.points.map((q) => ({ x: q.x, y: q.y })), corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null };
+    if (path) {
+      const points = path.points.map((q) => ({ x: q.x, y: q.y }));
+      const frame = path.closed ? [...points, points[0]!] : points;
+      return { line: pathMiddle(path), points, corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null, frame };
+    }
     const wall = state.tool === 'select' && state.layer === 'map' ? selectedWallLine() : null;
     // A simple wall's point chosen (DC-150): marked; its walls show their ends anyway.
     if (!wall) return state.tool === 'select' && state.layer === 'map' && state.wallJoint && state.selectedWallIds.length ? { line: [], points: [], corner: state.wallJoint } : null;

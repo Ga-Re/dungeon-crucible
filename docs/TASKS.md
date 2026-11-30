@@ -519,8 +519,10 @@ seit DC-148 nicht mehr gezeichnet werden können).
   ein Streifen der Textur (entlang wiederholt, über die Breite gestreckt), über den Mustern, unter den Wänden, auch im
   Kartenbild für den TV. Klippen blockieren die Sicht von unten, Pfade mit „blockiert Licht“ wie Wände. „Auswählen“
   wählt Pfade (auf ihrem Streifen): Punkte, Kanten, Strg+Ziehen, Entf; im Eigenschaften-Panel bleibt alles änderbar.
-  Paket-Ordner, die auf `_Paths` enden, gelten als Pfad-Texturen. Mit den Klippen-Pfaden des DM geprüft. Offen:
-  Prüfung durch den DM; Pfade schließen (Dungeondraft: Ende auf dem Anfang); Ebenen.
+  Paket-Ordner, die auf `_Paths` enden, gelten als Pfad-Texturen. Mit den Klippen-Pfaden des DM geprüft. Ein Pfad, der
+  auf seinem Anfangspunkt endet, schließt sich zur Schleife und wird auch dort gerundet, der Streifen ohne Naht; ein
+  gewählter Pfad zeigt seine Punkte mit dem dünnen Vieleck zwischen ihnen (wie im Video des DM aus Dungeondraft,
+  2026-12-01). Offen: Prüfung durch den DM; Ebenen.
 - **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
 

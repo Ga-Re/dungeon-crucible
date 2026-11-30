@@ -191,6 +191,8 @@ export const pathLineSchema = z.object({
   order: z.enum(['over', 'under']).optional(),
   /** Blocks sight and light like a wall (E-102); a cliff always blocks from below. */
   blockLight: z.boolean().optional(),
+  /** Ended on its first point (Dungeondraft): a loop, rounded where it closes too; no ends. */
+  closed: z.boolean().optional(),
 });
 export type PathLine = z.infer<typeof pathLineSchema>;
 

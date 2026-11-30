@@ -35,16 +35,19 @@ function distinct(line: readonly Point[]): Point[] {
 
 /**
  * The line with its corners rounded by `smooth` (0: as it is, 1: each corner cut back along both its
- * sections by half the shorter one, a curve between); its ends stay where they are.
+ * sections by half the shorter one, a curve between); its ends stay where they are. A closed line
+ * (its last point its first) is a loop: the corner where it closes is rounded too.
  */
-export function smoothLine(line: readonly Point[], smooth: number): Point[] {
-  const pts = distinct(line);
-  if (smooth <= 0 || pts.length < 3) return pts;
+export function smoothLine(line: readonly Point[], smooth: number, closed = false): Point[] {
+  const all = distinct(line);
+  const loop = closed && all.length > 3;
+  const pts = loop ? all.slice(0, -1) : all;
+  if (smooth <= 0 || pts.length < 3) return all;
   const n = pts.length;
   const corner = (i: number): Point[] => {
     const p = pts[i]!;
-    const a = pts[i - 1]!;
-    const b = pts[i + 1]!;
+    const a = pts[(i - 1 + n) % n]!;
+    const b = pts[(i + 1) % n]!;
     const la = Math.hypot(a.x - p.x, a.y - p.y);
     const lb = Math.hypot(b.x - p.x, b.y - p.y);
     const cut = smooth * 0.5 * Math.min(la, lb);
@@ -54,12 +57,16 @@ export function smoothLine(line: readonly Point[], smooth: number): Point[] {
     return curve(from, p, to);
   };
   // Two corners cut back to the same middle of a section meet there: the point once.
+  if (loop) {
+    const ring = distinct(pts.flatMap((_, i) => corner(i)));
+    return [...ring, { ...ring[0]! }];
+  }
   return distinct([{ ...pts[0]! }, ...pts.slice(1, -1).flatMap((_, i) => corner(i + 1)), { ...pts[n - 1]! }]);
 }
 
 /** The middle of a path as drawn: its bends flattened, its corners smoothed. */
-export function pathMiddle(line: Pick<PathLine, 'points' | 'smooth'>): Point[] {
-  return smoothLine(flattenWall({ points: line.points }), line.smooth ?? 0);
+export function pathMiddle(line: Pick<PathLine, 'points' | 'smooth' | 'closed'>): Point[] {
+  return smoothLine(flattenWall({ points: line.points, closed: line.closed }), line.smooth ?? 0, !!line.closed);
 }
 
 /** A mesh along a path: two vertices per point of its middle (left edge, right edge). */
@@ -87,14 +94,20 @@ function finer(line: readonly Point[], step: number): Point[] {
 /**
  * The strip of a path along `middle`, `width` px wide, its texture repeating every `tileLength` px;
  * `start` and `end` say how its ends look (a transition takes up to one and a half widths, at most a
- * third of the path).
+ * third of the path). A closed path (`middle` back at its first point) has no ends: it joins without
+ * a seam, its texture a whole number of tiles round.
  */
-export function pathStrip(middle: readonly Point[], width: number, tileLength: number, start: End, end: End): PathStrip {
+export function pathStrip(middle: readonly Point[], width: number, tileLength: number, startEnd: End, endEnd: End, closed = false): PathStrip {
+  const loop = closed && middle.length > 3;
+  const start = loop ? 'hard' : startEnd;
+  const end = loop ? 'hard' : endEnd;
   const line = start === 'hard' && end === 'hard' ? middle : finer(middle, Math.max(2, width / 4));
   const n = line.length;
   const s: number[] = [0];
   for (let i = 1; i < n; i++) s.push(s[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y));
   const total = s[n - 1] ?? 0;
+  // Round a loop the tiles meet where it closes.
+  const tile = loop && tileLength > 0 ? total / Math.max(1, Math.round(total / tileLength)) : tileLength;
   const span = Math.min(width * 1.5, total / 3);
   const ramp = (kind: End, d: number) => (kind === 'hard' || span <= 0 ? 1 : Math.max(0, Math.min(1, d / span)));
   // The left normal of a section (map coordinates, y down: left of the direction of travel).
@@ -109,8 +122,9 @@ export function pathStrip(middle: readonly Point[], width: number, tileLength: n
   const indices: number[] = [];
   for (let i = 0; i < n; i++) {
     const p = line[i]!;
-    const before = i > 0 ? normal(line[i - 1]!, p) : null;
-    const after = i < n - 1 ? normal(p, line[i + 1]!) : null;
+    // A loop's first and last point are one: each takes the section on the other side as well.
+    const before = i > 0 ? normal(line[i - 1]!, p) : loop ? normal(line[n - 2]!, p) : null;
+    const after = i < n - 1 ? normal(p, line[i + 1]!) : loop ? normal(p, line[1]!) : null;
     const a = before ?? after ?? { x: 0, y: -1 };
     const b = after ?? before ?? { x: 0, y: -1 };
     const m = { x: a.x + b.x, y: a.y + b.y };
@@ -121,7 +135,7 @@ export function pathStrip(middle: readonly Point[], width: number, tileLength: n
     const narrow = Math.min(start === 'grow' ? ramp(start, s[i]!) : 1, end === 'grow' ? ramp(end, total - s[i]!) : 1);
     const half = (width / 2) * reach * narrow;
     positions.push(p.x + dir.x * half, p.y + dir.y * half, p.x - dir.x * half, p.y - dir.y * half);
-    const u = tileLength > 0 ? s[i]! / tileLength : 0;
+    const u = tile > 0 ? s[i]! / tile : 0;
     uvs.push(u, 0, u, 1);
     const alpha = Math.min(start === 'fade' ? ramp(start, s[i]!) : 1, end === 'fade' ? ramp(end, total - s[i]!) : 1);
     alphas.push(alpha, alpha);

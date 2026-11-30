@@ -49,7 +49,8 @@ export interface OverlayState {
   /** "Create area": the shape so far, the part being drawn and a polygon or lasso path (DC-013). */
   areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null } | null;
   /** A wall drawn as a line, chosen with "Auswählen" (DC-150): its line, its points to drag, the point chosen. */
-  lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null } | null;
+  /** A line chosen: its drawn line, its points, the point chosen; `frame`: thin lines between the points (a smoothed path's, DC-156). */
+  lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null; frame?: readonly Point[] } | null;
   /** Outline of a fog tool's shape while drawing. */
   fogDraft: { polygon: Polygon | null; path: Point[]; mode: 'reveal' | 'hide' } | null;
   /** "Auswahl" and "Einfügen" (E-96): the area selected, the copy's ghost at the pointer, an area being drawn. */
@@ -314,6 +315,14 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   if (o.lineEdit) {
     const l = o.lineEdit;
     g.save();
+    if (l.frame && l.frame.length > 1) {
+      // The points' own line, as Dungeondraft shows it: the smoothed path runs inside its corners.
+      g.strokeStyle = 'rgba(255,255,255,.45)';
+      g.lineWidth = px;
+      g.beginPath();
+      l.frame.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
     g.strokeStyle = MAP_ACCENT;
     g.lineWidth = 2 * px;
     g.setLineDash([8 * px, 5 * px]);

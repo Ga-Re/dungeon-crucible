@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
-import { setTool, startAreaCommand, startCalibration, startSelectionCommand, startWallCommand, useStore } from '../app/store';
+import { canPaste, copySelection, cutSelection, setTool, startCalibration, startPasteCommand, startSelectionCommand, useStore } from '../app/store';
 import { AreaCommandPanel } from './AreaCommandPanel';
 import { CalibrationPanel } from './CalibrationPanel';
 import { PasteCommandPanel } from './PasteCommandPanel';
@@ -33,31 +33,46 @@ function StartButton({ icon, label, onClick }: { icon: IconName; label: MessageK
   return <button className="btn" onClick={onClick}><Icon name={icon} />{t(label)}</button>;
 }
 
+/** Selecting (E-96): rectangle or lasso, and copy, cut, paste – always at hand (E-102). */
 export function SelectToolPanel() {
+  const { t } = useI18n();
   const paste = useStore((s) => !!s.pasteCommand);
+  const shape = useStore((s) => (s.tool === 'selection' ? s.selectionCommand?.shape ?? null : null));
+  const hasSelection = useStore((s) => !!s.selection && s.selection.mapFile === s.mapFile && s.selection.shape.length > 0);
+  // The clipboard lives outside the state: asked on every change.
+  const pasteable = useStore(() => canPaste());
   return (
-    <ToolPanel running={paste} command={<PasteCommandPanel />} hint="toolHint.select">
-      <StartButton icon="selection" label="tool.selectRect" onClick={() => startSelectionCommand('rect')} />
-      <StartButton icon="lasso" label="tool.selectLasso" onClick={() => startSelectionCommand('lasso')} />
-    </ToolPanel>
+    <div className="panel-body tool-panel">
+      {paste && <PasteCommandPanel />}
+      <div className="seg" role="radiogroup" aria-label={t('panel.toolSelect')}>
+        <button type="button" role="radio" aria-checked={shape === 'rect'} className={shape === 'rect' ? 'on' : ''} onClick={() => startSelectionCommand('rect')}>{t('tool.selectRect')}</button>
+        <button type="button" role="radio" aria-checked={shape === 'lasso'} className={shape === 'lasso' ? 'on' : ''} onClick={() => startSelectionCommand('lasso')}>{t('tool.selectLasso')}</button>
+      </div>
+      <div className="tool-start">
+        <button className="btn" disabled={!hasSelection} onClick={() => copySelection()}><Icon name="copy" />{t('tool.copy')}</button>
+        <button className="btn" disabled={!hasSelection} onClick={() => cutSelection()}><Icon name="cut" />{t('tool.cut')}</button>
+        <button className="btn" disabled={!pasteable} onClick={() => startPasteCommand()}><Icon name="paste" />{t('tool.paste')}</button>
+      </div>
+      <p className="hint">{t('toolHint.select')}</p>
+    </div>
   );
 }
 
+/** The wall tool's options are always there (E-102); a change makes the tool active. */
 export function WallsToolPanel() {
-  const running = useStore((s) => !!s.wallCommand);
   return (
-    <ToolPanel running={running} command={<WallCommandPanel />} hint="toolHint.walls">
-      <StartButton icon="wall" label="tool.drawWalls" onClick={startWallCommand} />
-    </ToolPanel>
+    <div className="panel-body tool-panel">
+      <WallCommandPanel />
+    </div>
   );
 }
 
+/** The area tool's shape is always there (E-102); choosing one makes the tool active. */
 export function AreasToolPanel() {
-  const running = useStore((s) => !!s.areaCommand);
   return (
-    <ToolPanel running={running} command={<AreaCommandPanel />} hint="toolHint.areas">
-      <StartButton icon="zone" label="tool.createArea" onClick={startAreaCommand} />
-    </ToolPanel>
+    <div className="panel-body tool-panel">
+      <AreaCommandPanel />
+    </div>
   );
 }
 

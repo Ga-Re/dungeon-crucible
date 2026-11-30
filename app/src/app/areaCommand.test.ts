@@ -25,8 +25,9 @@ describe('"create area" command (DC-013)', () => {
     expect(area.id).toMatch(/^area-/);
     expect(areaContains(area.shape, { x: 150, y: 50 })).toBe(true);
     expect(areaContains(area.shape, { x: 50, y: 50 })).toBe(false);
-    expect(state.areaCommand).toBeNull();
-    expect(state.tool).toBe('select');
+    // The tool stays for the next area (E-102): its drawing tool kept, adding again.
+    expect(state.areaCommand).toMatchObject({ areaId: null, name: '', shape: [], op: 'add' });
+    expect(state.tool).toBe('area');
     commitView();
     expect(state.mapDoc!.zones.some((z) => z.id === area.id)).toBe(true);
 
@@ -76,7 +77,7 @@ describe('"create area" command (DC-013)', () => {
     startAreaCommand('storage');
     deleteArea('storage');
     expect(state.scene.zones.some((z) => z.id === 'storage')).toBe(false);
-    expect(state.areaCommand).toBeNull();
+    expect(state.areaCommand).toMatchObject({ areaId: null, shape: [] });
     expect(state.scene.zones).toHaveLength(n - 1);
     undo();
     expect(state.scene.zones.some((z) => z.id === 'storage')).toBe(true);

@@ -10,6 +10,8 @@ export interface RibbonButton {
   tool?: ToolId;
   /** The tool's panel (E-102): opened when the button is used in the Map Forge. */
   panel?: PanelId;
+  /** Not built yet (E-102): shown greyed with the stage it comes with. */
+  soon?: 1 | 2 | 3;
 }
 
 export interface RibbonGroup {
@@ -114,12 +116,19 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     icon: 'anvil',
     name: 'ws.forge',
     desc: 'ws.forge.desc',
-    // E-102: tabs by theme, the tools below; each tool's panel opens on the right (DC-145).
+    // E-102: tabs by theme, the tools below; each tool's panel opens on the right (DC-145). Tools still
+    // to come show greyed with their stage, so the whole set is there from the start.
     tabs: [
       {
         label: 'tab.map',
         groups: [
-          { label: 'group.create', buttons: [{ id: 'map:import', icon: 'import', label: 'tool.importMap' }] },
+          {
+            label: 'group.create',
+            buttons: [
+              { id: 'map:import', icon: 'import', label: 'tool.importMap' },
+              { id: 'soon:generator', icon: 'star', label: 'tool.generator', soon: 3 },
+            ],
+          },
           { label: 'group.mapData', buttons: [{ id: 'map:settings', icon: 'sliders', label: 'tool.mapSettings' }] },
           {
             label: 'group.grid',
@@ -135,28 +144,53 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
         label: 'tab.design',
         groups: [
           {
-            // E-96: select an area, copy, cut and paste.
+            label: 'group.tools',
+            buttons: [
+              { id: 'tool:selection', icon: 'selection', label: 'tool.select', tool: 'selection', panel: 'toolSelect' },
+              { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
+              { id: 'soon:openings', icon: 'door', label: 'tool.openings', soon: 1 },
+              { id: 'soon:patterns', icon: 'grid', label: 'tool.patterns', soon: 1 },
+              { id: 'soon:building', icon: 'home', label: 'tool.building', soon: 2 },
+              { id: 'soon:cave', icon: 'terrain', label: 'tool.cave', soon: 2 },
+              { id: 'soon:roof', icon: 'home', label: 'tool.roof', soon: 3 },
+            ],
+          },
+          {
+            // E-96: copy, cut and paste what is selected.
             label: 'group.edit',
             buttons: [
-              { id: 'selection:rect', icon: 'selection', label: 'tool.selectRect', panel: 'toolSelect' },
-              { id: 'selection:lasso', icon: 'lasso', label: 'tool.selectLasso', panel: 'toolSelect' },
               { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
               { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
               { id: 'edit:paste', icon: 'paste', label: 'tool.paste', panel: 'toolSelect' },
             ],
           },
-          { label: 'group.build', buttons: [{ id: 'walls:draw', icon: 'wall', label: 'tool.drawWalls', panel: 'toolWalls' }] },
+        ],
+      },
+      {
+        label: 'tab.terrain',
+        groups: [
+          {
+            label: 'group.tools',
+            buttons: [
+              { id: 'soon:ground', icon: 'brush', label: 'tool.ground', soon: 1 },
+              { id: 'soon:water', icon: 'water', label: 'tool.water', soon: 2 },
+              { id: 'soon:paths', icon: 'line', label: 'tool.paths', soon: 2 },
+              { id: 'soon:material', icon: 'eraser', label: 'tool.material', soon: 3 },
+            ],
+          },
         ],
       },
       {
         label: 'tab.objects',
         groups: [
           {
-            label: 'group.place',
+            label: 'group.tools',
             buttons: [
               { id: 'panel:assets', icon: 'box', label: 'panel.assets', panel: 'assets' },
+              { id: 'soon:scatter', icon: 'star', label: 'tool.scatter', soon: 1 },
               { id: 'tool:light', icon: 'light', label: 'tool.light', tool: 'light', panel: 'toolLight' },
-              { id: 'area:create', icon: 'zone', label: 'tool.createArea', panel: 'toolAreas' },
+              { id: 'tool:area', icon: 'zone', label: 'tool.areas', tool: 'area', panel: 'toolAreas' },
+              { id: 'soon:sounds', icon: 'music', label: 'tool.sounds', soon: 1 },
             ],
           },
         ],

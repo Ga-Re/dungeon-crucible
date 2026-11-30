@@ -1,8 +1,8 @@
 /**
- * Command panel "Create area" / "Edit area" (DC-013, E-6): over the map at its top right, not
- * modal. The DM picks a shape and draws parts on the map – added to the area or cut out of it –
- * drags its corners and sets name, "secret", the fog look and the colour. Nothing is saved before
- * OK; Cancel or Escape discards. Editing also deletes the area (confirmed in the panel).
+ * The area tool's panel (DC-013, E-102): its drawing shape is always there (choosing one makes the
+ * tool active). While an area is drawn the DM adds parts or cuts them out, drags corners and sets
+ * name, "secret", the fog look and the colour; OK saves it and the tool stays for the next, Cancel
+ * or Escape discards it. Editing also deletes the area (confirmed in the panel).
  */
 import { useState, type KeyboardEvent } from 'react';
 import type { AreaTool } from '../core/areas';
@@ -22,8 +22,27 @@ const TOOLS: { id: AreaTool; icon: IconName; label: MessageKey }[] = [
 export function AreaCommandPanel() {
   const { t } = useI18n();
   const c = useStore((s) => s.areaCommand);
+  const shape = useStore((s) => s.areaOptions.tool);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  if (!c) return null;
+  const shapes = (
+    <div className="cmd-row" role="radiogroup" aria-label={t('area.cmd.shape')}>
+      {TOOLS.map((tool) => (
+        <button key={tool.id} type="button" role="radio" aria-checked={shape === tool.id} className={`cmd-icon ${shape === tool.id ? 'on' : ''}`} title={t(tool.label)} aria-label={t(tool.label)} onClick={() => updateAreaCommand({ tool: tool.id })}>
+          <Icon name={tool.icon} />
+        </button>
+      ))}
+    </div>
+  );
+  if (!c) {
+    return (
+      <div className="command-panel">
+        <div className="cmd-body">
+          {shapes}
+          <p className="hint">{t('toolHint.areas')}</p>
+        </div>
+      </div>
+    );
+  }
   const editing = c.areaId;
   const problem = areaCommandProblem(c);
   const onKey = (e: KeyboardEvent) => {
@@ -47,13 +66,7 @@ export function AreaCommandPanel() {
         <button type="button" className="ab-btn" title={t('start.cancel')} aria-label={t('start.cancel')} onClick={cancelAreaCommand}><Icon name="close" /></button>
       </div>
       <div className="cmd-body">
-        <div className="cmd-row" role="radiogroup" aria-label={t('area.cmd.shape')}>
-          {TOOLS.map((tool) => (
-            <button key={tool.id} type="button" role="radio" aria-checked={c.tool === tool.id} className={`cmd-icon ${c.tool === tool.id ? 'on' : ''}`} title={t(tool.label)} aria-label={t(tool.label)} onClick={() => updateAreaCommand({ tool: tool.id })}>
-              <Icon name={tool.icon} />
-            </button>
-          ))}
-        </div>
+        {shapes}
         <div className="seg cmd-seg" role="radiogroup" aria-label={t('area.cmd.op')}>
           <button type="button" role="radio" aria-checked={c.op === 'add'} className={c.op === 'add' ? 'on' : ''} onClick={() => updateAreaCommand({ op: 'add' })}>{t('area.cmd.add')}</button>
           <button type="button" role="radio" aria-checked={c.op === 'subtract'} className={c.op === 'subtract' ? 'on' : ''} onClick={() => updateAreaCommand({ op: 'subtract' })}>{t('area.cmd.subtract')}</button>

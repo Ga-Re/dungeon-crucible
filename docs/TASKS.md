@@ -367,8 +367,13 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   rechts (Auswählen, Wände, Bereiche, Licht, Raster einmessen, Assets, Texturen, Nebel) – ein Ribbon-Knopf oder ein
   laufender Befehl öffnet sein Panel und klappt die anderen Werkzeug-Panels zu; die Befehle (Wand zeichnen, Bereich,
   Einfügen, Einmessen, Platzieren) stehen im Panel statt über der Karte (im Spiel bleibt Platzieren über der Karte);
-  Browser und Eigenschaften links. Offen: der Reiter Terrain kommt mit seinem ersten Werkzeug (DC-146), das
-  Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je Werkzeug mit den neuen Werkzeugen.
+  Browser und Eigenschaften links. Nachtrag DM 2026-11-30: alle geplanten Werkzeuge stehen im Ribbon (Karte:
+  Generator; Design: Auswählen, Wände, Öffnungen, Muster, Gebäude, Höhle, Dach; Terrain: Untergrund, Wasser, Pfade,
+  Material; Objekte: Assets, Streuen, Licht, Bereiche, Klänge), noch nicht gebaute ausgegraut mit ihrer Stufe; ein
+  Werkzeug wählen macht es sofort aktiv, seine Optionen stehen immer im Panel (eine Änderung aktiviert das Werkzeug),
+  nach OK bleibt es aktiv (Wände, Bereiche), Abbrechen verwirft nur die laufende Zeichnung, ein Werkzeugwechsel
+  übernimmt schon gezeichnete Wände. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je
+  Werkzeug mit den neuen Werkzeugen.
 - **DC-146 Untergrund-Pinsel** (E-102): 4 Slots bis 8, Biom-Sets, Größe/Stärke, organisch/weich, „Alles füllen“.
 - **DC-147 Muster-Flächen** (E-102): Rechteck, Kreis, frei (Kurven), Pinsel; Ebene, Drehung, Farbe, Umrandung;
   Löcher mit Alt; weiche Ränder; Punkte bearbeiten.

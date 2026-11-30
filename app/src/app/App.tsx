@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startAreaCommand, startCalibration, startWallCommand, startSelectionCommand, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
@@ -166,7 +166,7 @@ function Ribbon() {
   const { t } = useI18n();
   const ws = useStore((s) => s.ws);
   const tool = useStore((s) => s.tool);
-  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath, selectionShape: s.selectionCommand?.shape ?? null }));
+  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath }));
   const [resetting, setResetting] = useState(false);
   const mapSettings = useStore((s) => s.mapSettingsOpen);
   const [tab, setTab] = useState(0);
@@ -189,10 +189,6 @@ function Ribbon() {
     if (b.id === 'fog:dmHide') return flags.dmFogHidden;
     if (b.id === 'toggle:editStart') return flags.editStart;
     if (b.id === 'scene:toTv') return flags.onTv;
-    if (b.id === 'area:create') return tool === 'area';
-    if (b.id === 'walls:draw') return tool === 'wall';
-    if (b.id === 'selection:rect') return tool === 'selection' && flags.selectionShape === 'rect';
-    if (b.id === 'selection:lasso') return tool === 'selection' && flags.selectionShape === 'lasso';
     if (b.id === 'edit:paste') return tool === 'paste';
     if (b.id === 'grid:calibrate') return tool === 'calibrate';
     return false;
@@ -212,7 +208,6 @@ function Ribbon() {
       case 'scene:toTv': return void (state.scenePath && putOnTv(state.scenePath));
       case 'party:place': return placeParty();
       case 'map:settings': return openMapSettings();
-      case 'area:create': return startAreaCommand();
       case 'fit': return mapCommands.fit();
       case 'fog:hideAll': return fogAll(false);
       case 'fog:dmHide': return toggleDmFog();
@@ -223,9 +218,6 @@ function Ribbon() {
       case 'panel:mapSound': return focusPanel('mapSound', currentLayout());
       case 'audio:stop': return stopAll();
       case 'fog:revealAll': return fogAll(true);
-      case 'walls:draw': return startWallCommand();
-      case 'selection:rect': return startSelectionCommand('rect');
-      case 'selection:lasso': return startSelectionCommand('lasso');
       case 'edit:copy': return void copySelection();
       case 'edit:cut': return void cutSelection();
       case 'edit:paste': return void startPasteCommand();
@@ -277,7 +269,7 @@ function Ribbon() {
           <div key={g.label} className="r-group">
             <div className="tools">
               {g.buttons.map((b) => (
-                <button key={b.id} className={`tool ${isActive(b) ? (b.tool ? 'on' : 'active') : ''}`} title={t(b.label)} onClick={(e) => run(b, e.currentTarget)}>
+                <button key={b.id} className={`tool ${isActive(b) ? (b.tool ? 'on' : 'active') : ''}`} disabled={!!b.soon} title={b.soon ? t('tool.soon', { tool: t(b.label), n: b.soon }) : t(b.label)} onClick={(e) => run(b, e.currentTarget)}>
                   <Icon name={b.icon} /><span>{t(b.label)}</span>
                 </button>
               ))}

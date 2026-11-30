@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { endsAt } from '../core/walls';
 import {
   flipSelectedCliffs, addWallPoint, cancelWallCommand, checkpoint, commitView, deleteSelectedWalls, endWallChain, finishWallCommand, moveWallEnds, selectWall, selectWallChain, setTool, setWallKind,
@@ -6,6 +6,11 @@ import {
 } from './store';
 
 /** The store starts with the sample crypt (browser mode). */
+// The wall tool keeps its options between uses (E-102): each test starts from the defaults.
+beforeEach(() => {
+  state.wallOptions = { kind: 'wall', chain: true, flip: false };
+});
+
 describe('"draw walls" command (DC-014)', () => {
   it('draws a chain, saves on OK as one undoable step under new ids, in the map', () => {
     setWorkspace('forge');
@@ -27,8 +32,9 @@ describe('"draw walls" command (DC-014)', () => {
     ]);
     expect(new Set(added.map((w) => w.id)).size).toBe(2);
     expect(added.every((w) => /^wall-/.test(w.id))).toBe(true);
-    expect(state.wallCommand).toBeNull();
-    expect(state.tool).toBe('select');
+    // The tool stays (E-102): the next wall can be drawn at once.
+    expect(state.wallCommand).toMatchObject({ walls: [], start: null });
+    expect(state.tool).toBe('wall');
     commitView();
     expect(state.mapDoc!.walls.some((w) => w.id === added[0].id)).toBe(true);
 
@@ -59,15 +65,35 @@ describe('"draw walls" command (DC-014)', () => {
     expect(state.wallCommand!.start).toEqual({ x: 0, y: 50 });
     addWallPoint({ x: 0, y: 50 });
     expect(state.wallCommand!.walls).toHaveLength(1);
+    // Cancel throws the drawn pieces away; the tool stays.
     cancelWallCommand();
-    expect(state.wallCommand).toBeNull();
+    expect(state.wallCommand).toMatchObject({ walls: [], kind: 'window' });
+    expect(state.tool).toBe('wall');
   });
 
-  it('another tool or workspace ends the command; the Orchestrator cannot start it', () => {
+  it('the options are the tool’s: kept while it is not in use; changing one makes the tool active (E-102)', () => {
     setWorkspace('forge');
+    setTool('select');
+    expect(state.wallCommand).toBeNull();
+    updateWallCommand({ kind: 'cliff', flip: true });
+    expect(state.wallOptions).toMatchObject({ kind: 'cliff', flip: true });
+    expect(state.tool).toBe('wall');
+    expect(state.wallCommand).toMatchObject({ kind: 'cliff', flip: true, walls: [] });
+    setTool('select');
+    // Choosing the tool again draws with its options.
+    setTool('wall');
+    expect(state.wallCommand).toMatchObject({ kind: 'cliff', flip: true });
+  });
+
+  it('another tool takes what was drawn and ends the command; a workspace ends it; the Orchestrator cannot start it', () => {
+    setWorkspace('forge');
+    const before = state.scene.walls.length;
     startWallCommand();
+    addWallPoint({ x: 0, y: 900 });
+    addWallPoint({ x: 70, y: 900 });
     setTool('measure');
     expect(state.wallCommand).toBeNull();
+    expect(state.scene.walls).toHaveLength(before + 1);
     startWallCommand();
     setWorkspace('play');
     expect(state.wallCommand).toBeNull();

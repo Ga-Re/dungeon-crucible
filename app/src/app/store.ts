@@ -97,6 +97,8 @@ export interface AppState {
   selectedZoneId: string | null;
   /** "Create area" while it runs (Map Forge, DC-013). */
   areaCommand: AreaCommand | null;
+  /** The area tool's option (E-102): how parts are drawn. A new area always starts adding. */
+  areaOptions: Pick<AreaCommand, 'tool'>;
   selectedLightId: string | null;
   /** The selected sound source (E-37). */
   selectedSoundId: string | null;
@@ -114,6 +116,8 @@ export interface AppState {
   calibration: CalibrationCommand | null;
   /** "Draw walls" while it runs (Map Forge, DC-014). */
   wallCommand: WallCommand | null;
+  /** The wall tool's options (E-102): kept while it is not in use; a new command draws with them. */
+  wallOptions: Pick<WallCommand, 'kind' | 'chain' | 'flip'>;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
   selectionCommand: { shape: 'rect' | 'lasso' } | null;
   selection: { mapFile: string | null; shape: Polygon[] } | null;
@@ -256,6 +260,8 @@ function initial(): AppState {
     vision: [],
     calibration: null,
     wallCommand: null,
+    areaOptions: { tool: 'rect' },
+    wallOptions: { kind: 'wall', chain: true, flip: false },
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
@@ -997,13 +1003,20 @@ export function setTool(tool: ToolId): void {
   // Another tool ends the placing mode (DC-116); a map open behind the catalog comes to the front.
   state.placing = null;
   if (state.forgeCatalog && state.activeTab) state.forgeCatalog = false;
-  // One command at a time: another tool ends "create area" and "draw walls".
+  // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
-  if (tool !== 'wall') state.wallCommand = null;
+  if (tool !== 'wall' && state.wallCommand) {
+    commitWalls(state.wallCommand);
+    state.wallCommand = null;
+  }
   if (tool !== 'selection') state.selectionCommand = null;
   if (tool !== 'paste') state.pasteCommand = null;
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
+  // Choosing a drawing tool makes it ready at once (E-102): no further click to start it.
+  if (tool === 'wall' && !state.wallCommand && state.layer === 'map') state.wallCommand = freshWallCommand();
+  if (tool === 'area' && !state.areaCommand && state.layer === 'map') state.areaCommand = freshAreaCommand();
+  if (tool === 'selection' && !state.selectionCommand && state.layer === 'map') state.selectionCommand = { shape: 'rect' };
   emit();
 }
 
@@ -1370,22 +1383,30 @@ export function pasteAt(p: Point): boolean {
 }
 
 /** Starts "draw walls" in the Map Forge (one command at a time: another tool ends it). */
-export function startWallCommand(): void {
-  if (state.layer !== 'map') return;
-  const kind = state.wallCommand?.kind ?? 'wall';
-  state.wallCommand = { kind, chain: chainsByDefault(kind), flip: false, walls: [], start: null };
-  state.areaCommand = null;
-  dropCalibration();
-  state.tool = 'wall';
-  emit();
+function freshWallCommand(): WallCommand {
+  return { ...state.wallOptions, walls: [], start: null };
 }
 
-/** Changes the command's options; a new kind brings its own chain default unless `chain` is given. */
+/** The wall tool (E-102): ready to draw with its options. */
+export function startWallCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('wall');
+}
+
+/**
+ * Changes the wall tool's options; a new kind brings its own chain default unless `chain` is given.
+ * Changing one while another tool is in use makes the wall tool active.
+ */
 export function updateWallCommand(patch: Partial<Pick<WallCommand, 'kind' | 'chain' | 'flip'>>): void {
+  const o = state.wallOptions;
+  const chain = patch.chain ?? (patch.kind && patch.kind !== o.kind ? chainsByDefault(patch.kind) : o.chain);
+  state.wallOptions = { ...o, ...patch, chain };
+  if (state.tool !== 'wall') {
+    startWallCommand();
+    return;
+  }
   const c = state.wallCommand;
-  if (!c) return;
-  const chain = patch.chain ?? (patch.kind && patch.kind !== c.kind ? chainsByDefault(patch.kind) : c.chain);
-  state.wallCommand = { ...c, ...patch, chain, start: chain ? c.start : null };
+  if (c) state.wallCommand = { ...c, ...state.wallOptions, start: chain ? c.start : null };
   emit();
 }
 
@@ -1423,10 +1444,19 @@ export function undoWallPoint(): void {
   emit();
 }
 
-/** OK: adds the drawn walls to the map under new random ids, as one undoable step. */
+/** OK: adds the drawn walls to the map under new random ids, as one undoable step; the tool stays for the next ones. */
 export function finishWallCommand(): boolean {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map') return false;
+  commitWalls(c);
+  state.wallCommand = freshWallCommand();
+  emit();
+  return true;
+}
+
+/** The drawn pieces into the map, as one undoable step (nothing when none). */
+function commitWalls(c: WallCommand): void {
+  if (state.layer !== 'map') return;
   if (c.walls.length > 0) {
     checkpoint();
     const ids: string[] = [];
@@ -1440,16 +1470,12 @@ export function finishWallCommand(): boolean {
     log('log.wallsAdded', { n: ids.length });
     recomputeVision();
   }
-  state.wallCommand = null;
-  state.tool = 'select';
-  emit();
-  return true;
 }
 
+/** Cancel: the pieces drawn since the last OK go; the tool stays. */
 export function cancelWallCommand(): void {
   if (!state.wallCommand) return;
-  state.wallCommand = null;
-  if (state.tool === 'wall') state.tool = 'select';
+  state.wallCommand = freshWallCommand();
   emit();
 }
 
@@ -1548,13 +1574,19 @@ const AREA_COLOR = '#7fd9cf';
  * Starts "create area" – or "edit area" for `areaId` – in the Map Forge (one command at a time:
  * another tool ends it).
  */
+function freshAreaCommand(): AreaCommand {
+  return { areaId: null, ...state.areaOptions, op: 'add', name: '', secret: false, biome: null, color: AREA_COLOR, shape: [] };
+}
+
+/** The area tool (E-102): a new area, or `areaId` to change. */
 export function startAreaCommand(areaId?: string): void {
   if (state.layer !== 'map') return;
   const z = areaId ? state.scene.zones.find((q) => q.id === areaId) : undefined;
   if (areaId && !z) return;
+  if (state.wallCommand) setTool('area');
   state.areaCommand = z
-    ? { areaId: z.id, tool: 'rect', op: 'add', name: z.name, secret: z.secret, biome: z.biome ?? null, color: z.color, shape: z.shape }
-    : { areaId: null, tool: 'rect', op: 'add', name: '', secret: false, biome: null, color: AREA_COLOR, shape: [] };
+    ? { areaId: z.id, ...state.areaOptions, op: 'add', name: z.name, secret: z.secret, biome: z.biome ?? null, color: z.color, shape: z.shape }
+    : freshAreaCommand();
   if (z) state.selectedZoneId = z.id;
   state.tool = 'area';
   state.wallCommand = null;
@@ -1562,9 +1594,14 @@ export function startAreaCommand(areaId?: string): void {
   emit();
 }
 
+/** Changes the area being drawn; its drawing tool is the tool's option, kept – a change while another tool is in use makes the area tool active. */
 export function updateAreaCommand(patch: Partial<Omit<AreaCommand, 'shape'>>): void {
-  if (!state.areaCommand) return;
-  state.areaCommand = { ...state.areaCommand, ...patch };
+  if (patch.tool !== undefined) state.areaOptions = { tool: patch.tool };
+  if (!state.areaCommand) {
+    if (state.layer !== 'map') return;
+    setTool('area');
+  }
+  state.areaCommand = { ...state.areaCommand!, ...patch };
   emit();
 }
 
@@ -1613,8 +1650,8 @@ export function finishAreaCommand(): boolean {
     log('log.areaCreated', { name: fields.name });
   }
   state.selectedZoneId = id;
-  state.areaCommand = null;
-  state.tool = 'select';
+  // The tool stays for the next area (E-102).
+  state.areaCommand = freshAreaCommand();
   recomputeVision();
   emit();
   return true;
@@ -2240,17 +2277,17 @@ export function deleteArea(id: string): void {
   checkpoint();
   state.scene.zones = state.scene.zones.filter((q) => q.id !== id);
   if (state.selectedZoneId === id) state.selectedZoneId = null;
-  if (state.areaCommand?.areaId === id) state.areaCommand = null;
-  if (state.tool === 'area') state.tool = 'select';
+  if (state.areaCommand?.areaId === id) state.areaCommand = freshAreaCommand();
+
   log('log.areaDeleted', { name: z.name });
   recomputeVision();
   emit();
 }
 
+/** Cancel: the area being drawn goes; the tool stays for a new one. */
 export function cancelAreaCommand(): void {
   if (!state.areaCommand) return;
-  state.areaCommand = null;
-  if (state.tool === 'area') state.tool = 'select';
+  state.areaCommand = freshAreaCommand();
   emit();
 }
 

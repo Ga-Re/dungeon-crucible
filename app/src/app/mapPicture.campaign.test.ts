@@ -23,7 +23,7 @@ const MAP = 'library/wiese.png.dm.json';
 const DATA = 'library/wiese.png.dm.data';
 
 const mapFile = (slots: string[] = []) => ({
-  kind: 'map', schemaVersion: 20, name: 'Wiese', widthPx: 700, heightPx: 350, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 21, name: 'Wiese', widthPx: 700, heightPx: 350, grid: DEFAULT_GRID,
   storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { media: { resource: 'library/wiese.png', isVideo: false }, slots, blend: 'organic' } }],
 });
 

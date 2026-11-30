@@ -12,6 +12,10 @@ describe('which kind a picture is', () => {
     expect(artOf('Effects/Misc_Paths/rope.webp', settings)).toBe('paths');
     expect(artOf('mine/walls/brick.png', none)).toBe('walls');
     expect(artOf('mine/Walls/brick.png', none)).toBe('asset');
+    // Path strips in folders named like Dungeondraft's packs do (DC-156): Cliff_Top_Paths, Under_Cliff_Paths.
+    expect(artOf('TestBilder/Cliff_Top_Paths/Cliff_Top_Stone_A1.webp', none)).toBe('paths');
+    expect(artOf('Under_Cliff_Paths/u1.webp', none)).toBe('paths');
+    expect(artOf('Pathways/p.webp', none)).toBe('asset');
     expect(artOf('Furniture/chair.webp', settings)).toBe('asset');
     // A setting may make a picture an asset again.
     expect(artOf('walls/x.webp', { rules: [], files: { 'walls/x.webp': { art: 'asset' } } })).toBe('asset');

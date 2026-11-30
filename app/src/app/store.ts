@@ -9,6 +9,7 @@ import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare
 import { buildPlayerFrame, type PlayerFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { hearingPoints, isSoundRef } from '../core/sound';
+import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { InteriorTrigger, WallLine } from '../core/sidecar';
@@ -2025,17 +2026,23 @@ export function sightWalls(scene: Scene): readonly Wall[] {
  * while nothing changed (sight and light keep what they computed for a list), per list of plain
  * walls: the DM's view and the TV's are computed in turn.
  */
-const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
 function sightWithLines(scene: Scene): readonly Wall[] {
   const lines = scene.mapAside?.walls ?? [];
   const openings = scene.mapAside?.openings ?? [];
-  if (lines.length === 0 && openings.length === 0) return scene.walls;
+  const paths = scene.mapAside?.paths ?? [];
+  if (lines.length === 0 && openings.length === 0 && paths.length === 0) return scene.walls;
   const cell = scene.map.grid.cellWidth;
   const hit = lineWallsCache.get(scene.walls);
-  if (hit && hit.lines === lines && hit.openings === openings && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
+  if (hit && hit.lines === lines && hit.openings === openings && hit.paths === paths && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
   // Openings (DC-149) leave gaps; a door is open as the scene has it, else as the map starts it.
-  const out = [...scene.walls, ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false)];
-  lineWallsCache.set(scene.walls, { lines, openings, open: scene.openingsOpen, cell, out });
+  // Cliffs block from below, paths that block light as walls (DC-156).
+  const out = [
+    ...scene.walls,
+    ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false),
+    ...pathSightWalls(paths),
+  ];
+  lineWallsCache.set(scene.walls, { lines, openings, paths, open: scene.openingsOpen, cell, out });
   return out;
 }
 

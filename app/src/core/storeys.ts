@@ -30,7 +30,8 @@ function segmentOfLine(w: WallLine): Segment | null {
 /** A cliff of two points without a texture as a segment. */
 function segmentOfPath(p: PathLine): Segment | null {
   const [a, b] = p.points;
-  if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || p.width !== undefined) return null;
+  const plain = p.width === undefined && p.smooth === undefined && !p.start && !p.end && !p.order && p.blockLight === undefined;
+  if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || !plain) return null;
   return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
 

@@ -1,0 +1,148 @@
+/**
+ * Paths (E-102, DC-156), as Dungeondraft's path tool: a strip of a path texture (Dungeondraft's
+ * format – along the path, across its width) laid along a line of points, its corners rounded by
+ * the smoothing, each end cut off, faded out or narrowing to nothing. A cliff is a path that blocks
+ * sight from below; a path that blocks light acts as a wall (E-102). Pure.
+ */
+import type { Point } from './geometry';
+import type { Wall } from './scene';
+import type { PathLine } from './sidecar';
+import { flattenWall } from './wallLines';
+
+type End = NonNullable<PathLine['start']>;
+
+/** A path's width in map px; none set: a cell. */
+export function pathWidth(line: Pick<PathLine, 'width'>, cellPx: number): number {
+  return line.width ?? cellPx;
+}
+
+/** Points along a corner's curve, from `from` round `corner` to `to` (both ends included). */
+function curve(from: Point, corner: Point, to: Point): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i <= CURVE_STEPS; i++) {
+    const t = i / CURVE_STEPS;
+    const u = 1 - t;
+    out.push({ x: u * u * from.x + 2 * u * t * corner.x + t * t * to.x, y: u * u * from.y + 2 * u * t * corner.y + t * t * to.y });
+  }
+  return out;
+}
+const CURVE_STEPS = 8;
+
+/**
+ * The line with its corners rounded by `smooth` (0: as it is, 1: each corner cut back along both its
+ * sections by half the shorter one, a curve between); its ends stay where they are.
+ */
+export function smoothLine(line: readonly Point[], smooth: number, closed: boolean): Point[] {
+  const pts = closed ? line.slice(0, -1) : line;
+  if (smooth <= 0 || pts.length < 3) return line.map((p) => ({ x: p.x, y: p.y }));
+  const n = pts.length;
+  const corner = (i: number): Point[] => {
+    const p = pts[i]!;
+    const a = pts[(i - 1 + n) % n]!;
+    const b = pts[(i + 1) % n]!;
+    const la = Math.hypot(a.x - p.x, a.y - p.y);
+    const lb = Math.hypot(b.x - p.x, b.y - p.y);
+    const cut = smooth * 0.5 * Math.min(la, lb);
+    if (cut <= 0) return [{ x: p.x, y: p.y }];
+    const from = { x: p.x + ((a.x - p.x) * cut) / la, y: p.y + ((a.y - p.y) * cut) / la };
+    const to = { x: p.x + ((b.x - p.x) * cut) / lb, y: p.y + ((b.y - p.y) * cut) / lb };
+    return curve(from, p, to);
+  };
+  if (closed) {
+    const ring = pts.flatMap((_, i) => corner(i));
+    return [...ring, { ...ring[0]! }];
+  }
+  return [{ ...pts[0]! }, ...pts.slice(1, -1).flatMap((_, i) => corner(i + 1)), { ...pts[n - 1]! }];
+}
+
+/** The middle of a path as drawn: its bends flattened, its corners smoothed. */
+export function pathMiddle(line: Pick<PathLine, 'points' | 'smooth'>): Point[] {
+  return smoothLine(flattenWall({ points: line.points }), line.smooth ?? 0, false);
+}
+
+/** A mesh along a path: two vertices per point of its middle (left edge, right edge). */
+export interface PathStrip {
+  readonly positions: number[];
+  /** u along the path in tiles, v across it: 0 on the left edge, 1 on the right. */
+  readonly uvs: number[];
+  /** 0–1 per vertex: a faded end. */
+  readonly alphas: number[];
+  readonly indices: number[];
+}
+
+/** The middle with points every `step` px at most (so a faded or narrowing end runs smoothly). */
+function finer(line: readonly Point[], step: number): Point[] {
+  const out: Point[] = [{ ...line[0]! }];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
+}
+
+/**
+ * The strip of a path along `middle`, `width` px wide, its texture repeating every `tileLength` px;
+ * `start` and `end` say how its ends look (a transition takes up to one and a half widths, at most a
+ * third of the path).
+ */
+export function pathStrip(middle: readonly Point[], width: number, tileLength: number, start: End, end: End): PathStrip {
+  const line = start === 'hard' && end === 'hard' ? middle : finer(middle, Math.max(2, width / 4));
+  const n = line.length;
+  const s: number[] = [0];
+  for (let i = 1; i < n; i++) s.push(s[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y));
+  const total = s[n - 1] ?? 0;
+  const span = Math.min(width * 1.5, total / 3);
+  const ramp = (kind: End, d: number) => (kind === 'hard' || span <= 0 ? 1 : Math.max(0, Math.min(1, d / span)));
+  // The left normal of a section (map coordinates, y down: left of the direction of travel).
+  const normal = (a: Point, b: Point) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.y - a.y) / len, y: -(b.x - a.x) / len };
+  };
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const alphas: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = line[i]!;
+    const before = i > 0 ? normal(line[i - 1]!, p) : null;
+    const after = i < n - 1 ? normal(p, line[i + 1]!) : null;
+    const a = before ?? after ?? { x: 0, y: -1 };
+    const b = after ?? before ?? { x: 0, y: -1 };
+    const m = { x: a.x + b.x, y: a.y + b.y };
+    const ml = Math.hypot(m.x, m.y) || 1;
+    const dir = { x: m.x / ml, y: m.y / ml };
+    // A mitre, kept from reaching far out at a sharp turn.
+    const reach = 1 / Math.max(0.25, dir.x * a.x + dir.y * a.y);
+    const narrow = Math.min(start === 'grow' ? ramp(start, s[i]!) : 1, end === 'grow' ? ramp(end, total - s[i]!) : 1);
+    const half = (width / 2) * reach * narrow;
+    positions.push(p.x + dir.x * half, p.y + dir.y * half, p.x - dir.x * half, p.y - dir.y * half);
+    const u = tileLength > 0 ? s[i]! / tileLength : 0;
+    uvs.push(u, 0, u, 1);
+    const alpha = Math.min(start === 'fade' ? ramp(start, s[i]!) : 1, end === 'fade' ? ramp(end, total - s[i]!) : 1);
+    alphas.push(alpha, alpha);
+    if (i < n - 1) indices.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  }
+  return { positions, uvs, alphas, indices };
+}
+
+/**
+ * The sight walls of paths: a cliff blocks from below along its middle (its higher side on the left
+ * of the line drawn); a path that blocks light acts as a wall; other paths do nothing.
+ */
+export function pathSightWalls(lines: readonly PathLine[]): Wall[] {
+  const out: Wall[] = [];
+  for (const line of lines) {
+    const kind = line.kind === 'cliff' ? 'cliff' : line.blockLight ? 'wall' : null;
+    if (!kind) continue;
+    const mid = pathMiddle(line);
+    for (let i = 1; i < mid.length; i++) {
+      const a = mid[i - 1]!;
+      const b = mid[i]!;
+      if (a.x === b.x && a.y === b.y) continue;
+      out.push({ id: `${line.id}~${String(i)}`, kind, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+    }
+  }
+  return out;
+}

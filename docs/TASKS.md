@@ -431,8 +431,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   2026-11-30: ein Druck auf eine gewählte Wand setzt einen Punkt), feldweise beim Einrasten; eine Biegung bleibt
   erhalten, wenn ein Punkt in sie gesetzt wird; Esc wählt ab; jede Änderung ein Undo-Schritt; eine andere Auswahl,
   ein Ebenen-/Szenenwechsel oder ein Undo, das das Element entfernt, hebt die Wahl auf; „Punkte bearbeiten“ ist aus dem
-  Muster-Panel heraus. Offen: Drehen/Skalieren, Filter nach Art, Stil/Textur eines gewählten Elements tauschen
-  (Eigenschaften), Mehrfachauswahl und Kopieren/Einfügen für Muster und Wandlinien; Bereiche und die einfachen
+  Muster-Panel heraus. Im Eigenschaften-Panel lassen sich Stil bzw. Textur und das Aussehen eines gewählten Musters
+  oder einer gewählten Wand tauschen (dieselben Optionen wie im Werkzeug; ein gezogener Regler ist ein Undo-Schritt)
+  und das Element löschen. Offen: Drehen/Skalieren, Filter nach Art, Mehrfachauswahl und Kopieren/Einfügen für Muster und Wandlinien; Bereiche und die einfachen
   Wände früherer Karten über dieselbe Punktbearbeitung (heute noch über Doppelklick bzw. Wandenden).
 - **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
   umdrehen, Startzustand.

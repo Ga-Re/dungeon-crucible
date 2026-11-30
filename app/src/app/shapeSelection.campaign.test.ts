@@ -7,7 +7,7 @@ import { state, undo } from './store';
 import { drawPatternPart, shownPatterns } from './patterns';
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
-  selectedPattern, selectedShape, selectedWallLine, shapeEdgeAt, shapePointAt,
+  selectedPattern, selectedShape, selectedWallLine, shapeEdgeAt, shapePointAt, updateSelectedPattern, updateSelectedWall,
 } from './shapeSelection';
 import { addWallPoint, finishWallCommand, selectToken, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
@@ -164,5 +164,46 @@ describe('the choice stays honest', () => {
     pickPattern({ x: 70, y: 70 });
     setWorkspace('play');
     expect(state.shapeSelection).toBeNull();
+  });
+});
+
+describe('swapping style and look (Properties)', () => {
+  it('a pattern: texture, colour (reset), rotation; a slider dragged is one step, another field another', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    setTool('select');
+    pickPattern({ x: 70, y: 70 });
+    updateSelectedPattern({ texture: WOOD });
+    updateSelectedPattern({ rotation: 15 });
+    updateSelectedPattern({ rotation: 30 });
+    updateSelectedPattern({ rotation: 45 });
+    updateSelectedPattern({ color: '#336699' });
+    expect(selectedPattern()).toMatchObject({ texture: WOOD, rotation: 45, color: '#336699' });
+    updateSelectedPattern({ color: null });
+    expect(selectedPattern()!.color).toBeUndefined();
+    undo();
+    expect(selectedPattern()!.color).toBe('#336699');
+    undo();
+    expect(selectedPattern()!.color).toBeUndefined();
+    expect(selectedPattern()!.rotation).toBe(45);
+    undo();
+    expect(selectedPattern()!.rotation).toBe(0);
+    expect(selectedPattern()!.texture).toBe(WOOD);
+  });
+
+  it('a wall: style to "Nur Sicht" and back, thickness, position (centre drops the field), sight off', async () => {
+    await openMap();
+    startWallCommand();
+    addWallPoint({ x: 0, y: 300 });
+    addWallPoint({ x: 200, y: 300 });
+    finishWallCommand();
+    setTool('select');
+    pickWallLine({ x: 100, y: 300 }, 5);
+    updateSelectedWall({ style: null });
+    expect(selectedWallLine()!.style).toBeNull();
+    updateSelectedWall({ style: 'pack:Grundset/walls/brick.webp', thickness: 35, align: 'left', sight: 'none' });
+    expect(selectedWallLine()).toMatchObject({ style: 'pack:Grundset/walls/brick.webp', thickness: 35, align: 'left', sight: 'none' });
+    updateSelectedWall({ align: 'center' });
+    expect(selectedWallLine()!.align).toBeUndefined();
   });
 });

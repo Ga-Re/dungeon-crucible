@@ -183,3 +183,53 @@ export function moveSelectedShape(base: Pattern | WallLine, dx: number, dy: numb
 export function selectedShape(): Pattern | WallLine | null {
   return selectedPattern() ?? selectedWallLine();
 }
+
+/* ---------- its look, in the Properties panel (DC-150: style and look swapped) ---------- */
+
+/**
+ * Changes of one field of one element in a row – a slider or a colour picker dragged – are one undo
+ * step; a texture, a switch or a reset is a step of its own.
+ */
+let lastLook: { key: string; at: number } | null = null;
+const LOOK_STEP_MS = 1500;
+
+function lookStep(id: string, patch: Record<string, unknown>): void {
+  const now = Date.now();
+  const key = `${id}|${Object.keys(patch).sort().join(',')}`;
+  const dragged = Object.values(patch).every((v) => typeof v === 'number' || (typeof v === 'string' && v.startsWith('#')));
+  if (!dragged || !lastLook || lastLook.key !== key || now - lastLook.at > LOOK_STEP_MS) checkpoint('history.look');
+  lastLook = dragged ? { key, at: now } : null;
+}
+
+export type PatternLookPatch = Partial<Pick<Pattern, 'texture' | 'rotation' | 'opacity' | 'outline' | 'softEdge'>> & { color?: string | null };
+
+/** The chosen pattern's look changed: its texture, rotation, colour (null: none), opacity, outline, soft edge. */
+export function updateSelectedPattern(patch: PatternLookPatch): void {
+  const p = selectedPattern();
+  if (!p) return;
+  lookStep(p.id, patch);
+  const { color, ...rest } = patch;
+  const next: Pattern = { ...p, ...rest };
+  if (color === null) delete next.color;
+  else if (color !== undefined) next.color = color;
+  setPattern(next, p.id);
+  emit();
+}
+
+export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight'>> & { color?: string | null };
+
+/** The chosen wall's look changed: its style (null: sight only), thickness (px), position, colour, shadow, corners, order, sight. */
+export function updateSelectedWall(patch: WallLookPatch): void {
+  const w = selectedWallLine();
+  if (!w) return;
+  lookStep(w.id, patch);
+  const { color, align, ...rest } = patch;
+  const next: WallLine = { ...w, ...rest };
+  if (color === null) delete next.color;
+  else if (color !== undefined) next.color = color;
+  if (align === 'center') delete next.align;
+  else if (align !== undefined) next.align = align;
+  // Sight, thickness and position change what it blocks.
+  setWall(next, w.id);
+  emit();
+}

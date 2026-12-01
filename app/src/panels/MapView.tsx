@@ -149,6 +149,8 @@ function DmMap() {
   const space = useRef(false);
   /** Alt held: area parts are drawn without snapping (shown so in the preview). */
   const altHeld = useRef(false);
+  /** The pointer is over the map (the drawing cursor shows only then). */
+  const hover = useRef(false);
   /**
    * The view's size when the map was last fitted, for a moment: the layout may still change right
    * after (leaving the map catalog, which has a dock layout of its own), and the map is fitted again
@@ -515,6 +517,7 @@ function DmMap() {
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
         : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2 } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
+      drawCursor: drawCursorOf(d),
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
       fogDraft,
@@ -548,6 +551,41 @@ function DmMap() {
     return { kind: 'wall', walls, anchors, next: { a: last, b: wallTarget(mouse.current, altHeld.current), line: state.drawGuide } };
   };
 
+  /**
+   * The drawing cursor (Dungeondraft): where a click of a point-setting tool would put the point,
+   * snapped as that tool snaps; its colour says what Alt does there – cut out (buildings, patterns,
+   * an area being cut) or place freely (walls, paths, areas, free-standing openings).
+   */
+  const drawCursorOf = (d: Drag | null): OverlayState['drawCursor'] => {
+    if (!hover.current || state.ws !== 'forge' || state.layer !== 'map' || state.placing || space.current || d?.kind === 'pan') return null;
+    const p = mouse.current;
+    const alt = altHeld.current;
+    switch (state.tool) {
+      case 'wall':
+      case 'paths':
+        return { p: wallTarget(p, alt), mode: alt ? 'free' : 'draw' };
+      case 'patterns':
+      case 'buildings': {
+        const shape = state.tool === 'patterns' ? state.patternOptions.shape : state.buildingOptions.shape;
+        // The brush shows its circle instead.
+        if (shape === 'brush') return null;
+        // Alt cuts here, so snapping follows only the grid switch.
+        const cut = d?.kind === 'pattern-drag' ? d.cut : alt;
+        return { p: state.snap ? snapToCorner(state.scene.map.grid, p) : p, mode: cut ? 'cut' : 'draw' };
+      }
+      case 'area': {
+        const c = state.areaCommand;
+        if (!c || c.tool === 'lasso') return null;
+        return { p: cornerTarget(p, alt), mode: alt ? 'free' : c.op === 'subtract' ? 'cut' : 'draw' };
+      }
+      case 'openings':
+        if (!state.openingOptions.freestanding) return null;
+        return { p: alt ? p : snapCorner(p), mode: alt ? 'free' : 'draw' };
+      default:
+        return null;
+    }
+  };
+
   /** The openings tool (DC-149): where a click would put the opening – on the wall under the pointer, or dragged free. */
   const openingDraftOf = (d: Drag | null): OverlayState['wallDraft'] => {
     if (state.tool !== 'openings' || state.layer !== 'map') return null;
@@ -556,7 +594,7 @@ function DmMap() {
     const kind = o.kind === 'hole' ? 'window' : o.kind;
     if (d?.kind === 'opening-free') return { kind, walls: [{ kind, x1: d.a.x, y1: d.a.y, x2: d.b.x, y2: d.b.y }], next: null };
     if (o.freestanding) return null;
-    const spot = openingSpot(mouse.current, HANDLE_PX / view.current.zoom);
+    const spot = openingSpot(mouse.current, HANDLE_PX / view.current.zoom, altHeld.current);
     if (!spot) return null;
     const cell = state.scene.map.grid.cellWidth;
     const f = openingFrame({ id: '', kind: o.kind, look: o.look, wall: spot.wall.id, at: spot.at, width: o.width * cell }, wallMiddle(spot.wall, wallThickness(spot.wall, cell)), cell);
@@ -933,7 +971,7 @@ function DmMap() {
       case 'openings': {
         // Dungeondraft's portals: on a wall by a click; free-standing, dragged from end to end.
         if (state.openingOptions.freestanding) drag.current = { kind: 'opening-free', a: e.altKey ? p : snapCorner(p), b: e.altKey ? p : snapCorner(p) };
-        else placeOpening(p, HANDLE_PX / view.current.zoom);
+        else placeOpening(p, HANDLE_PX / view.current.zoom, e.altKey);
         return;
       }
       case 'patterns': {
@@ -1022,6 +1060,7 @@ function DmMap() {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    hover.current = true;
     altChanged(e.altKey);
     const p = toWorld(e);
     mouse.current = p;
@@ -1091,7 +1130,7 @@ function DmMap() {
       d.dy = step(p.y - d.start.y, g.cellHeight);
       // An opening on a wall slides along it to the pointer (DC-149).
       d.at = p;
-      if ('look' in d.base) moveOpening(d.base, p, d.dx, d.dy, HANDLE_PX / view.current.zoom);
+      if ('look' in d.base) moveOpening(d.base, p, d.dx, d.dy, HANDLE_PX / view.current.zoom, false, e.altKey);
       else moveSelectedShape(d.base, d.dx, d.dy);
       return;
     }
@@ -1182,7 +1221,7 @@ function DmMap() {
     } else if (d?.kind === 'shape-move') {
       drag.current = null;
       if (d.moved) {
-        if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true);
+        if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true, altHeld.current);
         else moveSelectedShape(d.base, d.dx, d.dy, true);
       }
     } else if (d?.kind === 'pattern-brush' || d?.kind === 'pattern-drag') drag.current = null;
@@ -1225,7 +1264,7 @@ function DmMap() {
       if (d.moved) moveSelectedWalls(d.base, d.dx, d.dy, true);
     } else if (d.kind === 'shape-move') {
       if (d.moved) {
-        if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true);
+        if ('look' in d.base) moveOpening(d.base, d.at, d.dx, d.dy, HANDLE_PX / view.current.zoom, true, altHeld.current);
         else moveSelectedShape(d.base, d.dx, d.dy, true);
       }
     } else if (d.kind === 'area-drag') {
@@ -1292,7 +1331,10 @@ function DmMap() {
         onPointerUp={onPointerUp}
         onPointerCancel={endGround}
         onLostPointerCapture={endGround}
-        onPointerLeave={() => state.placing && previewPlacing(null)}
+        onPointerLeave={() => {
+          hover.current = false;
+          if (state.placing) previewPlacing(null);
+        }}
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
           else if (state.tool === 'wall' || state.tool === 'paths') finishWallCommand();

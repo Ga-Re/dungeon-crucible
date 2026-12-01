@@ -5,10 +5,11 @@
  * other. "Umdrehen" turns it round (Dungeondraft's "Rotate 180"); a door starts open or closed.
  */
 import type { Point } from '../core/geometry';
-import { wallPlaceAt } from '../core/openings';
+import { snapToCorner } from '../core/grid';
+import { snapOpeningAt, wallPlaceAt } from '../core/openings';
 import type { Opening, WallLine } from '../core/sidecar';
 import { allWallLines, withOpenings } from '../core/storeys';
-import { wallThickness } from '../core/wallLines';
+import { wallMiddle, wallThickness } from '../core/wallLines';
 import { checkpoint, emit, freshId, recomputeVision, setTool, state } from './store';
 
 export type OpeningOptions = typeof state.openingOptions;
@@ -39,9 +40,20 @@ export function setOpeningOption(patch: Partial<OpeningOptions>): void {
 }
 
 /** Where a click would put an opening on a wall (for the preview too), or null: no wall there. */
-export function openingSpot(p: Point, tol: number): { wall: WallLine; at: number } | null {
+export function openingSpot(p: Point, tol: number, free = false): { wall: WallLine; at: number } | null {
   const cell = state.scene.map.grid.cellWidth;
-  return wallPlaceAt(shownLines(), p, tol, (l) => wallThickness(l, cell));
+  return snappedOpeningSpot(wallPlaceAt(shownLines(), p, tol, (l) => wallThickness(l, cell)), state.openingOptions.width * cell, free);
+}
+
+/**
+ * A spot on a wall, with snapping on (and Alt not held) moved so the opening `widthPx` wide starts
+ * on a grid line (DC-149).
+ */
+export function snappedOpeningSpot<T extends { wall: WallLine; at: number }>(spot: T | null, widthPx: number, free: boolean): T | null {
+  if (!spot || free || !state.snap) return spot;
+  const grid = state.scene.map.grid;
+  const middle = wallMiddle(spot.wall, wallThickness(spot.wall, grid.cellWidth));
+  return { ...spot, at: snapOpeningAt(middle, spot.at, widthPx, (q) => snapToCorner(grid, q)) };
 }
 
 function lookFields(): Pick<Opening, 'kind' | 'look'> & Partial<Pick<Opening, 'flipped' | 'open'>> {
@@ -61,10 +73,10 @@ function addOpening(opening: Opening): void {
   emit();
 }
 
-/** A click on a wall: the opening there (one step). False: no wall there. */
-export function placeOpening(p: Point, tol: number): boolean {
+/** A click on a wall: the opening there (one step), on the grid unless `free`. False: no wall there. */
+export function placeOpening(p: Point, tol: number, free = false): boolean {
   if (state.layer !== 'map') return false;
-  const spot = openingSpot(p, tol);
+  const spot = openingSpot(p, tol, free);
   if (!spot) return false;
   const cell = state.scene.map.grid.cellWidth;
   addOpening({ id: freshId('opening'), ...lookFields(), wall: spot.wall.id, at: spot.at, width: state.openingOptions.width * cell });

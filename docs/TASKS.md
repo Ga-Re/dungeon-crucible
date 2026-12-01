@@ -372,8 +372,15 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Material; Objekte: Assets, Streuen, Licht, Bereiche, Klänge), noch nicht gebaute ausgegraut mit ihrer Stufe; ein
   Werkzeug wählen macht es sofort aktiv, seine Optionen stehen immer im Panel (eine Änderung aktiviert das Werkzeug),
   nach OK bleibt es aktiv (Wände, Bereiche), Abbrechen verwirft nur die laufende Zeichnung, ein Werkzeugwechsel
-  übernimmt schon gezeichnete Wände. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je
-  Werkzeug mit den neuen Werkzeugen.
+  übernimmt schon gezeichnete Wände. Nachtrag DM 2026-12-01: im Karteneditor ist **nur das Panel des gewählten
+  Werkzeugs** zu sehen, die übrigen Werkzeug-Panels sind ausgeblendet (nicht nur zugeklappt) und kommen mit ihrem
+  Werkzeug an ihren Platz zurück; Werkzeuge ohne Panel (Auswählen in der Leiste, Verschieben, Messen) zeigen keines; ein
+  beendeter Befehl lässt sein Panel stehen (Assets nach dem Platzieren); „Texturen“ zählt nicht als Werkzeug-Panel.
+  **Zeichenmarkierung** wie in Dungeondraft (DM 2026-12-01): ein kleiner Ring mit Punkt zeigt, wo der nächste Punkt
+  hinkommt (Wände, Pfade, Gebäude, Muster außer Pinsel, Bereiche außer Lasso, frei stehende Öffnungen), eingerastet wie
+  das Werkzeug einrastet; orange zeichnen, rot wenn Alt ausschneidet (Gebäude, Muster, Bereich abziehen), weiß wenn Alt
+  frei setzt (Wände, Pfade, Bereiche, Öffnungen). Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die
+  Musterauswahl je Werkzeug mit den neuen Werkzeugen; die Farbe bei „Alt: frei“ bestätigt der DM.
 - ◐ **DC-146 Untergrund-Pinsel** (E-102): wie Dungeondrafts Terrain Brush – Panel „Untergrund“ (Ribbon TERRAIN):
   4 Slots bis 8 („Slots erweitern“), gewählter Slot hervorgehoben, Textur je Slot über die Rastertaste aus den
   Untergrund-Texturen der Bibliothek; Halten malt, je länger, desto mehr, Texturen ersetzen einander; Größe
@@ -453,7 +460,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   sie; eine gelöschte Wand nimmt ihre Öffnungen mit (auch wenn sie über ihre Punkte verschwindet). Eine Wand, die am
   Anfang weitergezeichnet oder an eine andere gehängt wird, behält bzw. übernimmt deren Öffnungen an ihrer Stelle; eine
   Öffnung reicht nie um eine Ecke. Eine entdeckte Geheimzone öffnet auch die Geheimtüren dieses Werkzeugs. Öffnungen
-  bleiben beim Laden immer Öffnungen (nie flache Strecken). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  bleiben beim Laden immer Öffnungen (nie flache Strecken). Mit Einrasten (DM 2026-12-01) beginnt eine Öffnung auf
+  einer Wand an der nächsten Rasterlinie – eine Tür von einem Feld füllt das Feld unter dem Zeiger, eine von zwei
+  Feldern sitzt mittig auf einem Rasterpunkt –, beim Setzen wie beim Verschieben; Alt setzt sie frei. Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
   früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
-import { lineLength, openingCut, openingFrame, openingPose, pictureCuts, pointAlong, sightWithOpenings, sliceLine, straightRun, tvOpenings, wallPlaceAt } from './openings';
+import { lineLength, openingCut, openingFrame, openingPose, pictureCuts, pointAlong, sightWithOpenings, sliceLine, straightRun, tvOpenings, wallPlaceAt, snapOpeningAt } from './openings';
 import type { Opening, WallLine } from './sidecar';
 
 /** Openings (E-102, DC-149): on a wall drawn as a line, or free-standing. */
@@ -111,5 +111,31 @@ describe('the gaps cut out of the picture', () => {
     expect(areaContains(cuts, { x: 100, y: 0 })).toBe(false);
     // A wall that is only a sight line is not in the picture: nothing to cut.
     expect(pictureCuts([{ ...wall, style: null }], list, thick, 70, () => true)).toEqual([]);
+  });
+});
+
+describe('snapOpeningAt (DC-149: openings snap to the grid)', () => {
+  const snap = (p: { x: number; y: number }) => ({ x: Math.round(p.x / 70) * 70, y: Math.round(p.y / 70) * 70 });
+  const across = [{ x: 0, y: 300 }, { x: 700, y: 300 }];
+
+  it('a door one cell wide fills the cell under the pointer', () => {
+    expect(snapOpeningAt(across, 380, 70, snap)).toBeCloseTo(385);
+    expect(snapOpeningAt(across, 340, 70, snap)).toBeCloseTo(315);
+  });
+
+  it('two cells wide: centred on the nearest grid corner', () => {
+    expect(snapOpeningAt(across, 380, 140, snap)).toBeCloseTo(350);
+  });
+
+  it('measured along the wall: a middle off the grid line (a wall drawn to one side) changes nothing', () => {
+    const down = [{ x: 217, y: 10 }, { x: 217, y: 710 }];
+    // The start 290 - 35 = 255 px along, at y 265: snapped to y 280, i.e. 270 px along.
+    expect(snapOpeningAt(down, 290, 70, snap)).toBeCloseTo(305);
+  });
+
+  it('on the section the start lies on, past a corner', () => {
+    const ell = [{ x: 0, y: 0 }, { x: 280, y: 0 }, { x: 280, y: 700 }];
+    // 400 px along: 120 down the second section; the start at 85 px down snaps to 70.
+    expect(snapOpeningAt(ell, 400, 70, snap)).toBeCloseTo(385);
   });
 });

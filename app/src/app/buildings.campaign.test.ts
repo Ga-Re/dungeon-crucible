@@ -119,11 +119,12 @@ describe('a building’s walls take doors and windows', () => {
   it('an opening on its wall leaves a gap; the wall cut away or the building deleted, it goes too', async () => {
     await openMap();
     drawBuildingPart(rectPolygon(140, 140, 420, 420), false);
-    expect(placeOpening({ x: 280, y: 142 }, 8)).toBe(true);
+    // Snapping on: the door fills the cell clicked, 280–350.
+    expect(placeOpening({ x: 315, y: 142 }, 8)).toBe(true);
     const o = openings()[0]!;
     expect(o.wall).toBe(`${shownBuildings()[0]!.id}~0`);
     expect(frameOf(o)).not.toBeNull();
-    expect(blocksAt(280, 139, 141)).toBe(false);
+    expect(blocksAt(315, 139, 141)).toBe(false);
     // Saved, the map file reads again with it.
     await saveCampaign(true);
     const file = MapFileSchema.parse(JSON.parse(files.get(MAP)!));

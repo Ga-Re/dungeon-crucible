@@ -15,7 +15,8 @@ import type { Wall, Zone } from '../core/scene';
 import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } from '../core/walls';
 import { allWallLines, buildingsOf, patternsOf, withLineWalls, withOpenings, withPaths, withPatterns } from '../core/storeys';
 import { setBuildings } from './buildings';
-import { openingFrame, wallPlaceAt, type OpeningFrame } from '../core/openings';
+import { snappedOpeningSpot } from './openings';
+import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../core/openings';
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
@@ -514,10 +515,11 @@ function setOpening(next: Opening | null, id: string, final = true): void {
  * The opening chosen, dragged: on a wall it slides along it (or onto another wall) to the pointer;
  * free, it moves by (dx, dy). `done`: let go.
  */
-export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number, done = false): void {
+export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number, done = false, free = false): void {
   if (base.wall !== undefined) {
     const cell = state.scene.map.grid.cellWidth;
-    const spot = wallPlaceAt(allWallLines(state.scene.mapAside), p, tol * 4, (l) => wallThickness(l, cell));
+    // Slid along a wall, on the grid as when placed (DC-149); Alt: exactly where it is.
+    const spot = snappedOpeningSpot(wallPlaceAt(allWallLines(state.scene.mapAside), p, tol * 4, (l) => wallThickness(l, cell)), openingWidth(base, cell), free);
     if (!spot) {
       if (done) recomputeVision();
       return;

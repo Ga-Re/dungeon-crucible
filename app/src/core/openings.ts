@@ -196,6 +196,31 @@ export function wallPlaceAt(lines: readonly WallLine[], p: Point, tol: number, t
   return best ? { wall: best.wall, at: best.at } : null;
 }
 
+/**
+ * Where an opening `widthPx` wide, centred `at` px along a wall's middle, goes with snapping on
+ * (DC-149): its start on the nearest grid line, measured along the section it lies on – a door one
+ * cell wide fills the cell under the pointer, one two cells wide sits centred on a grid corner. A
+ * middle beside the grid line (a wall drawn to one side) changes nothing. `snap` puts a point on the grid.
+ */
+export function snapOpeningAt(middle: readonly Point[], at: number, widthPx: number, snap: (p: Point) => Point): number {
+  const s0 = at - widthPx / 2;
+  let walked = 0;
+  for (let i = 1; i < middle.length; i++) {
+    const a = middle[i - 1]!;
+    const b = middle[i]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (s0 <= walked + len || i === middle.length - 1) {
+      if (len === 0) return at;
+      const ux = (b.x - a.x) / len;
+      const uy = (b.y - a.y) / len;
+      const q = snap({ x: a.x + ux * (s0 - walked), y: a.y + uy * (s0 - walked) });
+      return walked + (q.x - a.x) * ux + (q.y - a.y) * uy + widthPx / 2;
+    }
+    walked += len;
+  }
+  return at;
+}
+
 /** Where an opening's picture lies: its middle, direction (radians) and length along it. */
 export interface OpeningPose {
   readonly x: number;

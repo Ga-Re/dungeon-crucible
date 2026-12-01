@@ -48,6 +48,11 @@ export interface OverlayState {
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
   brush: { p: Point; r: number } | null;
+  /**
+   * The drawing cursor (Dungeondraft): where the next point of a drawing tool goes, snapped as it
+   * will be; `cut` – Alt cuts out (red), `free` – Alt places without snapping (white).
+   */
+  drawCursor?: { p: Point; mode: 'draw' | 'cut' | 'free' } | null;
   /** "Calibrate grid": the box over N×N cells of the printed grid (E-7). */
   calibBox: { box: GridBox; cells: number } | null;
   draftTemplate: TemplateLike | null;
@@ -160,9 +165,9 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
         strokeWall(g, { kind: o.wallDraft.kind, x1: next.a.x, y1: next.a.y, x2: next.b.x, y2: next.b.y }, px);
         g.restore();
       }
-      // Both ends: where the piece starts and where it would end (snapped).
+      // Both ends: where the piece starts and where it would end (snapped) – the drawing cursor shows the latter.
       drawEnd(g, next.a.x, next.a.y, px, true);
-      drawEnd(g, next.b.x, next.b.y, px, true);
+      if (!o.drawCursor) drawEnd(g, next.b.x, next.b.y, px, true);
     }
   }
 
@@ -403,6 +408,27 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.stroke();
   }
   if (o.calibBox) drawCalibBox(g, o.calibBox.box, o.calibBox.cells, px);
+  if (o.drawCursor) drawCursor(g, o.drawCursor.p, o.drawCursor.mode, px);
+}
+
+const CURSOR_COLOR = { draw: MAP_ACCENT, cut: '#e2554c', free: '#f4f1ea' } as const;
+
+/** The drawing cursor: a small ring with a dot on the point that would be set, dark-edged for any map. */
+function drawCursor(g: CanvasRenderingContext2D, p: Point, mode: 'draw' | 'cut' | 'free', px: number): void {
+  g.save();
+  g.beginPath();
+  g.arc(p.x, p.y, 6 * px, 0, Math.PI * 2);
+  g.strokeStyle = 'rgba(0,0,0,.7)';
+  g.lineWidth = 4 * px;
+  g.stroke();
+  g.strokeStyle = CURSOR_COLOR[mode];
+  g.lineWidth = 2 * px;
+  g.stroke();
+  g.beginPath();
+  g.arc(p.x, p.y, 1.75 * px, 0, Math.PI * 2);
+  g.fillStyle = CURSOR_COLOR[mode];
+  g.fill();
+  g.restore();
 }
 
 /** The calibration box with its N×N cells, to lay over the map's printed grid. */

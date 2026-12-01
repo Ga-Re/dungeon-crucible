@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { addTags, removeTag } from '../core/catalog';
-import { collectionsOf, commonValue, ENVIRONMENTS, folderPath, foldersOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
+import { collectionsOf, commonValue, ENVIRONMENTS, folderPath, foldersOf, packOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
 import { ASSET_KINDS, type AssetKind, type AssetSidecar } from '../core/sidecar';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
@@ -18,7 +18,7 @@ import {
   openAssetEditor, cancelPackImport, closePackImport, runPackImport, setAllPackFolders, setPackName, togglePackFolder,
   addAssetsToCollection, createCollection, deleteCollectionEverywhere, importDroppedFiles, refreshVault, renameCollectionEverywhere, setThumbSize, setVaultFilter,
   shownEntries, toggleFavorite, updateSelectedAssets, type VaultItem,
-  addVariant, filedAs, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
+  addVariant, filedAs, isPackItem, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
 } from '../app/vault';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
 
@@ -287,8 +287,10 @@ export function VaultBrowser() {
   const objects = useStore((s) => s.vault.objects);
   const filter = useStore((s) => s.vault.filter);
   const fresh = useStore((s) => s.vault.newCollections);
-  // Counted as the catalog shows them: an object once (its variants share kind, subkind, favourite).
-  const shownAssets = useMemo(() => catalogEntries(items, objects).map((e) => e.variants[0].asset), [items, objects]);
+  // Counted as the catalog shows them: an object once (its variants share kind, subkind, favourite) –
+  // the library's, or the pack's chosen (DC-173).
+  const scoped = useMemo(() => items.filter((i) => packOf(i.relPath) === (filter.pack ?? null)), [items, filter.pack]);
+  const shownAssets = useMemo(() => catalogEntries(scoped, objects).map((e) => e.variants[0].asset), [scoped, objects]);
   const [naming, setNaming] = useState<{ from: string | null; value: string } | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const collections = useMemo(() => [...new Set([...collectionsOf(items), ...fresh])].sort((a, b) => a.localeCompare(b)), [items, fresh]);
@@ -311,7 +313,16 @@ export function VaultBrowser() {
     void addAssetsToCollection(paths, name);
   };
   // The library's folders of assets, sounds and handouts (E-106): a click shows one, a card dropped moves into it.
-  const folders = useMemo(() => foldersOf(items.map((i) => filedAs(i.relPath))), [items]);
+  const folders = useMemo(() => foldersOf(items.filter((i) => !isPackItem(i.relPath)).map((i) => filedAs(i.relPath))), [items]);
+  // The packs with assets, sounds or handouts (DC-173): a click shows one pack's, live from it.
+  const packCounts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const i of items) {
+      const p = packOf(i.relPath);
+      if (p) n.set(p, (n.get(p) ?? 0) + 1);
+    }
+    return [...n].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [items]);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   return (
     <div className="panel-body vault-browser">
@@ -399,6 +410,23 @@ export function VaultBrowser() {
           );
         })}
       </ul>
+      {packCounts.length > 0 && (
+        <>
+          <div className="sec">{t('vault.packs')}</div>
+          <ul className="tree">
+            {packCounts.map(([p, n]) => {
+              const on = filter.pack === p;
+              return (
+                <li key={p}>
+                  <button className={`tn ${on ? 'sel' : ''}`} aria-pressed={on} title={t('vault.packHint')} onClick={() => setVaultFilter({ pack: on ? undefined : p, folder: undefined })}>
+                    <Icon name="archive" /><span className="nm">{p}</span><span className="meta">{n}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       <div className="sec">{t('vault.collections')}</div>
       <ul className="tree">
         {collections.map((c) => (

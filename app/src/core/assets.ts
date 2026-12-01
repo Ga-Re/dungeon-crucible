@@ -88,9 +88,16 @@ export interface CatalogFilter {
   favorites?: boolean;
   /** A folder of the library (`assets/objects`, E-106): the files in it and below it. */
   folder?: string;
+  /** A pack (DC-173): its assets only; none: the library's only (a pack's are many, shown when asked for). */
+  pack?: string;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The pack an asset is shown live from (`pack:<Pack>/…`, DC-173); null: the library's own. */
+export function packOf(relPath: string): string | null {
+  return relPath.startsWith('pack:') && relPath.indexOf('/') > 5 ? relPath.slice(5, relPath.indexOf('/')) : null;
+}
 
 /** How built-in keys are shown (translated); without, the keys themselves. */
 export interface Labels {
@@ -115,6 +122,7 @@ export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, la
     if (f.collection && !a.collections.some((c) => same(c, f.collection!))) return false;
     if (f.favorites && !a.favorite) return false;
     if (f.folder && !relPath.startsWith(`library/${f.folder}/`)) return false;
+    if ((f.pack ?? null) !== packOf(relPath)) return false;
     if (!q) return true;
     const sub = a.subkind ? [a.subkind, labels.subkind(a.subkind)] : [];
     return [a.name, labels.kind(a.assetKind), ...sub, ...a.tags, ...a.environments, ...a.environments.map(labels.env), ...a.collections, baseName(relPath)].some((v) => v.toLowerCase().includes(q));

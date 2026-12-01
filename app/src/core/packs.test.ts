@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artOf, globMatches, packEntries, placeOf, presetRules, preferWebp, textureRef, withMovedPackRefs, type PackSettings } from './packs';
+import { artOf, globMatches, packContent, packEntries, packRefParts, placeOf, presetRules, preferWebp, textureRef, withMovedPackRefs, type PackSettings } from './packs';
 
 /** Packs of the texture library (E-102, docs/KARTENEDITOR-DATEIEN.md §4). */
 const none: PackSettings = { rules: [], files: {} };
@@ -72,5 +72,22 @@ describe('subkinds (DC-173)', () => {
     const moved = new Map([['walls/brick.webp', 'textures/walls/brick/brick.webp']]);
     expect(withMovedPackRefs({ a: ['pack:Grundset/walls/brick.webp', 'pack:Grundset/walls/x.webp', 'pack:Other/walls/brick.webp'] }, 'Grundset', moved))
       .toEqual({ a: ['pack:Grundset/textures/walls/brick/brick.webp', 'pack:Grundset/walls/x.webp', 'pack:Other/walls/brick.webp'] });
+  });
+});
+
+describe('a pack\'s assets, sounds and handouts (DC-173)', () => {
+  it('everything that is no texture: sounds, handouts, effects, props – with their subkind in a library-like pack', () => {
+    const items = packContent('P', ['textures/walls/stone/a.webp', 'assets/objects/fass.webp', 'assets/objects/fass.png', 'assets/effects/glut.webm', 'audio/ambient/wind.ogg', 'audio/ambient/wind.webp', 'handouts/brief.png', 'Misc/chair.png'], { rules: [], files: {} });
+    expect(items.map((i) => [i.path, i.kind, i.subkind ?? null])).toEqual([
+      ['assets/effects/glut.webm', 'effect', 'effects'],
+      ['assets/objects/fass.webp', 'prop', 'objects'],
+      ['audio/ambient/wind.ogg', 'sound', 'ambient'],
+      ['audio/ambient/wind.webp', 'prop', null],
+      ['handouts/brief.png', 'handout', null],
+      ['Misc/chair.png', 'prop', null],
+    ]);
+    expect(items.at(-1)!.ref).toBe('pack:P/Misc/chair.png');
+    expect(packRefParts('pack:P/a/b.webp')).toEqual({ pack: 'P', path: 'a/b.webp' });
+    expect(packRefParts('library/x.webp')).toBeNull();
   });
 });

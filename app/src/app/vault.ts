@@ -8,16 +8,17 @@
  * its files moved into the package's folder; taking all but one out makes it a single file again.
  * Maps are folders of their own and stay in the Map Forge.
  */
-import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
+import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, packOf, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
 import { applyObjects, catalogEntries, followMain, groupsOf, packageFileJson, withUnknown, packageObject, packageOf, packageVariants, parseAssetPackage, sharedOf, type AssetObject, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown } from '../core/documents';
 import { ASSET_VERSION, AssetSidecarSchema, type AssetPackage, type AssetSidecar } from '../core/sidecar';
-import { absolutePath, assetUrl, cancelPack, createThingFolder, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, pickPackageSound, trashFile, writeText, type LibraryImport } from '../platform/bridge';
+import { cancelPack, createThingFolder, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, pickPackageSound, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 import { ASSET_MAIN, isAssetPackageFile, isContentFile } from '../platform/library-layout';
 import { renameAmbience } from './soundboard';
 import { ensureIds, idOf, libraryPathsIn, newLibraryId, noteListing, pathsText, withRefs } from './libraryIndex';
+import { mediaUrl } from './textureLibrary';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -126,6 +127,7 @@ export async function refreshVault(): Promise<void> {
     else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
   }
   if (older) log('log.olderAssets', { n: older });
+  items.push(...packItems());
   state.vault.objects = objects;
   state.vault.items = applyObjects(items, objects).sort((a, b) => a.asset.name.localeCompare(b.asset.name) || a.relPath.localeCompare(b.relPath));
   const known = new Set(items.map((i) => i.relPath));
@@ -134,6 +136,26 @@ export async function refreshVault(): Promise<void> {
   updateAssetInfo();
   emit();
 }
+
+/**
+ * The packs' assets, sounds and handouts (DC-173), live from the packs: read only, named by their
+ * `pack:<Pack>/<path>`, tagged with their folders and their pack.
+ */
+function packItems(): VaultItem[] {
+  const content = state.textures.content;
+  const tags = new Map<string, string[]>();
+  for (const pack of new Set(content.map((c) => c.pack))) {
+    const mine = content.filter((c) => c.pack === pack);
+    for (const [path, d] of packDefaults(pack, mine.map((c) => c.path))) tags.set(`${pack}\n${path}`, d.tags ?? []);
+  }
+  return content.map((c) => ({
+    relPath: c.ref, size: 0, mtimeMs: 0, raw: null,
+    asset: AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: ASSET_VERSION, name: c.name, assetKind: c.kind, ...(c.subkind ? { subkind: c.subkind } : {}), tags: tags.get(`${c.pack}\n${c.path}`) ?? [] }),
+  }));
+}
+
+/** Whether an asset is a pack's, shown live (DC-173): read only. */
+export const isPackItem = (relPath: string) => packOf(relPath) !== null;
 
 /** The `kind` a sidecar says it is (asset, map …), if readable. */
 function sidecarKind(text: string): unknown {
@@ -303,6 +325,12 @@ async function followMove(from: string, to: string): Promise<void> {
 export async function moveVaultItems(paths: readonly string[], folder: string): Promise<string[]> {
   if (!isDesktop()) return [];
   // Into a package only as a variant ("Variante hinzufügen"): a file lying in it otherwise is no part of it.
+  // A pack's asset stays in its pack (read only, DC-173).
+  if (paths.some(isPackItem)) {
+    log('log.packReadOnly');
+    emit();
+    return [];
+  }
   if (inPackage(folder)) {
     log('log.moveIntoPackage', { folder: inLib(folder) });
     emit();
@@ -571,8 +599,7 @@ export function requestAssetUrls(paths: readonly string[]): void {
     const known = state.assetInfo[p];
     if (!known || known.url || resolving.has(p)) continue;
     resolving.add(p);
-    void absolutePath(p)
-      .then(assetUrl)
+    void mediaUrl(p)
       .then((url) => setAssetUrl(p, url))
       .catch(() => undefined)
       .finally(() => resolving.delete(p));
@@ -614,6 +641,12 @@ async function writeAsset(item: VaultItem, next: AssetSidecar): Promise<VaultIte
  */
 async function updateAssets(paths: readonly string[], change: (a: AssetSidecar) => AssetSidecar): Promise<boolean> {
   const wanted = new Set(paths);
+  // A pack's asset is read only (DC-173): "Anpassen …" makes one of the library's for it.
+  if (paths.some(isPackItem)) {
+    log('log.packReadOnly');
+    emit();
+    return false;
+  }
   // An asset no longer in the catalog (removed, or from a newer app) cannot be written: said so.
   if (paths.some((p) => !state.vault.items.some((i) => i.relPath === p))) {
     log('log.assetWriteFailed');

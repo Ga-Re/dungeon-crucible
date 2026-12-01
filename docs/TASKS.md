@@ -475,8 +475,15 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   aus den Ordnern, im Texturen-Panel „Eigene“, ohne Art-Menü); Karten verweisen per Id auf sie (Bodenslots, Muster,
   Wände, Öffnungen, Pfade, Gebäude, Lava-Kruste – `{id, path}`, die Id im Sidecar `assetKind: texture`, beim ersten
   Verweis); fehlt eine, bietet der Zuordnen-Dialog die eigenen Texturen an. In der App geprüft (Wand mit eigener
-  Textur gezeichnet, per Id gespeichert). Offen: (c) Packs im Bibliotheksaufbau mit `audio/` und `handouts/`,
-  (d) Pack-Assets anpassen (L-12).
+  Textur gezeichnet, per Id gespeichert).
+  (c): DM 2026-12-01: Pack-Inhalte **live aus dem Pack**. Packs dürfen Klänge enthalten (Scan und Asset-Protokoll für
+  hinzugefügte Packs: Bilder, Videos, Klänge); alles, was keine Textur ist, zeigt die App als Pack-Inhalt: Klänge,
+  Handouts (Ordner `handouts`), Effekte (Videos), sonst Requisiten – mit Unterart aus `assets/<unterart>/` bzw.
+  `audio/<unterart>/` und den Ordnern als Tags. Der Vault zeigt sie, wenn das Pack im Browser („Packs“) gewählt ist
+  (nur lesen: Ändern und Verschieben weist er mit Hinweis ab); das Asset-Panel der Kartenschmiede wählt ein Pack, die
+  Klangauswahl gruppiert Pack-Klänge je Pack. Platzierungen und Klänge verweisen mit `pack:<Pack>/<Pfad>`. In der App
+  geprüft (Testpack mit Asset, Klang, Handout; Asset auf der Karte platziert und gespeichert, Klang lädt).
+  Offen: (d) Pack-Assets anpassen (L-12).
 - ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
   Archiv; „Als Pack exportieren“.
 

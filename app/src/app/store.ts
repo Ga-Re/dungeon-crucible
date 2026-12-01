@@ -392,7 +392,7 @@ function initial(): AppState {
     home: false,
     root: null,
     libraryMaps: [],
-    textures: { packs: [], entries: [], manifests: {}, loading: false },
+    textures: { packs: [], entries: [], content: [], manifests: {}, loading: false },
     forgeCatalog: false,
     mapSelected: null,
     mapCatalogAsk: null,

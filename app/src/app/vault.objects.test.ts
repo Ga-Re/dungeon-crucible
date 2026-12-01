@@ -189,6 +189,19 @@ describe('asset packages (DC-172)', () => {
     expect(json(PKG).variants[1]).toMatchObject({ file: 'barrel_2.png', mine: true, id: expect.stringMatching(/^l-/) });
   });
 
+  it('a pack\'s assets are shown live when their pack is chosen; they are read only', async () => {
+    state.textures = { ...state.textures, content: [{ ref: 'pack:Forest/assets/objects/oak.webp', pack: 'Forest', path: 'assets/objects/oak.webp', name: 'oak', kind: 'prop', subkind: 'objects' }] };
+    await refreshVault();
+    expect(shownEntries().some((e) => e.key.startsWith('pack:'))).toBe(false);
+    state.vault.filter = { pack: 'Forest' };
+    expect(shownEntries().map((e) => [e.key, e.variants[0].asset.tags])).toEqual([['pack:Forest/assets/objects/oak.webp', ['assets', 'objects', 'pack: Forest']]]);
+    state.vault.selected = ['pack:Forest/assets/objects/oak.webp'];
+    expect(await updateSelectedAssets((a) => ({ ...a, tags: ['x'] }))).toBe(false);
+    expect(state.log[0]!.key).toBe('log.packReadOnly');
+    expect(await moveVaultItems(['pack:Forest/assets/objects/oak.webp'], `${O}/x`)).toEqual([]);
+    state.textures = { ...state.textures, content: [] };
+  });
+
   it('never writes over a package it cannot read (e.g. from a newer app)', async () => {
     const newer = JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION + 1, name: 'Hut', future: true });
     files.set(`${O}/hut/asset.json`, newer);

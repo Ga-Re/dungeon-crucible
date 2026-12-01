@@ -15,10 +15,10 @@ import { SoundSelect } from './SoundPanels';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon, type IconName } from '../ui/Icon';
-import { absolutePath, assetUrl } from '../platform/bridge';
 import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
 import { addOwnSound, backToCatalog, closeAssetEditor, ownSoundsOf, saveAssetEditor, setEditorTool, updateEditorDraft, type EditorTool } from '../app/vault';
+import { mediaUrl } from '../app/textureLibrary';
 
 type Pt = [number, number];
 type Cover = NonNullable<AssetSidecar['cover']>;
@@ -62,7 +62,7 @@ export function AssetEditorView() {
   useEffect(() => {
     let live = true;
     // The full picture to draw over; for a video its thumbnail (a frame).
-    if (!isVideo) void absolutePath(editor.relPath).then(assetUrl).then((u) => live && setImage(u));
+    if (!isVideo) void mediaUrl(editor.relPath).then((u) => live && setImage(u));
     if (item) void thumbnailUrl(item.relPath, item.size, item.mtimeMs).then((u) => live && setThumb(u));
     return () => {
       live = false;
@@ -72,7 +72,7 @@ export function AssetEditorView() {
   useEffect(() => {
     let live = true;
     setInnerImage(null);
-    if (innerPath && !/\.(webm|mp4)$/i.test(innerPath)) void absolutePath(innerPath).then(assetUrl).then((u) => live && setInnerImage(u));
+    if (innerPath && !/\.(webm|mp4)$/i.test(innerPath)) void mediaUrl(innerPath).then((u) => live && setInnerImage(u));
     return () => {
       live = false;
     };

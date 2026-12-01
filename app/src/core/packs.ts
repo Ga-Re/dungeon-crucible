@@ -125,11 +125,54 @@ export function placeOf(path: string, settings: PackSettings): { art: PackArt; s
   return { art: folders.some((f) => /_paths$/i.test(f)) ? 'paths' : 'asset' };
 }
 
+/** What a pack holds besides its textures (DC-173): an asset, sound or handout, shown live from the pack. */
+export interface PackItem {
+  readonly ref: string;
+  readonly pack: string;
+  readonly path: string;
+  readonly name: string;
+  readonly kind: 'prop' | 'effect' | 'sound' | 'handout';
+  /** The folder below `assets/` or `audio/` in a pack laid out as a library (`objects`, `sfx` …). */
+  readonly subkind?: string;
+}
+
+const AUDIO = /\.(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
+const VIDEO = /\.(webm|mp4)$/i;
+
+/**
+ * A pack's assets, sounds and handouts (DC-173): every file that is no texture – sounds by their type,
+ * handouts in a `handouts` folder, videos effects, other pictures props (WebP preferred); sorted by path.
+ */
+export function packContent(pack: string, paths: readonly string[], settings: PackSettings): PackItem[] {
+  const media = preferWebp(paths);
+  const used: PackSettings = settings.rules.length ? settings : { ...settings, rules: presetRules(media) };
+  const out: PackItem[] = [];
+  for (const path of media) {
+    const audio = AUDIO.test(path);
+    if (!audio && placeOf(path, used).art !== 'asset') continue;
+    const folders = path.split('/').slice(0, -1);
+    const kind = audio ? 'sound' : folders.includes('handouts') ? 'handout' : VIDEO.test(path) ? 'effect' : 'prop';
+    const top = folders.indexOf(audio ? 'audio' : 'assets');
+    const sub = top >= 0 ? folders[top + 1] : undefined;
+    const name = path.split('/').pop()!.replace(/\.[^.]+$/, '');
+    out.push({ ref: textureRef(pack, path), pack, path, name, kind, ...(sub && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(sub) ? { subkind: sub } : {}) });
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** The pack a reference `pack:<Pack>/<path>` is of, and the path in it; null for anything else. */
+export function packRefParts(ref: string): { pack: string; path: string } | null {
+  if (!ref.startsWith('pack:')) return null;
+  const at = ref.indexOf('/');
+  return at > 5 ? { pack: ref.slice(5, at), path: ref.slice(at + 1) } : null;
+}
+
 /** A picture there as WebP and as PNG or JPG (same path and name): only the WebP. */
 export function preferWebp(paths: readonly string[]): string[] {
   const stem = (p: string) => p.replace(/\.[^./]+$/, '').toLowerCase();
   const webp = new Set(paths.filter((p) => /\.webp$/i.test(p)).map(stem));
-  return paths.filter((p) => /\.webp$/i.test(p) || !webp.has(stem(p)));
+  // Only pictures give way: a sound or video of the same name stays.
+  return paths.filter((p) => /\.webp$/i.test(p) || !/\.(png|jpe?g)$/i.test(p) || !webp.has(stem(p)));
 }
 
 /** Rules offered for a pack in a known order (Forgotten Adventures) that has none of its own. */

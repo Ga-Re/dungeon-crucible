@@ -6,6 +6,7 @@
  */
 import { kindFromFile } from '../core/assets';
 import { absolutePath, assetUrl, readThumb, writeThumb } from '../platform/bridge';
+import { mediaPath, mediaUrl } from './textureLibrary';
 
 const MAX_PX = 256;
 /** Thumbnails made at the same time (decoding large images is heavy). */
@@ -88,7 +89,7 @@ function withTimeout<T>(p: Promise<T>, ms = 10_000): Promise<T> {
 export function thumbnailUrl(relPath: string, size: number, mtimeMs: number): Promise<string | null> {
   const kind = kindFromFile(relPath);
   if (kind !== 'prop' && kind !== 'effect') return Promise.resolve(null);
-  return cached(`${relPath}|${size}|${mtimeMs}`, async () => `${await absolutePath(relPath)}|${size}|${mtimeMs}`, async () => render(await assetUrl(await absolutePath(relPath)), kind === 'effect'));
+  return cached(`${relPath}|${size}|${mtimeMs}`, async () => `${await mediaPath(relPath)}|${size}|${mtimeMs}`, async () => render(await mediaUrl(relPath), kind === 'effect'));
 }
 
 /** A file of the library and its size and time. */

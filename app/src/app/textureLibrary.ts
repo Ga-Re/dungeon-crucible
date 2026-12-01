@@ -5,8 +5,8 @@
  * a newer app only adds the files the pack never had.
  */
 import { readDocument } from '../core/documents';
-import { PackSettingsSchema, packEntries, STARTER_PACK, type PackArt, type PackEntry, type PackSettings, type PackSettingsFile } from '../core/packs';
-import { addTexturePack, installStarterPack, isDesktop, listFiles, listLibrary, listTexturePacks, readText, removeTexturePack, scanTexturePack, trashFile } from '../platform/bridge';
+import { PackSettingsSchema, packContent, packEntries, packRefParts, STARTER_PACK, type PackArt, type PackEntry, type PackItem, type PackSettings, type PackSettingsFile } from '../core/packs';
+import { absolutePath, addTexturePack, assetUrl, installStarterPack, isDesktop, listFiles, listLibrary, listTexturePacks, readText, removeTexturePack, scanTexturePack, trashFile } from '../platform/bridge';
 import type { PackAddResult, TexturePack } from '../platform/desktop-api';
 import type { MessageKey } from '../i18n/en';
 import { assetUrlFor } from '../platform/asset-url';
@@ -19,6 +19,8 @@ import { LIBRARY_DIRS } from '../platform/library-layout';
 export interface TextureLibrary {
   packs: TexturePack[];
   entries: PackEntry[];
+  /** What the packs hold besides textures (DC-173): assets, sounds, handouts, shown live in the Vault. */
+  content: PackItem[];
   /** The `pack.json` each pack brings (its defaults), by pack name. */
   manifests: Record<string, string | null>;
   loading: boolean;
@@ -49,12 +51,15 @@ export async function refreshTextures(): Promise<void> {
   try {
     const packs = await listTexturePacks();
     const entries: PackEntry[] = [];
+    const content: PackItem[] = [];
     const manifests: Record<string, string | null> = {};
     for (const p of packs.filter((x) => x.present)) {
       try {
         const scan = await scanTexturePack(p.dir);
         manifests[p.name] = scan.manifest;
-        entries.push(...packEntries(p.name, scan.files, (await settingsOf(p.name, scan.manifest)) ?? NONE));
+        const settings = (await settingsOf(p.name, scan.manifest)) ?? NONE;
+        entries.push(...packEntries(p.name, scan.files, settings));
+        content.push(...packContent(p.name, scan.files, settings));
       } catch {
         log('log.packUnreadable', { pack: p.name });
       }
@@ -63,7 +68,7 @@ export async function refreshTextures(): Promise<void> {
     const listed = await listLibrary();
     await noteListing(listed);
     entries.push(...ownTextures(listed.filter((e) => !e.badName).map((e) => `library/${e.name}`)));
-    state.textures = { packs, entries, manifests, loading: false };
+    state.textures = { packs, entries, content, manifests, loading: false };
   } catch {
     state.textures = { ...state.textures, loading: false };
     log('log.packsUnreadable');
@@ -78,6 +83,23 @@ export async function refreshTextures(): Promise<void> {
 export function ownTextures(paths: readonly string[]): PackEntry[] {
   const own = paths.filter((p) => p.startsWith(`${LIBRARY_DIRS.textures}/`)).map((p) => p.slice('library/'.length));
   return packEntries('', own, NONE).map((e) => ({ ...e, ref: `library/${e.path}`, path: `library/${e.path}` }));
+}
+
+/**
+ * Where a file of the library or of a pack lies (DC-173): a `pack:<Pack>/<path>` reference in its
+ * pack's folder, anything else as the root folder has it.
+ */
+export async function mediaPath(rel: string): Promise<string> {
+  const ref = packRefParts(rel);
+  if (!ref) return absolutePath(rel);
+  const pack = state.textures.packs.find((p) => p.name === ref.pack && p.present);
+  if (!pack) throw new Error(`No pack ${ref.pack}`);
+  return `${pack.dir}/${ref.path}`;
+}
+
+/** The URL of a file of the library or of a pack (see `mediaPath`). */
+export async function mediaUrl(rel: string): Promise<string> {
+  return assetUrl(await mediaPath(rel));
 }
 
 /** The URL a texture is loaded from. */

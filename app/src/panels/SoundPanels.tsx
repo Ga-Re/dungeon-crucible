@@ -13,6 +13,7 @@ import { assetSoundsOf, removeSound, selectSound, setAssetSoundLevel, setMapSoun
 import { allPlacements } from '../core/persistence';
 import type { SoundSource } from '../core/scene';
 import { refreshVault } from '../app/vault';
+import { packOf } from '../core/assets';
 
 /** A sound's name: a built-in one translated, a library file by its asset name (else its file name). */
 export function useSoundName(): (sound: string) => string {
@@ -33,9 +34,12 @@ export function SoundSelect({ id, value, onChange, none, own = [] }: { id?: stri
   useEffect(() => {
     void refreshVault();
   }, [root]);
-  const files = items.filter((i) => AUDIO_FILE.test(i.relPath)).map((i) => i.relPath);
+  const all = items.filter((i) => AUDIO_FILE.test(i.relPath)).map((i) => i.relPath);
+  // The library's sounds, then each pack's (DC-173).
+  const files = all.filter((f) => !packOf(f));
+  const packs = [...new Set(all.map(packOf).filter((p): p is string => !!p))].sort();
   // A file no longer in the library still shows as chosen.
-  if (value && !value.startsWith(BUILTIN_SOUND) && !files.includes(value) && !own.includes(value)) files.push(value);
+  if (value && !value.startsWith(BUILTIN_SOUND) && !all.includes(value) && !own.includes(value)) files.push(value);
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       {none && <option value="">{t('sound.none')}</option>}
@@ -52,6 +56,11 @@ export function SoundSelect({ id, value, onChange, none, own = [] }: { id?: stri
           {files.map((f) => <option key={f} value={f}>{name(f)}</option>)}
         </optgroup>
       )}
+      {packs.map((p) => (
+        <optgroup key={p} label={p}>
+          {all.filter((f) => packOf(f) === p).map((f) => <option key={f} value={f}>{name(f)}</option>)}
+        </optgroup>
+      ))}
     </select>
   );
 }

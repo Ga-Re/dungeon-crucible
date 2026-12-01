@@ -100,10 +100,11 @@ describe('what may be a pack folder', () => {
     expect(packFolderRefusal(path.join(tmp, 'Packs/d&d'), root, appData)).toBeNull();
   });
 
-  it('pack files: pictures and videos only, no hidden part', () => {
+  it('pack files: pictures, videos and sounds only (DC-173), no hidden part', () => {
     expect(isPackFile('Textures/Wood/w.webp')).toBe(true);
     expect(isPackFile('a/b.MP4')).toBe(true);
-    for (const p of ['notes.txt', 'campaigns/c/campaign.dm.json', '.hidden/x.png', 'a/.x.png', '../x.png']) expect(isPackFile(p)).toBe(false);
+    expect(isPackFile('audio/ambient/wind.ogg')).toBe(true);
+    for (const p of ['notes.txt', 'campaigns/c/campaign.dm.json', 'assets/x/asset.json', '.hidden/x.png', 'a/.x.png', '../x.png', 'a/.x.ogg']) expect(isPackFile(p)).toBe(false);
   });
 
   it('a pack.json that is a link or too large is not read', async () => {

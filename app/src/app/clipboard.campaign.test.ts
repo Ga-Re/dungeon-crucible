@@ -10,7 +10,7 @@ import { fromCellSpace } from '../core/grid';
 
 /** Selecting, copying, cutting and pasting in the Map Forge (E-96, E-99): walls, areas, lights, assets. */
 let files: Map<string, string>;
-const MAP = 'library/copy.map.json';
+const MAP = 'library/maps/copy/map.json';
 
 beforeEach(() => {
   files = new Map();

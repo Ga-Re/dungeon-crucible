@@ -1,12 +1,12 @@
 /**
- * Soundboard state and actions: ambience tracks (built-in and the campaign's `audio/` files),
- * sound effects (built-in and `audio/sfx/`), master volume. Which ambience plays is stored per
+ * Soundboard state and actions: ambience tracks (built-in and the library's `audio/` files), sound
+ * effects (built-in and `library/audio/sfx/`, E-106), master volume. Which ambience plays is stored per
  * scene (scene file `ambience`), so switching scenes crossfades to that scene's sound.
  */
 import {
   BUILTIN_AMBIENCE, BUILTIN_PREFIX, playAmbience, playSfx, playSfxFile, setAmbienceVolume, setMasterVolume, stopAmbience, type BuiltinSfx,
 } from './audio';
-import { absolutePath, assetUrl, importToLibrary, isDesktop, listFiles, readText, writeText } from '../platform/bridge';
+import { absolutePath, assetUrl, importAudio as importAudioFile, isDesktop, listLibrary, readText, writeText } from '../platform/bridge';
 import { ASSET_VERSION, AssetSidecarSchema, type AssetSidecar } from '../core/sidecar';
 import { assetDefaults, parseAssetSidecar } from '../core/assets';
 import { emit, log, markDirty, state } from './store';
@@ -41,22 +41,21 @@ export async function soundUrl(id: string): Promise<string | undefined> {
   return assetUrl(await absolutePath(id));
 }
 
-/** Audio files of the library, sorted into ambience and sound effects by their sidecar. */
+/**
+ * Audio files of the library (`library/audio/`, E-106), sorted into ambience and sound effects:
+ * those in `sfx/` and those whose sidecar says so are sound effects.
+ */
 export async function refreshAudioFiles(): Promise<void> {
   if (!isDesktop() || !state.campaign) return;
-  const files = (await listFiles('library')).filter((f) => AUDIO_FILE.test(f));
   const ambience: string[] = [];
   const sfx: string[] = [];
-  for (const f of files) {
-    let category: 'ambience' | 'sfx' = 'ambience';
-    try {
-      // Sound assets (E-27).
-      const r = parseAssetSidecar(await readText(`${f}.dm.json`));
-      if (r.ok && r.value.subkind === 'sfx') category = 'sfx';
-    } catch {
-      /* no sidecar: ambience */
-    }
-    (category === 'sfx' ? sfx : ambience).push(f);
+  for (const e of await listLibrary()) {
+    if (!e.name.startsWith('audio/') || !AUDIO_FILE.test(e.name)) continue;
+    const f = `library/${e.name}`;
+    // Sound assets (E-27).
+    const r = e.sidecar === null ? null : parseAssetSidecar(e.sidecar);
+    const isSfx = e.name.startsWith('audio/sfx/') || (r?.ok === true && r.value.subkind === 'sfx');
+    (isSfx ? sfx : ambience).push(f);
   }
   const sb = state.soundboard;
   const known = new Set(sb.ambience.map((a) => a.id));
@@ -113,14 +112,14 @@ export async function triggerSfx(id: string): Promise<void> {
   }
 }
 
-/** Puts an audio file into the library as ambience or sound effect. */
+/** Puts an audio file into the library as ambience or sound effect (its folder, E-106). */
 export async function importAudio(sfx: boolean): Promise<void> {
   if (!isDesktop() || !state.campaign) {
     log('log.audioNeedsCampaign');
     emit();
     return;
   }
-  const f = await importToLibrary('audio');
+  const f = await importAudioFile(sfx);
   if (!f) return;
   const subkind = sfx ? 'sfx' : 'ambience';
   let text: string | null = null;

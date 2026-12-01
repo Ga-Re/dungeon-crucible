@@ -62,10 +62,10 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157). */
-export const MAP_VERSION = 22;
-/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
-export const SCENE_VERSION = 16;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106). */
+export const MAP_VERSION = 23;
+/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106). */
+export const SCENE_VERSION = 17;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -90,7 +90,7 @@ export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
   schemaVersion: z.literal(MAP_VERSION),
   name: z.string().min(1),
-  /** Map image/video relative to the campaign folder, or `builtin:<id>`. */
+  /** Map image/video relative to the root folder, or `builtin:<id>`. */
   resource: z.string().min(1),
   isVideo: z.boolean().default(false),
   widthPx: z.number().positive(),
@@ -255,7 +255,10 @@ export const waterSchema = z.object({
 });
 export type Water = z.infer<typeof waterSchema>;
 
-/** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
+/**
+ * The ground: a picture or video of the map (`media`: in the map's folder by its name alone, another
+ * map's by its path from the root folder, E-106) and up to eight painted textures.
+ */
 export const groundSchema = z.object({
   media: z.object({ resource: z.string().min(1), isVideo: z.boolean().default(false) }).optional(),
   slots: z.array(z.string().min(1)).max(8).default([]),
@@ -367,7 +370,7 @@ export const OBJECT_VERSION = 1;
 
 /**
  * An asset object with variants (E-31, DC-112): its own file next to the variants' files
- * (`library/<name>.object.json`). It names its variants (files of the library, by file name) and
+ * (`<name>.object.json` beside its main variant, E-106). It names its variants (by their path in the library) and
  * its main variant, and holds what all of them share; each variant keeps its own tags, mask,
  * light, anchor, door and interior in its sidecar.
  */
@@ -472,8 +475,8 @@ export const SceneOverrideSchema = z.object({
   kind: z.literal('scene'),
   schemaVersion: z.literal(SCENE_VERSION),
   name: z.string().min(1),
-  /** Path of the map sidecar relative to the campaign folder. */
-  mapSidecar: z.string().min(1),
+  /** The map's file relative to the root folder (`library/maps/…/map.json`, E-106). */
+  map: z.string().min(1),
   /** Polygon fog in map pixels, as in Dungeon-Manager: revealed and remembered. */
   fog: levelFogSchema,
   /** Live change of the map's biome/strength in this scene; none uses the map's. */

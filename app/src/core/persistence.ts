@@ -1,6 +1,6 @@
 /**
  * Converts between the runtime Scene (what a view shows and edits) and the files:
- *  - map sidecar (`library/<map file>.dm.json`): grid, walls, areas, lights, sound sources, start fog – the map
+ *  - map file (`library/maps/…/map.json`, E-106): grid, walls, areas, lights, sound sources, start fog – the map
  *    as built in the Map Forge, shared by every scene on it
  *  - scene file (`campaigns/<slug>/scenes/<name>.scene.json`): the scene's own changes of the map
  *    (overrides by element id, added elements) and its state (fog, doors, lights, tokens, combat)
@@ -17,9 +17,9 @@ import { FIRST_STOREY, sceneForStorey } from './storeys';
 
 export const BUILTIN_PREFIX = 'builtin:';
 
-export function mapSidecarPath(resource: string): string {
-  if (resource.startsWith(BUILTIN_PREFIX)) return `library/${resource.slice(BUILTIN_PREFIX.length)}.builtin.dm.json`;
-  return `${resource}.dm.json`;
+/** The map file of built-in map `builtin:<id>` (the sample crypt): a map folder of the library (E-106) the catalog leaves out. */
+export function builtinMapFile(resource: string): string {
+  return `library/maps/builtin-${resource.slice(BUILTIN_PREFIX.length)}/map.json`;
 }
 
 export function slugify(name: string): string {
@@ -192,7 +192,7 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
  * the files hold beyond this view (other storeys, what the tools cannot edit yet, E-102) are kept as
  * they were read.
  */
-export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: string, combat: { round: number; turn: number }, map: Pick<MapSidecar, 'walls' | 'zones' | 'lights' | 'sounds' | 'assets'>, previous?: SceneLayer & { hidden?: string[]; doors?: Record<string, boolean>; lights?: Record<string, boolean>; discoveredZones?: string[]; soundLevels?: Record<string, number> }): SceneOverride {
+export function sceneOverrideFromScene(scene: Scene, name: string, mapFile: string, combat: { round: number; turn: number }, map: Pick<MapSidecar, 'walls' | 'zones' | 'lights' | 'sounds' | 'assets'>, previous?: SceneLayer & { hidden?: string[]; doors?: Record<string, boolean>; lights?: Record<string, boolean>; discoveredZones?: string[]; soundLevels?: Record<string, number> }): SceneOverride {
   const base = elementsFromSidecar(map);
   const current = elementsFromScene(scene);
   const layer = diffElements(base, current, previous);
@@ -223,7 +223,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapSidecar: s
     kind: 'scene',
     schemaVersion: SCENE_VERSION,
     name,
-    mapSidecar,
+    map: mapFile,
     fog: copyFog(scene.fog),
     ...(scene.fogEffect ? { fogEffect: { ...scene.fogEffect } } : {}),
     doors: { ...keptDoors, ...Object.fromEntries(all('walls').filter((w) => w.kind === 'door' || w.kind === 'secret-door').map((w) => [w.id, !!w.open])), ...assetDoors, ...ofAside(scene.openingsOpen) },

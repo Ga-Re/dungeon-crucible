@@ -16,9 +16,10 @@ describe('the object file', () => {
     expect(parseAssetObject(JSON.stringify({ kind: 'asset', schemaVersion: 3, name: 'X', assetKind: 'prop' })).ok).toBe(false);
   });
 
-  it('gets a free file name from its name, next to its variants (the library is flat)', () => {
-    expect(objectFileFor('Simple hut', new Set())).toBe('library/simple-hut.object.json');
-    expect(objectFileFor('Simple hut', new Set(['library/simple-hut.object.json']))).toBe('library/simple-hut-2.object.json');
+  it('gets a free file name from its name, beside its main variant (E-106)', () => {
+    const main = 'library/assets/buildings/hut.png';
+    expect(objectFileFor('Simple hut', main, new Set())).toBe('library/assets/buildings/simple-hut.object.json');
+    expect(objectFileFor('Simple hut', main, new Set(['library/assets/buildings/simple-hut.object.json']))).toBe('library/assets/buildings/simple-hut-2.object.json');
   });
 });
 

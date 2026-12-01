@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { builtinMapFile } from '../core/persistence';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newSceneOnMap, saveCampaign } from './campaign';
 import { activateSession, checkpoint, moveToken, state } from './store';
@@ -76,7 +77,7 @@ describe('a change while a save is running', () => {
   it('stays unsaved in a tab put away before the save ended', async () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     await saveCampaign(true);
     movePc();

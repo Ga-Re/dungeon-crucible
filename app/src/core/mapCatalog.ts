@@ -1,6 +1,6 @@
 /**
- * The map catalog of the Map Forge (E-32, DC-117, E-100): filtering the library's maps by text,
- * type, subtype, biome, tags, landscape and whether a scene of the open campaign uses them; the
+ * The map catalog of the Map Forge (E-32, DC-117, E-100, E-106): filtering the library's maps by
+ * text, category (their folder), type, subtype, biome, tags, landscape and whether a scene of the open campaign uses them; the
  * counts for the Browser and the filter bar. Pure.
  */
 import type { MapType } from './scene';
@@ -27,10 +27,14 @@ export interface CatalogMap {
   mapBiome: string;
   /** Used by a scene of the open campaign. */
   used: boolean;
+  /** Its folders below `library/maps/` (E-106), `/`-separated; '' at the top. */
+  category: string;
 }
 
 export interface MapFilter {
   query?: string;
+  /** The maps of this category and the ones below it. */
+  category?: string;
   types?: readonly MapType[];
   subtype?: string;
   biome?: string;
@@ -56,8 +60,9 @@ export function filterMaps<T extends CatalogMap>(maps: readonly T[], f: MapFilte
     if (f.region && !same(m.region, f.region)) return false;
     if (f.used === 'used' && !m.used) return false;
     if (f.used === 'unused' && m.used) return false;
+    if (f.category && m.category !== f.category && !m.category.startsWith(`${f.category}/`)) return false;
     const biome = m.mapBiome ? [m.mapBiome, biomeLabel(m.mapBiome)] : [];
-    const hay = [m.name, m.mapType, typeLabel(m.mapType), m.subtype, ...biome, m.region, ...m.tags, m.resource].join(' ').toLowerCase();
+    const hay = [m.name, m.mapType, typeLabel(m.mapType), m.subtype, ...biome, m.region, ...m.tags, m.category, m.resource].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }

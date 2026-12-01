@@ -369,10 +369,27 @@ Befunde der Code-Einschätzung vom 2026-12-01, vor dem Umbau der Bibliothek (E-1
 
 Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nutzbar; keine Migration (E-103).
 
-- ✗ **DC-169 Gerüst und Karten als Ordner:** die obersten Ordner; eine Karte ist `maps/<…>/<karte>/` mit `map.json`
+- ◐ **DC-169 Gerüst und Karten als Ordner:** die obersten Ordner; eine Karte ist `maps/<…>/<karte>/` mit `map.json`
   (Version 21), Bild/Video, Gewichten und Render-Bild; eine Kartenform statt Sidecar und `.map.json`; weitere Karten
   auf demselben Bild verweisen auf die Ursprungskarte; Katalog, Duplizieren, Papierkorb, Export und Import mit
-  Ordnern. Asset-Protokoll nur noch für Medien.
+  Ordnern. Asset-Protokoll nur noch für Medien. Stand: Die App legt die obersten Ordner an. Karten sind Ordner
+  `library/maps/<kategorie …>/<karte>/` mit `map.json` (Kartendatei Version 23: das eigene Bild nur mit seinem
+  Namen `<stockwerk>.ground.<ext>`, das Bild einer anderen Karte mit seinem Pfad; Szene Version 17, Feld `map`).
+  **Kategorie beim Anlegen** (DM 2026-12-01): „Neue Karte“, „Kartendatei laden“, abgelegte Bilder und Duplizieren
+  fragen nach ihr (Vorschläge `dungeons`, `buildings`, `regions`, `world`, `arenas` übersetzt, eigene erlaubt,
+  auch `a/b`); der Katalog filtert nach Kategorie. „Karte importieren“ im Ribbon öffnet dieselbe Frage im Katalog.
+  Duplizieren legt einen eigenen Ordner an, das Bild bleibt im Ordner der ersten Karte. Papierkorb: der ganze
+  Ordner, solange keine Szene die Karte nutzt und keine andere auf ihrem Bild liegt. **Assets, Klänge und Handouts
+  ziehen mit um** (DM 2026-12-01): Importe landen nach Art in `assets/objects/` (Bilder), `assets/effects/`
+  (Videos), `audio/ambient/` bzw. `audio/sfx/`; Vault und Klangbrett lesen `assets/`, `audio/`, `handouts/` in
+  jeder Tiefe; der Ordner gibt die Art vor (`effects/` Effekt, `assets/buildings/` Kartenteil, `handouts/`
+  Handout, `audio/sfx/` Soundeffekt), die Datei hat Vorrang; ein Bild ohne Sidecar ist dort ein Asset. Objektdateien
+  liegen neben ihrer Hauptvariante. Kampagnen-Export und -Import mit Pfaden und ganzen Kartenordnern (Umbenennen
+  bei Gleichnamigem, Verweise folgen). Asset-Protokoll liefert nur Bilder, Videos und Klänge. Alte flache Dateien
+  liest die App nicht mehr (E-103; der DM legt seine Karten neu an). Kreaturen bleiben bis DC-171 oben in
+  `library/`. Offen: beim Löschen der Ursprungskarte wandert ihr Bild nicht weiter (sie ist gesperrt, solange eine
+  andere Karte darauf liegt); tiefere Ordner als Tags (Regel 3); beim Import nach der Unterart fragen; Ordnerregel
+  des Protokolls für `creatures/` und `players/` (mit DC-171); Prüfung durch den DM.
 - ✗ **DC-170 Verweise per Id:** feste Id je Ding (Hauptdatei oder Sidecar), Verweise mit Id und Pfad, Index im
   Datenordner der App, Platzhalter für Fehlendes; Verschieben im Katalog verschiebt den Ordner.
 - ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID } from './grid';
-import { builtMap, duplicateMap, mapFileFor } from './mapCopy';
+import { builtMap, duplicateMap } from './mapCopy';
 import { MapFileSchema, MapSidecarSchema, MAP_VERSION } from './sidecar';
 import { mapFromFile, mapToFile } from './storeys';
 
@@ -38,10 +38,6 @@ describe('duplicating a map', () => {
     expect(map.walls[0]!.id).toBe('w1');
   });
 
-  it('a copy gets a free map file next to the pictures', () => {
-    expect(mapFileFor('Camp 2', new Set())).toBe('library/camp-2.map.json');
-    expect(mapFileFor('Camp 2', new Set(['library/camp-2.map.json']))).toBe('library/camp-2-2.map.json');
-  });
 });
 
 describe('duplicating a map with storeys (E-102)', () => {

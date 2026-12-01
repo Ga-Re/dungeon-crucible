@@ -3,10 +3,10 @@ import { countsOf, filterMaps, MAP_BIOMES, subtypesOf, type CatalogMap } from '.
 
 /** The map catalog (E-32, DC-117, E-100). */
 const maps: CatalogMap[] = [
-  { resource: 'library/crypt.png', name: 'Crypt', tags: ['undead'], region: 'Mountains', mapType: 'dungeon', subtype: 'Tomb', mapBiome: 'mountains', used: true },
-  { resource: 'library/inn.png', name: 'Inn', tags: ['town', 'Undead'], region: '', mapType: 'building', subtype: '', mapBiome: '', used: false },
-  { resource: 'library/coast.webm', name: 'Coast', tags: ['town'], region: 'mountains', mapType: 'region', subtype: 'Sword Coast', mapBiome: 'Kelp forest', used: false },
-  { resource: 'library/vale.png', name: 'Vale', tags: [], region: '', mapType: 'region', subtype: 'sword coast', mapBiome: 'forest', used: false },
+  { resource: 'library/crypt.png', name: 'Crypt', tags: ['undead'], region: 'Mountains', mapType: 'dungeon', subtype: 'Tomb', mapBiome: 'mountains', used: true, category: 'dungeons' },
+  { resource: 'library/inn.png', name: 'Inn', tags: ['town', 'Undead'], region: '', mapType: 'building', subtype: '', mapBiome: '', used: false, category: '' },
+  { resource: 'library/coast.webm', name: 'Coast', tags: ['town'], region: 'mountains', mapType: 'region', subtype: 'Sword Coast', mapBiome: 'Kelp forest', used: false, category: 'regions/sword-coast' },
+  { resource: 'library/vale.png', name: 'Vale', tags: [], region: '', mapType: 'region', subtype: 'sword coast', mapBiome: 'forest', used: false, category: 'regions' },
 ];
 const names = (xs: CatalogMap[]) => xs.map((m) => m.name);
 
@@ -18,6 +18,12 @@ describe('map catalog', () => {
     expect(names(filterMaps(maps, { region: 'Mountains' }))).toEqual(['Crypt', 'Coast']);
     expect(names(filterMaps(maps, { used: 'unused' }))).toEqual(['Inn', 'Coast', 'Vale']);
     expect(names(filterMaps(maps, { used: 'used', tags: ['undead'] }))).toEqual(['Crypt']);
+  });
+
+  it('filters by category: the one chosen and those below it (E-106)', () => {
+    expect(names(filterMaps(maps, { category: 'regions' }))).toEqual(['Coast', 'Vale']);
+    expect(names(filterMaps(maps, { category: 'regions/sword-coast' }))).toEqual(['Coast']);
+    expect(names(filterMaps(maps, { category: 'region' }))).toEqual([]);
   });
 
   it('filters by subtype and biome (a built-in key or the DM\'s own text), any case (E-100)', () => {

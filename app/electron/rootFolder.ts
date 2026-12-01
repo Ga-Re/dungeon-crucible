@@ -2,8 +2,10 @@
  * The root folder: one folder (often in a synced location) holding the global library and the
  * campaigns.
  *
- *   <root>/library/          maps, assets (incl. audio), creatures – flat, with sidecars `<file>.dm.json`
- *   <root>/library/packs/    packs in their own order (E-102); packs elsewhere the DM added are only read
+ *   <root>/library/          one folder per type (E-106): maps/ (a folder per map), assets/, audio/,
+ *                            handouts/ (files with sidecars `<file>.dm.json`), textures/, creatures/,
+ *                            players/, and packs/ in their own order (E-102); packs elsewhere the DM
+ *                            added are only read
  *   <root>/campaigns/<slug>/ one folder per campaign
  *   <root>/.trash/<time>/    deleted files, restorable
  *
@@ -19,10 +21,11 @@ import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, L
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
 import { trashPaths, writeMapData } from './mapData';
 import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
-import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
+import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, newMapFolder, scanPack } from './library';
+import { LIBRARY_DIRS } from '../src/platform/library-layout';
+import { GROUND_EXTENSIONS } from '../src/platform/map-data';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
 
-const MAP_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm'];
 const AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 const SETTINGS_FILE = 'settings.json';
 
@@ -41,6 +44,7 @@ export class RootFolder {
     } catch {
       this.root = null;
     }
+    if (this.root) await libraryFolders(this.root).catch(() => undefined);
   }
 
   private settingsFile(): string {
@@ -68,7 +72,7 @@ export class RootFolder {
       if (r.canceled || !r.filePaths[0]) return null;
       folder = r.filePaths[0];
     }
-    await fs.promises.mkdir(path.join(folder, 'library'), { recursive: true });
+    await libraryFolders(folder);
     await fs.promises.mkdir(path.join(folder, 'campaigns'), { recursive: true });
     this.root = await fs.promises.realpath(folder);
     await writeAtomic(this.settingsFile(), JSON.stringify({ root: this.root }, null, 2));
@@ -121,11 +125,15 @@ export class RootFolder {
     return this.confined(rel);
   }
 
-  /** Whether a page may load this absolute file through the asset protocol: library files only. */
+  /**
+   * Whether a page may load this absolute file through the asset protocol: pictures, videos and
+   * sounds of the library only – never a JSON file (E-106, DM 2026-12-01).
+   */
   async allowsAsset(absPath: string): Promise<string | null> {
     if (!this.root) return null;
     try {
       const real = await fs.promises.realpath(absPath);
+      if (!MEDIA.test(real)) return null;
       // The library, and pack folders the DM added (read only, E-102).
       return isInside(path.join(this.root, 'library'), real) || this.addedPacks.allows(real) ? real : null;
     } catch {
@@ -266,22 +274,49 @@ export class RootFolder {
   /* ---------- library */
 
   /**
-   * Picks a file and puts it into the library. A file the library already has (same content)
-   * is not copied again; a name that is taken gets a free one.
+   * Picks a sound and puts it into the library among the ambience or, with `sfx`, the sound effects.
+   * A file the library already has (same content) is not copied again; a taken name gets a free one.
    */
-  async importToLibrary(win: BrowserWindow, kind: 'map' | 'audio'): Promise<LibraryImport | null> {
+  async importAudio(win: BrowserWindow, sfx: boolean): Promise<LibraryImport | null> {
     const root = this.requireRoot();
-    const r = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [kind === 'map' ? { name: 'Maps', extensions: MAP_EXTENSIONS } : { name: 'Audio', extensions: AUDIO_EXTENSIONS }],
-    });
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }] });
     const src = r.filePaths[0];
     if (r.canceled || !src) return null;
-    return this.libraryImport(await addFileToLibrary(path.join(root, 'library'), src));
+    return this.libraryImport(await addFileToLibrary(path.join(root, 'library'), src, sfx));
+  }
+
+  /** A new, empty map folder for `name` in `category` (E-106; '' none): its path relative to the root. */
+  async createMapFolder(category: string, name: string): Promise<string> {
+    return `library/${await newMapFolder(path.join(this.requireRoot(), 'library'), category, name)}`;
+  }
+
+  /**
+   * Picks a picture or video and makes it storey `storey`'s ground of a new map folder in
+   * `category` named after the file (E-106); null: cancelled.
+   */
+  async importMapGround(win: BrowserWindow, category: string, storey: string): Promise<LibraryImport | null> {
+    const library = path.join(this.requireRoot(), 'library');
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Maps', extensions: [...GROUND_EXTENSIONS] }] });
+    const src = r.filePaths[0];
+    if (r.canceled || !src) return null;
+    const name = path.basename(src, path.extname(src));
+    const folder = await newMapFolder(library, category, name);
+    try {
+      return { ...this.libraryImport({ name: await addMapGround(library, folder, storey, { src }), reused: false }), name };
+    } catch (e) {
+      // No empty map folder stays behind.
+      await fs.promises.rmdir(path.join(library, ...folder.split('/'))).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /** A picture or video dropped on the map catalog as storey `storey`'s ground of map folder `folder` (made by `createMapFolder`), from its bytes. */
+  async importDroppedMapGround(folder: string, storey: string, fileName: string, bytes: Uint8Array): Promise<LibraryImport> {
+    return this.libraryImport({ name: await addMapGround(path.join(this.requireRoot(), 'library'), inLibrary(folder), storey, { fileName, bytes }), reused: false });
   }
 
   private libraryImport(added: { name: string; reused: boolean }): LibraryImport {
-    const abs = path.join(this.requireRoot(), 'library', added.name);
+    const abs = path.join(this.requireRoot(), 'library', ...added.name.split('/'));
     return { relPath: toRel(this.requireRoot(), abs), absPath: abs, reused: added.reused };
   }
 
@@ -351,7 +386,8 @@ export class RootFolder {
     if (r.canceled || !r.filePath) return null;
     if (isInside(root, path.resolve(r.filePath))) return { ok: false, error: 'insideRoot' };
     try {
-      const files = await writeArchive(await this.confined(`campaigns/${slug}`), path.join(root, 'library'), libraryFiles.map((f) => path.basename(f)), r.filePath);
+      // Paths below the library only (files and map folders, E-106); `writeArchive` refuses anything else.
+      const files = await writeArchive(await this.confined(`campaigns/${slug}`), path.join(root, 'library'), libraryFiles.filter((f) => f.startsWith('library/')).map((f) => f.slice('library/'.length)), r.filePath);
       return { ok: true, file: r.filePath, files };
     } catch {
       return { ok: false, error: 'failed' };
@@ -381,6 +417,20 @@ async function present(p: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** A folder path relative to the root as relative to the library; an error for one outside it. */
+function inLibrary(rel: string): string {
+  if (!rel.startsWith('library/')) throw new Error(`Not a library folder: ${rel}`);
+  return rel.slice('library/'.length);
+}
+
+/** Pictures, videos and sounds: all the asset protocol serves. */
+const MEDIA = /\.(png|jpe?g|webp|gif|mp4|webm|mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
+
+/** The library and its type folders (E-106) in root folder `root`. */
+async function libraryFolders(root: string): Promise<void> {
+  for (const dir of Object.values(LIBRARY_DIRS)) await fs.promises.mkdir(path.join(root, ...dir.split('/')), { recursive: true });
 }
 
 async function isDir(p: string): Promise<boolean> {

@@ -8,7 +8,7 @@ import { readDocument, slugId, type ReadResult } from './documents';
 import { AssetObjectSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from './sidecar';
 
 export interface ObjectFile {
-  /** The object file, e.g. `library/simple-hut.object.json`. */
+  /** The object file, e.g. `library/assets/buildings/simple-hut.object.json`. */
   relPath: string;
   doc: AssetObject;
 }
@@ -38,11 +38,12 @@ export function sharedOf(o: SharedFields): SharedFields {
 
 const fileOf = (relPath: string) => relPath.replace(/^library\//, '');
 
-/** A free object file for `name` in the (flat) library. */
-export function objectFileFor(name: string, taken: ReadonlySet<string>): string {
+/** A free object file for `name` beside its main variant `main` (a library path, E-106). */
+export function objectFileFor(name: string, main: string, taken: ReadonlySet<string>): string {
+  const dir = main.slice(0, main.lastIndexOf('/'));
   const base = slugId(name, 'object');
-  let p = `library/${base}.object.json`;
-  for (let i = 2; taken.has(p); i++) p = `library/${base}-${i}.object.json`;
+  let p = `${dir}/${base}.object.json`;
+  for (let i = 2; taken.has(p); i++) p = `${dir}/${base}-${i}.object.json`;
   return p;
 }
 

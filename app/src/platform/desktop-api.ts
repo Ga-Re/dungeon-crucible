@@ -35,7 +35,7 @@ export interface CampaignListEntry {
 
 /** A library file with its sidecar text (Asset Vault, DC-040). */
 export interface LibraryEntry {
-  /** File name in `library/`. */
+  /** Path relative to `library/` (`maps/dungeons/krypta/map.json`, `assets/objects/fass.webp`). */
   name: string;
   size: number;
   mtimeMs: number;
@@ -43,7 +43,9 @@ export interface LibraryEntry {
   sidecar: string | null;
   /** When `<name>.dm.json` was last written, if there is one (DC-152: a storey picture older than it is painted again). */
   sidecarMtimeMs?: number;
-  /** The storey pictures (DC-152) in the data folder of its map file, by file name, with size and time; none: none there. */
+  /** A map folder whose name the app does not take (capitals, spaces …): listed only to be said, never read. */
+  badName?: boolean;
+  /** A map's storey pictures (DC-152) in its folder, by file name, with size and time; none: none there. */
   pictures?: Record<string, { size: number; mtimeMs: number }>;
 }
 
@@ -106,6 +108,8 @@ export interface LibraryImport {
   absPath: string;
   /** The library had a file with the same content already; nothing was copied. */
   reused: boolean;
+  /** The picked file's own name without its extension, when the library names it otherwise (a map's ground). */
+  name?: string;
 }
 
 export type Unsubscribe = () => void;
@@ -180,11 +184,23 @@ export interface DcApi {
   createCampaign(name: string): Promise<string>;
   trashCampaign(slug: string): Promise<void>;
 
-  /** Picks a map or audio file and puts it into the library (null: cancelled). */
-  importToLibrary(kind: 'map' | 'audio'): Promise<LibraryImport | null>;
-  /** The library's files with their sidecars (Asset Vault). */
+  /** Picks a sound and puts it into `library/audio/` – ambience, or with `sfx` the sound effects (null: cancelled). */
+  importAudio(sfx: boolean): Promise<LibraryImport | null>;
+  /**
+   * A new, empty map folder (E-106) for `name` in `category` (folders below `library/maps/`, '' none):
+   * a free name; its path relative to the root.
+   */
+  createMapFolder(category: string, name: string): Promise<string>;
+  /**
+   * Picks a picture or video as storey `storey`'s ground (`<storey>.ground.<ext>`) of a new map
+   * folder in `category`, named after the file (E-106); null: cancelled.
+   */
+  importMapGround(category: string, storey: string): Promise<LibraryImport | null>;
+  /** A dropped file, from its bytes, as storey `storey`'s ground of map folder `folder` (from `createMapFolder`). */
+  importDroppedMapGround(folder: string, storey: string, fileName: string, bytes: Uint8Array): Promise<LibraryImport>;
+  /** The library's maps (`maps/…/map.json`), assets, sounds and handouts with their sidecars (E-106). */
   listLibrary(): Promise<LibraryEntry[]>;
-  /** Picks any number of asset files and puts them into the library ([] when cancelled). */
+  /** Picks any number of asset files and puts them into the library, each where its type belongs ([] when cancelled). */
   importAssets(): Promise<LibraryImport[]>;
   /** Puts a dropped file into the library from its bytes (never from a path). */
   importDropped(fileName: string, bytes: Uint8Array): Promise<LibraryImport>;
@@ -206,8 +222,8 @@ export interface DcApi {
   /** Writes starter-set files the pack "Grundset" does not have; the paths written. */
   installStarterPack(files: { path: string; data: Uint8Array }[]): Promise<string[]>;
   /**
-   * Writes a file of a map's data folder (E-102): `<map file without .json>.data/<name>` for a map
-   * file directly in the library; names `<storey>.weights.png`, `<storey>.weights2.png` and `<storey>.render.webp` only.
+   * Writes a file into a map's folder beside its `map.json` (E-102, E-106); names
+   * `<storey>.weights.png`, `<storey>.weights2.png` and `<storey>.render.webp` only.
    */
   writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void>;
   /** Thumbnail cache on this device (app data folder): by key, PNG/WebP only. */

@@ -2,8 +2,9 @@
  * The Asset Vault (E-27, DC-040): the library's assets with their sidecars, the catalog's filter
  * and selection, imports, and edits written straight into the sidecars (unknown fields survive).
  *
- * What counts as an asset: a file with an asset sidecar, and audio
- * without one. Maps (map sidecar, or an image without any sidecar) stay in the Map Forge.
+ * What counts as an asset: every file in `library/assets/`, `audio/` and `handouts/` (E-106) – with
+ * an asset sidecar, or none yet (its folder and type give its defaults). Maps are folders of their
+ * own and stay in the Map Forge.
  */
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
 import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, sharedOf, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
@@ -12,6 +13,7 @@ import { ASSET_VERSION, AssetObjectSchema, AssetSidecarSchema, OBJECT_VERSION, t
 import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
+import { isContentFile } from '../platform/library-layout';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -72,7 +74,6 @@ export interface PackDialog {
   result: { imported: number; reused: number; skipped: number; cancelled: boolean } | null;
 }
 
-const AUDIO = /\.(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
 
 /** The library's assets (one call to the main process), sorted by name. */
 export async function refreshVault(): Promise<void> {
@@ -85,6 +86,7 @@ export async function refreshVault(): Promise<void> {
   let older = 0;
   for (const e of await listLibrary()) {
     const relPath = `library/${e.name}`;
+    if (!isContentFile(relPath)) continue;
     // Prefab files (E-96) stay in the library untouched until prefabs come again (E-99).
     if (e.name.endsWith('.prefab.json')) continue;
     if (e.name.endsWith(OBJECT_SUFFIX)) {
@@ -96,12 +98,12 @@ export async function refreshVault(): Promise<void> {
     }
     if (!kindFromFile(relPath)) continue;
     if (e.sidecar === null) {
-      // Audio without a sidecar is a sound; an image without one is a map (Map Forge).
-      if (AUDIO.test(e.name)) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: null, asset: defaultsFor(relPath) });
+      // None yet: its folder and type say what it is.
+      items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: null, asset: defaultsFor(relPath) });
       continue;
     }
     const r = parseAssetSidecar(e.sidecar);
-    // Maps, unreadable sidecars and ones from a newer or an earlier version are left alone.
+    // Unreadable sidecars and ones from a newer or an earlier version are left alone.
     if (r.ok) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: r.raw, asset: r.value });
     else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
   }
@@ -112,7 +114,7 @@ export async function refreshVault(): Promise<void> {
   const made: VaultObject[] = [];
   if (!unread) {
     for (const doc of objectsFromGroups(items, objects)) {
-      const relPath = objectFileFor(doc.name, taken);
+      const relPath = objectFileFor(doc.name, `library/${doc.main}`, taken);
       taken.add(relPath);
       const o = await writeObject({ relPath, doc, raw: {} });
       if (o) {
@@ -281,7 +283,7 @@ export async function addVariant(target: string, variant: string): Promise<boole
   }
   const first = item(target);
   if (!first) return false;
-  const relPath = objectFileFor(first.asset.name, new Set([...state.vault.objectFiles, ...state.vault.objects.map((o) => o.relPath)]));
+  const relPath = objectFileFor(first.asset.name, target, new Set([...state.vault.objectFiles, ...state.vault.objects.map((o) => o.relPath)]));
   const doc: AssetObject = {
     kind: 'object', schemaVersion: OBJECT_VERSION, name: first.asset.name, ...sharedOf(first.asset), main: file(target),
     variants: [{ file: file(target), name: first.asset.name }, { file: file(variant), name: added.asset.name }],

@@ -10,7 +10,7 @@ import { fromCellSpace } from '../core/grid';
 
 /** What placed assets bring with Asset-Sidecar v4 (E-96, E-99): a campfire with a sound and a tint. */
 let files: Map<string, string>;
-const MAP = 'library/camp.map.json';
+const MAP = 'library/maps/camp/map.json';
 const FIRE = 'library/fire.png';
 const fire: AssetInfo = {
   name: 'Campfire', kind: 'prop', url: 'dc-asset://file/fire.png', video: false, sizeCells: { w: 1, h: 1 },

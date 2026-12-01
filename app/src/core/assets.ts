@@ -40,16 +40,31 @@ export function kindFromFile(relPath: string): AssetKind | null {
 const SIZE = /[ _-](\d{1,2})x(\d{1,2})$/i;
 
 /**
+ * The kind and subkind a file's folder gives it (E-106): pictures and videos in
+ * `library/assets/effects/` are effects, pictures in `assets/buildings/` map pieces, pictures in
+ * `handouts/` handouts, sounds in `audio/sfx/` sound effects, other sounds ambience; none: by its name.
+ */
+function fromFolder(relPath: string): { assetKind: AssetKind; subkind?: string } | null {
+  const name = baseName(relPath);
+  if (relPath.startsWith('library/assets/effects/') && (IMAGE.test(name) || VIDEO.test(name))) return { assetKind: 'effect' };
+  if (relPath.startsWith('library/assets/buildings/') && IMAGE.test(name)) return { assetKind: 'tile' };
+  if (relPath.startsWith('library/handouts/') && IMAGE.test(name)) return { assetKind: 'handout' };
+  if (relPath.startsWith('library/audio/') && AUDIO.test(name)) return { assetKind: 'sound', subkind: relPath.startsWith('library/audio/sfx/') ? 'sfx' : 'ambience' };
+  return null;
+}
+
+/**
  * What a newly imported file starts with: its name without extension and size suffix
  * (underscores read as spaces), its kind from the file type, its size from a "_2x2" suffix.
  */
-export function assetDefaults(relPath: string): { name: string; assetKind: AssetKind; sizeCells?: { w: number; h: number } } {
+export function assetDefaults(relPath: string): { name: string; assetKind: AssetKind; subkind?: string; sizeCells?: { w: number; h: number } } {
   let stem = baseName(relPath).replace(/\.[^.]+$/, '');
   const m = SIZE.exec(stem);
   const size = m ? { w: Number(m[1]), h: Number(m[2]) } : null;
   if (m) stem = stem.slice(0, m.index);
   const name = stem.replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || baseName(relPath);
-  return { name, assetKind: kindFromFile(relPath) ?? 'prop', ...(size && size.w > 0 && size.h > 0 ? { sizeCells: size } : {}) };
+  const folder = fromFolder(relPath);
+  return { name, ...(folder ?? { assetKind: kindFromFile(relPath) ?? 'prop' }), ...(size && size.w > 0 && size.h > 0 ? { sizeCells: size } : {}) };
 }
 
 /** Reads a library file's sidecar as an asset. A map sidecar is no asset. */

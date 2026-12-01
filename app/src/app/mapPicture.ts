@@ -151,9 +151,8 @@ const STALE = 'old picture';
 async function paintIfOld(key: string, content: string): Promise<void> {
   const mapFile = key.slice(0, key.lastIndexOf('#'));
   const name = mapFile.slice('library/'.length);
-  const copy = name.endsWith('.map.json');
-  const entry = (await listLibrary()).find((e) => e.name === (copy ? name : name.slice(0, -'.dm.json'.length)));
-  const mapTime = copy ? entry?.mtimeMs : entry?.sidecarMtimeMs;
+  const entry = (await listLibrary()).find((e) => e.name === name);
+  const mapTime = entry?.mtimeMs;
   const picture = entry?.pictures?.[renderFileOf(key.slice(key.lastIndexOf('#') + 1))];
   if (mapTime === undefined || !picture || picture.mtimeMs >= mapTime) return;
   // Changed meanwhile: it is painted anyway. Else painted now – also empty, when nothing is built any more.

@@ -8,11 +8,11 @@ import { addShapePoint, beginShapeEdit, deleteSelectedShape, moveSelectedShape, 
 
 /** The path tool (DC-156): drawn as walls are, with its options; cliffs block sight from below. */
 let files: Map<string, string>;
-const MAP = 'library/halle.map.json';
+const MAP = 'library/maps/halle/map.json';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 22, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 23, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaBounds } from './areas';
 import { History } from './history';
-import { commitStart, lockedAreas, mapSidecarFromScene, mapSidecarPath, manifestFromState, resetToStart, sceneFromDocuments, sceneOverrideFromScene, slugify, startOf, tableFromManifest } from './persistence';
+import { commitStart, lockedAreas, builtinMapFile, mapSidecarFromScene, manifestFromState, resetToStart, sceneFromDocuments, sceneOverrideFromScene, slugify, startOf, tableFromManifest } from './persistence';
 import { CampaignManifestSchema, MAP_VERSION, MapSidecarSchema, SceneOverrideSchema } from './sidecar';
 import { createSampleScene } from '../sample/crypt';
 import { updateVision, visiblePolygons } from './vision';
@@ -19,7 +19,7 @@ describe('persistence', () => {
     scene.templates.push({ id: 't1', shape: 'cone', x: 10, y: 20, angle: 1, sizeFt: 15, color: '#e2554c' });
 
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(scene, 'builtin:crypt'))));
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'Session 3', mapSidecarPath('builtin:crypt'), { round: 2, turn: 3 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'Session 3', builtinMapFile('builtin:crypt'), { round: 2, turn: 3 }, map))));
     expect(ov.overrides).toEqual({});
     expect(ov.added).toEqual({ walls: [], zones: [], lights: [], sounds: [] });
     const back = sceneFromDocuments(map, ov, 'builtin:crypt');
@@ -53,7 +53,7 @@ describe('persistence', () => {
     scene.hidden.sounds.push(drip);
     scene.sounds[0]!.volume = 0.2;
     scene.sounds.push({ id: 'sound-own', sound: 'builtin:rain', x: 0, y: 0, radiusFt: 10, volume: 1, fade: true });
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map))));
     expect(ov.hidden).toContain('sound-drip');
     expect(ov.overrides).toEqual({ 'sound-fire': { volume: 0.2 } });
     expect(ov.added.sounds.map((x) => x.id)).toEqual(['sound-own']);
@@ -71,12 +71,12 @@ describe('persistence', () => {
     expect(fresh.ambientOverride).toBeUndefined();
     // Prepared: a storm from the start; then silenced in play.
     const startView = { ...fresh, ambientOverride: { sound: 'builtin:storm', volume: 0.8 } };
-    const fromStart = sceneOverrideFromScene(startView, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map);
-    const base = sceneOverrideFromScene(fresh, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map);
+    const fromStart = sceneOverrideFromScene(startView, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map);
+    const base = sceneOverrideFromScene(fresh, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map);
     let ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(commitStart(base, fromStart, []))));
     expect(ov.start!.ambientSound).toEqual({ sound: 'builtin:storm', volume: 0.8 });
     expect(ov.ambientSound).toBeUndefined();
-    const played = sceneOverrideFromScene({ ...sceneFromDocuments(map, ov, null), ambientOverride: 'none' }, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map);
+    const played = sceneOverrideFromScene({ ...sceneFromDocuments(map, ov, null), ambientOverride: 'none' }, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map);
     ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify({ ...played, start: ov.start })));
     expect(sceneFromDocuments(map, ov, null).ambientOverride).toBe('none');
     expect(sceneFromDocuments(map, ov, null, undefined, 'start').ambientOverride).toEqual({ sound: 'builtin:storm', volume: 0.8 });
@@ -87,7 +87,7 @@ describe('persistence', () => {
     const forge = createSampleScene();
     forge.sounds = [{ id: 'sound-fire', sound: 'builtin:fire', x: 10, y: 10, radiusFt: 20, volume: 0.7, fade: true }];
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(forge, 'builtin:crypt'))));
-    const path = mapSidecarPath('builtin:crypt');
+    const path = builtinMapFile('builtin:crypt');
     const view = sceneFromDocuments(map, null, null);
     view.sounds[0]!.level = 0.3;
     const start = sceneOverrideFromScene(view, 'S', path, { round: 1, turn: 0 }, map);
@@ -134,8 +134,7 @@ describe('persistence', () => {
   it('names files safely', () => {
     expect(slugify("Crypt of Vhal'Durn – Übersicht")).toBe('crypt-of-vhal-durn-ubersicht');
     expect(slugify('***')).toBe('untitled');
-    expect(mapSidecarPath('maps/crypt.webp')).toBe('maps/crypt.webp.dm.json');
-    expect(mapSidecarPath('builtin:crypt')).toBe('library/crypt.builtin.dm.json');
+    expect(builtinMapFile('builtin:crypt')).toBe('library/maps/builtin-crypt/map.json');
   });
 });
 
@@ -234,7 +233,7 @@ describe('start state and play state', () => {
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(sample, 'builtin:crypt', 'map'))));
     const view = sceneFromDocuments(map, null, null);
     view.tokens = sample.tokens;
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(view, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(view, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map))));
     return { map, ov };
   }
 
@@ -256,7 +255,7 @@ describe('start state and play state', () => {
     play.templates.push({ id: 'tpl-a', shape: 'cone', x: 0, y: 0, angle: 0, sizeFt: 15, color: '#e2554c' });
     play.fogEffect = { biome: 'schnee', strength: 0.5 };
     play.fog = revealAll(play.fog, 1000, 1000, []);
-    const played = { ...sceneOverrideFromScene(play, 'S', ov.mapSidecar, { round: 3, turn: 2 }, map), start: startOf(ov) };
+    const played = { ...sceneOverrideFromScene(play, 'S', ov.map, { round: 3, turn: 2 }, map), start: startOf(ov) };
 
     // The start view: as planned, no templates, the map's fog look.
     const startView = sceneFromDocuments(map, played, null, undefined, 'start');
@@ -267,7 +266,7 @@ describe('start state and play state', () => {
 
     // Edit the start: the ghoul starts elsewhere.
     startView.tokens.find((t) => t.id === 'ghoul')!.x = 5;
-    const next = commitStart(played, sceneOverrideFromScene(startView, 'S', ov.mapSidecar, { round: 1, turn: 0 }, map), [{ path: 'library/wind.ogg', volume: 0.5 }]);
+    const next = commitStart(played, sceneOverrideFromScene(startView, 'S', ov.map, { round: 1, turn: 0 }, map), [{ path: 'library/wind.ogg', volume: 0.5 }]);
     expect(next.start!.tokens.find((t) => t.id === 'ghoul')!.x).toBe(5);
     expect(next.start!.ambience).toEqual([{ path: 'library/wind.ogg', volume: 0.5 }]);
     expect(next.tokens[0]!.hp).toBe(1);
@@ -282,7 +281,7 @@ describe('start state and play state', () => {
     play.templates.push({ id: 'tpl-a', shape: 'cone', x: 0, y: 0, angle: 0, sizeFt: 15, color: '#e2554c' });
     play.fogEffect = { biome: 'schnee', strength: 0.5 };
     const start = { ...startOf(ov), ambience: [{ path: 'library/drip.ogg', volume: 1 }] };
-    const played = { ...sceneOverrideFromScene(play, 'S', ov.mapSidecar, { round: 4, turn: 1 }, map), ambience: [{ path: 'library/battle.ogg', volume: 1 }], start };
+    const played = { ...sceneOverrideFromScene(play, 'S', ov.map, { round: 4, turn: 1 }, map), ambience: [{ path: 'library/battle.ogg', volume: 1 }], start };
     const r = resetToStart(played);
     expect(r.tokens[0]!.hp).toBe(ov.tokens[0]!.hp);
     expect(r.templates).toEqual([]);

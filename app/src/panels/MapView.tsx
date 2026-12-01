@@ -43,7 +43,7 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import {
-  drawPatternPart, paintPatternStroke, previewPatternStroke, shownPatterns, shownPatternShapes, shapesOfPatterns,
+  drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
@@ -110,7 +110,7 @@ type Drag =
   /** The pattern tool (DC-147): a rectangle or circle dragged, a brush stroke, a corner dragged; `cut`: Alt, holes. */
   | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; building: boolean }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
-  | { kind: 'pattern-brush'; path: Point[]; cut: boolean; preview: readonly Pattern[] | null; previewOf: number; previewAt: number }
+  | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
   /** A free-standing opening dragged from one end to the other (DC-149). */
   | { kind: 'opening-free'; a: Point; b: Point }
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
@@ -171,6 +171,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
+    let pushedStroke = '';
     let pushedPaths: { list: unknown; key: string } = { list: null, key: '' };
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
@@ -300,22 +301,24 @@ function DmMap() {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
         }
-        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed. A brush stroke
-        // being painted shows as what it makes (Dungeondraft paints at once), worked out every few frames.
-        const dp = drag.current;
-        if (dp?.kind === 'pattern-brush' && dp.path.length !== dp.previewOf && performance.now() - dp.previewAt > 40) {
-          dp.preview = previewPatternStroke(dp.path, dp.cut);
-          dp.previewOf = dp.path.length;
-          dp.previewAt = performance.now();
-        }
-        const patterns = dp?.kind === 'pattern-brush' && dp.preview ? dp.preview : shownPatterns();
+        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed.
+        const patterns = shownPatterns();
         const patternKey = `${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
         // Building floors (DC-154) lie under the pattern areas.
         const floors = shownFloors();
         if (patterns !== pushedPatterns.list || floors !== pushedPatterns.floors || patternKey !== pushedPatterns.key) {
           pushedPatterns = { list: patterns, floors, key: patternKey };
-          const shapes = patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns);
+          const shapes = shownPatternShapes();
           r.setPatterns(floors.length ? [...shapesOfPatterns(floors), ...shapes] : shapes);
+        }
+        // A brush stroke being painted (DC-168) shows at once as a band of its texture; the area it
+        // makes is worked out when it ends. A stroke that cuts out shows on the overlay instead.
+        const dp = drag.current;
+        const strokeKey = dp?.kind === 'pattern-brush' && !dp.cut ? `${dp.path.length}|${patternKey}` : '';
+        if (strokeKey !== pushedStroke) {
+          pushedStroke = strokeKey;
+          const look = strokeKey ? patternStrokeLook() : null;
+          r.setPatternStroke(look && dp?.kind === 'pattern-brush' ? { ...look, points: dp.path } : null);
         }
         // Paths (DC-156): changed, their pictures loaded, the grid changed. A path being drawn shows as
         // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
@@ -641,9 +644,10 @@ function DmMap() {
   const patternDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
     const part = d?.kind === 'pattern-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(false)) : null;
     const free = freeDraft.current;
-    // A brush stroke shows as its patterns (see the tick); only a freeform shape has a line to follow.
-    const path = free.length ? [...freeformOutline(free), mouse.current] : [];
     const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' ? d.cut : altHeld.current;
+    // A brush stroke that paints shows as its texture (see the tick); one that cuts out as the band it erases.
+    if (d?.kind === 'pattern-brush') return cut ? { shape: [], part: null, path: d.path, color: MAP_ACCENT, subtract: true, editing: null, band: patternBrushPx() } : null;
+    const path = free.length ? [...freeformOutline(free), mouse.current] : [];
     if (!part && path.length < 2) return null;
     return { shape: [], part, path, color: MAP_ACCENT, subtract: cut, editing: null };
   };
@@ -981,7 +985,7 @@ function DmMap() {
       case 'patterns': {
         const o = state.patternOptions;
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, building: false };
-        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey, preview: null, previewOf: 0, previewAt: 0 };
+        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey };
         else {
           const pts = freeDraft.current;
           const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
@@ -1046,11 +1050,8 @@ function DmMap() {
     altHeld.current = alt;
     const d = drag.current;
     if (d?.kind === 'pattern-drag') d.cut = alt;
-    else if (d?.kind === 'pattern-brush') {
-      d.cut = alt;
-      // Shown again as what it makes now.
-      d.previewOf = -1;
-    } else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
+    else if (d?.kind === 'pattern-brush') d.cut = alt;
+    else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
     else if (d?.kind === 'ground' && d.stroke.erase !== alt) {
       // No eraser without a picture map: the stroke goes on as it was.
       const stroke = beginGroundStroke(alt);

@@ -7,7 +7,7 @@
  */
 import type { Point } from '../core/geometry';
 import { addPattern, cutPatterns, paintPattern, PATTERN_TILE_CELLS, type PatternLook } from '../core/patterns';
-import type { PatternShape } from '../render/pixi/pattern-layer';
+import type { PatternShape, PatternStroke } from '../render/pixi/pattern-layer';
 import { textureImage } from './textureImages';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
@@ -111,15 +111,17 @@ export function shownPatternShapes(): PatternShape[] {
   return shapesOfPatterns(shownPatterns());
 }
 
-/** What a brush stroke along `path` would make, to show while it is painted (not kept); null: nothing yet. */
-export function previewPatternStroke(path: readonly Point[], cut: boolean): readonly Pattern[] | null {
-  const look = cut ? null : lookNow();
-  if (!cut && !look) return null;
-  try {
-    const part = strokeArea(path.map((p) => [p.x, p.y] as [number, number]), (state.patternOptions.brushSize * state.scene.map.grid.cellWidth) / 2);
-    if (!part) return null;
-    return look ? paintPattern(shownPatterns(), part, look, '__stroke').patterns : cutPatterns(shownPatterns(), part);
-  } catch {
-    return null;
-  }
+/** The brush's diameter in map pixels. */
+export function patternBrushPx(): number {
+  return state.patternOptions.brushSize * state.scene.map.grid.cellWidth;
+}
+
+/**
+ * How a brush stroke shows while it is painted (DC-168): a band of the texture chosen, as wide as
+ * the brush – no area is worked out before the stroke ends. Null: no texture to paint with.
+ */
+export function patternStrokeLook(): Omit<PatternStroke, 'points'> | null {
+  const look = lookNow();
+  if (!look) return null;
+  return { widthPx: patternBrushPx(), image: textureImage(look.texture), tilePx: PATTERN_TILE_CELLS * state.scene.map.grid.cellWidth, rotation: look.rotation, color: look.color, opacity: look.opacity };
 }

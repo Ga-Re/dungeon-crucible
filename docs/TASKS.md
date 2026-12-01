@@ -356,9 +356,12 @@ Befunde der Code-Einschätzung vom 2026-12-01, vor dem Umbau der Bibliothek (E-1
   Typecheck, die 169 gemeldeten Stellen behoben. Dabei abgesichert: Platzieren mit „zufällige Variante“ ohne Auswahl,
   Kreatur-Tab einer fehlenden Kreatur, Wandeigenschaften ohne Wand; ein Katalogeintrag hat im Typ immer mindestens
   eine Variante.
-- ✗ **DC-168 Muster-Pinsel flüssig:** Während des Malens zeigt die Karte nur den Strich mit der Textur; die genaue
-  Fläche wird einmal beim Loslassen berechnet (heute alle 40 ms aus dem ganzen Strich: 20 ms bei 50 Punkten, 390 ms
-  bei 2000).
+- ✓ **DC-168 Muster-Pinsel flüssig:** Während des Malens zeichnet der Renderer nur den Strich als Band der gewählten
+  Textur in Pinselbreite (`setPatternStroke`, unter 1 ms je Schritt statt 20 ms bei 50 und 390 ms bei 2000 Punkten);
+  die genaue Fläche und ihr Verschmelzen mit gleichen Mustern werden einmal beim Loslassen berechnet. Ein Strich, der
+  ausschneidet (Alt), zeigt sich als rotes Band auf der Überlagerung statt als Löcher schon beim Malen. Bekannt: bei
+  Deckkraft unter 100 % wirkt das Band dunkler, wo der Strich sich selbst kreuzt (das Ergebnis nicht); das Loslassen
+  eines sehr langen Strichs rechnet einmal bis etwa 0,4 s.
 
 ### Danach: Bibliothek mit Ordnern je Typ (E-104)
 

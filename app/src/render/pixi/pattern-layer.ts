@@ -26,9 +26,26 @@ export interface PatternShape {
   readonly tilePx: number;
 }
 
+/**
+ * A brush stroke while it is painted (DC-168): a band of the texture along the pointer's way – drawn
+ * at once; the exact area it makes is worked out only when the stroke ends.
+ */
+export interface PatternStroke {
+  readonly points: readonly { readonly x: number; readonly y: number }[];
+  /** The brush's diameter in map pixels. */
+  readonly widthPx: number;
+  readonly image: PatternImage | null;
+  readonly tilePx: number;
+  readonly rotation: number;
+  readonly color?: string | undefined;
+  readonly opacity: number;
+}
+
 export interface PatternLayer {
   readonly container: Container;
   set(patterns: readonly PatternShape[]): void;
+  /** Shows the stroke being painted above the patterns; null: none. */
+  setStroke(stroke: PatternStroke | null): void;
   destroy(): void;
 }
 
@@ -59,6 +76,18 @@ export function createPatternLayer(renderer: Renderer): PatternLayer {
     return t;
   };
 
+  /** The stroke being painted, above everything; its picture stays loaded while it shows. */
+  let strokeNode: Graphics | null = null;
+  let strokeImage: PatternImage | null = null;
+
+  const tileFill = (image: PatternImage, tilePx: number, rotation: number): FillPattern => {
+    const texture = textureOf(image);
+    const fill = new FillPattern(texture, "repeat");
+    // One tile `tilePx` wide, turned about the map's origin (tiles line up across patterns).
+    fill.setTransform(new Matrix().scale(tilePx / texture.width, tilePx / texture.height).rotate((rotation * Math.PI) / 180));
+    return fill;
+  };
+
   const drawShape = (g: Graphics, shape: readonly Polygon[], fill: () => void) => {
     for (const polygon of shape) {
       g.poly(flat(polygon.outer));
@@ -75,10 +104,7 @@ export function createPatternLayer(renderer: Renderer): PatternLayer {
     const node = new Container();
     const g = new Graphics();
     if (input.image) {
-      const texture = textureOf(input.image);
-      const fill = new FillPattern(texture, "repeat");
-      // One tile `tilePx` wide, turned about the map's origin (tiles line up across patterns).
-      fill.setTransform(new Matrix().scale(input.tilePx / texture.width, input.tilePx / texture.height).rotate((p.rotation * Math.PI) / 180));
+      const fill = tileFill(input.image, input.tilePx, p.rotation);
       drawShape(g, p.shape, () => g.fill({ fill, alpha: p.opacity }));
       // A pattern fill is always white in PixiJS: the colour tints the whole graphic instead.
       if (p.color) g.tint = p.color;
@@ -138,8 +164,10 @@ export function createPatternLayer(renderer: Renderer): PatternLayer {
         }
         container.addChildAt(b.node, Math.min(index, container.children.length));
       });
+      if (strokeNode) container.addChild(strokeNode);
       // Pictures no pattern uses any more.
       const used = new Set(patterns.map((p) => p.image));
+      used.add(strokeImage);
       for (const [image, t] of textures) {
         if (!used.has(image)) {
           t.destroy(true);
@@ -147,7 +175,33 @@ export function createPatternLayer(renderer: Renderer): PatternLayer {
         }
       }
     },
+    setStroke(stroke) {
+      const first = stroke?.points[0];
+      if (!stroke || !first) {
+        strokeNode?.destroy();
+        strokeNode = null;
+        strokeImage = null;
+        return;
+      }
+      const g = strokeNode ?? new Graphics();
+      g.clear();
+      strokeImage = stroke.image;
+      const paint = stroke.image ? { fill: tileFill(stroke.image, stroke.tilePx, stroke.rotation), alpha: stroke.opacity } : { color: 0x808080, alpha: 0.35 * stroke.opacity };
+      // A pattern fill is always white in PixiJS: the colour tints the whole graphic instead.
+      g.tint = stroke.image && stroke.color ? stroke.color : 0xffffff;
+      if (stroke.points.length === 1) {
+        g.circle(first.x, first.y, stroke.widthPx / 2).fill(paint);
+      } else {
+        g.moveTo(first.x, first.y);
+        for (const p of stroke.points.slice(1)) g.lineTo(p.x, p.y);
+        g.stroke({ ...paint, width: stroke.widthPx, cap: "round", join: "round" });
+      }
+      strokeNode = g;
+      container.addChild(g);
+    },
     destroy() {
+      strokeNode?.destroy();
+      strokeNode = null;
       for (const b of built.values()) drop(b);
       built.clear();
       for (const t of textures.values()) t.destroy(true);

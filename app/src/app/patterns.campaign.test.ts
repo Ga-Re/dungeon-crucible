@@ -5,7 +5,7 @@ import { rectPolygon } from '../core/fogModel';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { state, undo } from './store';
 import {
-  drawPatternPart, paintPatternStroke, previewPatternStroke, setPatternOption, shownPatterns,
+  drawPatternPart, paintPatternStroke, patternStrokeLook, setPatternOption, shownPatterns,
 } from './patterns';
 
 /** The pattern tool (E-102, DC-147): drawn into the storey shown, every change one undo step, saved in the map file. */
@@ -85,13 +85,15 @@ describe('drawing', () => {
     expect(shownPatterns()).toHaveLength(1);
   });
 
-  it('a stroke shown while painted changes nothing yet; a stroke inside a pattern of the same look is no step', async () => {
+  it('a stroke shows while painted as a band of its texture as wide as the brush (DC-168); a stroke inside a pattern of the same look is no step', async () => {
     await openMap();
     drawPatternPart(rectPolygon(0, 0, 700, 700), false);
-    setPatternOption({ shape: 'brush', brushSize: 1 });
+    setPatternOption({ shape: 'brush', brushSize: 1.5, rotation: 45, opacity: 0.5 });
     const before = shownPatterns();
-    expect(previewPatternStroke([{ x: 800, y: 100 }, { x: 900, y: 100 }], false)).toHaveLength(2);
+    const cell = state.scene.map.grid.cellWidth;
+    expect(patternStrokeLook()).toMatchObject({ widthPx: 1.5 * cell, rotation: 45, opacity: 0.5 });
     expect(shownPatterns()).toBe(before);
+    setPatternOption({ brushSize: 1, rotation: 0, opacity: 1 });
     const undoable = state.canUndo;
     const steps = (await import('./store')).historySteps().done.length;
     paintPatternStroke([{ x: 200, y: 200 }, { x: 300, y: 200 }], false);

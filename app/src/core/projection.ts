@@ -134,9 +134,9 @@ export const PlayerFrameSchema = z.object({
   pictureCuts: z.array(polygonSchema).default([]),
   /**
    * Where the TV puts waves over the storey picture (DC-157, E-104): moving water less what the
-   * picture shows above it, and how strong; no ids, no colours (the picture has the still water).
+   * picture shows above it, how strong, and its bubbles; no ids, no colours (the picture has the still water).
    */
-  water: z.array(z.object({ shape: z.array(polygonSchema), motion: z.number().min(0).max(1) })).default([]),
+  water: z.array(z.object({ shape: z.array(polygonSchema), motion: z.number().min(0).max(1), effect: z.enum(['bubbles', 'boil']).optional() })).default([]),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });

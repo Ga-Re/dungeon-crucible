@@ -171,6 +171,7 @@ out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform sampler2D uMaskTexture;
 uniform sampler2D uInlandTexture;
+uniform sampler2D uEffectTexture;
 uniform vec4 uInputClamp;
 uniform highp vec4 uInputSize;
 uniform vec4 uMaskFrame;
@@ -194,9 +195,32 @@ float open(vec2 p, float t) {
   return noise(p * 0.7 + vec2(t * 0.25, t * 0.15)) + 0.5 * noise(p * 1.6 - vec2(t * 0.3, -t * 0.2));
 }
 float inlandAt(vec2 uv) { return texture(uInlandTexture, uv).a; }
+// Bubbles in a grid of \`size\` cells, one in a cell at most: \`density\` of the cells have one, coming
+// up every \`rise\` seconds or so. x: its dome while it grows (1 at the middle); y: the ring it leaves
+// when it bursts; z: the light on its top left.
+vec3 bubbles(vec2 p, float t, float size, float density, float rise, float seed) {
+  vec2 c = floor(p / size);
+  if (hash(c + seed) > density) return vec3(0.0);
+  vec2 centre = c + 0.3 + 0.4 * vec2(hash(c + seed + 1.7), hash(c + seed + 4.1));
+  float life = fract(t / (rise * mix(0.7, 1.6, hash(c + seed + 8.3))) + hash(c + seed + 2.2));
+  vec2 q = p / size - centre;
+  float d = length(q);
+  const float GROW = 0.6;
+  if (life < GROW) {
+    float r = 0.27 * smoothstep(0.0, GROW, life);
+    float dome = 1.0 - smoothstep(r * 0.7, r, d);
+    float shine = 1.0 - smoothstep(0.0, r * 0.4, length(q + vec2(r * 0.35)));
+    return vec3(dome, 0.0, shine * step(0.05, r));
+  }
+  float burst = (life - GROW) / (1.0 - GROW);
+  float ring = (1.0 - smoothstep(0.0, 0.035, abs(d - (0.27 + 0.2 * burst)))) * (1.0 - burst);
+  return vec3(0.0, ring, 0.0);
+}
 void main(void) {
   float m = texture(uMaskTexture, vMaskUv).a;
-  if (m <= 0.002) {
+  // Where water bubbles (g, a swamp) or boils (r, lava).
+  vec4 fx = texture(uEffectTexture, vMaskUv);
+  if (m <= 0.002 && fx.r + fx.g <= 0.01) {
     finalColor = texture(uTexture, vTextureCoord);
     return;
   }
@@ -244,13 +268,25 @@ void main(void) {
   float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.6;
   vec3 rgb = colour.rgb + light * colour.a;
   rgb = mix(rgb, vec3(colour.a), foam);
-  finalColor = vec4(rgb, colour.a);
+  if (fx.g > 0.01) {
+    // A swamp: now and then a bubble swells up dark and glossy, bursts and leaves a ring.
+    vec3 b = bubbles(p, t, 0.7, 0.14, 5.0, 11.0) * fx.g;
+    rgb = mix(rgb, rgb * 0.8, b.x * 0.6) + vec3(colour.a) * (b.z * 0.5 + b.y * 0.3);
+  }
+  if (fx.r > 0.01) {
+    // Lava: its glow churns slowly; bubbles everywhere swell up bright, burst and leave a glowing ring.
+    rgb *= mix(1.0, 0.8 + 0.4 * noise(p * 0.9 + vec2(t * 0.15, -t * 0.1)), fx.r);
+    vec3 b = bubbles(p, t, 0.45, 0.6, 1.8, 23.0) * fx.r;
+    rgb += vec3(1.0, 0.72, 0.3) * colour.a * (b.x * 0.35 + b.y * 0.45) + vec3(colour.a) * b.z * 0.4;
+  }
+  finalColor = vec4(min(rgb, vec3(colour.a)), colour.a);
 }`;
 
 /** The water a refraction acts in: its outline and how strongly it moves (0 … 1). */
 export interface MovingWater {
   readonly shape: readonly Polygon[];
   readonly motion: number;
+  readonly effect?: "bubbles" | "boil" | undefined;
 }
 
 /**
@@ -271,7 +307,7 @@ const REFRACT_MASK_TEXELS = 1536;
 
 class RefractionFilter extends Filter {
   readonly uniforms: UniformGroup;
-  constructor(readonly maskSprite: Sprite, readonly inland: Texture) {
+  constructor(readonly maskSprite: Sprite, readonly inland: Texture, readonly effects: Texture) {
     const uniforms = new UniformGroup({
       uMaskMatrix: { value: new Matrix(), type: "mat3x3<f32>" },
       uMaskFrame: { value: new Float32Array(4), type: "vec4<f32>" },
@@ -282,7 +318,7 @@ class RefractionFilter extends Filter {
     super({
       // High precision: the waves are worked out in map cells, far from the origin on large maps.
       glProgram: GlProgram.from({ vertex: REFRACT_VERTEX, fragment: REFRACT_FRAGMENT, name: "water-refraction", preferredFragmentPrecision: "highp" }),
-      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source, uInlandTexture: inland.source },
+      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source, uInlandTexture: inland.source, uEffectTexture: effects.source },
       padding: 4,
     });
     this.uniforms = uniforms;
@@ -309,13 +345,14 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
     filter.maskSprite.texture.destroy(true);
     filter.maskSprite.destroy();
     filter.inland.destroy(true);
+    filter.effects.destroy(true);
     filter.destroy();
     filter = null;
   };
 
   return {
     set(waters, cellPx) {
-      const moving = waters.filter((w) => w.motion > 0);
+      const moving = waters.filter((w) => w.motion > 0 || !!w.effect);
       const next = JSON.stringify([moving, cellPx]);
       if (next === key) return;
       key = next;
@@ -329,9 +366,9 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
       const frame = new Rectangle(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
       const resolution = Math.min(0.5, REFRACT_MASK_TEXELS / Math.max(frame.width, frame.height));
       /** The water drawn (`alpha`: its strength or opaque), blurred by `blur` px, as a texture over `frame`. */
-      const paint = (alpha: (w: MovingWater) => number, blur: number): Texture => {
+      const paint = (alpha: (w: MovingWater) => number, blur: number, color: (w: MovingWater) => number = () => 0xffffff): Texture => {
         const g = new Graphics();
-        for (const w of moving) drawShape(g, w.shape, () => g.fill({ color: 0xffffff, alpha: alpha(w) }));
+        for (const w of moving) drawShape(g, w.shape, () => g.fill({ color: color(w), alpha: alpha(w) }));
         g.filters = [new BlurFilter({ strength: blur * resolution, quality: 3, resolution })];
         const holder = new Container();
         holder.addChild(g);
@@ -345,7 +382,9 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
       sprite.renderable = false;
       maskParent.addChild(sprite);
       // How far inland: blurred over about two cells – where the waves begin to roll in (DM 2026-12-01).
-      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.6));
+      // Where it bubbles: green for a swamp's bubbles, red for boiling lava.
+      const effects = paint((w) => (w.effect ? 1 : 0), cellPx * 0.15, (w) => (w.effect === "boil" ? 0xff0000 : 0x00ff00));
+      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.6), effects);
       const u = filter.uniforms.uniforms as { uMaskFrame: Float32Array; uCell: number };
       u.uMaskFrame.set([frame.x, frame.y, frame.width, frame.height]);
       u.uCell = cellPx;

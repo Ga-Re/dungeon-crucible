@@ -284,20 +284,23 @@ describe('player projection (fail-closed)', () => {
     const look = { shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: null, motion: 0.5 };
     const lake = { id: 'secret-lake', shape: [rectPolygon(0, 0, 700, 280)], ...look };
     const pond = { id: 'pond', shape: [rectPolygon(0, 700, 140, 840)], ...look, motion: 0 };
+    const bog = { id: 'bog', shape: [rectPolygon(300, 700, 440, 840)], ...look, motion: 0, effect: 'bubbles' as const };
     const bridge = { id: 'bridge', kind: 'path' as const, texture: 'pack:paths/planks', width: 70, points: [{ x: 350, y: -50 }, { x: 350, y: 330 }] };
     scene.mapAside = {
       storey: 'eg', walls: [], openings: [], paths: [bridge],
-      storeys: [{ id: 'eg', name: 'EG', ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [lake, pond], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] }],
+      storeys: [{ id: 'eg', name: 'EG', ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [lake, pond, bog], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] }],
     };
     const base = frameOpts(1, 0, visiblePolygons(updateVision(scene)));
     expect(buildPlayerFrame(scene, base).water).toEqual([]);
     const frame = buildPlayerFrame(scene, { ...base, pictureUrl: 'dc-asset://file/pic?v=1' });
-    expect(frame.water).toHaveLength(1);
+    // The still pond sends nothing; the still bog bubbles, so it goes.
+    expect(frame.water).toHaveLength(2);
     expect(frame.water[0]!.motion).toBe(0.5);
+    expect(frame.water[1]).toMatchObject({ motion: 0, effect: 'bubbles' });
     // The bridge's strip across the lake is left out: two pieces.
     expect(frame.water[0]!.shape).toHaveLength(2);
     const json = JSON.stringify(frame);
-    for (const word of ['secret-lake', 'pond', '#5f9e9a', 'shallow']) expect(json).not.toContain(word);
+    for (const word of ['secret-lake', 'pond', 'bog', '#5f9e9a', 'shallow']) expect(json).not.toContain(word);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
   it('rejects stale, out-of-order and malformed frames', () => {

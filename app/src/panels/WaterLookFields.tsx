@@ -1,9 +1,16 @@
 /**
- * A water's look (E-104): shallow and deep colour, how far in it turns deep, the shore line and the
- * waves – in cells, as the water tool's panel and the Properties panel of a chosen water show it.
+ * A water's look (E-104): shallow and deep colour, how far in it turns deep, the waves and bubbles,
+ * the shore line – in cells, as the water tool's panel and the Properties panel of a chosen water show it.
  */
 import { useI18n } from '../i18n/i18n';
+import type { MessageKey } from '../i18n/en';
 import { WATER_DEPTH, WATER_SHORE, type WaterLookInCells } from '../app/waters';
+
+const EFFECTS: { id: WaterLookInCells['effect']; label: MessageKey }[] = [
+  { id: 'none', label: 'water.effect.none' },
+  { id: 'bubbles', label: 'water.effect.bubbles' },
+  { id: 'boil', label: 'water.effect.boil' },
+];
 
 export function WaterLookFields({ idPrefix, look, onChange }: {
   idPrefix: string;
@@ -35,6 +42,14 @@ export function WaterLookFields({ idPrefix, look, onChange }: {
           <input id={id('motion')} type="range" min={0} max={1} step={0.05} value={look.motion} onChange={(e) => onChange({ motion: Number(e.target.value) })} />
           <output htmlFor={id('motion')}>{look.motion > 0 ? `${Math.round(look.motion * 100)} %` : t('water.still')}</output>
         </span>
+      </div>
+      <div className="row">
+        <label id={id('effect')}>{t('water.effect')}</label>
+        <div className="seg" role="radiogroup" aria-labelledby={id('effect')}>
+          {EFFECTS.map((e) => (
+            <button key={e.id} type="button" role="radio" aria-checked={look.effect === e.id} className={look.effect === e.id ? 'on' : ''} onClick={() => onChange({ effect: e.id })}>{t(e.label)}</button>
+          ))}
+        </div>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={look.shore} onChange={(e) => onChange({ shore: e.target.checked })} />{t('water.shore')}</label>
       <div className="row">

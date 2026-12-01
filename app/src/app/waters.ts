@@ -36,6 +36,7 @@ export function waterLookNow(): WaterLook {
     depth: o.depth * cell,
     shore: o.shore ? { width: o.shoreWidth * cell, color: o.shoreColor } : null,
     motion: o.motion,
+    ...(o.effect !== 'none' ? { effect: o.effect } : {}),
   };
 }
 
@@ -61,12 +62,12 @@ export function applyWaterPreset(id: WaterPresetId): void {
   const l = presetLook(id, 1);
   setWaterOption({
     preset: id, shallowColor: l.shallowColor, deepColor: l.deepColor, depth: l.depth, motion: l.motion,
-    shore: !!l.shore, ...(l.shore ? { shoreWidth: l.shore.width, shoreColor: l.shore.color } : {}),
+    shore: !!l.shore, ...(l.shore ? { shoreWidth: l.shore.width, shoreColor: l.shore.color } : {}), effect: l.effect ?? 'none',
   });
 }
 
 /** A water's look as the panels show it: depth and shore line in cells, the shore line switched on or off. */
-export type WaterLookInCells = Pick<WaterOptions, 'shallowColor' | 'deepColor' | 'depth' | 'shore' | 'shoreWidth' | 'shoreColor' | 'motion'>;
+export type WaterLookInCells = Pick<WaterOptions, 'shallowColor' | 'deepColor' | 'depth' | 'shore' | 'shoreWidth' | 'shoreColor' | 'motion' | 'effect'>;
 
 /** A stored water's look in cells (a water without a shore line offers the tool's for when it is switched on). */
 export function lookInCells(look: WaterLook, cellPx: number): WaterLookInCells {
@@ -74,6 +75,7 @@ export function lookInCells(look: WaterLook, cellPx: number): WaterLookInCells {
   return {
     shallowColor: look.shallowColor, deepColor: look.deepColor, depth: look.depth / cellPx, motion: look.motion,
     shore: !!look.shore, shoreWidth: look.shore ? look.shore.width / cellPx : o.shoreWidth, shoreColor: look.shore?.color ?? o.shoreColor,
+    effect: look.effect ?? 'none',
   };
 }
 
@@ -83,6 +85,7 @@ export function lookWithPatch(look: WaterLook, patch: Partial<WaterLookInCells>,
   return {
     shallowColor: c.shallowColor, deepColor: c.deepColor, depth: c.depth * cellPx, motion: c.motion,
     shore: c.shore ? { width: c.shoreWidth * cellPx, color: c.shoreColor } : null,
+    ...(c.effect !== 'none' ? { effect: c.effect } : {}),
   };
 }
 

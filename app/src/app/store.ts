@@ -150,7 +150,7 @@ export interface AppState {
    * The water tool (DC-157, E-104): its shape, the brush's diameter in cells, the preset chosen last
    * and the look – colours, depth and shore line width in cells, waves 0 (still) to 1.
    */
-  waterOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; brushSize: number; preset: string | null; shallowColor: string; deepColor: string; depth: number; shore: boolean; shoreWidth: number; shoreColor: string; motion: number };
+  waterOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; brushSize: number; preset: string | null; shallowColor: string; deepColor: string; depth: number; shore: boolean; shoreWidth: number; shoreColor: string; motion: number; effect: 'none' | 'bubbles' | 'boil' };
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
@@ -316,7 +316,7 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
-    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35 },
+    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, effect: 'none' },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,

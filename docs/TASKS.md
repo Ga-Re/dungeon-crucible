@@ -570,10 +570,13 @@ seit DC-148 nicht mehr gezeichnet werden können).
   mit den Ebenen. Stand: Kartendatei Version 22 (`waters` je Stockwerk). Werkzeug und Panel „Wasser“ (Ribbon TERRAIN):
   Rechteck, Kreis, Freiform, Pinsel (wächst sofort sichtbar), Alt schneidet aus; Vorlagen (Klar, Fluss, See, Meer, Moor,
   Trüb, Lava – die erste nach dem Biom der Karte) setzen das Aussehen: Flach- und Tiefwasserfarbe, „Tief nach“ (Felder),
-  Wellen (ruhig bis kräftig), Uferlinie (Farbe, Breite, abschaltbar). Über anderes Wasser oder an seine Kante gezeichnet
+  Wellen (ruhig bis kräftig), Blasen (keine, vereinzelt, brodelnd – DM 2026-12-01: Lava brodelt, Moor blubbert an
+  manchen Stellen; Feld `effect`), Uferlinie (Farbe, Breite, abschaltbar). Über anderes Wasser oder an seine Kante gezeichnet
   verschmilzt es und übernimmt das zuletzt gewählte Aussehen. „Auswählen“ wählt Wasser (über Mustern, unter Pfaden;
   Strg+Ziehen verschiebt), Punkte wie bei Mustern, Aussehen im Eigenschaften-Panel (ein gezogener Regler ein
-  Undo-Schritt). Darstellung wie Dungeondraft (DM 2026-12-01: kein Glitzern, der Untergrund bricht sich): Wasser ist
+  Undo-Schritt). Darstellung wie Dungeondraft (DM 2026-12-01: kein Glitzern, der Untergrund bricht sich; Wellen sichtbarer mit
+  kleinen Schaumkronen; am Ufer rollen einzelne, zufällige Wellen in einer schmalen Zone an, in der Mitte unregelmäßige
+  Wellen weit auseinander): Wasser ist
   durchscheinend (flach mehr, tief weniger), bewegtes Wasser bricht Untergrund und Muster darunter (Filter mit
   Wasser-Maske, Pfade und Wände darüber bleiben ruhig); das Kartenbild enthält das ruhende Wasser, der TV bricht das
   Kartenbild dort, wo Wasser sichtbar ist (die Projektion schickt die Flächen ohne Ids und Farben, um texturierte Pfade

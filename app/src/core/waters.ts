@@ -63,6 +63,7 @@ interface WaterPreset {
   shoreColor: string;
   shoreCells: number;
   motion: number;
+  effect?: Water['effect'];
 }
 
 /** The presets of the water panel (E-104): each sets the look, which stays free to change. */
@@ -71,9 +72,9 @@ export const WATER_PRESETS = {
   river: { shallowColor: '#5e9fa6', deepColor: '#2b5e73', depthCells: 1.5, shoreColor: '#dbe7e0', shoreCells: 0.08, motion: 0.8 },
   lake: { shallowColor: '#5f9e9a', deepColor: '#1d4f66', depthCells: 3, shoreColor: '#d7e3da', shoreCells: 0.08, motion: 0.35 },
   sea: { shallowColor: '#4fb3c4', deepColor: '#0f3f63', depthCells: 4, shoreColor: '#f2f6f2', shoreCells: 0.12, motion: 0.7 },
-  swamp: { shallowColor: '#6b7a4a', deepColor: '#2f3a24', depthCells: 1.5, shoreColor: '#8c9466', shoreCells: 0.06, motion: 0.15 },
+  swamp: { shallowColor: '#6b7a4a', deepColor: '#2f3a24', depthCells: 1.5, shoreColor: '#8c9466', shoreCells: 0.06, motion: 0.15, effect: 'bubbles' },
   murky: { shallowColor: '#6b6a52', deepColor: '#33362c', depthCells: 2, shoreColor: '#9a9880', shoreCells: 0.06, motion: 0.25 },
-  lava: { shallowColor: '#ffb347', deepColor: '#c2361b', depthCells: 1, shoreColor: '#ffe08a', shoreCells: 0.1, motion: 0.4 },
+  lava: { shallowColor: '#ffb347', deepColor: '#c2361b', depthCells: 1, shoreColor: '#ffe08a', shoreCells: 0.1, motion: 0.4, effect: 'boil' },
 } as const satisfies Record<string, WaterPreset>;
 export type WaterPresetId = keyof typeof WATER_PRESETS;
 const PRESET_IDS = Object.keys(WATER_PRESETS) as WaterPresetId[];
@@ -87,6 +88,7 @@ export function presetLook(id: WaterPresetId, cellPx: number): WaterLook {
     depth: p.depthCells * cellPx,
     shore: p.shoreCells > 0 ? { width: p.shoreCells * cellPx, color: p.shoreColor } : null,
     motion: p.motion,
+    ...(p.effect ? { effect: p.effect } : {}),
   };
 }
 
@@ -98,17 +100,20 @@ export function presetsFor(biome: string | undefined): WaterPresetId[] {
   return [first, ...PRESET_IDS.filter((id) => id !== first)];
 }
 
+/** Whether water moves at all: waves or bubbles. */
+export const isMoving = (w: Pick<Water, 'motion' | 'effect'>): boolean => w.motion > 0 || !!w.effect;
+
 /**
- * Where the TV puts waves (E-104): each moving water less what lies above it on the map (`covers`:
- * paths, walls), without ids. Still water and water covered entirely send nothing.
+ * Where the TV puts waves and bubbles (E-104): each moving water less what lies above it on the map
+ * (`covers`: paths, walls), without ids. Still water and water covered entirely send nothing.
  */
-export function visibleWater(waters: readonly Water[], covers: readonly Polygon[]): { shape: Polygon[]; motion: number }[] {
-  const moving = waters.filter((w) => w.motion > 0);
+export function visibleWater(waters: readonly Water[], covers: readonly Polygon[]): { shape: Polygon[]; motion: number; effect?: Water['effect'] }[] {
+  const moving = waters.filter(isMoving);
   if (moving.length === 0) return [];
   const over = covers.length ? asGeom(covers) : null;
   return moving.flatMap((w) => {
     const shape = over ? fromClip(difference(asGeom(w.shape), over)) : [...w.shape];
-    return shape.length ? [{ shape, motion: w.motion }] : [];
+    return shape.length ? [{ shape, motion: w.motion, ...(w.effect ? { effect: w.effect } : {}) }] : [];
   });
 }
 

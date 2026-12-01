@@ -47,6 +47,10 @@ describe('presets', () => {
     expect(l.shore?.width).toBeCloseTo(WATER_PRESETS.lake.shoreCells * 70);
     expect(l.shallowColor).toMatch(/^#[0-9a-f]{6}$/);
     expect(presetLook('lava', 70).motion).toBeGreaterThan(0);
+    // Lava boils, a swamp bubbles here and there, the rest is plain water.
+    expect(presetLook('lava', 70).effect).toBe('boil');
+    expect(presetLook('swamp', 70).effect).toBe('bubbles');
+    expect(presetLook('lake', 70)).not.toHaveProperty('effect');
   });
 
   it('the first fits the map’s biome; all are offered once', () => {
@@ -72,6 +76,9 @@ describe('the water the TV puts waves on', () => {
     expect(area(out[0]!.shape)).toBeCloseTo((280 - 70) * 140, 0);
     expect(out[0]).not.toHaveProperty('id');
     expect(visibleWater(waters, [])).toHaveLength(2);
+    // Still but bubbling: it goes, with its effect.
+    const pond = { ...waters[1]!, effect: 'bubbles' as const };
+    expect(visibleWater([pond], [])).toEqual([{ shape: pond.shape, motion: 0, effect: 'bubbles' }]);
   });
 });
 

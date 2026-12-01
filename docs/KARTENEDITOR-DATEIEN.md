@@ -103,8 +103,9 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Umriss berechnet. Eine Öffnung in einer Gebäudewand hat `"wall": "<gebäude-id>~<n>"`.
 - **waters** (Version 22, DC-157, E-104): Wasserflächen als Umriss (`shape`, Polygone mit Löchern wie bei den
   Mustern) mit `shallowColor` und `deepColor` (`#rrggbb`), `depth` (Übergangsbreite in px: am Ufer flach, nach
-  `depth` tief), `shore` (`{ "width": px, "color": "#rrggbb" }` oder `null`: keine Uferlinie) und `motion` (0 ruhig
-  bis 1 kräftig). Liegen über den Mustern, unter Pfaden und Wänden; nur Optik.
+  `depth` tief), `shore` (`{ "width": px, "color": "#rrggbb" }` oder `null`: keine Uferlinie), `motion` (0 ruhig
+  bis 1 kräftig) und optional `effect` (`"bubbles"`: blubbert vereinzelt wie ein Moor, `"boil"`: brodelt wie Lava;
+  fehlt: keine Blasen). Liegen über den Mustern, unter Pfaden und Wänden; nur Optik.
 - Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.

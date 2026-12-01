@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, newMapFolder, scanPack, ThumbCache } from './library';
+import { addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, scanPack, ThumbCache } from './library';
 
 /** Library files and the thumbnail cache (DC-040), in a temporary folder. */
 let tmp = '';
@@ -141,6 +141,43 @@ describe('a new map (E-106)', () => {
       await expect(addMapGround(library, folder, storey, { fileName: 'x.png', bytes: new Uint8Array(PNG) })).rejects.toThrow();
     }
     expect(fs.readdirSync(tmp).filter((n) => n.includes('escaped'))).toEqual([]);
+  });
+});
+
+describe('moving in the library (E-107)', () => {
+  const put = (rel: string, data: Buffer | string) => {
+    fs.mkdirSync(path.dirname(path.join(library, rel)), { recursive: true });
+    fs.writeFileSync(path.join(library, rel), data);
+  };
+
+  it('a map folder into another category, under a free name; never into itself, a map or outside the maps', async () => {
+    put('maps/turm/map.json', '{}');
+    put('maps/turm/eg.ground.png', PNG);
+    put('maps/regions/turm/map.json', '{"other":true}');
+    expect(await moveInLibrary(library, 'maps/turm', 'maps/regions')).toBe('maps/regions/turm-2');
+    expect(fs.readdirSync(path.join(library, 'maps/regions/turm-2')).sort()).toEqual(['eg.ground.png', 'map.json']);
+    expect(fs.existsSync(path.join(library, 'maps/turm'))).toBe(false);
+    await expect(moveInLibrary(library, 'maps/regions/turm-2', 'maps/regions/turm-2/x')).rejects.toThrow();
+    await expect(moveInLibrary(library, 'maps/regions/turm-2', 'maps/regions/turm')).rejects.toThrow('not a category');
+    await expect(moveInLibrary(library, 'maps/regions/turm-2', 'assets/objects')).rejects.toThrow();
+    await expect(moveInLibrary(library, 'maps/regions/turm-2', 'maps/../x')).rejects.toThrow();
+  });
+
+  it('a file with its sidecar into another folder of its type only', async () => {
+    put('assets/objects/fass.png', PNG);
+    put('assets/objects/fass.png.dm.json', '{"id":"l-1"}');
+    expect(await moveInLibrary(library, 'assets/objects/fass.png', 'assets/objects/barrels')).toBe('assets/objects/barrels/fass.png');
+    expect(fs.readFileSync(path.join(library, 'assets/objects/barrels/fass.png.dm.json'), 'utf8')).toBe('{"id":"l-1"}');
+    expect(fs.readdirSync(path.join(library, 'assets/objects'))).toEqual(['barrels']);
+    await expect(moveInLibrary(library, 'assets/objects/barrels/fass.png', 'audio/sfx')).rejects.toThrow();
+    await expect(moveInLibrary(library, 'assets/objects/barrels/fass.png', 'assets/Big Folder')).rejects.toThrow();
+    await expect(moveInLibrary(library, 'assets/objects/barrels/fass.png.dm.json', 'assets/x')).rejects.toThrow();
+    // Only what lies at its path, of its type: no way round with `..`.
+    put('maps/krypta/map.json', '{}');
+    await expect(moveInLibrary(library, 'assets/../maps/krypta/map.json', 'assets/objects')).rejects.toThrow();
+    expect(fs.existsSync(path.join(library, 'maps/krypta/map.json'))).toBe(true);
+    // Into its own folder: stays as it is.
+    expect(await moveInLibrary(library, 'assets/objects/barrels/fass.png', 'assets/objects/barrels')).toBe('assets/objects/barrels/fass.png');
   });
 });
 

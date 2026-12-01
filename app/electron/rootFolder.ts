@@ -21,7 +21,7 @@ import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, L
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
 import { trashPaths, writeMapData } from './mapData';
 import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
-import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, newMapFolder, scanPack } from './library';
+import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, scanPack } from './library';
 import { LIBRARY_DIRS } from '../src/platform/library-layout';
 import { GROUND_EXTENSIONS } from '../src/platform/map-data';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
@@ -283,6 +283,11 @@ export class RootFolder {
     const src = r.filePaths[0];
     if (r.canceled || !src) return null;
     return this.libraryImport(await addFileToLibrary(path.join(root, 'library'), src, sfx));
+  }
+
+  /** Moves a map folder or a file of the library into folder `toDir` of its type (E-107): its new path, relative to the root. */
+  async moveInLibrary(rel: string, toDir: string): Promise<string> {
+    return `library/${await moveInLibrary(path.join(this.requireRoot(), 'library'), inLibrary(rel), inLibrary(toDir))}`;
   }
 
   /** A new, empty map folder for `name` in `category` (E-106; '' none): its path relative to the root. */

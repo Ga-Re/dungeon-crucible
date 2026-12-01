@@ -6,6 +6,7 @@ import { MAP_VERSION, type MapSidecar } from '../core/sidecar';
 import { mediaFromFile, mediaInFile } from '../platform/map-data';
 import { categoryFolder, createBuiltMap, duplicateLibraryMap, importDroppedMaps, importLibraryMap, mapCategories, refreshLibraryMaps, trashBlocked, trashLibraryMap, updateLibraryMap } from './library';
 import { state } from './store';
+import { pathsText } from './libraryIndex';
 
 // Reading a picture's size needs a real browser: a fixed size here.
 vi.mock('./campaign', async (original) => ({
@@ -17,7 +18,7 @@ const HALL = 'library/maps/buildings/hall/map.json';
 
 /** A map file as the app reads it (E-102: the file has storeys, the app works on the flat form). */
 function flatOf(text: string, mapFile: string): MapSidecar {
-  const r = readMapFile(text, (stored) => mediaFromFile(stored, mapFile));
+  const r = readMapFile(pathsText(text), (stored) => mediaFromFile(stored, mapFile));
   if (!r.ok) throw new Error(r.errors.join());
   return r.value;
 }
@@ -95,8 +96,10 @@ describe('map copies', () => {
     expect(file).toBe('library/maps/buildings/hall-copy/map.json');
     const copy = flatOf(files.get(file!)!, file!);
     expect(copy).toMatchObject({ kind: 'map', name: 'Hall (copy)', resource: 'library/maps/buildings/hall/eg.ground.png', tags: ['inn'], walls: [] });
-    // Stored by its path from the root: it is another map's picture.
-    expect(JSON.parse(files.get(file!)!).storeys[0].ground.media.resource).toBe('library/maps/buildings/hall/eg.ground.png');
+    // Referred to by the first map's id (E-107), its path the fallback: it is another map's picture.
+    const hallId = JSON.parse(files.get(HALL)!).id;
+    expect(hallId).toMatch(/^l-/);
+    expect(JSON.parse(files.get(file!)!).storeys[0].ground.media.resource).toEqual({ id: hallId, path: 'library/maps/buildings/hall/eg.ground.png' });
     expect(state.libraryMaps.map((m) => [m.name, m.copy])).toEqual([['Hall', false], ['Hall (copy)', true]]);
     expect(state.mapSelected).toBe(file);
     // "With everything": the walls too, under new ids; into another category.

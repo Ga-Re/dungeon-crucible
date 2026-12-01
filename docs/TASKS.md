@@ -163,6 +163,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
 |---|---|---|---|
 | E-106 | Bibliothek mit Ordnern je Typ | DM 2026-12-01: Die Bibliothek bekommt **feste Ordner je Typ** – `maps/`, `assets/`, `audio/`, `textures/`, `creatures/`, `players/`, `handouts/`, `packs/` – mit **Unterarten** auf der zweiten Ebene (Vorschlagsliste, von der App angelegt und übersetzt, eigene erlaubt; Ordnernamen englisch und fest); tiefere Ordner werden Tags. **Ein Ordner mit Hauptdatei ist ein Ding** (`map.json`, `asset.json`, `creature.json`, `character.json`), einfache Dinge bleiben **Einzeldateien** mit optionalem Sidecar. **Karten** sind Ordner mit Kartendatei, Bild/Video, Untergrund-Gewichten und Render-Bild (eine Kartenform); weitere Karten auf demselben Bild **verweisen per Id auf die Ursprungskarte**. **Verweise** gehen über eine **feste Id**, der Pfad ist Rückfall (Verschieben im Finder bricht nichts); Pack-Inhalte bleiben bei `pack:<Pack>/<Pfad>`. **Assets als Paket** bringen Varianten, Licht und Klang mit; **Lichtarten** Durchgehend, Flackern, Pulsieren, Kerze, Blitz, Farbwechsel (mit Stärke und Tempo); **je Platzierung** lassen sich Licht und Klang abweichend einstellen. **Kreaturen und Spieler getrennt**; Spieler mit ihren Charakteren global, die Kampagne verweist nur. **Packs** eigener Herkunft und das Grundset haben den Aufbau der Bibliothek, fremde behalten ihre Ordnung; ein Pack-Asset wird über Einstellungen in der eigenen Bibliothek angepasst (das Bild bleibt im Pack). **Asset-Protokoll** (DM-Freigabe Sicherheit): nur Medien, nie `.json`, aus `creatures/` und `players/` nur Token- und Porträtbilder. **Reihenfolge:** erst die Fehler aus der Code-Einschätzung und der Muster-Pinsel, dann die Bibliothek; der Karteneditor pausiert bis nach Stufe 2. Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. | Löst aus **E-1** die flache Bibliothek ab, aus **E-27** das Sidecar je Datei als einzige Form und die Art „Geräusch“/„Handout“ als Asset, aus **E-31** die Objekt-Datei (geht in `asset.json` auf), aus **E-32** die Kartenkopie neben dem Bild, aus **E-102** `library/packs/<Pack>/` in freier Ordnung für eigene Packs und die `.data`-Ordner; die Spieler ziehen aus `campaign.dm.json` (DC-096) in die Bibliothek. |
+| E-107 | Verweise per Id (DC-170) | DM 2026-12-01 (Interview): Auf **Id mit Pfad als Rückfall** (`{ "id": "…", "path": "…" }`, L-2) stellen um: die **Karte einer Szene**, das **Bild einer anderen Karte** (Kopien, E-32), **platzierte Assets** (Karte und Szene) und **alle Klangverweise** (Klangquellen, Kartenklang, Asset-Klang, Szenen-Ambience); Kreaturen mit DC-171, Objekt-Varianten mit DC-172; Pack-Inhalte bleiben `pack:<Pack>/<Pfad>`. Die App sucht über einen **Index im Datenordner der App**. **Id vergeben:** Karten in `map.json`, Einzeldateien im Sidecar – ein Ding ohne Id bekommt sie **beim ersten Verweis**. **Doppelte Id** (im Finder kopiert): das Ding, auf das schon verwiesen wird, sonst das ältere, behält sie; das andere bekommt automatisch eine neue, mit Hinweis. **Fehlendes:** Platzhalter (Asset als Platzhalter-Kachel, Klang stumm, Karte leerer Hintergrund); beim Öffnen einer Karte oder Szene listet ein **Dialog** alles Fehlende, „Zuordnen …“ wählt Ersatz **aus der Bibliothek** und stellt alle Verweise darauf auf einmal um, „Später“ lässt die Platzhalter; der Verweis bleibt und greift wieder, sobald das Ding zurück ist. **Verschieben:** Karten zwischen Kategorien im Katalog, Assets, Klänge und Handouts zwischen Unterordnern im Vault – je „Verschieben nach …“ (Menü und Details) und Ziehen auf eine Kategorie bzw. einen Ordner im Browser; das Sidecar wandert mit. | konkretisiert **E-106** (§5 von `docs/BIBLIOTHEK-STRUKTUR.md`) |
 
 ---
 
@@ -390,11 +391,38 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   `library/`. Offen: beim Löschen der Ursprungskarte wandert ihr Bild nicht weiter (sie ist gesperrt, solange eine
   andere Karte darauf liegt); tiefere Ordner als Tags (Regel 3); beim Import nach der Unterart fragen; Ordnerregel
   des Protokolls für `creatures/` und `players/` (mit DC-171); Prüfung durch den DM.
-- ✗ **DC-170 Verweise per Id:** feste Id je Ding (Hauptdatei oder Sidecar), Verweise mit Id und Pfad, Index im
-  Datenordner der App, Platzhalter für Fehlendes; Verschieben im Katalog verschiebt den Ordner.
+- ✓ **DC-170 Verweise per Id** (E-107), in drei Schritten, jeder für sich nutzbar:
+  - ✓ **(a) Ids, Index, Verweisformat:** Id je Karte (`map.json`) und Einzeldatei (Sidecar, beim ersten Verweis);
+    Index im Datenordner der App; Szene → Karte, Bild einer anderen Karte, platzierte Assets und Klangverweise als
+    `{ id, path }`, aufgelöst über die Id, Pfad als Rückfall; doppelte Ids werden aufgelöst. Stand: Kartendatei
+    Version 24, Szene 18, Asset-Sidecar 5 (Feld `id`). Im Speicher bleiben Verweise Pfade; beim Lesen und Schreiben
+    werden `map`, `assetPath`, `sound`, die `path` der Ambience und `resource` (Bild einer anderen Karte) umgesetzt
+    (`core/refs.ts`, `app/libraryIndex.ts`). Karten bekommen ihre Id beim Schreiben, Einzeldateien beim ersten
+    Verweis (ohne Sidecar: eines mit ihren Vorgaben); nur Dateien der aktuellen Version werden beschrieben. Der Index
+    entsteht aus jeder Bibliotheksliste und beim Öffnen einer Kampagne neu, gemerkt im Datenordner der App. Doppelte
+    Id: die bisher bekannte, sonst die ältere behält sie, die andere bekommt eine neue (Protokoll). Kampagnen-Import:
+    was umbenannt wird, bekommt eine eigene Id, Verweise der Kampagne folgen. In der App geprüft (Kartenordner und
+    Asset im Dateisystem verschoben, Kampagne neu geöffnet: Karte und Asset gefunden).
+  - ✓ **(b) Fehlendes:** Platzhalter; Dialog beim Öffnen mit „Zuordnen …“ aus der Bibliothek und „Später“. Stand:
+    Öffnet eine Karte oder Szene, zählt als fehlend, was die Bibliothek (frisch gelistet) weder über die Id noch am
+    Pfad hat; der Dialog „Nicht in der Bibliothek“ nennt Art und letzten Pfad, „Zuordnen“ wählt aus den Karten,
+    Kartenbildern, Assets bzw. Klängen der Bibliothek und stellt alle Verweise der offenen Karte und Szene um
+    (gespeichert mit dem nächsten Speichern). Asset als Platzhalter (wie bisher), Klang stumm. Fehlt die Karte einer
+    Szene, öffnet die Szene erst mit einer zugeordneten Karte (ohne Raster und Größe lässt sie sich nicht zeigen). In
+    der App geprüft.
+  - ✓ **(c) Verschieben:** Karten zwischen Kategorien (Katalog), Assets, Klänge, Handouts zwischen Unterordnern
+    (Vault) – Menü „Verschieben nach …“ und Ziehen im Browser. Stand: Katalog – „Verschieben nach …“ im
+    Kontextmenü und in den Details (Kategorie wählen/tippen), Browser-Bereich „Kategorie“ als Baum (Klick filtert,
+    eine Karte darauf gezogen wandert dorthin); nicht, solange die Karte oder eine Karte auf ihrem Bild in einem Tab
+    offen ist (Hinweis). Vault – Browser-Bereich „Ordner“ als Baum (Klick filtert, Karten darauf gezogen wandern
+    hinein, nur innerhalb ihrer Art), Feld „Ordner“ in den Eigenschaften; offene Karten und Szenen, Objekte und
+    Auswahl folgen; nicht, solange das Asset im Editor offen ist. Der Hauptprozess verschiebt unter freiem Namen,
+    nie über etwas, nie durch eine Verknüpfung hinaus. In der App geprüft (Menü und Feld; Ziehen nur über Tests).
+    Offen: Undo-Schritte von vor dem Verschieben behalten den alten Pfad – zurückgenommen zeigen sie den Platzhalter,
+    gespeichert verliert der Verweis seine Id (der Fehlend-Dialog ordnet ihn wieder zu).
 - ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
   `players/<spieler>/player.json` und `<charakter>/character.json`; die Kampagne verweist auf Spieler und Charakter.
-- ✗ **DC-172 Asset-Pakete:** `asset.json` Version 5 (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
+- ✗ **DC-172 Asset-Pakete:** `asset.json` Version 6 (das Asset-Sidecar ist seit E-107 Version 5) (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
   Paket oder als Verweis), Einzelbild bleibt einfaches Asset; `overrides` für Licht und Klang je Platzierung mit
   Einstellungen auf der Karte; die sechs Lichtarten im Renderer (DM-Fenster und TV), auch für Lichtquellen der Karte.
 - ✗ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den

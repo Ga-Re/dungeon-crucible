@@ -20,10 +20,10 @@ export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' |
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 1,
-  map: 23,
-  scene: 17,
+  map: 24,
+  scene: 18,
   creature: 1,
-  asset: 4,
+  asset: 5,
   object: 1,
   session: 1,
   pack: 1,

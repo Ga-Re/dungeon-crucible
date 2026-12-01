@@ -164,6 +164,43 @@ describe('writeArchive / importArchive', () => {
     expect(scene('night')).toBe(`${COPY}/map.json`);
   });
 
+  it('a renamed map with an id gets one of its own; references by id to it follow (E-107)', async () => {
+    campaign();
+    write(`${CRYPT}/map.json`, JSON.stringify({ ...JSON.parse(map('Crypt')), id: 'l-crypt' }));
+    write('campaigns/ashes/scenes/crypt.scene.json', JSON.stringify({ kind: 'scene', map: { id: 'l-crypt', path: `${CRYPT}/map.json` }, ambience: [{ path: { id: 'l-wind', path: 'library/audio/ambient/wind.ogg' }, volume: 1 }] }));
+    const zip = path.join(dir, 'ashes.zip');
+    await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), USED, zip);
+    // The library has an older version of the same map: the same id, other content.
+    const other = otherRoot({ [`${CRYPT}/map.json`]: JSON.stringify({ kind: 'map', name: 'Crypt (old)', id: 'l-crypt' }) });
+    const r = await importArchive(zip, other);
+    const newId = JSON.parse(fs.readFileSync(path.join(other, `${CRYPT}-2/map.json`), 'utf8')).id;
+    expect(newId).toMatch(/^l-/);
+    expect(newId).not.toBe('l-crypt');
+    expect(JSON.parse(fs.readFileSync(path.join(other, `${CRYPT}/map.json`), 'utf8')).id).toBe('l-crypt');
+    const scene = JSON.parse(fs.readFileSync(path.join(other, 'campaigns', r.slug, 'scenes/crypt.scene.json'), 'utf8'));
+    expect(scene.map).toEqual({ id: newId, path: `${CRYPT}-2/map.json` });
+    // Not renamed: as it was.
+    expect(scene.ambience[0].path).toEqual({ id: 'l-wind', path: 'library/audio/ambient/wind.ogg' });
+  });
+
+  it('a copy that comes before its renamed original follows it with the original\'s new id', async () => {
+    const ORIG = 'library/maps/z-orig';
+    const COPY = 'library/maps/a-copy';
+    write('campaigns/ashes/campaign.dm.json', JSON.stringify({ kind: 'campaign', name: 'Ashes' }));
+    write('campaigns/ashes/scenes/s.scene.json', JSON.stringify({ kind: 'scene', map: { id: 'l-copy', path: `${COPY}/map.json` } }));
+    write(`${ORIG}/map.json`, JSON.stringify({ ...JSON.parse(map('Orig')), id: 'l-orig' }));
+    write(`${ORIG}/eg.ground.webp`, Buffer.alloc(10, 3));
+    write(`${COPY}/map.json`, JSON.stringify({ ...JSON.parse(map('Copy', { id: 'l-orig', path: `${ORIG}/eg.ground.webp` } as unknown as string)), id: 'l-copy' }));
+    const zip = path.join(dir, 'ashes.zip');
+    await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), ['maps/a-copy', 'maps/z-orig'], zip);
+    const other = otherRoot({ [`${ORIG}/map.json`]: JSON.stringify({ kind: 'map', name: 'Theirs', id: 'l-orig' }), [`${COPY}/map.json`]: JSON.stringify({ kind: 'map', name: 'Theirs too', id: 'l-copy' }) });
+    await importArchive(zip, other);
+    const origId = JSON.parse(fs.readFileSync(path.join(other, `${ORIG}-2/map.json`), 'utf8')).id;
+    const copy = JSON.parse(fs.readFileSync(path.join(other, `${COPY}-2/map.json`), 'utf8'));
+    expect(origId).not.toBe('l-orig');
+    expect(copy.storeys[0].ground.media.resource).toEqual({ id: origId, path: `${ORIG}-2/eg.ground.webp` });
+  });
+
   it('a map\'s painted ground and storey pictures come along with its folder; files not its own stay', async () => {
     campaign();
     write(`${CRYPT}/eg.weights.png`, 'crypt paint');

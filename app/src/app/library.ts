@@ -9,7 +9,7 @@ import { groundsOf, readMapFile, readSceneFile } from '../core/storeys';
 import { asideIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
-import { createMapFolder, importDroppedMapGround, importMapGround, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
+import { createMapFolder, importDroppedMapGround, importMapGround, isDesktop, moveInLibrary, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
 import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { builtMap, duplicateMap } from '../core/mapCopy';
 import { biomeSlots, type TerrainBiome } from '../core/terrain';
@@ -18,6 +18,7 @@ import { pictureIdle } from './mapPicture';
 import { GROUND_EXTENSIONS, MAP_MAIN, mapCategoryOf, mapDataDirOf, mediaFromFile, renderFileOf } from '../platform/map-data';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
+import { ensureIndex, noteListing, pathsText } from './libraryIndex';
 
 const GROUND = new RegExp(`\\.(${GROUND_EXTENSIONS.join('|')})$`, 'i');
 
@@ -66,9 +67,12 @@ export interface MapUsage {
 /** Maps of the library with their catalog data, from the listing (its `map.json` texts come along). */
 export async function refreshLibraryMaps(): Promise<void> {
   if (!isDesktop() || !state.root?.root) return;
+  const listed = await listLibrary();
+  // The index of ids follows every listing (E-107) – before the scenes are read, so they find moved maps.
+  await noteListing(listed);
   const scenes = await campaignMapScenes();
   const maps: LibraryMap[] = [];
-  const entries = (await listLibrary()).filter((e) => e.name.startsWith('maps/') && e.name.endsWith(`/${MAP_MAIN}`));
+  const entries = listed.filter((e) => e.name.startsWith('maps/') && e.name.endsWith(`/${MAP_MAIN}`));
   // The pictures of every map folder: a copy's picture lies in another one.
   const files = new Map<string, { size: number; mtimeMs: number }>();
   for (const e of entries) for (const [name, st] of Object.entries(e.pictures ?? {})) files.set(`library/${e.name.slice(0, -MAP_MAIN.length)}${name}`, st);
@@ -79,7 +83,7 @@ export async function refreshLibraryMaps(): Promise<void> {
   saidBad = new Set(bad);
   for (const e of entries.filter((x) => !x.badName)) {
     const mapFile = `library/${e.name}`;
-    const r = e.sidecar === null ? null : readMapFile(e.sidecar, (stored) => mediaFromFile(stored, mapFile));
+    const r = e.sidecar === null ? null : readMapFile(pathsText(e.sidecar), (stored) => mediaFromFile(stored, mapFile));
     if (!r?.ok) {
       // Unreadable, or from another app version: left out, said once; never replaced.
       if (r?.reason !== 'older') log('log.mapUnreadable', { file: e.name });
@@ -212,6 +216,7 @@ export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapS
 
 /** Every scene, in any campaign of the root folder, that uses map file `mapFile`. */
 export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
+  await ensureIndex();
   const out: MapUsage[] = [];
   for (const c of await listCampaignFolders()) {
     let campaign = c.slug;
@@ -223,7 +228,7 @@ export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
     }
     for (const f of (await listFiles(`campaigns/${c.slug}/scenes`)).filter((x) => x.endsWith('.scene.json'))) {
       try {
-        const r = readSceneFile(await readText(f));
+        const r = readSceneFile(pathsText(await readText(f)));
         if (r.ok && r.value.map === mapFile) out.push({ campaign, scene: r.value.name });
       } catch {
         /* unreadable scene: not counted */
@@ -322,6 +327,39 @@ export async function importDroppedMaps(files: readonly File[], category: string
   if (last) state.mapSelected = last;
   emit();
   return last;
+}
+
+/**
+ * Moves a map into category `category` (E-107, DC-170 c): its folder with everything in it, under a
+ * free name. Scenes and maps on its picture find it by its id. Not while it – or a map on its picture
+ * – is open in a tab (their open documents hold its path): said in the log. Its new map file, or null.
+ */
+export async function moveLibraryMap(mapFile: string, category: string): Promise<string | null> {
+  if (!isDesktop() || inAMap(category)) return null;
+  const dir = mapDataDirOf(mapFile)!;
+  const using = state.libraryMaps.filter((m) => m.mapFile === mapFile || m.grounds.some((g) => g.startsWith(`${dir}/`)));
+  const open = using.find((m) => mapIsOpen(m.mapFile));
+  if (open) {
+    log('log.moveOpenMap', { name: open.name });
+    emit();
+    return null;
+  }
+  if (mapCategoryOf(mapFile) === category) return mapFile;
+  await saveCampaign();
+  let moved: string;
+  try {
+    moved = await moveInLibrary(dir, category ? `library/maps/${category}` : 'library/maps');
+  } catch (e) {
+    log('log.moveFailed', { file: mapFile.replace(/^library\//, ''), error: String(e) });
+    emit();
+    return null;
+  }
+  const file = `${moved}/${MAP_MAIN}`;
+  await refreshLibraryMaps();
+  state.mapSelected = file;
+  log('log.mapMoved', { name: state.libraryMaps.find((m) => m.mapFile === file)?.name ?? file, category: category || 'maps' });
+  emit();
+  return file;
 }
 
 /** Opens a library map in the open campaign (its scene, or a new one). */

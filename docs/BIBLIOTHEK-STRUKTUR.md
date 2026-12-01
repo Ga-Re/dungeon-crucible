@@ -94,11 +94,11 @@ assets/objects/lighting/fackel/
   knistern.ogg                 eigener Klang
 ```
 
-`asset.json` (Version 5) fasst die heutige Objekt-Datei (E-31) und die Sidecars der Varianten zusammen:
+`asset.json` (Version 6; das Sidecar einer Einzeldatei ist seit E-107 Version 5) fasst die heutige Objekt-Datei (E-31) und die Sidecars der Varianten zusammen:
 
 ```json
 {
-  "kind": "asset", "schemaVersion": 5, "id": "a-7k2m…", "name": "Fackel",
+  "kind": "asset", "schemaVersion": 6, "id": "a-7k2m…", "name": "Fackel",
   "subkind": "lighting", "tags": ["wand"], "environments": ["dungeon"],
   "sizeCells": { "w": 1, "h": 1 },
   "main": "fackel.webp",
@@ -215,7 +215,8 @@ Bilder und Texte für die Spieler, als Einzeldateien; heute eine Asset-Art, aber
 ## 5. Verweise: Id statt Pfad
 
 Heute verweisen Karten und Szenen auf **Pfade** (`library/fass.webp`). Mit Unterordnern, die der DM umsortiert,
-bricht das bei jedem Verschieben. Vorschlag:
+bricht das bei jedem Verschieben. Entschieden (E-106, Einzelheiten E-107 in `docs/TASKS.md`: Umfang, doppelte Ids,
+Fehlendes mit Zuordnen-Dialog, Verschieben in Katalog und Vault):
 
 - Jedes Ding nach Regel 1 trägt eine feste **Id** in seiner Hauptdatei (wie Kreaturen seit DC-096).
 - Einzeldateien (Regel 2) bekommen ihre Id im Sidecar, sobald zum ersten Mal auf sie verwiesen wird.
@@ -269,7 +270,7 @@ Karteneditor (E-102) pausiert bis nach Stufe 2.
 1. **Gerüst und Karten:** oberste Ordner, Karten als Ordner, eine Kartenform (Version 23).
 2. **Verweise per Id** mit Index; Verschieben im Katalog.
 3. **Kreaturen und Spieler** getrennt, als Ordner.
-4. **Asset-Pakete:** `asset.json` Version 5, Licht-Animation, Klang im Paket, `overrides` je Platzierung.
+4. **Asset-Pakete:** `asset.json` Version 6, Licht-Animation, Klang im Paket, `overrides` je Platzierung.
 5. **Texturen:** eigene Texturen in `textures/`, Unterarten, Grundset und Pack-Regeln im neuen Aufbau.
 6. **Export** je Ding und „Als Pack exportieren“.
 

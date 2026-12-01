@@ -9,8 +9,8 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 <Wurzelordner>/
   library/
     maps/<kategorie …>/testkarte/     eine Karte ist ein Ordner (E-106, DC-169; `docs/BIBLIOTHEK-STRUKTUR.md`)
-      map.json                          Kartendatei, Version 23 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude;
-                                        22: Wasser; 23: die Karte als Ordner)
+      map.json                          Kartendatei, Version 24 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude;
+                                        22: Wasser; 23: die Karte als Ordner; 24: Id und Verweise per Id, E-107)
       eg.ground.webp                    Bild oder Video von Stockwerk „eg“ (nur bei Bildkarten)
       eg.weights.png                    Untergrund-Gewichte von „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
@@ -22,12 +22,17 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
         terrain/ patterns/ walls/ openings/ paths/ materials/   Art-Ordner (eigene Packs)
         objects/ …                      alles andere: Assets (Vault)
       Forgotten-Adventures/             fremde Ordnung, Zuordnung über Regeln in pack.json
-  campaigns/<kampagne>/scenes/*.scene.json   Szenendateien, Version 17 (`map`: die `map.json` der Karte)
+  campaigns/<kampagne>/scenes/*.scene.json   Szenendateien, Version 18 (`map`: Verweis auf die Karte, E-107)
 ```
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
 
-## 2. Kartendatei, Version 23
+## 2. Kartendatei, Version 24
+
+**Verweise (E-107):** Die Karte trägt oben ihre feste `id`. Verweise in die Bibliothek stehen als
+`{ "id": "…", "path": "library/…" }` – die Id des Dings, der Pfad als Rückfall und für Menschen lesbar: platzierte
+Assets (`assetPath`), Klänge (`sound`), in Szenen auch die Karte (`map`) und die Ambience (`path`), das Bild einer
+anderen Karte (`resource`, mit deren Id). Eingebaute (`builtin:…`) und Pack-Verweise (`pack:…`) bleiben Text.
 
 Was für die ganze Karte gilt, bleibt oben: Name, Typ, Untertyp, Biom, Tags, Nebel-Art, Umgebungslicht, Übergang,
 Kartenklang, **Größe und Raster** (alle Stockwerke teilen Fläche und Raster, wie die Levels in Dungeondraft). Alles,
@@ -73,7 +78,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 
 - **ground:** `media` ist das Bild oder Video einer Bildkarte (fehlt bei gebauten Karten): im eigenen Kartenordner
   nur mit seinem Namen (`eg.ground.webp`, so darf der Ordner wandern), das Bild einer anderen Karte (mehrere Karten
-  auf einem Bild, E-32) mit seinem Pfad ab dem Wurzelordner (Version 23); `slots` sind die 0–8
+  auf einem Bild, E-32) als Verweis auf jene Karte (Version 24); `slots` sind die 0–8
   Untergrund-Texturen, ihre Gewichte liegen als PNG im Kartenordner als `<stockwerk>.weights.png` (RGBA = Slot 1–4,
   `weights2.png` = Slot 5–8, nur geschrieben, sobald einer davon bemalt ist). Die Kanäle sind unabhängige Gewichte
   0–255 (nicht vormultipliert), 8 Texel je Feld, über die ganze Karte gestreckt (DC-146). Eine Gewichte-Datei, die

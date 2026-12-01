@@ -62,10 +62,10 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106). */
-export const MAP_VERSION = 23;
-/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106). */
-export const SCENE_VERSION = 17;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107). */
+export const MAP_VERSION = 24;
+/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107). */
+export const SCENE_VERSION = 18;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -89,6 +89,8 @@ export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
   schemaVersion: z.literal(MAP_VERSION),
+  /** The map's fixed id (E-107): scenes and maps on its picture find it by it wherever its folder lies. */
+  id: id.optional(),
   name: z.string().min(1),
   /** Map image/video relative to the root folder, or `builtin:<id>`. */
   resource: z.string().min(1),
@@ -303,8 +305,8 @@ export interface MapAside {
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99. */
-export const ASSET_VERSION = 4;
+/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107). */
+export const ASSET_VERSION = 5;
 
 /**
  * Sidecar of a library file other than a map (E-27, DC-040): props, map pieces, textures,
@@ -314,6 +316,8 @@ export const ASSET_VERSION = 4;
 export const AssetSidecarSchema = z.object({
   kind: z.literal('asset'),
   schemaVersion: z.literal(ASSET_VERSION),
+  /** The file's fixed id (E-107): given when something first refers to it; references find it by it. */
+  id: id.optional(),
   name: z.string().min(1),
   assetKind: z.enum(ASSET_KINDS),
   subkind: z.string().min(1).optional(),

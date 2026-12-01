@@ -21,6 +21,7 @@ import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { mkdirInside, SIDECAR_SUFFIX } from './files';
 import { GROUND_FILE, isMapFile, isMapFolderFile, MAP_DATA_MAX_BYTES, MAP_MAIN, MAPS_DIR } from '../src/platform/map-data';
+import { isRef } from '../src/core/refs';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
 export const CAMPAIGN_FILE_NAME = 'campaign.dm.json';
@@ -242,6 +243,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
     const result: ImportResult['library'] = { added: 0, reused: 0, renamed: 0, kept: 0 };
     /** Library paths renamed on import: files exactly, map folders with everything below them. */
     const renames = new Map<string, string>();
+    /** What was renamed and carried an id gets one of its own (E-107): by its old path from the root (a file, a map folder). */
+    const ids = new Map<string, string>();
     const reused = new Set<string>();
     const names = [...plan.library.values()];
     for (const name of names.filter((n) => !n.endsWith(SIDECAR_SUFFIX))) {
@@ -274,6 +277,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
         result.kept++;
         continue;
       }
+      // A renamed file is another thing than the library's of that name: an id of its own.
+      if (renames.has(base)) await renewId(inWork('library', name), `library/${base}`, ids);
       await fs.promises.rename(inWork('library', name), dest);
     }
     // Map folders (E-106): where each goes is decided first – the same map is not copied again, one
@@ -303,10 +308,12 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
         result.renamed++;
       }
     }
+    // Every renamed map's new id first: a map may lie on the picture of one renamed after it.
+    for (const [folder, now] of target) if (now !== null && now !== folder) await renewId(path.join(inWork('maps', folder), MAP_MAIN), `library/${folder}`, ids);
     for (const [folder, now] of target) {
       if (now === null) continue;
       const from = inWork('maps', folder);
-      if (renames.size > 0) await rewriteFile(path.join(from, MAP_MAIN), referenceMap(renames));
+      if (renames.size > 0) await rewriteFile(path.join(from, MAP_MAIN), referenceMap(renames), ids);
       // Its parent made inside the library only, never through a link out of it.
       const parent = await mkdirInside(libraryDir, now.slice(0, now.lastIndexOf('/')));
       await fs.promises.rename(from, path.join(parent, path.basename(now)));
@@ -314,7 +321,7 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
     }
 
     // The campaign, with references to renamed library files and maps rewritten.
-    if (renames.size > 0) await rewriteReferences(path.join(work, 'campaign'), renames);
+    if (renames.size > 0) await rewriteReferences(path.join(work, 'campaign'), renames, ids);
     const manifestName = await readManifestName(path.join(work, 'campaign', CAMPAIGN_FILE_NAME));
     const campaignsDir = path.join(rootDir, 'campaigns');
     await fs.promises.mkdir(campaignsDir, { recursive: true });
@@ -354,9 +361,43 @@ function renamed(v: string, map: Map<string, string>): string {
   return v;
 }
 
-/** A JSON file with every string that is a renamed library path rewritten; not JSON: left alone. */
-async function rewriteFile(file: string, map: Map<string, string>): Promise<void> {
+/** A new id (as `newId` in `src/core/documents.ts` makes them). */
+function freshId(): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  return `l-${[...crypto.randomBytes(8)].map((b) => alphabet[b % alphabet.length]).join('')}`;
+}
+
+/** The JSON file `file` (a map's `map.json`, a sidecar) with a new id if it had one; noted by `oldPath`. */
+async function renewId(file: string, oldPath: string, ids: Map<string, string>): Promise<void> {
+  try {
+    const json = JSON.parse(await fs.promises.readFile(file, 'utf8')) as Record<string, unknown>;
+    if (typeof json.id !== 'string') return;
+    const id = freshId();
+    await fs.promises.writeFile(file, JSON.stringify({ ...json, id }, null, 2));
+    ids.set(oldPath, id);
+  } catch {
+    /* not JSON: no id */
+  }
+}
+
+/** The new id of what lay at `oldPath` (a file, or something in a map folder), if it got one. */
+function renewedId(oldPath: string, ids: Map<string, string>): string | undefined {
+  const exact = ids.get(oldPath);
+  if (exact !== undefined) return exact;
+  for (const [from, id] of ids) if (oldPath.startsWith(`${from}/`)) return id;
+  return undefined;
+}
+
+/**
+ * A JSON file with every string that is a renamed library path rewritten – a reference by id (E-107)
+ * to something renamed also gets its new id; not JSON: left alone.
+ */
+async function rewriteFile(file: string, map: Map<string, string>, ids: Map<string, string> = new Map()): Promise<void> {
   const walk = (v: unknown): unknown => {
+    if (isRef(v)) {
+      const path = renamed(v.path, map);
+      return path === v.path ? v : { id: renewedId(v.path, ids) ?? v.id, path };
+    }
     if (typeof v === 'string') return renamed(v, map);
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
@@ -370,10 +411,10 @@ async function rewriteFile(file: string, map: Map<string, string>): Promise<void
   }
 }
 
-async function rewriteReferences(dir: string, renames: Map<string, string>): Promise<void> {
+async function rewriteReferences(dir: string, renames: Map<string, string>, ids: Map<string, string>): Promise<void> {
   const map = referenceMap(renames);
   for (const rel of await filesUnder(dir)) {
-    if (rel.endsWith('.json')) await rewriteFile(path.join(dir, ...rel.split('/')), map);
+    if (rel.endsWith('.json')) await rewriteFile(path.join(dir, ...rel.split('/')), map, ids);
   }
 }
 

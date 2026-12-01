@@ -163,6 +163,7 @@ function registerIpc(): void {
   handle('campaigns:create', (_w, name: unknown) => rootFolder.createCampaign(str(name, 'name')));
   handle('campaigns:trash', (_w, slug: unknown) => rootFolder.trashCampaign(str(slug, 'slug')));
   handle('library:importAudio', (w, sfx: unknown) => rootFolder.importAudio(w, sfx === true));
+  handle('library:move', (_w, rel: unknown, toDir: unknown) => rootFolder.moveInLibrary(str(rel, 'path'), str(toDir, 'folder')));
   handle('library:createMapFolder', (_w, category: unknown, name: unknown) => rootFolder.createMapFolder(typeof category === 'string' ? category : '', str(name, 'name')));
   handle('library:importMapGround', (w, category: unknown, storey: unknown) => rootFolder.importMapGround(w, typeof category === 'string' ? category : '', str(storey, 'storey')));
   handle('library:importDroppedMapGround', (_w, folder: unknown, storey: unknown, name: unknown, data: unknown) => rootFolder.importDroppedMapGround(str(folder, 'folder'), str(storey, 'storey'), str(name, 'name'), bytes(data)));

@@ -10,6 +10,7 @@ import { absolutePath, assetUrl, importAudio as importAudioFile, isDesktop, list
 import { ASSET_VERSION, AssetSidecarSchema, type AssetSidecar } from '../core/sidecar';
 import { assetDefaults, parseAssetSidecar } from '../core/assets';
 import { emit, log, markDirty, state } from './store';
+import { noteListing, pathsText, withRefs } from './libraryIndex';
 import { AUDIO_FILE } from '../core/sound';
 
 export interface AmbienceEntry {
@@ -49,11 +50,13 @@ export async function refreshAudioFiles(): Promise<void> {
   if (!isDesktop() || !state.campaign) return;
   const ambience: string[] = [];
   const sfx: string[] = [];
-  for (const e of await listLibrary()) {
+  const listed = await listLibrary();
+  await noteListing(listed);
+  for (const e of listed) {
     if (!e.name.startsWith('audio/') || !AUDIO_FILE.test(e.name)) continue;
     const f = `library/${e.name}`;
     // Sound assets (E-27).
-    const r = e.sidecar === null ? null : parseAssetSidecar(e.sidecar);
+    const r = e.sidecar === null ? null : parseAssetSidecar(pathsText(e.sidecar));
     const isSfx = e.name.startsWith('audio/sfx/') || (r?.ok === true && r.value.subkind === 'sfx');
     (isSfx ? sfx : ambience).push(f);
   }
@@ -61,6 +64,29 @@ export async function refreshAudioFiles(): Promise<void> {
   const known = new Set(sb.ambience.map((a) => a.id));
   for (const f of ambience) if (!known.has(f)) sb.ambience.push({ id: f, volume: 0.5, playing: false });
   sb.sfxFiles = sfx;
+  emit();
+}
+
+/**
+ * A sound file of the library moved or was assigned anew (E-107): the soundboard's track follows it –
+ * playing, it plays on from there – so the scene keeps referring to it.
+ */
+export async function renameAmbience(from: string, to: string): Promise<void> {
+  const sb = state.soundboard;
+  const olds = sb.ambience.filter((x) => x.id === from);
+  if (olds.length) {
+    const playing = olds.find((x) => x.playing);
+    const volume = (playing ?? olds[0]!).volume;
+    const there = sb.ambience.find((x) => x.id === to);
+    // One track for it, where the first stood; playing if one of them played.
+    sb.ambience = sb.ambience.flatMap((x) => (x.id !== from ? [x] : x === olds[0] && !there ? [{ id: to, volume, playing: !!playing }] : []));
+    if (there && playing) there.playing = true;
+    if (playing) {
+      stopAmbience(from);
+      playAmbience(to, volume, await soundUrl(to));
+    }
+  }
+  sb.sfxFiles = sb.sfxFiles.map((f) => (f === from ? to : f));
   emit();
 }
 
@@ -128,14 +154,14 @@ export async function importAudio(sfx: boolean): Promise<void> {
   } catch {
     /* none yet */
   }
-  const r = text === null ? null : parseAssetSidecar(text);
+  const r = text === null ? null : parseAssetSidecar(pathsText(text));
   const existing = r?.ok ? { asset: r.value, raw: r.raw } : null;
   // A sidecar that cannot be read (broken, or from a newer app version) is never written over.
   const writable = text === null || existing !== null;
   if (writable && (!existing || existing.asset.subkind !== subkind)) {
     const asset: AssetSidecar = existing?.asset ?? AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: ASSET_VERSION, ...assetDefaults(f.relPath) });
     // Unknown fields of the file survive (file rules).
-    await writeText(`${f.relPath}.dm.json`, JSON.stringify({ ...(existing?.raw ?? {}), ...asset, assetKind: 'sound', subkind }, null, 2));
+    await writeText(`${f.relPath}.dm.json`, JSON.stringify(withRefs({ ...(existing?.raw ?? {}), ...asset, assetKind: 'sound', subkind }), null, 2));
   }
   log('log.audioImported', { file: f.relPath });
   await refreshAudioFiles();

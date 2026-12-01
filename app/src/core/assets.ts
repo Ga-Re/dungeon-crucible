@@ -86,6 +86,8 @@ export interface CatalogFilter {
   tag?: string;
   collection?: string;
   favorites?: boolean;
+  /** A folder of the library (`assets/objects`, E-106): the files in it and below it. */
+  folder?: string;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -112,10 +114,30 @@ export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, la
     if (f.tag && !a.tags.some((t) => same(t, f.tag!))) return false;
     if (f.collection && !a.collections.some((c) => same(c, f.collection!))) return false;
     if (f.favorites && !a.favorite) return false;
+    if (f.folder && !relPath.startsWith(`library/${f.folder}/`)) return false;
     if (!q) return true;
     const sub = a.subkind ? [a.subkind, labels.subkind(a.subkind)] : [];
     return [a.name, labels.kind(a.assetKind), ...sub, ...a.tags, ...a.environments, ...a.environments.map(labels.env), ...a.collections, baseName(relPath)].some((v) => v.toLowerCase().includes(q));
   });
+}
+
+/** The folders of library files `paths` (relative to the library, with every folder above them), sorted. */
+export function foldersOf(paths: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const p of paths) {
+    const parts = p.replace(/^library\//, '').split('/').slice(0, -1);
+    for (let i = 1; i <= parts.length; i++) out.add(parts.slice(0, i).join('/'));
+  }
+  return [...out].sort((a, b) => a.localeCompare(b));
+}
+
+/** A folder as typed, as folder names (E-106): each part in lower case, plain letters, digits and dashes. */
+export function folderPath(typed: string): string {
+  return typed
+    .split('/')
+    .map((p) => p.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60))
+    .filter(Boolean)
+    .join('/');
 }
 
 /** A suggestion while typing a search (E-31, DC-114): what it filters for and how it is shown. */

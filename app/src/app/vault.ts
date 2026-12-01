@@ -10,10 +10,12 @@ import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefault
 import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, sharedOf, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown } from '../core/documents';
 import { ASSET_VERSION, AssetObjectSchema, AssetSidecarSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from '../core/sidecar';
-import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
+import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
-import { emit, log, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
+import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 import { isContentFile } from '../platform/library-layout';
+import { renameAmbience } from './soundboard';
+import { ensureIds, idOf, libraryPathsIn, noteListing, pathsText, withRefs } from './libraryIndex';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -84,7 +86,10 @@ export async function refreshVault(): Promise<void> {
   let unread = false;
   // Sidecars of an earlier development version (E-103) are not read: counted, said once.
   let older = 0;
-  for (const e of await listLibrary()) {
+  const listed = await listLibrary();
+  // The index of ids follows every listing (E-107).
+  await noteListing(listed);
+  for (const e of listed) {
     const relPath = `library/${e.name}`;
     if (!isContentFile(relPath)) continue;
     // Prefab files (E-96) stay in the library untouched until prefabs come again (E-99).
@@ -102,7 +107,8 @@ export async function refreshVault(): Promise<void> {
       items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: null, asset: defaultsFor(relPath) });
       continue;
     }
-    const r = parseAssetSidecar(e.sidecar);
+    // Its sound referred to by id: read as its path now (E-107).
+    const r = parseAssetSidecar(pathsText(e.sidecar));
     // Unreadable sidecars and ones from a newer or an earlier version are left alone.
     if (r.ok) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: r.raw, asset: r.value });
     else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
@@ -257,6 +263,43 @@ async function saveObject(o: VaultObject, doc: AssetObject): Promise<boolean> {
   return true;
 }
 
+/**
+ * Moves assets, sounds or handouts (with their sidecars) into folder `folder` of their type (E-107,
+ * DC-170 c), under free names: the open maps and scenes, objects naming them as variants and the
+ * selection follow. Not an asset open in its editor tab: said in the log. The paths now, in order.
+ */
+export async function moveVaultItems(paths: readonly string[], folder: string): Promise<string[]> {
+  if (!isDesktop()) return [];
+  const out: string[] = [];
+  for (const from of paths) {
+    if (state.tabs.some((t) => t.id === assetTabId(from))) {
+      log('log.moveOpenAsset', { file: from.replace(/^library\//, '') });
+      continue;
+    }
+    let to: string;
+    try {
+      to = await moveInLibrary(from, folder);
+    } catch (e) {
+      log('log.moveFailed', { file: from.replace(/^library\//, ''), error: String(e) });
+      continue;
+    }
+    out.push(to);
+    if (to === from) continue;
+    renameInOpenDocs(from, to);
+    await renameAmbience(from, to);
+    // Objects name their variants by path (E-31; by id once they are assets of their own, DC-172).
+    const file = (p: string) => p.replace(/^library\//, '');
+    for (const o of state.vault.objects.filter((x) => x.doc.main === file(from) || x.doc.variants.some((v) => v.file === file(from)))) {
+      await saveObject(o, { ...o.doc, main: o.doc.main === file(from) ? file(to) : o.doc.main, variants: o.doc.variants.map((v) => (v.file === file(from) ? { ...v, file: file(to) } : v)) });
+    }
+  }
+  if (out.length) log('log.assetsMoved', { n: out.length, folder: folder.replace(/^library\//, '') });
+  await refreshVault();
+  state.vault.selected = out;
+  emit();
+  return out;
+}
+
 /** The asset's group is cleared in its sidecar (so it does not form an object again by itself). */
 async function clearGroup(relPath: string): Promise<void> {
   await updateAssets([relPath], (a) => {
@@ -400,9 +443,13 @@ export function setThumbSize(px: number): void {
 
 /** Writes an asset's sidecar (unknown fields of what was read survive) and returns the item as now saved. */
 async function writeAsset(item: VaultItem, next: AssetSidecar): Promise<VaultItem> {
-  const doc = AssetSidecarSchema.parse(next);
+  // Its id kept (E-107), also one given since the Vault read it.
+  const id = next.id ?? idOf(item.relPath);
+  const doc = AssetSidecarSchema.parse(id ? { ...next, id } : next);
   const merged = keepUnknown(AssetSidecarSchema, item.raw ?? {}, doc) as Record<string, unknown>;
-  await writeText(`${item.relPath}.dm.json`, JSON.stringify(merged, null, 2));
+  // Its sound by id (E-107): one referred to the first time gets its id now.
+  await ensureIds(libraryPathsIn(merged), item.relPath);
+  await writeText(`${item.relPath}.dm.json`, JSON.stringify(withRefs(merged), null, 2));
   return { ...item, asset: doc, raw: merged };
 }
 

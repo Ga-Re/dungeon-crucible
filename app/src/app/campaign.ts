@@ -13,6 +13,8 @@
  */
 import { fileHash } from '../core/rescue';
 import { mapDataDirOf, mediaFromFile, mediaInFile } from '../platform/map-data';
+import { ensureIds, ensureIndex, isPresent, libraryPathsIn, mapIdFor, pathsText, rescanIndex, withRefs } from './libraryIndex';
+import { askMissingMap, checkMissing, closeMissing } from './missing';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { builtinMapFile, manifestFromState, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
 import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
@@ -54,8 +56,11 @@ export function creaturePath(c: Pick<Creature, 'name'>): string {
   return `library/${slugId(c.name, 'creature')}${CREATURE_SUFFIX}`;
 }
 
-/** The URL the renderer loads a map picture from. */
-/** The picture's URL; a map built without a picture (E-102, DC-163) has none. */
+/** The URL the renderer loads a map picture from; a map built without a picture (E-102, DC-163) has none. */
+export async function pictureUrlOf(resource: string): Promise<string | null> {
+  return urlForResource(resource);
+}
+
 async function urlForResource(resource: string): Promise<string | null> {
   if (!resource) return null;
   if (resource.startsWith(BUILTIN_PREFIX)) return resource;
@@ -81,12 +86,19 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   } catch {
     return null;
   }
-  // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102).
+  // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102), their
+  // references into the library as paths, found by their things' ids (E-107).
   const s = schema as z.ZodType;
+  // The file as it is on disk: what a rescue copy is compared with (DC-003).
+  const onDisk = text;
+  if (s === MapSidecarSchema || s === SceneOverrideSchema) {
+    await ensureIndex();
+    text = pathsText(text);
+  }
   const r = (s === MapSidecarSchema ? readMapFile(text, (stored) => mediaFromFile(stored, rel)) : s === SceneOverrideSchema ? readSceneFile(text) : readDocument(kind, schema, text)) as ReadResult<T>;
   if (r.ok) {
     originals.set(rel, r.raw);
-    bases.set(rel, fileHash(text));
+    bases.set(rel, fileHash(onDisk));
     readOnly.delete(rel);
     return r.value;
   }
@@ -113,8 +125,17 @@ export const MAP_FILE_WARN_BYTES = 8 * 1024 * 1024;
 export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): Promise<void> {
   if (readOnly.has(rel)) return;
   const before = originals.get(rel);
-  const out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar, (resource) => mediaInFile(resource, rel))) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
+  // A map has its fixed id (E-107): the one it had, else a new one.
+  if (schema === MapSidecarSchema) (value as MapSidecar).id = mapIdFor(rel, (value as MapSidecar).id);
+  let out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar, (resource) => mediaInFile(resource, rel))) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
+  // Unchanged (compared as read: references as paths): not written.
   if (before !== undefined && JSON.stringify(before) === JSON.stringify(out)) return;
+  const asRead = JSON.stringify(out);
+  if (schema === MapSidecarSchema || schema === SceneOverrideSchema) {
+    // Its references by id: things referred to the first time get theirs now.
+    await ensureIds(libraryPathsIn(out), rel);
+    out = withRefs(out) as typeof out;
+  }
   const text = JSON.stringify(out, null, 2);
   // A file of an earlier development version is replaced only after it went to the trash (E-103).
   if (older.has(rel)) {
@@ -131,8 +152,8 @@ export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): 
   await savedOk(rel);
   if (schema === MapSidecarSchema && text.length > MAP_FILE_WARN_BYTES) log('log.mapFileLarge', { file: rel, mb: Math.round(text.length / (1024 * 1024)) });
   bases.set(rel, fileHash(text));
-  // A copy: `out` can share objects with `value`, which the app changes in place later.
-  originals.set(rel, JSON.parse(text));
+  // A copy, as read back (references as paths): `out` can share objects with `value`, which the app changes in place later.
+  originals.set(rel, JSON.parse(asRead));
 }
 
 /* ---------------------------------------------------------------- root folder */
@@ -213,6 +234,8 @@ const ERROR_KEYS: Record<CampaignError, MessageKey> = {
 /** Opens campaign `slug` of the root folder. */
 export async function openCampaign(slug: string): Promise<void> {
   if (state.campaign) await closeCampaign({ toStart: false });
+  // What moved in the library meanwhile is found by its id (E-107).
+  await rescanIndex();
   const ok = await loadCampaign({ slug, name: slug });
   // Documents whose save failed last time are offered now (DC-003).
   if (ok) await offerRescue(slug);
@@ -286,6 +309,7 @@ async function campaignLibraryFiles(): Promise<string[]> {
 export async function newCampaign(name: string, withSample: boolean): Promise<void> {
   const clean = name.trim() || 'Campaign';
   if (state.campaign) await closeCampaign({ toStart: false });
+  await rescanIndex();
   const slug = await createCampaignFolder(clean);
   state.campaign = { slug, name: clean };
   if (withSample) {
@@ -524,6 +548,17 @@ async function showDocs(map: MapSidecar, ov: SceneOverride, resource: string, op
   const scene = sceneFromDocuments(map, ov, url, table, layerFor(state.ws));
   scene.table = { ...state.scene.table, ...table, centerX: scene.table.centerX, centerY: scene.table.centerY, blackout: state.scene.table.blackout };
   replaceScene(scene, { resource, fileName: resource, scenePath: opts.scenePath, sceneName: ov.name, round: ov.combat.round, turn: ov.combat.turn, docs: { map, scene: ov } });
+  // What it refers to and the library lacks is asked about (E-107).
+  void checkMissing();
+}
+
+/** A scene whose map was missing, given map `mapFile` instead (E-107): saved, then shown. */
+export async function reassignSceneMap(scenePath: string, mapFile: string): Promise<void> {
+  const ov = await readDoc(campaignPath(scenePath), 'scene', SceneOverrideSchema);
+  if (!ov) return;
+  await writeDoc(campaignPath(scenePath), SceneOverrideSchema, { ...ov, map: mapFile });
+  closeMissing();
+  await switchScene(scenePath);
 }
 
 /**
@@ -565,8 +600,12 @@ function tvSettings(): Partial<Scene['table']> {
 export async function loadScene(scenePath: string, table: Partial<Scene['table']> = tvSettings()): Promise<void> {
   const ov = await readDoc(campaignPath(scenePath), 'scene', SceneOverrideSchema);
   if (!ov) return;
-  const read = await readDoc(ov.map, 'map', MapSidecarSchema);
-  if (!read) return;
+  const read = await readDoc(ov.map, 'map', MapSidecarSchema, { quiet: !isPresent(ov.map) });
+  if (!read) {
+    // Its map in the library neither by its id nor its path (E-107): asked about.
+    if (!isPresent(ov.map)) askMissingMap(scenePath, ov.map);
+    return;
+  }
   // A map open in another tab may have changes newer than its file.
   const map = latestMap(ov.map) ?? read;
   // Older scenes start where they are when first opened (E-3); saved with the next save.
@@ -864,6 +903,7 @@ export async function openMapTab(mapFile: string): Promise<void> {
   scene.table = { ...state.scene.table, centerX: scene.table.centerX, centerY: scene.table.centerY };
   replaceScene(scene, { resource: map.resource, fileName: map.resource, scenePath: null, sceneName: map.name, docs: { map, scene: null }, mapTab: true, mapFile });
   keepTabs();
+  void checkMissing();
 }
 
 /** "New scene on this map" (E-30): a new scene on library map `mapFile`, with its walls, areas and lights. */

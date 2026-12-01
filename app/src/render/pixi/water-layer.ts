@@ -207,10 +207,10 @@ void main(void) {
   vec2 du = vec2(0.3 * uCell / uMaskFrame.z, 0.0);
   vec2 dv = vec2(0.0, 0.3 * uCell / uMaskFrame.w);
   vec2 gradInland = vec2(inlandAt(vMaskUv + du) - inlandAt(vMaskUv - du), inlandAt(vMaskUv + dv) - inlandAt(vMaskUv - dv)) / 0.6;
-  float shore = 1.0 - smoothstep(0.55, 0.95, inland);
+  float shore = 1.0 - smoothstep(0.55, 0.9, inland);
   float phase = inland * 55.0 + t * 1.3 + noise(p * 0.6 + t * 0.04) * 2.6;
-  // Along the shore the fronts swell and fade, so they do not run round it like lines.
-  float amp = smoothstep(0.2, 0.75, noise(p * 0.4 + vec2(t * 0.03, -t * 0.02)));
+  // The fronts come in short pieces that rise and fade along the shore, never in one line round it.
+  float amp = smoothstep(0.45, 0.75, noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 1.1 + vec2(t * 0.09, -t * 0.07)));
   float swell = 0.5 + 0.5 * sin(phase) * amp;
   vec2 swellSlope = 0.5 * cos(phase) * amp * 55.0 * gradInland * 0.3;
   // Out on the water: the slope of the noise, by small steps.
@@ -226,9 +226,9 @@ void main(void) {
   // Broken up finely; turned, so the noise's grid does not show as squares.
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
   float bits = smoothstep(0.5, 0.8, 0.6 * noise(q * 11.0 + vec2(t * 0.6, -t * 0.4)) + 0.4 * noise(mat2(0.6, 0.8, -0.8, 0.6) * p * 23.0 - t * 0.5));
-  float openFoam = smoothstep(1.08, 1.22, h0) * smoothstep(0.35, 0.7, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
-  float shoreFoam = smoothstep(0.86, 0.97, swell) * smoothstep(0.25, 0.6, noise(p * 1.1 + t * 0.08));
-  float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.85;
+  float openFoam = smoothstep(1.14, 1.26, h0) * smoothstep(0.45, 0.75, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
+  float shoreFoam = smoothstep(0.9, 0.98, swell) * smoothstep(0.4, 0.7, noise(p * 1.1 + t * 0.08));
+  float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.6;
   vec3 rgb = colour.rgb + light * colour.a;
   rgb = mix(rgb, vec3(colour.a), foam);
   finalColor = vec4(rgb, colour.a);
@@ -331,8 +331,8 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
       sprite.position.set(frame.x, frame.y);
       sprite.renderable = false;
       maskParent.addChild(sprite);
-      // How far inland: blurred over about two cells.
-      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.5));
+      // How far inland: blurred over about a cell (DM 2026-12-01: a narrow zone where waves roll in).
+      filter = new RefractionFilter(sprite, paint(() => 1, cellPx));
       const u = filter.uniforms.uniforms as { uMaskFrame: Float32Array; uCell: number };
       u.uMaskFrame.set([frame.x, frame.y, frame.width, frame.height]);
       u.uCell = cellPx;

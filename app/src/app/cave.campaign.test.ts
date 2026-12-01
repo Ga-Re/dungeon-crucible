@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DcApi } from '../platform/desktop-api';
+import { DEFAULT_GRID } from '../core/grid';
+import { decodePng } from '../core/png';
+import { dugAt } from '../core/cave';
+import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
+import { recomputeVision, setTool, shownTerrainKey, sightWalls, state, undo } from './store';
+import { caveWallsFor } from './caveWallsSource';
+import { applyCaveBiome, beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, removeCave, setCaveLook, shownCave, shownCaveLook, shownCaveRings } from './cave';
+import { loadShownCave } from './caveFiles';
+import { caveEntry, clearCaves } from './caveState';
+import { inflate } from './terrainFiles';
+
+/** The cave tool (DC-155, E-108): its look in the storey, its mask as PNG beside the map file, undo per stroke. */
+let files: Map<string, string>;
+let data: Map<string, Uint8Array>;
+const MAP = 'library/maps/hoehle/map.json';
+const CAVE = 'library/maps/hoehle/eg.cave.png';
+
+beforeEach(() => {
+  clearCaves();
+  files = new Map([[MAP, JSON.stringify({ kind: 'map', schemaVersion: 26, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }] })]]);
+  data = new Map();
+  const api: Partial<DcApi> = {
+    readText: async (rel: string) => {
+      const t = files.get(rel);
+      if (t === undefined) throw new Error('missing');
+      return t;
+    },
+    writeText: async (rel: string, content: string) => void files.set(rel, content),
+    listFiles: async (dir: string) => [...files.keys(), ...data.keys()].filter((k) => k.startsWith(`${dir}/`)),
+    createCampaign: async (name: string) => name.toLowerCase(),
+    absolutePath: async (rel: string) => `/root/${rel}`,
+    writeMapData: async (map: string, name: string, bytes: Uint8Array) => void data.set(`${map.slice(0, -'/map.json'.length)}/${name}`, bytes),
+  };
+  window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
+  vi.stubGlobal('fetch', async (url: string) => {
+    const rel = decodeURIComponent(url.slice('dc-asset://file/'.length)).slice('/root/'.length);
+    const bytes = data.get(rel);
+    return bytes ? { ok: true, arrayBuffer: async () => bytes.slice().buffer } : { ok: false, status: 403 };
+  });
+  state.root = { root: '/root', suggested: '/root' };
+});
+afterEach(async () => {
+  await closeCampaign();
+  delete window.dc;
+  vi.unstubAllGlobals();
+});
+
+async function openMap() {
+  await newCampaign('C', false);
+  await openMapTab(MAP);
+  await loadShownCave();
+  setTool('cave');
+}
+
+const mask = () => caveEntry(shownTerrainKey())!.mask;
+/** The mask texel under map px (x, y): 70 px a cell, 8 texels a cell. */
+const dugAtPx = (x: number, y: number) => dugAt(mask(), Math.floor((x * 8) / 70), Math.floor((y * 8) / 70));
+
+describe('digging a cave', () => {
+  it('a stroke digs where it goes and gives the storey its cave; undone, both are gone', async () => {
+    await openMap();
+    expect(shownCave()).toBeUndefined();
+    expect(shownCaveLook()).toBeNull();
+    state.caveOptions = { shape: 'brush', size: 2 };
+    const s = beginCaveStroke(false)!;
+    expect(digCave(s, { x: 100, y: 350 }, { x: 600, y: 350 })).toBe(true);
+    endCaveStroke(s);
+    expect(dugAtPx(350, 350)).toBe(255);
+    expect(dugAtPx(350, 100)).toBe(0);
+    expect(shownCave()).toMatchObject({ rock: 'all', rockColor: '#2b2723' });
+    expect(shownCaveLook()).toMatchObject({ rockAll: true, width: 700 });
+    undo();
+    expect(dugAtPx(350, 350)).toBe(0);
+    expect(shownCave()).toBeUndefined();
+  });
+
+  it('Alt fills back; a shape digs at once; the look changes in one step per field', async () => {
+    await openMap();
+    digCaveShape({ outer: [[70, 70], [280, 70], [280, 280], [70, 280]], holes: [] }, false);
+    expect(dugAtPx(175, 175)).toBe(255);
+    state.caveOptions = { shape: 'brush', size: 1 };
+    const s = beginCaveStroke(true)!;
+    digCave(s, { x: 175, y: 175 }, { x: 175, y: 175 });
+    endCaveStroke(s);
+    expect(dugAtPx(175, 175)).toBe(0);
+    expect(dugAtPx(100, 100)).toBe(255);
+    setCaveLook({ rock: 'band', bandCells: 2 });
+    setCaveLook({ rockColor: '#101010' });
+    setCaveLook({ rockColor: '#202020' });
+    expect(shownCave()).toMatchObject({ rock: 'band', bandCells: 2, rockColor: '#202020' });
+    // The band is worked out for the look: rock right outside the dug square, none far off.
+    const look = shownCaveLook()!;
+    expect(look.rockAll).toBe(false);
+    const g = (x: number, y: number) => look.mask.data[(y * look.mask.width + x) * 4 + 1]!;
+    expect(g(34, 20)).toBe(255);
+    expect(g(70, 70)).toBe(0);
+    undo();
+    expect(shownCave()!.rockColor).toBe('#2b2723');
+  });
+
+  it('saved: the look in the storey, the mask as a grey PNG beside it; read again as it was; removed, nothing dug', async () => {
+    await openMap();
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    await saveCampaign(true);
+    const file = JSON.parse(files.get(MAP)!);
+    expect(file.schemaVersion).toBe(26);
+    expect(file.storeys[0].cave).toMatchObject({ rock: 'all' });
+    const png = await decodePng(data.get(CAVE)!, inflate);
+    expect([png.width, png.height]).toEqual([80, 80]);
+    expect(png.data[(40 * 80 + 40) * 4]).toBe(255);
+    await closeCampaign();
+    clearCaves();
+    await openMap();
+    expect(dugAtPx(350, 350)).toBe(255);
+    removeCave();
+    expect(shownCave()).toBeUndefined();
+    expect(dugAtPx(350, 350)).toBe(0);
+  });
+
+  it('a biome sets the rock and the floor; the edge is a ring round what is dug, its strip drawn once a texture is chosen', async () => {
+    await openMap();
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    applyCaveBiome('winter');
+    expect(shownCave()).toMatchObject({ rockColor: '#a9b0b8', rockTexture: 'pack:Grundset/textures/patterns/cliff-faces/cliff-face-scree.webp', floorTexture: 'pack:Grundset/textures/terrain/winter/winter-snow.webp' });
+    const rings = shownCaveRings();
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.closed).toBe(true);
+    for (const p of rings[0]!.points) expect(p.x > 120 && p.x < 580 && p.y > 120 && p.y < 580).toBe(true);
+    expect(caveEdgeShapes()).toEqual([]);
+    setCaveLook({ edgeTexture: 'pack:Grundset/textures/paths/trails/track.webp', edgeWidth: 20 });
+    const shapes = caveEdgeShapes();
+    expect(shapes).toHaveLength(1);
+    // Asked again with nothing changed: the same shapes (the map view compares them).
+    expect(caveEdgeShapes()).toBe(shapes);
+  });
+
+  it('its edge blocks sight as walls do; undone or removed, no more', async () => {
+    await openMap();
+    expect(state.scene.caveWalls ?? []).toEqual([]);
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    const walls = state.scene.caveWalls ?? [];
+    expect(walls.length).toBeGreaterThanOrEqual(4);
+    expect(sightWalls(state.scene).filter((w) => w.id.startsWith('cave~'))).toHaveLength(walls.length);
+    // A wall along the top of the dug square.
+    expect(walls.some((w) => Math.abs(w.y1 - 140) < 6 && Math.abs(w.y2 - 140) < 6 && Math.abs(w.x2 - w.x1) > 200)).toBe(true);
+    undo();
+    expect(state.scene.caveWalls ?? []).toEqual([]);
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    removeCave();
+    expect(sightWalls(state.scene).some((w) => w.id.startsWith('cave~'))).toBe(false);
+  });
+
+  it('while its mask is not read, sight fails closed: nothing seen, nothing remembered', async () => {
+    const file = JSON.parse(files.get(MAP)!);
+    file.storeys[0].cave = { rock: 'all' };
+    files.set(MAP, JSON.stringify(file));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    clearCaves();
+    const remembered = JSON.stringify(state.scene.fog.remembered);
+    expect(caveWallsFor(MAP, state.scene)).toBeNull();
+    recomputeVision();
+    expect(state.visible).toEqual([]);
+    expect(JSON.stringify(state.scene.fog.remembered)).toBe(remembered);
+    // Once read, its walls are there.
+    await loadShownCave();
+    expect(caveWallsFor(MAP, state.scene)).toEqual([]);
+  });
+});

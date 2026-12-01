@@ -41,6 +41,12 @@ describe('filling the brush (area mode)', () => {
     expect(areaSpots({ x: 500, y: 500 }, 140, 2, cell, first, lcg(7)).length).toBeGreaterThan(0);
   });
 
+  it('keeps big objects apart by their size, whatever the density (DC-151)', () => {
+    const spots = areaSpots({ x: 500, y: 500 }, 280, 3, cell, [], lcg(5), 2 * cell);
+    for (const a of spots) for (const b of spots) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(2 * cell);
+    expect(spots.length).toBeLessThan(Math.round((3 * Math.PI * 280 * 280) / (cell * cell)));
+  });
+
   it('what lies in a circle (the eraser)', () => {
     const pts = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 50, y: 0 }, { id: 'c', x: 200, y: 0 }];
     expect(inCircle(pts, { x: 10, y: 0 }, 60).map((p) => p.id)).toEqual(['a', 'b']);

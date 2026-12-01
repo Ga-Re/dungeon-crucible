@@ -70,8 +70,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172). */
-export const MAP_VERSION = 25;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108). */
+export const MAP_VERSION = 26;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172). */
 export const SCENE_VERSION = 19;
 
@@ -285,6 +285,26 @@ export const groundSchema = z.object({
   blend: z.enum(['organic', 'smooth']).default('organic'),
 });
 
+/**
+ * A storey's cave (version 26, DC-155, E-108): the dug area is a painted mask beside the map file
+ * (`<storey>.cave.png`); here how it looks. `rock`: the whole storey is rock (`all`) or a band of
+ * `bandCells` round the cave; textures are references (a pack's or the DM's own); `edgeWidth` in px;
+ * `roughness`, `shadow` (into the cave) and `rim` (rock darker at the edge) 0–1.
+ */
+export const caveSchema = z.object({
+  rock: z.enum(['all', 'band']).default('all'),
+  bandCells: z.number().min(0.5).max(20).default(3),
+  rockColor: color.default('#2b2723'),
+  rockTexture: z.string().min(1).optional(),
+  floorTexture: z.string().min(1).optional(),
+  edgeTexture: z.string().min(1).optional(),
+  edgeWidth: z.number().min(0).default(0),
+  roughness: z.number().min(0).max(1).default(0.3),
+  shadow: z.number().min(0).max(1).default(0.5),
+  rim: z.number().min(0).max(1).default(0.5),
+});
+export type Cave = z.infer<typeof caveSchema>;
+
 export const storeySchema = z.object({
   id,
   name: z.string().min(1),
@@ -301,6 +321,7 @@ export const storeySchema = z.object({
   sounds: MapSidecarSchema.shape.sounds,
   assets: MapSidecarSchema.shape.assets,
   startFog: levelFogSchema.optional(),
+  cave: caveSchema.optional(),
 });
 export type Storey = z.infer<typeof storeySchema>;
 

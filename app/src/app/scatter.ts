@@ -43,6 +43,18 @@ function stepPx(): number {
   return largest * o.scale[1] * cell;
 }
 
+/**
+ * How far apart objects stay in an area (DC-151): the spacing set, else their size – the largest
+ * chosen at its middle size, a little less so neighbours may touch, as Dungeondraft's scatter.
+ */
+function areaApart(): number {
+  const o = state.scatterOptions;
+  const cell = state.scene.map.grid.cellWidth;
+  if (o.spacingCells > 0) return o.spacingCells * cell;
+  const largest = Math.max(1, ...state.scatterPaths.map((p) => Math.max(state.assetInfo[p]?.sizeCells?.w ?? 1, state.assetInfo[p]?.sizeCells?.h ?? 1)));
+  return largest * ((o.scale[0] + o.scale[1]) / 2) * cell * 0.8;
+}
+
 /** The chosen assets placed here, as one step with the rest of the stroke. */
 function begin(): void {
   if (!stroke || stroke.begun) return;
@@ -75,7 +87,7 @@ function at(p: Point): void {
     return;
   }
   const there = editableAssets().filter((a) => chosen.has(a.assetPath));
-  for (const q of areaSpots(p, brushRadius(), state.scatterOptions.density, state.scene.map.grid.cellWidth, there, Math.random)) placeOne(q);
+  for (const q of areaSpots(p, brushRadius(), state.scatterOptions.density, state.scene.map.grid.cellWidth, there, Math.random, areaApart())) placeOne(q);
 }
 
 /** A press with the scatter tool (Alt: erasing); false if there is nothing chosen to scatter. */

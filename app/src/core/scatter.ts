@@ -42,15 +42,16 @@ const TRIES = 30;
 
 /**
  * Where new objects go in a brush at `center` of radius `radius` (map px) to reach `density` per cell:
- * what already stands there counts; every spot keeps apart from the others (about 0.7 of the spacing
- * the density gives), so painting over a place again adds nothing.
+ * what already stands there counts; every spot keeps apart from the others – about 0.7 of the spacing
+ * the density gives, at least `minApart` px (the objects' size, DC-151: big trees do not pile up) – so
+ * painting over a place again adds nothing.
  */
-export function areaSpots(center: Point, radius: number, density: number, cellPx: number, existing: readonly Point[], random: () => number): Point[] {
+export function areaSpots(center: Point, radius: number, density: number, cellPx: number, existing: readonly Point[], random: () => number, minApart = 0): Point[] {
   if (density <= 0 || radius <= 0) return [];
   const target = Math.round((density * Math.PI * radius * radius) / (cellPx * cellPx));
   const near = existing.filter((p) => Math.hypot(p.x - center.x, p.y - center.y) <= radius + cellPx);
   const inside = near.filter((p) => Math.hypot(p.x - center.x, p.y - center.y) <= radius).length;
-  const apart = (0.7 * cellPx) / Math.sqrt(density);
+  const apart = Math.max((0.7 * cellPx) / Math.sqrt(density), minApart);
   const out: Point[] = [];
   const taken = [...near];
   for (let n = inside; n < target; n++) {

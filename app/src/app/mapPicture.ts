@@ -27,6 +27,7 @@ import { terrainEntry } from './terrainState';
 import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
 import { crustShapes, shownWaters, waterShapes } from './waters';
+import { caveContentKey, caveForPicture, edgeStrips, shownCave, type CavePicture } from './cave';
 
 /** Paints a picture: its WebP bytes. Set by the map view, which has the GPU; none set: no picture is made. */
 export type PicturePainter = (input: PictureInput) => Promise<Uint8Array>;
@@ -118,6 +119,8 @@ function contentKey(): string {
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
     shownOpenings().filter((o) => o.wall !== undefined && o.kind !== 'secret-door').map((o) => [o.id, o.wall, o.at, o.width]),
+    // The cave (DC-155).
+    caveContentKey(),
   ]);
 }
 
@@ -126,7 +129,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -177,6 +180,7 @@ interface Job {
   readonly lines: readonly WallLine[];
   readonly openings: readonly Opening[];
   readonly cell: number;
+  readonly cave: CavePicture | null;
 }
 
 /** Paints the picture of the storey shown of `mapFile` if what it shows changed (after the map is saved). */
@@ -193,6 +197,8 @@ function jobNow(mapFile: string): Job | null {
   if (!painter || mapFile !== state.mapFile || !mapFile.endsWith('.json') || !look) return null;
   // The TV's map with changes waiting for the DM (E-30): painted when they go to the TV.
   if (tvMapWaits(mapFile)) return null;
+  // A cave whose mask is not read (or cannot be): not painted without it (its rock would show the ground).
+  if (shownCave() && !caveForPicture()) return null;
   const content = contentKey();
   if (painted.get(key) === content || queued.get(key) === content || (!painted.has(key) && !hasBuilt())) return null;
   queued.set(key, content);
@@ -209,6 +215,7 @@ function jobNow(mapFile: string): Job | null {
     lines: shownWallLines(),
     openings: shownOpenings(),
     cell: m.grid.cellWidth,
+    cave: caveForPicture(),
   };
 }
 
@@ -220,6 +227,8 @@ async function paint(job: Job): Promise<void> {
       ...job.paths.flatMap((p) => (p.texture ? [p.texture] : [])),
       ...job.waters.flatMap((w) => (w.crust ? [w.crust] : [])),
       ...job.lines.flatMap((w) => (w.style ? [w.style] : [])),
+      ...(job.cave?.floorTexture ? [job.cave.floorTexture] : []),
+      ...(job.cave?.edgeTexture ? [job.cave.edgeTexture] : []),
     ];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const loaded = await Promise.race([
@@ -233,10 +242,15 @@ async function paint(job: Job): Promise<void> {
     const input: PictureInput = {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
+      cave: job.cave ? { ...job.cave.look, rockImage: null, floorImage: job.cave.floorTexture ? textureImage(job.cave.floorTexture) : null } : null,
       patterns: shapesOfPatterns(job.patterns, job.cell),
       waters: waterShapes(job.waters),
       // Lava's textured crust (DM 2026-12-01) under the paths.
-      paths: [...crustShapes(job.waters, job.cell), ...shapesOfPaths(job.paths, job.cell)],
+      paths: [
+        ...(job.cave?.edgeTexture ? edgeStrips(job.cave.edges, job.cave.edgeWidth, textureImage(job.cave.edgeTexture), 'tv') : []),
+        ...crustShapes(job.waters, job.cell),
+        ...shapesOfPaths(job.paths, job.cell),
+      ],
       walls: pictureWallGroups(job.lines, job.openings, job.cell),
     };
     const bytes = await job.paint(input);

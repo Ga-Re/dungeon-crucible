@@ -14,6 +14,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
       eg.ground.webp                    Bild oder Video von Stockwerk „eg“ (nur bei Bildkarten)
       eg.weights.png                    Untergrund-Gewichte von „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
+      eg.cave.png                       Höhlenmaske von „eg“ (8 Punkte je Feld, Version 26, DC-155)
       eg.render.webp                    beim Speichern gerendertes Bild von „eg“ (140 px je Feld)
     maps/wachturm/                    eine gebaute Karte ohne Bild: dieselben Dateien ohne Bild
     packs/                            neu: Packs (E-102), jeder in seiner eigenen Ordnung
@@ -114,7 +115,17 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   undurchsichtig, Kruste statt Uferlinie (E-105), dazu optional `crust`: eine Pfad-Textur als Kruste entlang des
   Randes, so breit wie `shore`, fehlt: die Farbe; fehlt `kind`: Wasser; nur gleiche Art verschmilzt). Liegen über den
   Mustern, unter Pfaden und Wänden; nur Optik, vorerst still (DM 2026-12-01: keine Bewegung, kein Licht).
-- Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
+- **cave** (Version 26, DC-155, E-108): je Stockwerk optional die Einstellungen der Höhle; die Fläche selbst ist eine
+  gemalte Maske `<stockwerk>.cave.png` im Kartenordner (Graustufen, 8 Punkte je Feld, hell = gegraben), wie die
+  Untergrund-Gewichte. Felder: `rock` (`"all"`: das Stockwerk ist Fels, gegraben wird hinein; `"band"`: Fels nur
+  `bandCells` Felder breit um die Höhle), `rockColor` (`#rrggbb`), `rockTexture` (optional, mit `rockColor` getönt),
+  `floorTexture` (optional, fehlt: der Untergrund der Karte), `edgeTexture` (optional, Streifen entlang der Kante),
+  `edgeWidth` (px), `roughness` (0–1: geglättet bis rau), `shadow` (0–1: Schatten des Felsens nach innen), `rim` (0–1:
+  Fels zur Kante hin dunkler). Die Höhle liegt über dem Untergrund und unter Mustern, Wasser, Pfaden, Gebäuden, Wänden
+  und Assets. Aus der Maske berechnet und nicht gespeichert: Boden, Fels, Saum, Schatten, Randstreifen und die
+  Sichtwände entlang der Kante (blockieren Sicht und Licht wie Wände; kleine Inseln ausgelassen). Auf dem TV ist der
+  Fels schwarz.
+- Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

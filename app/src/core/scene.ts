@@ -218,6 +218,8 @@ export interface Scene {
   mapAside?: MapAside;
   /** Likewise of the scene file: other storeys' fog, figures and own elements. */
   sceneAside?: SceneAside;
+  /** The cave's edge as walls (DC-155): worked out from its mask, never written. */
+  caveWalls?: readonly Wall[];
   /** Levels of placed assets' sounds in this scene (E-96), by `<placement>:sound`; 0: silent. Not listed: the asset's. */
   assetSoundLevels?: Record<string, number>;
   /** Assets placed in this scene only (DC-110); none in the Map Forge. */

@@ -11,12 +11,12 @@ describe('forgeToolPanel (E-102: only the chosen tool’s panel is shown)', () =
     expect(forgeToolPanel('selection')).toBe('toolSelect');
   });
 
-  it('pasting, calibrating and the fog tools have theirs; the map’s own tools none', () => {
+  it('selecting (its filter), pasting, calibrating and the fog tools have theirs; the map’s own tools none', () => {
     expect(forgeToolPanel('paste')).toBe('toolSelect');
     expect(forgeToolPanel('calibrate')).toBe('toolCalibrate');
     expect(forgeToolPanel('fog-brush')).toBe('fog');
     expect(forgeToolPanel('reveal-room')).toBe('fog');
-    expect(forgeToolPanel('select')).toBeNull();
+    expect(forgeToolPanel('select')).toBe('toolSelect');
     expect(forgeToolPanel('pan')).toBeNull();
     expect(forgeToolPanel('measure')).toBeNull();
   });

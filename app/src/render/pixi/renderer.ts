@@ -30,6 +30,7 @@ import { disposeFog } from "./fog-dispose";
 import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
+import { createCaveLayer, type CaveLook } from "./cave-layer";
 import { createPatternLayer, type PatternShape, type PatternStroke } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
@@ -279,6 +280,11 @@ export interface Renderer {
    */
   setTerrain(terrain: TerrainLook | null): void;
   /**
+   * Dungeon Crucible (DC-155, E-108): the storey's cave – rock where nothing is dug – over the painted
+   * ground, under the patterns. The DM's view only, like the ground. `null` removes it.
+   */
+  setCave(cave: CaveLook | null): void;
+  /**
    * Dungeon Crucible (E-102, DC-147): pattern areas over the ground, under the grid, in the order
    * given. The DM's view only, like the ground. An empty list removes them.
    */
@@ -370,6 +376,9 @@ export async function createRenderer(
   // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
   const terrainLayer = createTerrainLayer();
   world.addChild(terrainLayer.container);
+  // The cave (DC-155): over the ground, under the patterns.
+  const caveLayer = createCaveLayer();
+  world.addChild(caveLayer.container);
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
   world.addChild(patternLayer.container);
@@ -1319,6 +1328,10 @@ export async function createRenderer(
       terrainLayer.set(terrain);
       requestDraw();
     },
+    setCave(cave) {
+      caveLayer.set(cave);
+      requestDraw();
+    },
     setPatterns(patterns) {
       patternLayer.set(patterns);
       requestDraw();
@@ -1441,6 +1454,7 @@ export async function createRenderer(
       patternLayer.destroy();
       world.removeChild(terrainLayer.container);
       terrainLayer.destroy();
+      caveLayer.destroy();
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });
       drawTokens([]);

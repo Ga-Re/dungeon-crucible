@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -151,7 +151,6 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
               { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
-              { id: 'soon:cave', icon: 'terrain', label: 'tool.cave', soon: 2 },
               { id: 'soon:roof', icon: 'home', label: 'tool.roof', soon: 3 },
             ],
           },
@@ -173,6 +172,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             label: 'group.tools',
             buttons: [
               { id: 'tool:ground', icon: 'brush', label: 'tool.ground', tool: 'ground', panel: 'toolGround' },
+              { id: 'tool:cave', icon: 'terrain', label: 'tool.cave', tool: 'cave', panel: 'toolCave' },
               { id: 'tool:water', icon: 'water', label: 'tool.water', tool: 'water', panel: 'toolWater' },
               { id: 'tool:lava', icon: 'flame', label: 'tool.lava', tool: 'lava', panel: 'toolLava' },
               { id: 'tool:paths', icon: 'line', label: 'tool.paths', tool: 'paths', panel: 'toolPaths' },
@@ -201,7 +201,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -315,11 +315,12 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
 
 /**
  * The Map Forge's panel for a tool (E-102), the only tool panel shown while it is chosen (DM
- * 2026-12-01): the one its ribbon button opens; pasting, calibrating and the fog tools have theirs too.
- * Null: the tool has none (the map's own select, pan, measure …).
+ * 2026-12-01): the one its ribbon button opens; selecting (its filter, DC-150), pasting, calibrating and the
+ * fog tools have theirs too. Null: the tool has none (the map's own pan, measure …).
  */
 export function forgeToolPanel(tool: ToolId): PanelId | null {
-  if (tool === 'paste') return 'toolSelect';
+  // Selecting has its filter there (DC-150, as Dungeondraft's select tool), pasting its ghost.
+  if (tool === 'paste' || tool === 'select') return 'toolSelect';
   if (tool === 'calibrate') return 'toolCalibrate';
   if (tool.startsWith('fog-') || tool === 'reveal-room') return 'fog';
   for (const tab of WORKSPACES.forge.tabs) {
@@ -381,6 +382,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolSelect: 'panel.toolSelect',
   toolWalls: 'panel.toolWalls',
   toolGround: 'panel.toolGround',
+  toolCave: 'panel.toolCave',
   toolPatterns: 'panel.toolPatterns',
   toolOpenings: 'panel.toolOpenings',
   toolAreas: 'panel.toolAreas',

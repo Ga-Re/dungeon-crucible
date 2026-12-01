@@ -22,15 +22,15 @@ async function through(data: Uint8Array, stream: CompressionStream | Decompressi
   if (!body) throw new Error('no stream');
   return new Uint8Array(await new Response(body.pipeThrough(stream)).arrayBuffer());
 }
-const deflate: Zlib = (d) => through(d, new CompressionStream('deflate'));
-const inflate: Zlib = (d) => through(d, new DecompressionStream('deflate'));
+export const deflate: Zlib = (d) => through(d, new CompressionStream('deflate'));
+export const inflate: Zlib = (d) => through(d, new DecompressionStream('deflate'));
 
 const loading = new Set<string>();
 
-const dataDir = (mapFile: string) => mapDataDirOf(mapFile) ?? `${mapFile}.data`;
+export const dataDir = (mapFile: string) => mapDataDirOf(mapFile) ?? `${mapFile}.data`;
 
 /** A file of a map's data folder as it is (it is there: anything refused is an error, never "no file"). */
-async function readDataFile(rel: string): Promise<Uint8Array> {
+export async function readDataFile(rel: string): Promise<Uint8Array> {
   const res = await fetch(assetUrlFor(await absolutePath(rel)));
   if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return new Uint8Array(await res.arrayBuffer());

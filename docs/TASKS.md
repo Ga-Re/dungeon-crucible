@@ -164,6 +164,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 |---|---|---|---|
 | E-106 | Bibliothek mit Ordnern je Typ | DM 2026-12-01: Die Bibliothek bekommt **feste Ordner je Typ** – `maps/`, `assets/`, `audio/`, `textures/`, `creatures/`, `players/`, `handouts/`, `packs/` – mit **Unterarten** auf der zweiten Ebene (Vorschlagsliste, von der App angelegt und übersetzt, eigene erlaubt; Ordnernamen englisch und fest); tiefere Ordner werden Tags. **Ein Ordner mit Hauptdatei ist ein Ding** (`map.json`, `asset.json`, `creature.json`, `character.json`), einfache Dinge bleiben **Einzeldateien** mit optionalem Sidecar. **Karten** sind Ordner mit Kartendatei, Bild/Video, Untergrund-Gewichten und Render-Bild (eine Kartenform); weitere Karten auf demselben Bild **verweisen per Id auf die Ursprungskarte**. **Verweise** gehen über eine **feste Id**, der Pfad ist Rückfall (Verschieben im Finder bricht nichts); Pack-Inhalte bleiben bei `pack:<Pack>/<Pfad>`. **Assets als Paket** bringen Varianten, Licht und Klang mit; **Lichtarten** Durchgehend, Flackern, Pulsieren, Kerze, Blitz, Farbwechsel (mit Stärke und Tempo); **je Platzierung** lassen sich Licht und Klang abweichend einstellen. **Kreaturen und Spieler getrennt**; Spieler mit ihren Charakteren global, die Kampagne verweist nur. **Packs** eigener Herkunft und das Grundset haben den Aufbau der Bibliothek, fremde behalten ihre Ordnung; ein Pack-Asset wird über Einstellungen in der eigenen Bibliothek angepasst (das Bild bleibt im Pack). **Asset-Protokoll** (DM-Freigabe Sicherheit): nur Medien, nie `.json`, aus `creatures/` und `players/` nur Token- und Porträtbilder. **Reihenfolge:** erst die Fehler aus der Code-Einschätzung und der Muster-Pinsel, dann die Bibliothek; der Karteneditor pausiert bis nach Stufe 2. Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. | Löst aus **E-1** die flache Bibliothek ab, aus **E-27** das Sidecar je Datei als einzige Form und die Art „Geräusch“/„Handout“ als Asset, aus **E-31** die Objekt-Datei (geht in `asset.json` auf), aus **E-32** die Kartenkopie neben dem Bild, aus **E-102** `library/packs/<Pack>/` in freier Ordnung für eigene Packs und die `.data`-Ordner; die Spieler ziehen aus `campaign.dm.json` (DC-096) in die Bibliothek. |
 | E-107 | Verweise per Id (DC-170) | DM 2026-12-01 (Interview): Auf **Id mit Pfad als Rückfall** (`{ "id": "…", "path": "…" }`, L-2) stellen um: die **Karte einer Szene**, das **Bild einer anderen Karte** (Kopien, E-32), **platzierte Assets** (Karte und Szene) und **alle Klangverweise** (Klangquellen, Kartenklang, Asset-Klang, Szenen-Ambience); Kreaturen mit DC-171, Paket-Varianten mit DC-172 (`variants[].id` in `asset.json`); Pack-Inhalte bleiben `pack:<Pack>/<Pfad>`. Die App sucht über einen **Index im Datenordner der App**. **Id vergeben:** Karten in `map.json`, Einzeldateien im Sidecar – ein Ding ohne Id bekommt sie **beim ersten Verweis**. **Doppelte Id** (im Finder kopiert): das Ding, auf das schon verwiesen wird, sonst das ältere, behält sie; das andere bekommt automatisch eine neue, mit Hinweis. **Fehlendes:** Platzhalter (Asset als Platzhalter-Kachel, Klang stumm, Karte leerer Hintergrund); beim Öffnen einer Karte oder Szene listet ein **Dialog** alles Fehlende, „Zuordnen …“ wählt Ersatz **aus der Bibliothek** und stellt alle Verweise darauf auf einmal um, „Später“ lässt die Platzhalter; der Verweis bleibt und greift wieder, sobald das Ding zurück ist. **Verschieben:** Karten zwischen Kategorien im Katalog, Assets, Klänge und Handouts zwischen Unterordnern im Vault – je „Verschieben nach …“ (Menü und Details) und Ziehen auf eine Kategorie bzw. einen Ordner im Browser; das Sidecar wandert mit. | konkretisiert **E-106** (§5 von `docs/BIBLIOTHEK-STRUKTUR.md`) |
+| E-108 | Höhlen (DC-155) | DM 2026-12-01 (Interview): **gemalte Maske** je Stockwerk `<stockwerk>.cave.png` (8 Punkte je Feld, hell = gegraben); `map.json` Version 26 mit `cave` je Stockwerk: `rock` `all` (ganzes Stockwerk Fels) oder `band` (`bandCells` Felder um die Höhle), `rockColor` mit optionaler `rockTexture`, optional `floorTexture` (sonst Untergrund der Karte) und `edgeTexture` (Streifen entlang der Kante), `edgeWidth`, `roughness`, `shadow` (nach innen), `rim` (dunkler Saum außen). Liegt über dem Untergrund, unter allem anderen. **Werkzeug „Höhle“** (Ribbon TERRAIN): Pinsel, Rechteck, Ellipse, Polygon, Alt füllt; **Biom-Vorgaben** setzen Farben und Texturen. Aus der Maske berechnet: Boden, Fels, Saum, Schatten, Randstreifen und **Sichtwände** entlang der Kante (kleine Inseln ausgelassen). **TV**: Fels schwarz. Generator (DC-159) später. Bauen in Schritten (a) Maske, Datei, Pinsel/Formen, einfacher Look; (b) Rand, Saum, Schatten, Texturen, Biome; (c) Sichtwände und TV. | konkretisiert E-102 (Höhle als Maske, DM 2026-11-30) |
 
 ---
 
@@ -491,8 +492,14 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   im Paket, die platzierte Truhe hat es). Offen: Pack-Klänge im Soundboard selbst (heute über die Klangauswahl), das
   Grundset als Pack mit Assets und Klängen, Vorschaubilder von Pack-Assets nach einem Pack-Update neu erzeugen (sie
   tragen keine Größe und Zeit), Prüfung durch den DM.
-- ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
-  Archiv; „Als Pack exportieren“.
+- ✗ **DC-174 Export je Ding** (zurückgestellt, DM 2026-12-01: „Export vorerst verwerfen, kommt später“): Karte (mit
+  benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als Archiv; „Als Pack exportieren“. Schon
+  entschieden (Interview 2026-12-01): Import über „Archiv importieren“ und Ziehen auf Katalog/Vault; ins Archiv kommt
+  nur Eigenes, benutzte Packs stehen als Liste darin (fehlende → Platzhalter); „Als Pack exportieren“ macht aus einer
+  Auswahl eine `.zip` im Pack-Aufbau; ist ein Ding schon da (gleiche Id), fragt der Import je Ding „Ersetzen“ (alte
+  Version in den Papierkorb) oder „Beide behalten“; Pack-Archive kommen nach `library/packs/<Name>/`; auslösen im
+  Menü der Karte (Katalog), im Vault, bei Kreaturen/Charakteren und in einem zentralen Export-Dialog. Offen: Umfang
+  einer Karte, Kampagnen-Export mit Assets/Texturen, Felder des Pack-Dialogs.
 
 ### Pausiert bis nach DC-170: Neuer Karteneditor (E-102)
 
@@ -591,7 +598,7 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Aussehens werden als eine Fläche gezeichnet (nahtlose Ecken und Kreuzungen), „Nur Sicht“-Wände zeigt die Kartenschmiede
   als Linie; jede Wand blockiert Sicht und Licht entlang ihrer Mitte (auch auf dem TV). Offen: Prüfung durch den DM;
   Öffnungen in Wänden (DC-149); Bearbeiten über die Auswahl (DC-150); die Wände auf dem TV als Bild (DC-152).
-- ◐ **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
+- ✓ **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
   den Werkzeugen: ein ausgewähltes Element (Muster, Wand, Bereich …) zeigt seine Punkte – ziehen, Klick auf eine Kante
   fügt einen hinzu, Entf löscht den gewählten Punkt bzw. das ganze Element; die Zeichenwerkzeuge zeichnen nur noch
   („Punkte bearbeiten“ im Muster-Panel fällt dann weg). Stand: „Auswählen“ wählt in der Kartenschmiede auch Muster
@@ -611,7 +618,10 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Entf löscht den gewählten Punkt (zwei Wände dort werden eine gerade, ein freies Ende nimmt seine Wand mit), Strg +
   Ziehen verschiebt die Kette. Der Doppelklick auf der Karte fällt weg (Bereich bearbeiten bleibt in den
   Eigenschaften und im Browser). Mehrfachauswahl, Drehen/Skalieren und Kopieren/Einfügen für Muster und Wandlinien
-  sind vorerst nicht nötig (DM 2026-11-30). Offen: Filter nach Art.
+  sind vorerst nicht nötig (DM 2026-11-30). **Filter nach Art** (wie Dungeondrafts Auswahlfilter): das Panel
+  „Auswählen“ (jetzt auch für das Werkzeug „Auswählen“) zeigt unter „Wählbar“ Assets, Wände, Öffnungen, Gebäude,
+  Pfade, Wasser, Muster, Bereiche, Licht und Klänge; was aus ist, trifft ein Klick in der Kartenschmiede nicht (in
+  der Szene wählt Auswählen weiter alles). In der App geprüft (Wände aus: Klick auf die Wand wählt nichts).
 - ◐ **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
   umdrehen, Startzustand. Stand: Panel „Öffnungen“ (Ribbon DESIGN) wie Dungeondrafts Portale – Art, Aussehen (Bilder der
   Bibliothek oder „Ohne Bild“; eine Art bringt ihr passendes mit), Breite, Umdrehen, „Startet offen“, frei stehend
@@ -625,8 +635,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Öffnung reicht nie um eine Ecke. Eine entdeckte Geheimzone öffnet auch die Geheimtüren dieses Werkzeugs. Öffnungen
   bleiben beim Laden immer Öffnungen (nie flache Strecken). Mit Einrasten (DM 2026-12-01) beginnt eine Öffnung auf
   einer Wand an der nächsten Rasterlinie – eine Tür von einem Feld füllt das Feld unter dem Zeiger, eine von zwei
-  Feldern sitzt mittig auf einem Rasterpunkt –, beim Setzen wie beim Verschieben; Alt setzt sie frei. Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
-  früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
+  Feldern sitzt mittig auf einem Rasterpunkt –, beim Setzen wie beim Verschieben; Alt setzt sie frei. Frei stehende Öffnungen drehen (DM-Wunsch wie Dungeondraft): gewählt mit „Auswählen“, Umschalt + Mausrad um
+  ihre Mitte, 15° je Raste, Alt 1°; schnelle Rasten sind ein Undo-Schritt (in der App geprüft). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  früherer Karten; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
   Stil tauschen, löschen, kopieren/einfügen.
@@ -641,9 +652,11 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   zählt, was schon steht (erneutes Übermalen fügt nichts hinzu), Objekte halten Abstand; Alt entfernt die gewählten
   Assets unter dem Pinsel; ein Zug ist ein Rückgängig-Schritt. Werkzeug und Panel „Klänge“: eingebaute und
   Bibliotheks-Klänge (ohne Einmal-Effekte), Suche, Probehören, Radius, Lautstärke, „Zum Rand leiser“; ein Klick setzt
-  die Quelle (rastet ein, Alt frei). Assets, Licht und Bereiche haben ihre Panels schon. Offen: Prüfung durch den DM;
-  Abstand nach der Größe der Objekte in der Fläche (heute nach Dichte); Licht-Optionen wie Dungeondraft (Stärke,
-  Schatten) erst mit Licht-Blockern.
+  die Quelle (rastet ein, Alt frei). Assets, Licht und Bereiche haben ihre Panels schon. In der Fläche halten Objekte
+  jetzt auch Abstand nach ihrer Größe (größtes gewähltes bei mittlerer Größe, × 0,8) oder nach dem eingestellten
+  Abstand, der in beiden Arten im Panel steht (in der App geprüft: 2×2-Fässer bei Dichte 3 liegen ~2 Felder
+  auseinander). Offen: Prüfung durch den DM; Licht-Optionen wie Dungeondraft (Stärke, Schatten) erst mit
+  Licht-Blockern.
 - ◐ **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
   Entscheidungen (DM 2026-11-30): Türen und Fenster zeichnet der TV live mit ihrem Zustand (nicht im Bild), eine
   Geheimtür ist im Bild Wand und erscheint auf dem TV erst offen; große Karten bekommen weniger px je Feld (höchstens
@@ -702,9 +715,30 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Strg+Ziehen verschiebt; im Eigenschaften-Panel bleiben Boden und Wände änderbar.
   Kartendatei Version 21 (`buildings` je Stockwerk; eine Öffnung darf auf `<gebäude>~<n>` verweisen). In der App geprüft.
   Offen: Prüfung durch den DM; das Dach (DC-160).
-- **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung (DM
-  2026-11-30): **wie Dungeondraft als gemalte Maske** (feines Raster neben der Kartendatei, wie die Untergrund-Gewichte);
-  Rand, Boden und Sichtwände werden daraus berechnet; keine Punktbearbeitung.
+- ◐ **DC-155 Höhle** (E-102, E-108): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung
+  (DM 2026-11-30): **wie Dungeondraft als gemalte Maske** (feines Raster neben der Kartendatei, wie die
+  Untergrund-Gewichte); Rand, Boden und Sichtwände werden daraus berechnet; keine Punktbearbeitung. Einzelheiten E-108.
+  Stand (a): Kartendatei Version 26 mit `cave` je Stockwerk, Maske `<stockwerk>.cave.png` (8 Punkte je Feld, gelesen
+  beim Zeigen der Karte, geschrieben beim Speichern, wie die Untergrund-Gewichte; der Hauptprozess nimmt den Namen an).
+  Werkzeug und Panel „Höhle“ (Ribbon TERRAIN): Pinsel (Größe, Shift+Rad, [ ]), Rechteck, Ellipse, Vieleck; Alt füllt
+  zurück; das erste Graben gibt dem Stockwerk seine Höhle; ein Zug oder eine Form ist ein Rückgängig-Schritt. Aussehen:
+  Fels überall oder als Band (Breite), Felsfarbe, „Höhle entfernen“. Der Renderer zeichnet den Fels über dem Untergrund,
+  unter den Mustern, mit weicher Kante. In der App geprüft (Tunnel mit der Maus gegraben, Ellipse, Band).
+  Stand (b): Felstextur (mit der Felsfarbe getönt), Boden-Textur (sonst der Untergrund), Saum (Fels zur Kante dunkler),
+  Schatten des Felsens in die Höhle, Rauheit der Kante (Rauschen), Biom-Vorgaben (Gemäßigt, Wüste, Sumpf, Winter, Dungeon:
+  Felsfarbe, Fels- und Bodentextur aus dem Grundset). Die Kante wird aus der Maske berechnet (Marching Squares,
+  vereinfacht; Ringe und an der Kartengrenze offen endende Züge, Krümel ausgelassen); an ihr läuft der Rand-Streifen
+  (eine Pfad-Textur, Breite einstellbar), gezeichnet wie die Lava-Kruste unter den Pfaden. In der App geprüft (Dungeon-
+  und Winter-Biom, Rand-Streifen).
+  Stand (c): Die Kante blockiert Sicht und Licht wie Wände (als abgeleitete Wände der gezeigten Szene, nie
+  gespeichert; nach Graben, Rückgängig, Entfernen und Laden neu berechnet). Das Kartenbild für den TV (DC-152) enthält
+  die Höhle mit schwarzem Fels, Boden, Schatten und Rand-Streifen wie gemalt. In der App geprüft (Kartenbild nach dem
+  Speichern angesehen). Nach dem Review: Sicht bleibt **zu**, solange die Maske einer Höhle nicht gelesen (oder nicht
+  lesbar) ist – nichts wird gesehen oder im Nebel gemerkt; die Wände gelten je Karte und Stockwerk auch für die
+  TV-Szene aus einem anderen Tab oder der Kartenschmiede; Maske und Karte teilen einen Maßstab (die Maske über die Karte
+  gestreckt); ein Graben ohne Änderung ist kein Schritt, Alt füllt ohne Höhle nichts; Formen werden zeilenweise
+  gefüllt. Offen: Prüfung durch den DM; der Generator (DC-159) füllt die Maske später; auf sehr großen Karten (200×200
+  Felder) Band und Kante nur im geänderten Ausschnitt neu rechnen und je Rückgängig-Schritt nur einen Kanal halten.
 - ◐ **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
   Klippen-Sicht. Entscheidungen (DM 2026-11-30): gezeichnet **wie Wände** (Punkte, Umschalt biegt, Enter/Doppel-/
   Rechtsklick beendet, Strg setzt fort) **plus Glättung** wie in Dungeondraft; Breite, Glättung und Übergänge bleiben

@@ -19,6 +19,7 @@ import { AssetPicker } from '../panels/AssetPicker';
 import { HistoryPanel } from '../panels/HistoryPanel';
 import { TexturesPanel } from '../panels/TexturesPanel';
 import { AreasToolPanel, CalibrateToolPanel, LightToolPanel, SelectToolPanel, WallsToolPanel } from '../panels/ToolPanels';
+import { CaveToolPanel } from '../panels/CaveToolPanel';
 import { GroundToolPanel } from '../panels/GroundToolPanel';
 import { PatternToolPanel } from '../panels/PatternToolPanel';
 import { OpeningToolPanel } from '../panels/OpeningToolPanel';
@@ -56,6 +57,7 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   toolSelect: () => <SelectToolPanel />,
   toolWalls: () => <WallsToolPanel />,
   toolGround: () => <GroundToolPanel />,
+  toolCave: () => <CaveToolPanel />,
   toolPatterns: () => <PatternToolPanel />,
   toolOpenings: () => <OpeningToolPanel />,
   toolAreas: () => <AreasToolPanel />,
@@ -136,7 +138,7 @@ export function focusPanel(id: PanelId, layout?: LayoutId): void {
 setPanelOpener((id) => focusPanel(id, currentLayout()));
 
 /** The tools' panels of the Map Forge (E-102): only the one of the tool chosen is shown (DM 2026-12-01). */
-export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'fog'];
+export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'fog'];
 
 /**
  * Shows a tool's panel (offered again if the DM had left it out) and hides the other tools' panels;

@@ -65,15 +65,22 @@ import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
 import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
+import { clearCaves, forgetCavesExcept, restoreCave, snapCave, type CaveSnap } from './caveState';
+import { caveWallsFor } from './caveWallsSource';
+import { caveVersion } from './caveState';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
+
+/** The kinds of things the select tool chooses in the Map Forge (DC-150). */
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds'] as const;
+export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
   | 'select' | 'pan' | 'measure' | 'ping' | 'calibrate'
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
 
 export interface LogEntry {
   at: number;
@@ -152,6 +159,8 @@ export interface AppState {
   wallOptions: WallOptions;
   /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
   groundOptions: { slot: number; size: number; intensity: number };
+  /** The cave tool (DC-155): how it digs – a brush of `size` cells, or a shape. */
+  caveOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'polygon'; size: number };
   /**
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
    * is not in use; `texture` null: the first pattern texture of the library.
@@ -180,6 +189,8 @@ export interface AppState {
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
    */
   openingOptions: { kind: 'door' | 'window' | 'secret-door' | 'hole'; look: string | null; width: number; flipped: boolean; open: boolean; freestanding: boolean };
+  /** What a click of the select tool may choose in the Map Forge (DC-150, as Dungeondraft's selection filter); off: passed over. */
+  selectKinds: Record<SelectKind, boolean>;
   /** Its point clicked last: Delete removes that point; none, Delete removes the whole element. A wall's points are ring 0 of part 0. */
   shapePoint: { part: number; ring: number; index: number } | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
@@ -346,12 +357,14 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
+    caveOptions: { shape: 'brush', size: 3 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
+    selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
     shapePoint: null,
@@ -530,13 +543,16 @@ interface Snapshot {
   docs: string;
   /** The painted ground's weights then (binary, not in `docs`; DC-146). */
   terrain?: TerrainSnap;
+  /** The cave's mask then (binary, DC-155). */
+  cave?: CaveSnap;
   /** What the step after it did (Verlauf, E-96). */
   label?: MessageKey;
 }
 
 function snapshot(): Snapshot {
   const terrain = snapTerrain(shownTerrainKey());
-  return { docs: JSON.stringify(docsFromView()), ...(terrain ? { terrain } : {}) };
+  const cave = snapCave(shownTerrainKey());
+  return { docs: JSON.stringify(docsFromView()), ...(terrain ? { terrain } : {}), ...(cave ? { cave } : {}) };
 }
 
 /** The weights of the storey shown (DC-146). */
@@ -546,7 +562,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', patterns: 'tool.patterns', openings: 'tool.openings',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', patterns: 'tool.patterns', openings: 'tool.openings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -563,6 +579,7 @@ export function checkpoint(label: MessageKey = stepLabel()): void {
 function restore(snap: Snapshot): void {
   const { map, ov } = JSON.parse(snap.docs) as { map: MapSidecar; ov: SceneOverride | null };
   restoreTerrain(snap.terrain);
+  restoreCave(snap.cave);
   // The scene file too: it holds what the view does not show (orphaned changes, the other state).
   if (ov) state.sceneDoc = ov;
   const keepTable = state.scene.table;
@@ -909,6 +926,7 @@ function forgetClosedMaps(): void {
   const open = new Set([state.mapFile, ...[...sessions.values()].map((x) => x.mapFile)]);
   for (const file of openMaps.keys()) if (!open.has(file)) openMaps.delete(file);
   forgetTerrainExcept(open);
+  forgetCavesExcept(open);
 }
 
 /** All tabs closed (the campaign closes). */
@@ -916,6 +934,7 @@ export function clearTabs(): void {
   sessions.clear();
   openMaps.clear();
   clearTerrain();
+  clearCaves();
   state.tabs = [];
   state.activeTab = null;
   state.creatureTab = null;
@@ -1168,6 +1187,17 @@ export function setWorkspace(ws: WorkspaceId): void {
   emit();
 }
 
+/** Switches whether the select tool may choose `kind` in the Map Forge (DC-150). */
+export function toggleSelectKind(kind: SelectKind): void {
+  state.selectKinds = { ...state.selectKinds, [kind]: !state.selectKinds[kind] };
+  emit();
+}
+
+/** Whether a click of the select tool may choose `kind`: always outside the Map Forge. */
+export function selectable(kind: SelectKind): boolean {
+  return state.ws !== 'forge' || state.selectKinds[kind] !== false;
+}
+
 export function setTool(tool: ToolId): void {
   // Another tool ends the placing mode (DC-116); a map open behind the catalog comes to the front.
   state.placing = null;
@@ -1253,6 +1283,17 @@ let visionAt = 0;
 export function recomputeVision(final = true): void {
   // While dragging, a slow computation (many masks) runs less often; the final position always.
   if (!final && Date.now() - visionAt < visionCost * 2) return;
+  // The cave's edge as walls (DC-155), for the scene shown; its mask not read yet (or unreadable): no
+  // sight at all, nothing remembered – never a look behind the rock.
+  const caved = withCave(state.scene, state.mapFile);
+  if (!caved) {
+    state.vision = [];
+    state.visible = [];
+    state.lights = [];
+    state.fogQuick = true;
+    return;
+  }
+  if (caved !== state.scene) state.scene = caved;
   const started = performance.now();
   const extras = assetExtras(state.scene);
   const seen = withAssetDoors(state.scene);
@@ -2256,24 +2297,39 @@ export function sightWalls(scene: Scene): readonly Wall[] {
  * while nothing changed (sight and light keep what they computed for a list), per list of plain
  * walls: the DM's view and the TV's are computed in turn.
  */
-const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; cave: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+/** No walls: always the same list ("unchanged" told by identity). */
+const NO_WALLS: readonly Wall[] = Object.freeze([]);
+
+/**
+ * `scene` (on map file `mapFile`) with its cave's walls (DC-155) – itself if they are as it has them;
+ * null while its cave's mask is not known: sight then fails closed.
+ */
+function withCave(scene: Scene, mapFile: string): Scene | null {
+  const walls = caveWallsFor(mapFile, scene);
+  if (walls === null) return null;
+  return walls === (scene.caveWalls ?? NO_WALLS) || (walls.length === 0 && !scene.caveWalls) ? scene : { ...scene, caveWalls: walls };
+}
 function sightWithLines(scene: Scene): readonly Wall[] {
   // Walls drawn as lines and the walls of buildings (DC-154).
   const lines = allWallLines(scene.mapAside);
   const openings = scene.mapAside?.openings ?? [];
   const paths = scene.mapAside?.paths ?? [];
-  if (lines.length === 0 && openings.length === 0 && paths.length === 0) return scene.walls;
+  const cave = scene.caveWalls ?? NO_WALLS;
+  if (lines.length === 0 && openings.length === 0 && paths.length === 0 && cave.length === 0) return scene.walls;
   const cell = scene.map.grid.cellWidth;
   const hit = lineWallsCache.get(scene.walls);
-  if (hit && hit.lines === lines && hit.openings === openings && hit.paths === paths && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
+  if (hit && hit.lines === lines && hit.openings === openings && hit.paths === paths && hit.cave === cave && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
   // Openings (DC-149) leave gaps; a door is open as the scene has it, else as the map starts it.
   // Cliffs block from below, paths that block light as walls (DC-156).
   const out = [
     ...scene.walls,
     ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false),
     ...pathSightWalls(paths, cell),
+    // The cave's edge (DC-155) blocks as a wall.
+    ...cave,
   ];
-  lineWallsCache.set(scene.walls, { lines, openings, paths, open: scene.openingsOpen, cell, out });
+  lineWallsCache.set(scene.walls, { lines, openings, paths, cave, open: scene.openingsOpen, cell, out });
   return out;
 }
 
@@ -3511,7 +3567,7 @@ interface TvView {
 }
 
 let tvCache: { version: string; scene: Scene; visible: Polygon[]; lights: LitSource[] } | null = null;
-let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; view: TvView } | null = null;
+let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; caves: number; view: TvView } | null = null;
 
 /**
  * What the TV shows: the TV's scene (E-30). The scene shown in the DM window in its play state is
@@ -3528,7 +3584,7 @@ function tvView(): TvView | null {
   const pending = state.tvMapPending && tvMap;
   if (!state.mapDoc || (state.layer === 'scene' && !pending)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.
-  const stamp = pending ? `p${version}` : `v${viewVersion}`;
+  const stamp = `${pending ? `p${version}` : `v${viewVersion}`}|${caveVersion()}`;
   if (!tvCache || tvCache.version !== stamp) {
     // Editing the map or the start state: the TV shows the play state, with the map as the TV
     // has it (its changes wait for the DM, E-30) and the scene's changes as they are being edited.
@@ -3538,11 +3594,16 @@ function tvView(): TvView | null {
       const fromView = sceneOverrideFromScene(state.scene, state.sceneName, ov.map, { round: state.round, turn: state.turn }, map, layerOf(ov));
       ov = { ...ov, overrides: fromView.overrides, added: fromView.added };
     }
-    const scene = sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
-    const extras = assetExtras(scene);
-    const seen = withAssetDoors(scene);
-    const vision = updateVision(seen, extras);
-    tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras) };
+    const built = sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
+    // Its cave's walls (DC-155); not known yet: nothing seen.
+    const scene = withCave(built, tvMapFile() ?? state.mapFile);
+    if (!scene) tvCache = { version: stamp, scene: built, visible: [], lights: [] };
+    else {
+      const extras = assetExtras(scene);
+      const seen = withAssetDoors(scene);
+      const vision = updateVision(seen, extras);
+      tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras) };
+    }
   }
   // Table settings (blackout, rotation, centre) and the DM's pings stay live.
   tvCache.scene.table = state.scene.table;
@@ -3555,12 +3616,16 @@ function backgroundView(scenePath: string): TvView | null {
   if (!s) return null;
   const map = tvMap ?? openMaps.get(s.mapFile) ?? s.mapDoc;
   if (!map) return null;
-  if (!backgroundTv || backgroundTv.session !== s || backgroundTv.info !== state.assetInfo || backgroundTv.map !== map) {
-    const scene = sceneFromDocuments(map, s.sceneDoc, s.imageUrl, state.scene.table, 'scene');
-    const extras = assetExtras(scene);
-    const seen = withAssetDoors(scene);
-    const vision = updateVision(seen, extras);
-    backgroundTv = { session: s, info: state.assetInfo, map, view: { scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
+  if (!backgroundTv || backgroundTv.session !== s || backgroundTv.info !== state.assetInfo || backgroundTv.map !== map || backgroundTv.caves !== caveVersion()) {
+    const built = sceneFromDocuments(map, s.sceneDoc, s.imageUrl, state.scene.table, 'scene');
+    // Its cave's walls (DC-155); not known yet: nothing seen.
+    const scene = withCave(built, s.mapFile);
+    const sight = scene ? (() => {
+      const extras = assetExtras(scene);
+      const seen = withAssetDoors(scene);
+      return { visible: visiblePolygons(updateVision(seen, extras)), lights: litSources(seen, extras) };
+    })() : { visible: [], lights: [] };
+    backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), view: { scene: scene ?? built, ...sight, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
   }
   // The TV's settings stay live; the centre is the scene's own.
   backgroundTv.view.scene.table = { ...state.scene.table, centerX: s.center.x, centerY: s.center.y };

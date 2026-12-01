@@ -580,6 +580,25 @@ export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol
   emit();
 }
 
+/**
+ * The chosen free-standing opening turned by `degrees` about its middle (DC-149: Shift + mouse wheel,
+ * as Dungeondraft turns a portal); turns in quick succession are one undo step. False: none chosen, or
+ * it lies in a wall.
+ */
+export function rotateSelectedOpening(degrees: number): boolean {
+  const o = selectedOpening();
+  if (!o || !o.from || !o.to || o.wall !== undefined) return false;
+  const cx = (o.from.x + o.to.x) / 2;
+  const cy = (o.from.y + o.to.y) / 2;
+  const a = (degrees * Math.PI) / 180;
+  const turn = (q: Point): Point => ({ x: cx + (q.x - cx) * Math.cos(a) - (q.y - cy) * Math.sin(a), y: cy + (q.x - cx) * Math.sin(a) + (q.y - cy) * Math.cos(a) });
+  // Turns in quick succession are one step, as a slider dragged.
+  lookStep(o.id, { turn: degrees });
+  setOpening({ ...o, from: turn(o.from), to: turn(o.to) }, o.id);
+  emit();
+  return true;
+}
+
 export type OpeningPatch = Partial<Pick<Opening, 'kind' | 'look' | 'width' | 'flipped' | 'open'>>;
 
 /** The chosen opening's kind, look, width (px), turn or start state changed (a width dragged is one step). */

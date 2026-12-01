@@ -21,8 +21,10 @@ describe('the files of a map beside its map.json', () => {
     expect(mapDataRel('library/maps/tower/map.json', 'og-1.weights2.png')).toBe('library/maps/tower/og-1.weights2.png');
     // The storey's picture made on saving (DC-152).
     expect(mapDataRel('library/maps/tower/map.json', 'eg.render.webp')).toBe('library/maps/tower/eg.render.webp');
+    // A storey's cave mask (DC-155).
+    expect(mapDataRel('library/maps/tower/map.json', 'eg.cave.png')).toBe('library/maps/tower/eg.cave.png');
     // Its own picture is never written this way, nor anything else.
-    for (const name of ['../x.weights.png', 'eg.render.png', 'eg.render2.webp', '../eg.render.webp', 'EG.weights.png', 'eg.weights.png/x', 'eg.txt', '.weights.png', '.render.webp', 'eg.ground.png', 'map.json']) {
+    for (const name of ['../x.weights.png', 'eg.render.png', 'eg.render2.webp', '../eg.render.webp', 'EG.weights.png', 'eg.weights.png/x', 'eg.txt', '.weights.png', '.render.webp', 'eg.ground.png', 'map.json', 'eg.cave.webp', '../eg.cave.png', 'EG.cave.png', '.cave.png']) {
       expect(() => mapDataRel(HALL, name)).toThrow();
     }
     for (const map of ['campaigns/a/scene.json', 'library/hall.json', 'library/maps/map.json', 'library/maps/../hall/map.json', '/library/maps/hall/map.json', 'library/maps/.hidden/map.json', 'library/maps/Hall/map.json', 'library/assets/x/map.json']) {

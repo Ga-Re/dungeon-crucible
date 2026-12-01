@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, MapAside, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, Cave, MapAside, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -78,6 +78,19 @@ function withShownStorey(aside: MapAside | undefined, change: (s: Storey) => Sto
 /** `aside` with the shown storey's painted ground replaced (none yet: the first storey, empty). */
 export function withGround(aside: MapAside | undefined, paint: GroundPaint): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, ground: { ...s.ground, slots: [...paint.slots], blend: paint.blend } }));
+}
+
+/** The cave of the storey shown (DC-155): its look; none: the storey has no cave. */
+export function caveOf(aside: MapAside | undefined): Cave | undefined {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.cave;
+}
+
+/** `aside` with the shown storey's cave look replaced (none: the storey has no cave). */
+export function withCave(aside: MapAside | undefined, cave: Cave | undefined): MapAside {
+  return withShownStorey(aside, (s) => {
+    const { cave: _c, ...rest } = s;
+    return cave ? { ...rest, cave: { ...cave } } : rest;
+  });
 }
 
 /** No patterns: always the same list, so "unchanged" can be told by identity (the map view draws on change only). */

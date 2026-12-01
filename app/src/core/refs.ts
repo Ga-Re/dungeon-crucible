@@ -6,7 +6,7 @@
  *
  * What refers: a scene to its map (`map`), placed assets (`assetPath`), sounds (`sound`, the
  * ambience's `path`), a storey's picture lying in another map's folder (`resource`) and the DM's own
- * textures (`slots`, `texture`, `style`, `floor`, `wall`, `crust`, an opening's `look`, DC-173). A map's id is in its
+ * textures (`slots`, `texture`, `style`, `floor`, `wall`, `crust`, an opening's `look`, DC-173; a cave's `rockTexture`, `floorTexture`, `edgeTexture`, DC-155). A map's id is in its
  * `map.json`, a single file's in its sidecar. Built-in (`builtin:`) and pack (`pack:`) references
  * stay as they are.
  */
@@ -18,7 +18,7 @@ export interface LibraryRef {
 }
 
 /** The fields that may hold a reference into the library (`path`: an ambience's sound only). */
-const REF_KEYS = new Set(['map', 'assetPath', 'sound', 'path', 'resource', 'texture', 'style', 'floor', 'wall', 'crust', 'look']);
+const REF_KEYS = new Set(['map', 'assetPath', 'sound', 'path', 'resource', 'texture', 'style', 'floor', 'wall', 'crust', 'look', 'rockTexture', 'floorTexture', 'edgeTexture']);
 /** The fields that hold a list of references: a ground's texture slots. */
 const REF_LIST_KEYS = new Set(['slots']);
 

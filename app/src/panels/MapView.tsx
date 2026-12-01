@@ -40,6 +40,9 @@ import { beginScatter, endScatter, moveScatter } from '../app/scatter';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
+import { loadShownCave } from '../app/caveFiles';
+import { beginCaveStroke, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
+import { caveVersion } from '../app/caveState';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
@@ -78,7 +81,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -111,13 +114,14 @@ type Drag =
   | { kind: 'ground'; stroke: GroundStroke; last: Point; at: Point; time: number }
   /** The pattern tool (DC-147): a rectangle or circle dragged, a brush stroke, a corner dragged; `cut`: Alt, holes. */
   /** A rectangle or circle dragged for a pattern, a building or water (DC-147, DC-154, DC-157). */
-  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' }
+  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' | 'cave' }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
   | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
   /** A water or lava brush stroke (DC-157): shown as a mask until let go (DM 2026-12-01, as Dungeondraft). */
   | { kind: 'water-brush'; path: Point[]; cut: boolean; mask: Polygon | null; maskOf: number }
   /** A free-standing opening dragged from one end to the other (DC-149). */
   | { kind: 'opening-free'; a: Point; b: Point }
+  | { kind: 'cave'; stroke: CaveStroke; last: Point }
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
@@ -175,6 +179,7 @@ function DmMap() {
     let raf = 0;
     let pushed = -1;
     let pushedTerrain = '';
+    let pushedCave = '';
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; key: string } = { list: null, waters: null, key: '' };
@@ -233,6 +238,8 @@ function DmMap() {
       r.setMapSize({ width: sc.map.widthPx, height: sc.map.heightPx });
       // The painted ground (DC-146): read once when its map shows.
       void loadShownTerrain();
+      // The cave's mask (DC-155): read once when its map shows.
+      void loadShownCave();
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
@@ -308,6 +315,12 @@ function DmMap() {
         if (terrainKey !== pushedTerrain) {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
+        }
+        // The cave (DC-155): another map or storey, dug, its look changed.
+        const caveKey = `${shownTerrainKey()}|${caveVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}`;
+        if (caveKey !== pushedCave) {
+          pushedCave = caveKey;
+          r.setCave(shownCaveLook());
         }
         // The pattern areas (DC-147): changed, their pictures loaded, the grid changed.
         const patterns = shownPatterns();
@@ -507,6 +520,7 @@ function DmMap() {
       }
       // The ground brush's size (Dungeondraft: [ and ]).
       if (state.tool === 'ground' && (e.key === '[' || e.key === ']')) stepGroundSize(e.key === ']' ? 1 : -1);
+      if (state.tool === 'cave' && state.caveOptions.shape === 'brush' && (e.key === '[' || e.key === ']')) stepCaveSize(e.key === ']' ? 1 : -1);
       // "Nebel ausblenden" (N): DM window only; the TV never changes.
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) toggleDmFog();
     };
@@ -543,6 +557,8 @@ function DmMap() {
       // Red while Alt cuts out or erases with it (DM 2026-12-01).
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2, cut: altHeld.current } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2, cut: altHeld.current }
         : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2, cut: altHeld.current }
+        // The cave brush (DC-155): red while Alt fills back.
+        : state.tool === 'cave' && state.layer === 'map' && state.caveOptions.shape === 'brush' ? { p: mouse.current, r: (state.caveOptions.size * cell) / 2, cut: altHeld.current }
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
         : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2, cut: altHeld.current } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
@@ -655,7 +671,8 @@ function DmMap() {
     const part = freeformPart(freeDraft.current);
     freeDraft.current = [];
     if (!part) return;
-    if (state.tool === 'buildings') drawBuildingPart(part, cut);
+    if (state.tool === 'cave') digCaveShape(part, cut);
+    else if (state.tool === 'buildings') drawBuildingPart(part, cut);
     else if (isWaterTool()) drawWaterPart(part, cut);
     else drawPatternPart(part, cut);
   };
@@ -663,7 +680,7 @@ function DmMap() {
   const areaDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
     // Water and lava show as a mask instead (`waterMaskOf`).
     if (isWaterTool()) return null;
-    if ((state.tool === 'patterns' || state.tool === 'buildings') && state.layer === 'map') return patternDraftOf(d);
+    if ((state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave') && state.layer === 'map') return patternDraftOf(d);
     const c = state.areaCommand;
     if (!c) return null;
     const part = d?.kind === 'area-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(altHeld.current)) : null;
@@ -795,6 +812,24 @@ function DmMap() {
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
       fitSettle.current = null;
       drag.current = { kind: 'pan', sx: e.clientX - r.left, sy: e.clientY - r.top, vx: view.current.x, vy: view.current.y };
+      return;
+    }
+    // The cave (DC-155): the brush digs (Alt fills back); a rectangle or ellipse is dragged, a polygon clicked.
+    if (state.tool === 'cave' && state.layer === 'map' && e.button === 0) {
+      const o = state.caveOptions;
+      if (o.shape === 'brush') {
+        const stroke = beginCaveStroke(e.altKey);
+        if (stroke) {
+          digCave(stroke, p, p);
+          drag.current = { kind: 'cave', stroke, last: p };
+        }
+      } else if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'cave' };
+      else {
+        const pts = freeDraft.current;
+        const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
+        if (pts.length >= 3 && Math.hypot(pts[0]!.x - p.x, pts[0]!.y - p.y) * view.current.zoom < 10) finishFree(e.altKey);
+        else freeDraft.current = [...pts, q];
+      }
       return;
     }
     // The ground brush (DC-146): Alt erases on a picture map.
@@ -1140,6 +1175,10 @@ function DmMap() {
       if (!stroke) return;
       endGroundStroke(d.stroke);
       drag.current = { ...d, stroke, time: performance.now() };
+    } else if (d?.kind === 'cave' && d.stroke.fill !== alt) {
+      const stroke = beginCaveStroke(alt);
+      endCaveStroke(d.stroke);
+      drag.current = stroke ? { ...d, stroke } : null;
     } else if (d?.kind === 'scatter') {
       endScatter();
       if (!beginScatter(mouse.current, alt)) drag.current = null;
@@ -1177,6 +1216,11 @@ function DmMap() {
     }
     if (d.kind === 'ground') {
       d.at = p;
+      return;
+    }
+    if (d.kind === 'cave') {
+      if (!digCave(d.stroke, d.last, p)) drag.current = null;
+      else d.last = p;
       return;
     }
     if (d.kind === 'opening-free') {
@@ -1299,6 +1343,9 @@ function DmMap() {
     } else if (d?.kind === 'ground') {
       drag.current = null;
       endGroundStroke(d.stroke);
+    } else if (d?.kind === 'cave') {
+      drag.current = null;
+      endCaveStroke(d.stroke);
     } else if (d?.kind === 'shape-point') {
       drag.current = null;
       if (d.moved) moveShapePoint(d.at, d.to, true);
@@ -1315,7 +1362,7 @@ function DmMap() {
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    if (drag.current?.kind === 'ground') {
+    if (drag.current?.kind === 'ground' || drag.current?.kind === 'cave') {
       endGround();
       return;
     }
@@ -1341,7 +1388,8 @@ function DmMap() {
     } else if (d.kind === 'pattern-drag') {
       // Alt cuts holes here, so snapping follows only the grid switch.
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
-      if (part && d.target === 'building') drawBuildingPart(part, d.cut);
+      if (part && d.target === 'cave') digCaveShape(part, d.cut);
+      else if (part && d.target === 'building') drawBuildingPart(part, d.cut);
       else if (part && d.target === 'water') drawWaterPart(part, d.cut);
       else if (part) drawPatternPart(part, d.cut);
     } else if (d.kind === 'pattern-brush') {
@@ -1400,6 +1448,11 @@ function DmMap() {
     if (state.tool === 'ground' && e.shiftKey) {
       const delta = e.deltaY || e.deltaX;
       if (delta) stepGroundSize(delta < 0 ? 1 : -1);
+      return;
+    }
+    if (state.tool === 'cave' && state.caveOptions.shape === 'brush' && e.shiftKey) {
+      const delta = e.deltaY || e.deltaX;
+      if (delta) stepCaveSize(delta < 0 ? 1 : -1);
       return;
     }
     // A chosen free-standing opening: Shift+wheel turns it, 15° a step, Alt 1° (DC-149).

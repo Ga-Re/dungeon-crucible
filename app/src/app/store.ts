@@ -65,6 +65,7 @@ import type { VaultState } from './vault';
 import { readCalibration, saveCalibration, type TableCalibration } from './tableDevice';
 import { deviceStorage } from './deviceStorage';
 import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
+import { clearCaves, forgetCavesExcept, restoreCave, snapCave, type CaveSnap } from './caveState';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
@@ -77,7 +78,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
 
 export interface LogEntry {
   at: number;
@@ -156,6 +157,8 @@ export interface AppState {
   wallOptions: WallOptions;
   /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
   groundOptions: { slot: number; size: number; intensity: number };
+  /** The cave tool (DC-155): how it digs – a brush of `size` cells, or a shape. */
+  caveOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'polygon'; size: number };
   /**
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
    * is not in use; `texture` null: the first pattern texture of the library.
@@ -352,6 +355,7 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
+    caveOptions: { shape: 'brush', size: 3 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
@@ -537,13 +541,16 @@ interface Snapshot {
   docs: string;
   /** The painted ground's weights then (binary, not in `docs`; DC-146). */
   terrain?: TerrainSnap;
+  /** The cave's mask then (binary, DC-155). */
+  cave?: CaveSnap;
   /** What the step after it did (Verlauf, E-96). */
   label?: MessageKey;
 }
 
 function snapshot(): Snapshot {
   const terrain = snapTerrain(shownTerrainKey());
-  return { docs: JSON.stringify(docsFromView()), ...(terrain ? { terrain } : {}) };
+  const cave = snapCave(shownTerrainKey());
+  return { docs: JSON.stringify(docsFromView()), ...(terrain ? { terrain } : {}), ...(cave ? { cave } : {}) };
 }
 
 /** The weights of the storey shown (DC-146). */
@@ -553,7 +560,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', patterns: 'tool.patterns', openings: 'tool.openings',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', patterns: 'tool.patterns', openings: 'tool.openings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -570,6 +577,7 @@ export function checkpoint(label: MessageKey = stepLabel()): void {
 function restore(snap: Snapshot): void {
   const { map, ov } = JSON.parse(snap.docs) as { map: MapSidecar; ov: SceneOverride | null };
   restoreTerrain(snap.terrain);
+  restoreCave(snap.cave);
   // The scene file too: it holds what the view does not show (orphaned changes, the other state).
   if (ov) state.sceneDoc = ov;
   const keepTable = state.scene.table;
@@ -916,6 +924,7 @@ function forgetClosedMaps(): void {
   const open = new Set([state.mapFile, ...[...sessions.values()].map((x) => x.mapFile)]);
   for (const file of openMaps.keys()) if (!open.has(file)) openMaps.delete(file);
   forgetTerrainExcept(open);
+  forgetCavesExcept(open);
 }
 
 /** All tabs closed (the campaign closes). */
@@ -923,6 +932,7 @@ export function clearTabs(): void {
   sessions.clear();
   openMaps.clear();
   clearTerrain();
+  clearCaves();
   state.tabs = [];
   state.activeTab = null;
   state.creatureTab = null;

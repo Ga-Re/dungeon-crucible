@@ -1,8 +1,8 @@
 /**
  * A map is a folder (E-106, DC-169): `library/maps/<category …>/<map>/` holding `map.json`, each
  * storey's ground picture or video (`<storey>.ground.<ext>`), its painted ground's weights
- * (`<storey>.weights.png`, `.weights2.png`) and the picture made on saving (`<storey>.render.webp`,
- * DC-152). Shared by the page and the main process; no imports.
+ * (`<storey>.weights.png`, `.weights2.png`), its cave's mask (`<storey>.cave.png`, DC-155) and the picture
+ * made on saving (`<storey>.render.webp`, DC-152). Shared by the page and the main process; no imports.
  */
 
 /** The folder of all maps, relative to the root folder. */
@@ -13,6 +13,9 @@ export const MAP_MAIN = 'map.json';
 /** A storey's weights file: slots 1–4 (`.weights.png`) and 5–8 (`.weights2.png`). */
 export const WEIGHTS_FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.weights2?\.png$/;
 
+/** A storey's cave mask (DC-155, E-108). */
+export const CAVE_FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.cave\.png$/;
+
 /** A storey's picture of what is built on it (DC-152), drawn on the TV over the map's own picture. */
 export const RENDER_FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.render\.webp$/;
 
@@ -22,9 +25,9 @@ export const GROUND_FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.ground\.(png|jpe?g|webp|m
 /** The picture and video types a map's ground may be. */
 export const GROUND_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm'] as const;
 
-/** Every file a page may write into a map folder besides `map.json`: weights and the storey picture. */
+/** Every file a page may write into a map folder besides `map.json`: weights, the cave's mask and the storey picture. */
 export function isMapDataFile(name: string): boolean {
-  return WEIGHTS_FILE.test(name) || RENDER_FILE.test(name);
+  return WEIGHTS_FILE.test(name) || CAVE_FILE.test(name) || RENDER_FILE.test(name);
 }
 
 /** Every file a map folder holds and takes along (copied, exported, imported): nothing else. */

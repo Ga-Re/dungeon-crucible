@@ -41,6 +41,7 @@ import { SAMPLE_CREATURES } from '../sample/creatures';
 import { activateSession, changeCount, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, shownSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 import { saveTerrain } from './terrainFiles';
+import { saveCaves } from './caveFiles';
 import { forgetPictures, pictureIdle, saveMapPicture } from './mapPicture';
 import { creatureFilesFor, loadCreatures, playerFilesFor, savePlayers, saveCreatures, withNames } from './creatureFiles';
 
@@ -712,6 +713,8 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
       const mapWritten = await attempt(() => writeDoc(state.mapFile, MapSidecarSchema, state.mapDoc));
       // The painted ground's weights beside the map file (DC-146).
       await attempt(() => saveTerrain(state.mapFile));
+      // The caves' masks (DC-155).
+      await attempt(() => saveCaves(state.mapFile));
       // Its storey picture for the TV (DC-152), painted after the save if what it shows changed.
       if (mapWritten) void saveMapPicture(state.mapFile);
     }
@@ -723,6 +726,7 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
       if (u.mapDoc && u.mapFile && !written.has(u.mapFile)) {
         ok = await attempt(() => writeDoc(u.mapFile!, MapSidecarSchema, u.mapDoc));
         ok = (await attempt(() => saveTerrain(u.mapFile!))) && ok;
+        ok = (await attempt(() => saveCaves(u.mapFile!))) && ok;
         written.add(u.mapFile);
       }
       if (u.scenePath && u.sceneDoc) ok = (await attempt(() => writeDoc(campaignPath(u.scenePath!), SceneOverrideSchema, u.sceneDoc))) && ok;

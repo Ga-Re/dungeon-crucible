@@ -191,7 +191,7 @@ float noise(vec2 p) {
 }
 // Out on the water: irregular, about 0 … 1.5.
 float open(vec2 p, float t) {
-  return noise(p * 1.4 + vec2(t * 0.35, t * 0.21)) + 0.5 * noise(p * 3.1 - vec2(t * 0.42, -t * 0.28));
+  return noise(p * 0.7 + vec2(t * 0.25, t * 0.15)) + 0.5 * noise(p * 1.6 - vec2(t * 0.3, -t * 0.2));
 }
 float inlandAt(vec2 uv) { return texture(uInlandTexture, uv).a; }
 void main(void) {
@@ -207,9 +207,9 @@ void main(void) {
   vec2 du = vec2(0.3 * uCell / uMaskFrame.z, 0.0);
   vec2 dv = vec2(0.0, 0.3 * uCell / uMaskFrame.w);
   vec2 gradInland = vec2(inlandAt(vMaskUv + du) - inlandAt(vMaskUv - du), inlandAt(vMaskUv + dv) - inlandAt(vMaskUv - dv)) / 0.6;
-  float shore = 1.0 - smoothstep(0.55, 0.9, inland);
+  float shore = 1.0 - smoothstep(0.55, 0.97, inland);
   // How densely the fronts follow each other (DM 2026-12-01: not too close).
-  const float FRONTS = 26.0;
+  const float FRONTS = 40.0;
   float phase = inland * FRONTS + t * 1.0 + noise(p * 0.6 + t * 0.04) * 2.0;
   // The fronts come in short pieces that rise and fade along the shore, never in one line round it.
   float amp = smoothstep(0.45, 0.75, noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 1.1 + vec2(t * 0.09, -t * 0.07)));
@@ -333,8 +333,8 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
       sprite.position.set(frame.x, frame.y);
       sprite.renderable = false;
       maskParent.addChild(sprite);
-      // How far inland: blurred over about a cell (DM 2026-12-01: a narrow zone where waves roll in).
-      filter = new RefractionFilter(sprite, paint(() => 1, cellPx));
+      // How far inland: blurred over about two cells – where the waves begin to roll in (DM 2026-12-01).
+      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.6));
       const u = filter.uniforms.uniforms as { uMaskFrame: Float32Array; uCell: number };
       u.uMaskFrame.set([frame.x, frame.y, frame.width, frame.height]);
       u.uCell = cellPx;

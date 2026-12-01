@@ -159,7 +159,8 @@ export function lavaLights(waters: readonly Water[], grid: { cellWidth: number; 
     const edgeFt = Math.max(reach, grid.feetPerCell);
     // Their glows add up: those along the edge glow weakly, those inside not at all (the lava shines itself).
     const add = (x: number, y: number, dimFt: number, brightFt: number, glow: number) =>
-      out.push({ id: `lava~${w.id}~${String(out.length)}`, x, y, brightFt, dimFt, color: LAVA_GLOW, on: true, glow });
+      // The glow flickers (DM 2026-12-01).
+      out.push({ id: `lava~${w.id}~${String(out.length)}`, x, y, brightFt, dimFt, color: LAVA_GLOW, on: true, glow, flicker: 0.45 });
     for (const ring of w.shape.flatMap((p) => [p.outer, ...p.holes])) {
       let left = 0;
       for (let i = 0; i < ring.length; i++) {

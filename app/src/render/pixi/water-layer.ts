@@ -259,10 +259,14 @@ void main(void) {
   float e = 0.06;
   vec2 openSlope = vec2(open(p + vec2(e, 0.0), t) - h0, open(p + vec2(0.0, e), t) - h0) / e;
   vec2 slope = mix(openSlope, swellSlope, shore);
+  // Lava has no waves: it creeps slowly and thickly in large shapes (DM 2026-12-01).
+  float creep = noise(p * 0.35 + vec2(t * 0.05, -t * 0.03)) + 0.5 * noise(p * 0.8 - vec2(t * 0.03, t * 0.04));
+  vec2 lavaSlope = vec2(noise((p + vec2(0.1, 0.0)) * 0.35 + vec2(t * 0.05, -t * 0.03)), noise((p + vec2(0.0, 0.1)) * 0.35 + vec2(t * 0.05, -t * 0.03))) - noise(p * 0.35 + vec2(t * 0.05, -t * 0.03));
+  slope = mix(slope, lavaSlope * 30.0 + vec2(creep - 0.75) * 0.3, fx.r);
   // What lies under the water, shifted by the slope; the slope catches light from the top left.
   vec2 offset = slope * (0.05 * uCell * m) * uTexelsPerMapPx * uInputSize.zw;
   vec4 colour = texture(uTexture, clamp(vTextureCoord + offset, uInputClamp.xy, uInputClamp.zw));
-  float light = clamp(-(slope.x + slope.y) * 0.05, -0.08, 0.1) * m;
+  float light = clamp(-(slope.x + slope.y) * 0.05, -0.08, 0.1) * m * (1.0 - fx.r);
   // Foam on the crests: out on the water rarely, in drifting patches; where the fronts roll in, along their tops.
   // Broken up finely; turned, so the noise's grid does not show as squares.
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;

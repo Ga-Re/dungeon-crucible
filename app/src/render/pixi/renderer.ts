@@ -298,6 +298,12 @@ export interface Renderer {
    * shows (as the frame says); doors, grid, tokens and fog stay still. An empty list: none.
    */
   setWaves(waves: readonly MovingWater[], cellPx: number, currents?: readonly Current[]): void;
+  /**
+   * Animations on or off (DM 2026-12-01, the map's toolbar; the DM's view only): off, water, lava
+   * and rivers stand still, lights do not flicker, living fog does not drift, videos pause – and the
+   * view no longer draws every frame. On again, they go on from where they stood.
+   */
+  setAnimations(on: boolean): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
   paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
@@ -380,7 +386,10 @@ export async function createRenderer(
   // Moving water refracts what lies under it: on the DM's view the ground, on the TV the picture.
   const groundWaves = createRefraction(app.renderer, ground, world);
   const pictureWaves = createRefraction(app.renderer, pictureHolder, world);
-  const waterStart = now();
+  // The waves' clock: it runs only while animations are on (DM 2026-12-01).
+  let waterTime = 0;
+  let waterAt = now();
+  let animate = true;
   const moving = () => groundWaves.active() || pictureWaves.active();
   // Paths (DC-156): over the patterns, under the walls.
   const pathLayer = createPathLayer();
@@ -395,6 +404,7 @@ export async function createRenderer(
   // Flickering glows (DC-110): their brightness wavers each frame, each light differently.
   let flickering: { sprite: Sprite; base: number; amount: number; seed: number }[] = [];
   const stepFlicker = () => {
+    if (!animate) return;
     const t = now() / 1000;
     for (const f of flickering) {
       const wave = Math.sin(t * 9.1 + f.seed) * 0.5 + Math.sin(t * 23.7 + f.seed * 2.3) * 0.3 + Math.sin(t * 3.3 + f.seed * 5.1) * 0.2;
@@ -1106,11 +1116,12 @@ export async function createRenderer(
   /** The living fog shown now (a fade's or the settled one's), if any. */
   const livingShown = () => (fog ? livingLayers.get(fog) : undefined);
   const drifting = () =>
-    livingShown() !== undefined && (fogInput?.options.living?.motion ?? 0) > 0;
+    animate && livingShown() !== undefined && (fogInput?.options.living?.motion ?? 0) > 0;
   /** Moves the living fog's clock on by the time since the last frame, at its speed. */
   const stepLiving = () => {
     const at = now();
-    livingTime +=
+    // Animations off: the fog's clock stands (DM 2026-12-01).
+    if (animate) livingTime +=
       (Math.max(0, at - livingAt) / 1000) *
       (fogInput?.options.living?.motion ?? 0);
     livingAt = at;
@@ -1129,10 +1140,12 @@ export async function createRenderer(
         stepGlides();
         stepFlicker();
         stepAssetFades();
+        const at = now();
+        if (animate) waterTime += (at - waterAt) / 1000;
+        waterAt = at;
         if (moving()) {
-          const seconds = (now() - waterStart) / 1000;
-          groundWaves.setTime(seconds);
-          pictureWaves.setTime(seconds);
+          groundWaves.setTime(waterTime);
+          pictureWaves.setTime(waterTime);
         }
         applyCamera();
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
@@ -1140,7 +1153,7 @@ export async function createRenderer(
         app.render();
         gate.drawn();
         showVideo();
-        if (playingVideos > 0 || flickering.length > 0 || assetsFading() || moving()) requestDraw();
+        if (assetsFading() || (animate && (playingVideos > 0 || flickering.length > 0 || moving()))) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1301,6 +1314,17 @@ export async function createRenderer(
     setWaters(waters, cellPx, currents = []) {
       waterLayer.set(waters);
       groundWaves.set(waters.map((w) => ({ shape: w.water.shape, motion: w.water.motion, effect: motionEffect(w.water) })), cellPx, currents);
+      requestDraw();
+    },
+    setAnimations(on) {
+      if (animate === on) return;
+      animate = on;
+      // Looping videos – the map's and the assets' – pause and go on.
+      const videos = [video, ...[...assetTextures.values()].map((t) => t.video)].filter((v): v is HTMLVideoElement => !!v && v.loop);
+      for (const v of videos) {
+        if (on) void v.play().catch(() => undefined);
+        else v.pause();
+      }
       requestDraw();
     },
     setWaves(next, cellPx, currents = []) {

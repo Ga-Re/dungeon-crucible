@@ -47,7 +47,8 @@ export interface OverlayState {
   changed: ReadonlySet<string>;
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
-  brush: { p: Point; r: number } | null;
+  /** A brush's circle; `cut`: Alt cuts out or erases with it – drawn red (DM 2026-12-01). */
+  brush: { p: Point; r: number; cut?: boolean } | null;
   /**
    * The drawing cursor (Dungeondraft): where the next point of a drawing tool goes, snapped as it
    * will be; `cut` – Alt cuts out (red), `free` – Alt places without snapping (white).
@@ -414,7 +415,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   }
   if (o.selection) drawSelection(g, o.selection, px);
   if (o.brush) {
-    g.strokeStyle = 'rgba(226,160,60,.9)';
+    g.strokeStyle = o.brush.cut ? 'rgba(226,85,76,.95)' : 'rgba(226,160,60,.9)';
     g.lineWidth = 2 * px;
     g.beginPath();
     g.arc(o.brush.p.x, o.brush.p.y, o.brush.r, 0, Math.PI * 2);

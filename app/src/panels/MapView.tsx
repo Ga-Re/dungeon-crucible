@@ -178,6 +178,7 @@ function DmMap() {
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedPaths: { list: unknown; waters: unknown; key: string } = { list: null, waters: null, key: '' };
     let pushedWaters: { list: unknown; paths: unknown; cell: number } = { list: null, paths: null, cell: 0 };
+    let pushedAnimations = true;
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
@@ -322,6 +323,11 @@ function DmMap() {
           pushedPatterns = { list: patterns, floors, key: patternKey };
           const shapes = patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns);
           r.setPatterns(floors.length ? [...shapesOfPatterns(floors), ...shapes] : shapes);
+        }
+        // Animations on or off (DM 2026-12-01): this view only, the TV goes on.
+        if (state.animations !== pushedAnimations) {
+          pushedAnimations = state.animations;
+          r.setAnimations(state.animations);
         }
         // Water (DC-157): changed or the grid changed (a brush stroke shows as a mask until let go).
         const waters = shownWaters();
@@ -532,10 +538,11 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
-      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2 }
-        : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2 }
+      // Red while Alt cuts out or erases with it (DM 2026-12-01).
+      brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2, cut: altHeld.current } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2, cut: altHeld.current }
+        : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2, cut: altHeld.current }
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
-        : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2 } : null,
+        : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2, cut: altHeld.current } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
       drawCursor: drawCursorOf(d),
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,

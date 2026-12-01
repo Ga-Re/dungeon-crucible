@@ -1,6 +1,6 @@
 /**
  * The map's own small toolbar (DM 2026-11-30, DC-164), as Fusion 360's navigation bar and
- * Dungeondraft's bar under the canvas: grid and snapping on or off, select, pan, fit – always at
+ * Dungeondraft's bar under the canvas: grid, snapping and animations on or off, select, pan, fit – always at
  * hand at the bottom of the map, in the Map Forge and at the table.
  */
 import { useI18n } from '../i18n/i18n';
@@ -33,10 +33,12 @@ export function MapToolbar({ onFit }: { onFit: () => void }) {
   const { t } = useI18n();
   const grid = useStore((s) => s.showGrid);
   const snap = useStore((s) => s.snap);
+  const animations = useStore((s) => s.animations);
   return (
     <div className="map-toolbar" role="toolbar" aria-label={t('mapbar.label')}>
       <Switch on={grid} icon="grid" label="mapbar.grid" onClick={() => toggle('showGrid')} />
       <Switch on={snap} icon="magnet" label="tool.snap" onClick={() => toggle('snap')} />
+      <Switch on={animations} icon="play" label="mapbar.animations" onClick={() => toggle('animations')} />
       <span className="map-toolbar-sep" aria-hidden="true" />
       <ToolButton tool="select" icon="select" label="tool.select" />
       <ToolButton tool="pan" icon="pan" label="tool.pan" />

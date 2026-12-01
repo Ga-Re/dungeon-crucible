@@ -107,6 +107,8 @@ export interface AppState {
   tool: ToolId;
   snap: boolean;
   showGrid: boolean;
+  /** Animations in the DM's view (DM 2026-12-01: the map's toolbar): off, water, light, fog and videos stand still. */
+  animations: boolean;
   viewAsPlayer: boolean;
   dmSeeThrough: boolean;
   /** The DM sees through houses' roofs to their interior (E-29); the TV never does. */
@@ -310,6 +312,7 @@ function initial(): AppState {
     tool: 'select',
     snap: true,
     showGrid: true,
+    animations: true,
     viewAsPlayer: false,
     dmSeeThrough: true,
     roofsSeeThrough: true,
@@ -1139,7 +1142,7 @@ export function setTool(tool: ToolId): void {
   emit();
 }
 
-export function toggle(key: 'snap' | 'showGrid' | 'viewAsPlayer' | 'dmSeeThrough' | 'roofsSeeThrough' | 'moveLock'): void {
+export function toggle(key: 'snap' | 'showGrid' | 'animations' | 'viewAsPlayer' | 'dmSeeThrough' | 'roofsSeeThrough' | 'moveLock'): void {
   state[key] = !state[key];
   emit();
 }

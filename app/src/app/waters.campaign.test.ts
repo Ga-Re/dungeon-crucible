@@ -188,6 +188,19 @@ describe('rivers (E-105)', () => {
     expect(file.storeys[0]!.paths.find((p) => p.kind === 'river')?.water?.shallowColor).toBe('#5e9fa6');
   });
 
+  it('water cut out takes the river there with it: cut through, two rivers – one step (DM 2026-12-01)', async () => {
+    await openMap();
+    setWaterOption({ shape: 'river' });
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 700, y: 350 });
+    finishWallCommand();
+    setWaterOption({ shape: 'rect' });
+    drawWaterPart(rectPolygon(280, 200, 420, 500), true);
+    expect(shownPathLines().filter((p) => p.kind === 'river')).toHaveLength(2);
+    undo();
+    expect(shownPathLines().filter((p) => p.kind === 'river')).toHaveLength(1);
+  });
+
   it('chosen with "Auswählen" as a path: wider, a new look, deleted', async () => {
     await openMap();
     setWaterOption({ shape: 'river' });

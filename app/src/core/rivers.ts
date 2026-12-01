@@ -9,7 +9,7 @@ import type { Point } from './geometry';
 import { pathMiddle, pathWidth } from './pathLines';
 import { isInside } from './poly/fog';
 import { asGeom, fromClip } from './poly/polygon-clip';
-import { strokeArea } from './poly/shapes';
+import { simplify, strokeArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { PathLine, Water } from './sidecar';
 
@@ -104,3 +104,56 @@ function enteringAt(points: readonly Point[], lakes: readonly Polygon[], cellPx:
   }
   return null;
 }
+
+/**
+ * Water cut out takes the rivers there with it (DM 2026-12-01): each river's middle less `part` – a
+ * river cut through becomes two (the first keeps its id, `newId` names the others), one wholly
+ * inside goes; pieces shorter than half a cell go too. Nothing touched: the same list.
+ */
+export function cutRivers(paths: readonly PathLine[], part: Polygon, cellPx: number, newId: () => string): readonly PathLine[] {
+  let changed = false;
+  const out = paths.flatMap((p) => {
+    if (!isRiver(p)) return [p];
+    const pieces = outside(pathMiddle(p, cellPx), part, cellPx / 4, !!p.closed);
+    if (pieces === null) return [p];
+    changed = true;
+    return pieces
+      .filter((run) => run.length >= 2 && runLength(run) >= cellPx / 2)
+      .map((run, i) => {
+        const { smooth: _s, closed: _c, ...rest } = p;
+        const points = simplify(run.map((q) => [q.x, q.y] as [number, number]), 1).map(([x, y]) => ({ x, y }));
+        return { ...rest, id: i === 0 ? p.id : newId(), points };
+      });
+  });
+  return changed ? out : paths;
+}
+
+/** The runs of `line` (a point every `step` px) outside `part`; null: none of it is inside. */
+function outside(line: readonly Point[], part: Polygon, step: number, closed: boolean): Point[][] | null {
+  const pts: Point[] = [];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 0; k < n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  pts.push({ ...line.at(-1)! });
+  const inside = pts.map((q) => isInside([part], [q.x, q.y]));
+  if (!inside.some(Boolean)) return null;
+  // A loop starts at a point inside, so a run never wraps round its end.
+  const start = closed ? inside.indexOf(true) : 0;
+  const order = closed ? [...pts.slice(start), ...pts.slice(0, start)] : pts;
+  const flags = closed ? [...inside.slice(start), ...inside.slice(0, start)] : inside;
+  const runs: Point[][] = [];
+  let run: Point[] = [];
+  order.forEach((q, i) => {
+    if (flags[i]) {
+      if (run.length) runs.push(run);
+      run = [];
+    } else run.push(q);
+  });
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+const runLength = (run: readonly Point[]) => run.reduce((n, q, i) => (i ? n + Math.hypot(q.x - run[i - 1]!.x, q.y - run[i - 1]!.y) : 0), 0);

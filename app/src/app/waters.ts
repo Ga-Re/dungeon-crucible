@@ -9,8 +9,8 @@ import type { Point } from '../core/geometry';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
 import type { PathLine, Water } from '../core/sidecar';
-import { isRiver, riverOutline, riverParts, type RiverFlow, type RiverMouth } from '../core/rivers';
-import { withWaters } from '../core/storeys';
+import { cutRivers, isRiver, riverOutline, riverParts, type RiverFlow, type RiverMouth } from '../core/rivers';
+import { withPaths, withWaters } from '../core/storeys';
 import { addWater, cutWaters, frayed, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
 import type { WaterShape } from '../render/pixi/water-layer';
 import type { PathShape } from '../render/pixi/path-layer';
@@ -125,21 +125,28 @@ export function setWaters(waters: readonly Water[], final = true): void {
  * The water after `change` as one undo step – computed first, so a change that changes nothing is
  * no step and geometry that cannot be computed (clipping noise) is said, not half done.
  */
-function changeWaters(change: (before: readonly Water[]) => readonly Water[] | null): void {
+function changeWaters(change: (before: readonly Water[]) => readonly Water[] | null, rivers?: (before: readonly PathLine[]) => readonly PathLine[]): void {
   const before = shownWaters();
-  let after: readonly Water[] | null;
+  const pathsBefore = state.scene.mapAside?.paths ?? [];
+  let after: readonly Water[];
+  let paths: readonly PathLine[];
   try {
-    after = change(before);
+    after = change(before) ?? before;
+    paths = rivers ? rivers(pathsBefore) : pathsBefore;
   } catch (e) {
     log('log.waterFailed', { error: String(e) });
     emit();
     return;
   }
-  if (!after || after === before) return;
+  if (after === before && paths === pathsBefore) return;
   checkpoint(activeKind() === 'lava' ? 'tool.lava' : 'tool.water');
+  if (paths !== pathsBefore) state.scene = { ...state.scene, mapAside: withPaths(state.scene.mapAside, paths) };
   setWaters(after);
   emit();
 }
+
+/** Water cut out takes the rivers there with it (DM 2026-12-01). */
+const riversLess = (part: Polygon) => (paths: readonly PathLine[]) => cutRivers(paths, part, state.scene.map.grid.cellWidth, () => freshId('river'));
 
 /** A drawn shape's edge frayed as a brush stroke's (DM 2026-12-01): its mask and the water made are the same. */
 export function frayShape(part: Polygon): Polygon {
@@ -155,7 +162,7 @@ export function frayShape(part: Polygon): Polygon {
 export function drawWaterPart(drawnPart: Polygon, cut: boolean): void {
   const part = frayShape(drawnPart);
   if (cut) {
-    changeWaters((before) => cutWaters(before, part));
+    changeWaters((before) => cutWaters(before, part), riversLess(part));
     return;
   }
   const look = waterLookNow();
@@ -175,11 +182,9 @@ function strokePart(path: readonly Point[]): Polygon | null {
 export function paintWaterStroke(path: readonly Point[], cut: boolean): void {
   const look = waterLookNow();
   const id = freshId('water');
-  changeWaters((before) => {
-    const part = strokePart(path);
-    if (!part) return null;
-    return cut ? cutWaters(before, part) : addWater(before, part, look, id).waters;
-  });
+  const part = strokePart(path);
+  if (!part) return;
+  changeWaters((before) => (cut ? cutWaters(before, part) : addWater(before, part, look, id).waters), cut ? riversLess(part) : undefined);
 }
 
 /** The area a brush stroke along `path` covers, shown as a mask while it is painted (DM 2026-12-01); null: nothing yet. */

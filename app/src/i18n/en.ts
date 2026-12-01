@@ -598,6 +598,7 @@ export const en = {
   'walls.sightOnly': 'Sight only',
   'walls.sightOnlyHint': 'A wall without a picture: it only blocks sight (for walls the map picture already shows)',
   'mapbar.label': 'Map tools',
+  'mapbar.animations': 'Animation',
   'mapbar.grid': 'Grid',
   'panel.toolPatterns': 'Patterns',
   'hint.patterns': 'Draw a pattern · Alt cuts holes · freeform: Shift bends, Enter closes',

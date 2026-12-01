@@ -598,6 +598,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'walls.sightOnly': 'Nur Sicht',
   'walls.sightOnlyHint': 'Eine Wand ohne Bild: sie blockiert nur die Sicht (für Wände, die das Kartenbild schon zeigt)',
   'mapbar.label': 'Kartenwerkzeuge',
+  'mapbar.animations': 'Animation',
   'mapbar.grid': 'Raster',
   'panel.toolPatterns': 'Muster',
   'hint.patterns': 'Muster zeichnen · Alt schneidet Löcher · Freiform: Shift biegt, Enter schließt',

@@ -500,7 +500,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Karte ist sie vorerst schwarz (offen: dort den Untergrund zeigen). Offen: Prüfung durch den DM (TV am echten Fernseher, große Karten); Stockwerke wählen (DC-160).
 - ✓ **DC-164 Werkzeugleiste in der Karte** (DM 2026-11-30): eine kleine Leiste unten mittig über der Karte, wie die
   Navigationsleiste in Fusion 360 und die Leiste unter Dungeondrafts Karte – Raster an/aus, Einrasten an/aus (Schalter
-  mit Punkt), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht
+  mit Punkt), Animation an/aus (DM 2026-12-01: nur im Fenster des DM; hält alles an – Wasser, Lava, Flüsse, Flackern,
+  lebenden Nebel, Videos), Auswählen, Verschieben, Einpassen; in Kartenschmiede und Spieltisch, sobald eine Karte offen ist (nicht
   über dem Katalog). Ergänzt die HUD-Regel der UI-Richtlinie (sonst nichts Dauerhaftes über der Karte).
 - ◐ **DC-163 Leere Karte** (E-102, DM 2026-11-30): ein Klick auf „Neue Karte“ im Katalog legt eine Karte ohne
   Kartenbild an (der Pfeil daneben: „Kartendatei laden“, „Aus bestehender Karte“ – DM 2026-11-30), wie Dungeondraft: Name, Breite × Höhe in Feldern (1–200, Standard 30 × 20, Raster 70 px), ein
@@ -594,7 +595,8 @@ seit DC-148 nicht mehr gezeichnet werden können).
   die Flussfarbe über zwei Felder weich in den See aus (DM 2026-12-01: keine Farbkante). Beim Zeichnen von Wasser und
   Lava erscheint zuerst eine gelbe Maske (mit Alt rot), das Wasser erst beim Loslassen (DM 2026-12-01, wie Dungeondraft).
   Pinsel und Formen zeichnen einen ausgefransten Rand, Maske und Wasser gleich; Ausschneiden geht ohne Wartezeit
-  (Tiefe und Uferlinie gezeichnet statt verschnitten, Umrisse vereinfacht); Lava-Kruste wahlweise als Pfad-Textur
+  (Tiefe und Uferlinie gezeichnet statt verschnitten, Umrisse vereinfacht) und nimmt die Flüsse darin mit (ein
+  durchschnittener Fluss wird zu zweien); der Pinselkreis wird mit Alt rot; Lava-Kruste wahlweise als Pfad-Textur
   (Feld `crust`) (DM 2026-12-01). Offen: Prüfung durch den DM (die Maske beim Ziehen ist in der App noch nicht gesehen); wo sich zwei Flüsse überlagern, laufen
   ihre Uferlinien durchs Wasser; treppiger heller Rand der Lava
   an spitzen Ecken; Wasserfälle an Klippen. Offen: Prüfung durch den DM; `npm run bench` am

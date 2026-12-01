@@ -3,7 +3,7 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { PathLine, Water } from './sidecar';
-import { riverParts, type RiverLook } from './rivers';
+import { cutRivers, riverParts, type RiverLook } from './rivers';
 
 /** Rivers (E-105): water drawn as a path flows the way it was drawn and runs out into a lake. */
 const look: RiverLook = { shallowColor: '#5e9fa6', deepColor: '#2b5e73', depth: 105, shore: { width: 6, color: '#dbe7e0' }, motion: 0.8 };
@@ -48,5 +48,24 @@ describe('river parts', () => {
     expect(waters).toHaveLength(1);
     // Lava does not cut it.
     expect(Math.max(...waters[0]!.shape.flatMap((p) => p.outer.map(([x]) => x)))).toBeGreaterThan(900);
+  });
+});
+
+describe('water cut out takes the rivers there with it (DM 2026-12-01)', () => {
+  const newId = (() => { let n = 0; return () => `r-new${String(++n)}`; })();
+  it('cut through the middle: two rivers, the first keeps its id and look; fully under it: gone; elsewhere: unchanged', () => {
+    const r = river([{ x: 0, y: 350 }, { x: 700, y: 350 }]);
+    const path: PathLine = { id: 'p1', kind: 'path', texture: 'pack:x/y', points: [{ x: 0, y: 0 }, { x: 700, y: 0 }] };
+    const out = cutRivers([path, r], rectPolygon(280, 200, 420, 500), 70, newId);
+    const rivers = out.filter((p) => p.kind === 'river');
+    expect(rivers.map((p) => p.id)).toEqual(['r1', 'r-new1']);
+    expect(Math.max(...rivers[0]!.points.map((q) => q.x))).toBeLessThanOrEqual(281);
+    expect(Math.min(...rivers[1]!.points.map((q) => q.x))).toBeGreaterThanOrEqual(419);
+    expect(rivers[1]).toMatchObject({ width: 140, water: look });
+    // Paths are no rivers: they stay.
+    expect(out[0]).toBe(path);
+    expect(cutRivers([r], rectPolygon(-100, 0, 900, 700), 70, newId)).toEqual([]);
+    const far = [r];
+    expect(cutRivers(far, rectPolygon(0, 600, 100, 700), 70, newId)).toBe(far);
   });
 });

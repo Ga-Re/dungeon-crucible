@@ -8,7 +8,7 @@ import { pathStrip } from '../core/pathLines';
 import type { PathShape } from '../render/pixi/path-layer';
 import { CAVE_TEXELS_PER_CELL, computeBand, copyCave, paintCave, paintCaveShape, type CaveMask } from '../core/cave';
 import type { CaveLook } from '../render/pixi/cave-layer';
-import { starterTerrainRef, TERRAIN_BIOME_IDS, TERRAIN_TILE_CELLS, type TerrainBiome } from '../core/terrain';
+import { starterTerrainRef, TERRAIN_BIOME_IDS, TERRAIN_TILE_CELLS, terrainSize, type TerrainBiome } from '../core/terrain';
 import { STARTER_PACK, textureRef } from '../core/packs';
 import { textureImage } from './textureImages';
 import type { Point } from '../core/geometry';
@@ -18,7 +18,9 @@ import { caveOf, withCave } from '../core/storeys';
 import { caveEntry, nextCaveRevision, touchCave } from './caveState';
 import { checkpoint, emit, recomputeVision, setTool, shownTerrainKey, state } from './store';
 import { setCaveWallsSource } from './caveWallsSource';
-import type { Wall } from '../core/scene';
+import type { Scene, Wall } from '../core/scene';
+import { terrainKey } from './terrainState';
+import { loadCave } from './caveFiles';
 
 /** The brush's diameter in cells. */
 export const CAVE_SIZE = { min: 0.5, max: 30 } as const;
@@ -73,36 +75,58 @@ export function removeCave(): void {
   emit();
 }
 
-/** One step: the mask copied to dig on, the storey given its cave look if it has none. Null: no mask (not read, or unreadable). */
-function beginStep(): { key: string; mask: CaveMask } | null {
+/**
+ * A dig about to begin: a copy of the mask shown to dig on (the step and the cave look come once
+ * something changes, see `commitStep`). Null: no mask (not read, or unreadable), or filling where
+ * there is no cave (all rock already).
+ */
+function prepareStep(fill: boolean): { key: string; base: CaveMask; mask: CaveMask } | null {
   const key = shownTerrainKey();
   const e = caveEntry(key);
-  if (!e || state.layer !== 'map') return null;
-  checkpoint('tool.cave');
-  if (!shownCave()) state.scene = { ...state.scene, mapAside: withCave(state.scene.mapAside, DEFAULT_CAVE) };
-  e.mask = copyCave(e.mask);
-  e.revision = nextCaveRevision();
-  return { key, mask: e.mask };
+  if (!e || state.layer !== 'map' || (fill && !shownCave())) return null;
+  return { key, base: e.mask, mask: copyCave(e.mask) };
 }
 
-/** Map px → texels of the mask. */
+/** Something was dug: one undo step, the copy shown, the storey given its cave look if it has none. */
+function commitStep(key: string, mask: CaveMask): void {
+  const e = caveEntry(key)!;
+  checkpoint('tool.cave');
+  if (!shownCave()) state.scene = { ...state.scene, mapAside: withCave(state.scene.mapAside, DEFAULT_CAVE) };
+  e.mask = mask;
+  e.revision = nextCaveRevision();
+}
+
+/**
+ * Map px per texel of `mask` on a map `width` × `height` px: the mask is stretched over the map (as the
+ * renderer draws it), so digging, the edge and the walls all keep to what is drawn.
+ */
+export function maskScale(mask: CaveMask, width: number, height: number): { x: number; y: number } {
+  return { x: width / mask.width, y: height / mask.height };
+}
+
 const toTexels = (p: Point): Point => {
-  const k = CAVE_TEXELS_PER_CELL / state.scene.map.grid.cellWidth;
-  return { x: p.x * k, y: p.y * k };
+  const e = caveEntry(shownTerrainKey());
+  const m = state.scene.map;
+  const k = e ? maskScale(e.mask, m.widthPx, m.heightPx) : { x: m.grid.cellWidth / CAVE_TEXELS_PER_CELL, y: m.grid.cellWidth / CAVE_TEXELS_PER_CELL };
+  return { x: p.x / k.x, y: p.y / k.y };
 };
 
-/** A brush stroke being dug: on its own copy of one storey's mask. */
+/** A brush stroke being dug: on its own copy of one storey's mask (shown once it changed something). */
 export interface CaveStroke {
   readonly key: string;
+  /** The mask shown when it began. */
+  readonly base: CaveMask;
   readonly mask: CaveMask;
   readonly fill: boolean;
+  /** It has changed something: it is one undo step. */
+  begun: boolean;
   ended: boolean;
 }
 
-/** A stroke begins (one undo step); `fill`: Alt fills the rock back. Null: nothing to dig on. */
+/** A stroke begins (one undo step once it digs anything); `fill`: Alt fills the rock back. Null: nothing to dig on. */
 export function beginCaveStroke(fill: boolean): CaveStroke | null {
-  const s = beginStep();
-  return s ? { ...s, fill, ended: false } : null;
+  const s = prepareStep(fill);
+  return s ? { ...s, fill, begun: false, ended: false } : null;
 }
 
 /**
@@ -111,10 +135,10 @@ export function beginCaveStroke(fill: boolean): CaveStroke | null {
  */
 export function digCave(stroke: CaveStroke, from: Point, at: Point): boolean {
   const e = caveEntry(stroke.key);
-  if (stroke.ended || !e || e.mask !== stroke.mask || stroke.key !== shownTerrainKey()) return false;
+  if (stroke.ended || !e || e.mask !== (stroke.begun ? stroke.mask : stroke.base) || stroke.key !== shownTerrainKey()) return false;
   const a = toTexels(from);
   const b = toTexels(at);
-  const radius = (state.caveOptions.size * CAVE_TEXELS_PER_CELL) / 2;
+  const radius = (state.caveOptions.size * state.scene.map.grid.cellWidth) / 2 / maskScale(stroke.mask, state.scene.map.widthPx, state.scene.map.heightPx).x;
   const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(0.5, radius / 2)));
   let changed = false;
   for (let i = 0; i <= steps; i++) {
@@ -122,7 +146,10 @@ export function digCave(stroke: CaveStroke, from: Point, at: Point): boolean {
     if (paintCave(stroke.mask, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, radius }, !stroke.fill)) changed = true;
   }
   if (changed) {
-    e.revision = nextCaveRevision();
+    if (!stroke.begun) {
+      commitStep(stroke.key, stroke.mask);
+      stroke.begun = true;
+    } else e.revision = nextCaveRevision();
     touchCave();
   }
   return true;
@@ -140,10 +167,12 @@ export function endCaveStroke(stroke: CaveStroke): void {
 
 /** A shape (rectangle, ellipse, polygon – map px) dug out or, with `fill`, filled back: one step. */
 export function digCaveShape(part: Polygon, fill: boolean): void {
-  const s = beginStep();
+  const s = prepareStep(fill);
   if (!s) return;
   const rings = [part.outer, ...part.holes].map((ring) => ring.map(([x, y]) => toTexels({ x, y })));
-  paintCaveShape(s.mask, rings, !fill);
+  // Nothing changed (already dug, or off the map): no step.
+  if (!paintCaveShape(s.mask, rings, !fill)) return;
+  commitStep(s.key, s.mask);
   bandDone = null;
   ringsDone = null;
   touchCave();
@@ -155,7 +184,7 @@ export function digCaveShape(part: Polygon, fill: boolean): void {
 let bandDone: { mask: CaveMask; revision: number; cells: number; at: number } | null = null;
 /** Counts the bands worked out: the mask changed in place, so it is uploaded again. */
 let bands = 0;
-const BAND_EVERY_MS = 120;
+const BAND_EVERY_MS = 250;
 
 /** "#rrggbb" → 0–1 each. */
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -171,7 +200,7 @@ export function shownCaveLook(): CaveLook | null {
     const stale = !bandDone || bandDone.mask !== e.mask || bandDone.revision !== e.revision || bandDone.cells !== cave.bandCells;
     // While digging, the band follows every few frames; once a stroke ends, at once.
     if (stale && (!bandDone || bandDone.mask !== e.mask || bandDone.cells !== cave.bandCells || now - bandDone.at >= BAND_EVERY_MS)) {
-      computeBand(e.mask, cave.bandCells * CAVE_TEXELS_PER_CELL);
+      computeBand(e.mask, (cave.bandCells * m.grid.cellWidth) / maskScale(e.mask, m.widthPx, m.heightPx).x);
       bandDone = { mask: e.mask, revision: e.revision, cells: cave.bandCells, at: now };
       bands++;
     }
@@ -180,13 +209,13 @@ export function shownCaveLook(): CaveLook | null {
   return {
     width: m.widthPx, height: m.heightPx, mask: e.mask, revision: `${String(e.revision)}:${String(bands)}`, rockAll: cave.rock === 'all', rock: rgb(cave.rockColor),
     rockImage: cave.rockTexture ? textureImage(cave.rockTexture) : null, floorImage: cave.floorTexture ? textureImage(cave.floorTexture) : null,
-    tilePx: cell * TERRAIN_TILE_CELLS, texelPx: cell / CAVE_TEXELS_PER_CELL, roughness: cave.roughness, shadow: cave.shadow, rim: cave.rim,
+    tilePx: cell * TERRAIN_TILE_CELLS, texelPx: maskScale(e.mask, m.widthPx, m.heightPx).x, roughness: cave.roughness, shadow: cave.shadow, rim: cave.rim,
   };
 }
 
 /** The edge was last worked out for this mask and revision (a stroke works it out at most every few frames). */
 let ringsDone: { mask: CaveMask; revision: number; cell: number; at: number; rings: CaveEdge[] } | null = null;
-const RINGS_EVERY_MS = 200;
+const RINGS_EVERY_MS = 300;
 /** Counts the edges worked out: strips of a new edge are built anew. */
 let ringsMade = 0;
 
@@ -198,8 +227,8 @@ export function shownCaveRings(): CaveEdge[] {
   const now = Date.now();
   const same = ringsDone && ringsDone.mask === e.mask && ringsDone.cell === cell;
   if (!same || (ringsDone!.revision !== e.revision && now - ringsDone!.at >= RINGS_EVERY_MS)) {
-    const k = cell / CAVE_TEXELS_PER_CELL;
-    ringsDone = { mask: e.mask, revision: e.revision, cell, at: now, rings: caveEdges(e.mask).map((r) => ({ closed: r.closed, points: r.points.map((p) => ({ x: p.x * k, y: p.y * k })) })) };
+    const k = maskScale(e.mask, state.scene.map.widthPx, state.scene.map.heightPx);
+    ringsDone = { mask: e.mask, revision: e.revision, cell, at: now, rings: caveEdges(e.mask).map((r) => ({ closed: r.closed, points: r.points.map((p) => ({ x: p.x * k.x, y: p.y * k.y })) })) };
     ringsMade++;
   }
   return ringsDone!.rings;
@@ -240,30 +269,41 @@ export function applyCaveBiome(biome: TerrainBiome): void {
   setCaveLook(CAVE_BIOMES[biome]);
 }
 
-/** The walls last made from the edge, kept while it is the same (sight compares them by identity). */
-let walls: { rings: CaveEdge[] | null; list: readonly Wall[] } = { rings: null, list: [] };
+/** The walls made per storey (`mapFile#storey`), kept while its mask is the same (sight compares them by identity). */
+const wallsMade = new Map<string, { mask: CaveMask; revision: number; cell: number; list: readonly Wall[] }>();
 const NONE: readonly Wall[] = Object.freeze([]);
 
 /**
- * The cave's edge as walls (DC-155): every piece of the edge – rings, and runs ending at the map's
- * border – blocks sight and light as a wall does. None without a cave.
+ * The cave's edge as walls (DC-155) for `scene` on `mapFile` – the shown one, the TV's or another
+ * tab's: every piece of the edge (rings, and runs ending at the map's border) blocks sight and light
+ * as a wall does. None without a cave; null while the mask is not read (its reading starts) or cannot
+ * be – sight then fails closed.
  */
-export function shownCaveWalls(): readonly Wall[] {
-  if (!shownCave() || !caveEntry(shownTerrainKey())) return NONE;
-  // Worked out now (sight after a stroke must not wait for the throttle).
-  ringsDone = ringsDone && ringsDone.revision === caveEntry(shownTerrainKey())!.revision ? ringsDone : null;
-  const rings = shownCaveRings();
-  if (walls.rings === rings) return walls.list;
+export function caveWallsOf(mapFile: string, scene: Scene): readonly Wall[] | null {
+  if (!caveOf(scene.mapAside)) return NONE;
+  const storey = scene.mapAside?.storey ?? 'eg';
+  const key = terrainKey(mapFile, storey);
+  const e = caveEntry(key);
+  if (!e) {
+    const m = scene.map;
+    void loadCave(mapFile, storey, terrainSize(m.widthPx, m.heightPx, m.grid.cellWidth));
+    return null;
+  }
+  const cell = scene.map.grid.cellWidth;
+  const hit = wallsMade.get(key);
+  if (hit && hit.mask === e.mask && hit.revision === e.revision && hit.cell === cell) return hit.list;
+  // Coarser than the drawn edge: fewer walls for sight, still within a texel or two.
+  const k = maskScale(e.mask, scene.map.widthPx, scene.map.heightPx);
   const list: Wall[] = [];
-  rings.forEach((edge, i) => {
+  caveEdges(e.mask, 1.5, 16).forEach((edge, i) => {
     const pts = edge.closed ? [...edge.points, edge.points[0]!] : edge.points;
-    for (let j = 1; j < pts.length; j++) list.push({ id: `cave~${String(i)}~${String(j)}`, kind: 'wall', x1: pts[j - 1]!.x, y1: pts[j - 1]!.y, x2: pts[j]!.x, y2: pts[j]!.y });
+    for (let j = 1; j < pts.length; j++) list.push({ id: `cave~${String(i)}~${String(j)}`, kind: 'wall', x1: pts[j - 1]!.x * k.x, y1: pts[j - 1]!.y * k.y, x2: pts[j]!.x * k.x, y2: pts[j]!.y * k.y });
   });
-  walls = { rings, list };
+  wallsMade.set(key, { mask: e.mask, revision: e.revision, cell, list });
   return list;
 }
 
-setCaveWallsSource(shownCaveWalls);
+setCaveWallsSource(caveWallsOf);
 
 /** The edge strip along `rings`, `width` px wide, of `image` (its tiles as long as it is wide for its height). */
 export function edgeStrips(rings: readonly CaveEdge[], width: number, image: HTMLImageElement | null, key: string): PathShape[] {

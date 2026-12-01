@@ -1,16 +1,21 @@
 /**
- * Where the cave's walls of the map shown come from (DC-155): `cave.ts` says, the store asks – kept
- * apart so neither needs the other at load time. No imports but the wall's type.
+ * Where the cave walls of a map's storey come from (DC-155): `cave.ts` says, the store asks – kept
+ * apart so neither needs the other at load time. No imports but types.
  */
-import type { Wall } from '../core/scene';
+import type { Scene, Wall } from '../core/scene';
 
-let source: () => readonly Wall[] = () => [];
+/**
+ * The cave's edge as walls for `scene` on map file `mapFile`: none without a cave; null while its
+ * mask is not read (or cannot be) – sight must then fail closed (DC-155: nothing behind rock shown).
+ */
+export type CaveWallsSource = (mapFile: string, scene: Scene) => readonly Wall[] | null;
 
-export function setCaveWallsSource(next: () => readonly Wall[]): void {
+let source: CaveWallsSource = (_m, scene) => (scene.mapAside?.storeys.find((s) => s.id === scene.mapAside?.storey)?.cave ? null : []);
+
+export function setCaveWallsSource(next: CaveWallsSource): void {
   source = next;
 }
 
-/** The cave's edge as walls for the map shown (none until the cave tool's module is there). */
-export function caveWallsNow(): readonly Wall[] {
-  return source();
+export function caveWallsFor(mapFile: string, scene: Scene): readonly Wall[] | null {
+  return source(mapFile, scene);
 }

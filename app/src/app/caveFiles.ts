@@ -1,7 +1,8 @@
 /**
  * The cave masks' files (DC-155, E-108): `<storey>.cave.png` in the map's folder, read once when a map
- * shows (none: all rock, nothing dug), written when the campaign is saved – only while the storey has
- * a cave. A file that cannot be read is never written over: the cave tool stays off for that storey.
+ * shows (none: all rock, nothing dug), written when the campaign is saved once it was dug – also when
+ * the cave was removed or undone since (all rock again: an old dug file must not come back). A file
+ * that cannot be read is never written over: the cave tool stays off and sight shut for that storey.
  */
 import { caveFileData, caveFileName, caveFromFile, emptyCave } from '../core/cave';
 import { decodePng, encodePng } from '../core/png';
@@ -9,21 +10,39 @@ import { terrainSize } from '../core/terrain';
 import { isDesktop, listFiles, writeMapData } from '../platform/bridge';
 import { caveEntriesOf, caveEntry, isCaveDirty, isCaveUnreadable, markCaveUnreadable, nextCaveRevision, setCaveEntry } from './caveState';
 import { emit, log, recomputeVision, shownTerrainKey, state } from './store';
+import { terrainKey } from './terrainState';
 import { dataDir, deflate, inflate, readDataFile } from './terrainFiles';
 
-const loading = new Set<string>();
+/** Masks being read, by key: a second caller waits for the same read. */
+const loading = new Map<string, Promise<void>>();
 
 /** The mask of the storey shown, read once when the map shows. */
 export async function loadShownCave(): Promise<void> {
-  const key = shownTerrainKey();
-  const mapFile = state.mapFile;
-  if (!mapFile.endsWith('.json') || caveEntry(key) || loading.has(key) || isCaveUnreadable(key) || !isDesktop()) return;
-  const storey = state.scene.mapAside?.storey ?? 'eg';
   const m = state.scene.map;
-  const size = terrainSize(m.widthPx, m.heightPx, m.grid.cellWidth);
+  await loadCave(state.mapFile, state.scene.mapAside?.storey ?? 'eg', terrainSize(m.widthPx, m.heightPx, m.grid.cellWidth));
+}
+
+/**
+ * The mask of storey `storey` of `mapFile` (the shown one, or the TV's in another tab), read once; none
+ * there: all rock of `size` texels. Unreadable: noted, never written over (sight stays shut there).
+ */
+export async function loadCave(mapFile: string, storey: string, size: { width: number; height: number }): Promise<void> {
+  const key = terrainKey(mapFile, storey);
+  const running = loading.get(key);
+  if (running) {
+    await running;
+    // Read meanwhile – unless the masks were forgotten as it ended (the campaign closed): read anew then.
+    if (caveEntry(key) || isCaveUnreadable(key) || loading.get(key)) return loading.get(key);
+  }
+  if (!mapFile.endsWith('.json') || caveEntry(key) || isCaveUnreadable(key) || !isDesktop()) return;
+  const read = readCave(key, mapFile, storey, size).finally(() => loading.delete(key));
+  loading.set(key, read);
+  return read;
+}
+
+async function readCave(key: string, mapFile: string, storey: string, size: { width: number; height: number }): Promise<void> {
   const name = caveFileName(storey);
   const dir = dataDir(mapFile);
-  loading.add(key);
   try {
     const present = new Set(await listFiles(dir));
     const mask = present.has(`${dir}/${name}`)
@@ -31,13 +50,12 @@ export async function loadShownCave(): Promise<void> {
       : emptyCave(size.width, size.height);
     const revision = nextCaveRevision();
     setCaveEntry(key, { mask, revision, saved: { mask, revision } });
-    // Its edge blocks sight (DC-155): once the mask is there, if this map is still the one shown.
+    // Its edge blocks sight (DC-155): once the mask is there.
     if (shownTerrainKey() === key) recomputeVision();
   } catch (e) {
     markCaveUnreadable(key);
     log('log.caveUnreadable', { file: `${dir}/${name}`, error: String(e) });
   } finally {
-    loading.delete(key);
     emit();
   }
 }

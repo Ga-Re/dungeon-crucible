@@ -4,7 +4,8 @@ import { DEFAULT_GRID } from '../core/grid';
 import { decodePng } from '../core/png';
 import { dugAt } from '../core/cave';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
-import { setTool, shownTerrainKey, sightWalls, state, undo } from './store';
+import { recomputeVision, setTool, shownTerrainKey, sightWalls, state, undo } from './store';
+import { caveWallsFor } from './caveWallsSource';
 import { applyCaveBiome, beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, removeCave, setCaveLook, shownCave, shownCaveLook, shownCaveRings } from './cave';
 import { loadShownCave } from './caveFiles';
 import { caveEntry, clearCaves } from './caveState';
@@ -149,5 +150,22 @@ describe('digging a cave', () => {
     digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
     removeCave();
     expect(sightWalls(state.scene).some((w) => w.id.startsWith('cave~'))).toBe(false);
+  });
+
+  it('while its mask is not read, sight fails closed: nothing seen, nothing remembered', async () => {
+    const file = JSON.parse(files.get(MAP)!);
+    file.storeys[0].cave = { rock: 'all' };
+    files.set(MAP, JSON.stringify(file));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    clearCaves();
+    const remembered = JSON.stringify(state.scene.fog.remembered);
+    expect(caveWallsFor(MAP, state.scene)).toBeNull();
+    recomputeVision();
+    expect(state.visible).toEqual([]);
+    expect(JSON.stringify(state.scene.fog.remembered)).toBe(remembered);
+    // Once read, its walls are there.
+    await loadShownCave();
+    expect(caveWallsFor(MAP, state.scene)).toEqual([]);
   });
 });

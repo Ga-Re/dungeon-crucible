@@ -421,9 +421,10 @@ function DmMap() {
   // Another tool or pattern or building shape: a freeform shape half clicked is dropped.
   const patternShape = useStore((s) => s.patternOptions.shape);
   const buildingShape = useStore((s) => s.buildingOptions.shape);
+  const caveShape = useStore((s) => s.caveOptions.shape);
   useEffect(() => {
     freeDraft.current = [];
-  }, [tool, patternShape, buildingShape, sceneVersion]);
+  }, [tool, patternShape, buildingShape, caveShape, sceneVersion]);
 
   // Placed assets need the library's asset data (size, group, file): read when a scene opens.
   const root = useStore((s) => s.root?.root);
@@ -481,7 +482,7 @@ function DmMap() {
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrow[0] * step, arrow[1] * step);
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool())) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || isWaterTool())) {
         // Dungeondraft: the last point of a freeform shape.
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
         return;
@@ -1200,7 +1201,7 @@ function DmMap() {
     }
     // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
     const free = freeDraft.current;
-    if (!d && e.shiftKey && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && free.length >= 2) {
+    if (!d && e.shiftKey && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || isWaterTool()) && free.length >= 2) {
       const a = free[free.length - 2]!;
       const b = free[free.length - 1]!;
       freeDraft.current = [...free.slice(0, -1), { x: b.x, y: b.y, bend: bendThrough(a, b, p) }];

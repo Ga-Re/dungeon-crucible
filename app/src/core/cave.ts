@@ -76,42 +76,51 @@ export function paintCave(m: CaveMask, dab: { x: number; y: number; radius: numb
   return changed;
 }
 
-/** Whether texel centre `p` lies inside `rings` (even-odd: a ring inside another is a hole). */
-function inside(rings: readonly (readonly Point[])[], p: Point): boolean {
-  let odd = false;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i]!;
-      const b = ring[j]!;
-      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
-    }
-  }
-  return odd;
-}
-
 /**
- * A shape (rectangle, ellipse, polygon – its rings in texels) dug out or, `dig` false, filled back, in
- * place; its edge sampled four times a texel, so it is soft by one texel. Returns whether anything changed.
+ * A shape (rectangle, ellipse, polygon – its rings in texels; a ring inside another is a hole) dug out
+ * or, `dig` false, filled back, in place; its edge sampled four times a texel (two rows, two columns),
+ * so it is soft by one texel – row by row, where each sample row crosses the rings. Returns whether
+ * anything changed.
  */
 export function paintCaveShape(m: CaveMask, rings: readonly (readonly Point[])[], dig: boolean): boolean {
   const all = rings.flat();
   if (!all.length) return false;
-  const x0 = Math.max(0, Math.floor(Math.min(...all.map((p) => p.x))));
-  const x1 = Math.min(m.width - 1, Math.ceil(Math.max(...all.map((p) => p.x))));
   const y0 = Math.max(0, Math.floor(Math.min(...all.map((p) => p.y))));
   const y1 = Math.min(m.height - 1, Math.ceil(Math.max(...all.map((p) => p.y))));
+  const count = new Uint8Array(m.width);
   let changed = false;
   for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      let n = 0;
-      for (const [sx, sy] of SUBSAMPLES) if (inside(rings, { x: x + sx, y: y + sy })) n++;
-      if (n && apply(m, y * m.width + x, n / SUBSAMPLES.length, dig)) changed = true;
+    count.fill(0);
+    let lo = m.width;
+    let hi = -1;
+    for (const sy of [y + 0.25, y + 0.75]) {
+      // Where this sample row crosses the rings, in order: inside between each pair (even-odd).
+      const xs: number[] = [];
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i]!;
+          const b = ring[j]!;
+          if (a.y > sy !== b.y > sy) xs.push(a.x + ((sy - a.y) * (b.x - a.x)) / (b.y - a.y));
+        }
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        // The sample columns x + 0.25 and x + 0.75 that lie inside [xs[k], xs[k+1]).
+        for (const off of [0.25, 0.75]) {
+          const from = Math.max(0, Math.ceil(xs[k]! - off));
+          const to = Math.min(m.width - 1, Math.ceil(xs[k + 1]! - off) - 1);
+          for (let x = from; x <= to; x++) count[x]!++;
+          if (from <= to) {
+            lo = Math.min(lo, from);
+            hi = Math.max(hi, to);
+          }
+        }
+      }
     }
+    for (let x = lo; x <= hi; x++) if (count[x]! && apply(m, y * m.width + x, count[x]! / 4, dig)) changed = true;
   }
   return changed;
 }
-
-const SUBSAMPLES: readonly [number, number][] = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
 
 /**
  * The rock band round the cave (`rock: band`), into G in place: full within `bandTexels` of a dug

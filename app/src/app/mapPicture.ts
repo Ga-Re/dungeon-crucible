@@ -197,6 +197,8 @@ function jobNow(mapFile: string): Job | null {
   if (!painter || mapFile !== state.mapFile || !mapFile.endsWith('.json') || !look) return null;
   // The TV's map with changes waiting for the DM (E-30): painted when they go to the TV.
   if (tvMapWaits(mapFile)) return null;
+  // A cave whose mask is not read (or cannot be): not painted without it (its rock would show the ground).
+  if (shownCave() && !caveForPicture()) return null;
   const content = contentKey();
   if (painted.get(key) === content || queued.get(key) === content || (!painted.has(key) && !hasBuilt())) return null;
   queued.set(key, content);

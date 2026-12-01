@@ -84,6 +84,8 @@ void main() {
   vec2 sp = vPos + n * uRough * uTexel * 8.0;
   float dug = dugAt(sp);
   float cover = uAll > 0.5 ? 1.0 : texture(uMask, sp / uSize).g;
+  // Beyond the band, nothing dug: nothing to draw (most of a band cave's map).
+  if (cover < 0.002 && dug < 0.002) discard;
   // How much of the nearby (about two thirds of a cell round) is dug: the rim and the shadow.
   float r = uTexel * 5.0;
   float near = 0.0;

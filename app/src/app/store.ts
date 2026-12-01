@@ -66,7 +66,8 @@ import { readCalibration, saveCalibration, type TableCalibration } from './table
 import { deviceStorage } from './deviceStorage';
 import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
 import { clearCaves, forgetCavesExcept, restoreCave, snapCave, type CaveSnap } from './caveState';
-import { caveWallsNow } from './caveWallsSource';
+import { caveWallsFor } from './caveWallsSource';
+import { caveVersion } from './caveState';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
@@ -1282,9 +1283,17 @@ let visionAt = 0;
 export function recomputeVision(final = true): void {
   // While dragging, a slow computation (many masks) runs less often; the final position always.
   if (!final && Date.now() - visionAt < visionCost * 2) return;
-  // The cave's edge as walls (DC-155), for the scene shown.
-  const caveWalls = caveWallsNow();
-  if (caveWalls !== (state.scene.caveWalls ?? NO_WALLS)) state.scene = { ...state.scene, caveWalls };
+  // The cave's edge as walls (DC-155), for the scene shown; its mask not read yet (or unreadable): no
+  // sight at all, nothing remembered – never a look behind the rock.
+  const caved = withCave(state.scene, state.mapFile);
+  if (!caved) {
+    state.vision = [];
+    state.visible = [];
+    state.lights = [];
+    state.fogQuick = true;
+    return;
+  }
+  if (caved !== state.scene) state.scene = caved;
   const started = performance.now();
   const extras = assetExtras(state.scene);
   const seen = withAssetDoors(state.scene);
@@ -2291,6 +2300,16 @@ export function sightWalls(scene: Scene): readonly Wall[] {
 const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; cave: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
 /** No walls: always the same list ("unchanged" told by identity). */
 const NO_WALLS: readonly Wall[] = Object.freeze([]);
+
+/**
+ * `scene` (on map file `mapFile`) with its cave's walls (DC-155) – itself if they are as it has them;
+ * null while its cave's mask is not known: sight then fails closed.
+ */
+function withCave(scene: Scene, mapFile: string): Scene | null {
+  const walls = caveWallsFor(mapFile, scene);
+  if (walls === null) return null;
+  return walls === (scene.caveWalls ?? NO_WALLS) || (walls.length === 0 && !scene.caveWalls) ? scene : { ...scene, caveWalls: walls };
+}
 function sightWithLines(scene: Scene): readonly Wall[] {
   // Walls drawn as lines and the walls of buildings (DC-154).
   const lines = allWallLines(scene.mapAside);
@@ -3548,7 +3567,7 @@ interface TvView {
 }
 
 let tvCache: { version: string; scene: Scene; visible: Polygon[]; lights: LitSource[] } | null = null;
-let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; view: TvView } | null = null;
+let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; caves: number; view: TvView } | null = null;
 
 /**
  * What the TV shows: the TV's scene (E-30). The scene shown in the DM window in its play state is
@@ -3565,7 +3584,7 @@ function tvView(): TvView | null {
   const pending = state.tvMapPending && tvMap;
   if (!state.mapDoc || (state.layer === 'scene' && !pending)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.
-  const stamp = pending ? `p${version}` : `v${viewVersion}`;
+  const stamp = `${pending ? `p${version}` : `v${viewVersion}`}|${caveVersion()}`;
   if (!tvCache || tvCache.version !== stamp) {
     // Editing the map or the start state: the TV shows the play state, with the map as the TV
     // has it (its changes wait for the DM, E-30) and the scene's changes as they are being edited.
@@ -3575,11 +3594,16 @@ function tvView(): TvView | null {
       const fromView = sceneOverrideFromScene(state.scene, state.sceneName, ov.map, { round: state.round, turn: state.turn }, map, layerOf(ov));
       ov = { ...ov, overrides: fromView.overrides, added: fromView.added };
     }
-    const scene = sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
-    const extras = assetExtras(scene);
-    const seen = withAssetDoors(scene);
-    const vision = updateVision(seen, extras);
-    tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras) };
+    const built = sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
+    // Its cave's walls (DC-155); not known yet: nothing seen.
+    const scene = withCave(built, tvMapFile() ?? state.mapFile);
+    if (!scene) tvCache = { version: stamp, scene: built, visible: [], lights: [] };
+    else {
+      const extras = assetExtras(scene);
+      const seen = withAssetDoors(scene);
+      const vision = updateVision(seen, extras);
+      tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras) };
+    }
   }
   // Table settings (blackout, rotation, centre) and the DM's pings stay live.
   tvCache.scene.table = state.scene.table;
@@ -3592,12 +3616,16 @@ function backgroundView(scenePath: string): TvView | null {
   if (!s) return null;
   const map = tvMap ?? openMaps.get(s.mapFile) ?? s.mapDoc;
   if (!map) return null;
-  if (!backgroundTv || backgroundTv.session !== s || backgroundTv.info !== state.assetInfo || backgroundTv.map !== map) {
-    const scene = sceneFromDocuments(map, s.sceneDoc, s.imageUrl, state.scene.table, 'scene');
-    const extras = assetExtras(scene);
-    const seen = withAssetDoors(scene);
-    const vision = updateVision(seen, extras);
-    backgroundTv = { session: s, info: state.assetInfo, map, view: { scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
+  if (!backgroundTv || backgroundTv.session !== s || backgroundTv.info !== state.assetInfo || backgroundTv.map !== map || backgroundTv.caves !== caveVersion()) {
+    const built = sceneFromDocuments(map, s.sceneDoc, s.imageUrl, state.scene.table, 'scene');
+    // Its cave's walls (DC-155); not known yet: nothing seen.
+    const scene = withCave(built, s.mapFile);
+    const sight = scene ? (() => {
+      const extras = assetExtras(scene);
+      const seen = withAssetDoors(scene);
+      return { visible: visiblePolygons(updateVision(seen, extras)), lights: litSources(seen, extras) };
+    })() : { visible: [], lights: [] };
+    backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), view: { scene: scene ?? built, ...sight, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
   }
   // The TV's settings stay live; the centre is the scene's own.
   backgroundTv.view.scene.table = { ...state.scene.table, centerX: s.center.x, centerY: s.center.y };

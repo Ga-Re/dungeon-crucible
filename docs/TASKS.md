@@ -391,7 +391,7 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   `library/`. Offen: beim Löschen der Ursprungskarte wandert ihr Bild nicht weiter (sie ist gesperrt, solange eine
   andere Karte darauf liegt); tiefere Ordner als Tags (Regel 3); beim Import nach der Unterart fragen; Ordnerregel
   des Protokolls für `creatures/` und `players/` (mit DC-171); Prüfung durch den DM.
-- ✗ **DC-170 Verweise per Id** (E-107), in drei Schritten, jeder für sich nutzbar:
+- ✓ **DC-170 Verweise per Id** (E-107), in drei Schritten, jeder für sich nutzbar:
   - ✓ **(a) Ids, Index, Verweisformat:** Id je Karte (`map.json`) und Einzeldatei (Sidecar, beim ersten Verweis);
     Index im Datenordner der App; Szene → Karte, Bild einer anderen Karte, platzierte Assets und Klangverweise als
     `{ id, path }`, aufgelöst über die Id, Pfad als Rückfall; doppelte Ids werden aufgelöst. Stand: Kartendatei
@@ -410,8 +410,15 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
     (gespeichert mit dem nächsten Speichern). Asset als Platzhalter (wie bisher), Klang stumm. Fehlt die Karte einer
     Szene, öffnet die Szene erst mit einer zugeordneten Karte (ohne Raster und Größe lässt sie sich nicht zeigen). In
     der App geprüft.
-  - ✗ **(c) Verschieben:** Karten zwischen Kategorien (Katalog), Assets, Klänge, Handouts zwischen Unterordnern
-    (Vault) – Menü „Verschieben nach …“ und Ziehen im Browser.
+  - ✓ **(c) Verschieben:** Karten zwischen Kategorien (Katalog), Assets, Klänge, Handouts zwischen Unterordnern
+    (Vault) – Menü „Verschieben nach …“ und Ziehen im Browser. Stand: Katalog – „Verschieben nach …“ im
+    Kontextmenü und in den Details (Kategorie wählen/tippen), Browser-Bereich „Kategorie“ als Baum (Klick filtert,
+    eine Karte darauf gezogen wandert dorthin); nicht, solange die Karte oder eine Karte auf ihrem Bild in einem Tab
+    offen ist (Hinweis). Vault – Browser-Bereich „Ordner“ als Baum (Klick filtert, Karten darauf gezogen wandern
+    hinein, nur innerhalb ihrer Art), Feld „Ordner“ in den Eigenschaften; offene Karten und Szenen, Objekte und
+    Auswahl folgen; nicht, solange das Asset im Editor offen ist. Der Hauptprozess verschiebt unter freiem Namen,
+    nie über etwas, nie durch eine Verknüpfung hinaus. In der App geprüft (Menü und Feld; Ziehen nur über Tests).
+    Offen: Undo-Schritte von vor dem Verschieben behalten den alten Pfad (zeigen dann den Platzhalter).
 - ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
   `players/<spieler>/player.json` und `<charakter>/character.json`; die Kampagne verweist auf Spieler und Charakter.
 - ✗ **DC-172 Asset-Pakete:** `asset.json` Version 5 (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im

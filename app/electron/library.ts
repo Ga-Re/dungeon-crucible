@@ -229,6 +229,44 @@ export async function addMapGround(library: string, folder: string, storey: stri
   return `${folder}/${name}`;
 }
 
+/** A folder name the app makes below the asset, sound and handout folders: lower case, digits, dashes. */
+const CONTENT_SEGMENT = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+
+/**
+ * Moves a thing of the library into another folder of its type (E-107, DC-170 c): a map folder
+ * (`maps/…/<map>`) into another category, or an asset, sound or handout (with its sidecar) into
+ * another folder of its type – under a free name, never over anything, never through a link out of the
+ * library. Its new path relative to the library.
+ */
+export async function moveInLibrary(library: string, from: string, toDir: string): Promise<string> {
+  const realLibrary = await fs.promises.realpath(library);
+  const source = path.join(library, ...from.split('/'));
+  const st = await fs.promises.lstat(source);
+  if (st.isSymbolicLink() || !isInside(realLibrary, await fs.promises.realpath(source))) throw new Error(`Not in the library: ${from}`);
+  const map = st.isDirectory() && isMapFile(`library/${from}/${MAP_MAIN}`) && fs.existsSync(path.join(source, MAP_MAIN));
+  if (map) {
+    // Into a category: a folder of maps, never a map, never the map itself.
+    const parts = toDir.split('/');
+    if (!isMapFile(`library/${toDir}/x/${MAP_MAIN}`) && toDir !== inLibrary(MAPS_DIR)) throw new Error(`Not a map category: ${toDir}`);
+    if (toDir === from || toDir.startsWith(`${from}/`)) throw new Error('A map cannot go into itself');
+    for (let i = 2; i <= parts.length; i++) if (fs.existsSync(path.join(library, ...parts.slice(0, i), MAP_MAIN))) throw new Error(`A map, not a category: ${toDir}`);
+  } else {
+    const top = from.split('/')[0]!;
+    if (!st.isFile() || !CONTENT_DIRS.some((d) => d === `library/${top}`) || from.endsWith(SIDECAR_SUFFIX)) throw new Error(`Not a file to move: ${from}`);
+    const parts = toDir.split('/');
+    if (parts[0] !== top || parts.slice(1).some((p) => !CONTENT_SEGMENT.test(p)) || parts.length > 10) throw new Error(`Not a folder of its type: ${toDir}`);
+  }
+  const dir = await mkdirInside(library, toDir);
+  const base = path.basename(source);
+  // A free name: the file's and its sidecar's both free.
+  const name = freeName(dir, base, (n) => fs.existsSync(path.join(dir, n)) || (!map && fs.existsSync(path.join(dir, n + SIDECAR_SUFFIX))));
+  const dest = path.join(dir, name);
+  if (path.dirname(source) === dir && name === base) return from;
+  await fs.promises.rename(source, dest);
+  if (!map && fs.existsSync(source + SIDECAR_SUFFIX)) await fs.promises.rename(source + SIDECAR_SUFFIX, dest + SIDECAR_SUFFIX);
+  return `${toDir}/${name}`;
+}
+
 /** A hidden file name in a library folder for a copy being written (random: imports may run at once). */
 function tempPath(dir: string): string {
   return path.join(dir, `.dc-import-${crypto.randomUUID()}${TEMP_SUFFIX}`);

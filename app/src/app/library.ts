@@ -9,7 +9,7 @@ import { groundsOf, readMapFile, readSceneFile } from '../core/storeys';
 import { asideIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
-import { createMapFolder, importDroppedMapGround, importMapGround, isDesktop, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
+import { createMapFolder, importDroppedMapGround, importMapGround, isDesktop, moveInLibrary, listCampaignFolders, listFiles, listLibrary, readText, trashFile } from '../platform/bridge';
 import { campaignPath, freshMapSidecar, openMapTab, readDoc, saveCampaign, writeDoc } from './campaign';
 import { builtMap, duplicateMap } from '../core/mapCopy';
 import { biomeSlots, type TerrainBiome } from '../core/terrain';
@@ -327,6 +327,39 @@ export async function importDroppedMaps(files: readonly File[], category: string
   if (last) state.mapSelected = last;
   emit();
   return last;
+}
+
+/**
+ * Moves a map into category `category` (E-107, DC-170 c): its folder with everything in it, under a
+ * free name. Scenes and maps on its picture find it by its id. Not while it – or a map on its picture
+ * – is open in a tab (their open documents hold its path): said in the log. Its new map file, or null.
+ */
+export async function moveLibraryMap(mapFile: string, category: string): Promise<string | null> {
+  if (!isDesktop() || inAMap(category)) return null;
+  const dir = mapDataDirOf(mapFile)!;
+  const using = state.libraryMaps.filter((m) => m.mapFile === mapFile || m.grounds.some((g) => g.startsWith(`${dir}/`)));
+  const open = using.find((m) => mapIsOpen(m.mapFile));
+  if (open) {
+    log('log.moveOpenMap', { name: open.name });
+    emit();
+    return null;
+  }
+  if (mapCategoryOf(mapFile) === category) return mapFile;
+  await saveCampaign();
+  let moved: string;
+  try {
+    moved = await moveInLibrary(dir, category ? `library/maps/${category}` : 'library/maps');
+  } catch (e) {
+    log('log.moveFailed', { file: mapFile.replace(/^library\//, ''), error: String(e) });
+    emit();
+    return null;
+  }
+  const file = `${moved}/${MAP_MAIN}`;
+  await refreshLibraryMaps();
+  state.mapSelected = file;
+  log('log.mapMoved', { name: state.libraryMaps.find((m) => m.mapFile === file)?.name ?? file, category: category || 'maps' });
+  emit();
+  return file;
 }
 
 /** Opens a library map in the open campaign (its scene, or a new one). */

@@ -36,6 +36,7 @@ const api: DcApi = {
   createCampaign: (name) => ipcRenderer.invoke('campaigns:create', name),
   trashCampaign: (slug) => ipcRenderer.invoke('campaigns:trash', slug),
   importAudio: (sfx) => ipcRenderer.invoke('library:importAudio', sfx),
+  moveInLibrary: (rel, toDir) => ipcRenderer.invoke('library:move', rel, toDir),
   createMapFolder: (category, name) => ipcRenderer.invoke('library:createMapFolder', category, name),
   importMapGround: (category, storey) => ipcRenderer.invoke('library:importMapGround', category, storey),
   importDroppedMapGround: (folder, storey, fileName, bytes) => ipcRenderer.invoke('library:importDroppedMapGround', folder, storey, fileName, bytes),

@@ -2,6 +2,7 @@
  * DM application state. A tiny external store: components subscribe via
  * `useStore`, actions mutate state and call `emit()`.
  */
+import { replacePath } from '../core/refs';
 import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
@@ -780,6 +781,24 @@ export function latestMap(mapFile: string): MapSidecar | null {
     return state.mapDoc;
   }
   return openMaps.get(mapFile) ?? null;
+}
+
+/**
+ * A file of the library moved (E-107): every open map and scene – shown or in its tab – refers to it
+ * at `to` now. Undo steps taken before keep the old path (shown as missing until saved again).
+ */
+export function renameInOpenDocs(from: string, to: string): void {
+  if (state.mapDoc) {
+    commitView();
+    state.mapDoc = replacePath(state.mapDoc, from, to);
+    if (state.sceneDoc) state.sceneDoc = replacePath(state.sceneDoc, from, to);
+    refreshView();
+  }
+  for (const s of sessions.values()) {
+    if (s.mapDoc) s.mapDoc = replacePath(s.mapDoc, from, to);
+    if (s.sceneDoc) s.sceneDoc = replacePath(s.sceneDoc, from, to);
+  }
+  for (const [k, m] of openMaps) openMaps.set(k, replacePath(m, from, to));
 }
 
 /** Whether a document is open in a tab (shown or not), by tab id. */

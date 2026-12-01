@@ -10,9 +10,9 @@ import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefault
 import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, sharedOf, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown } from '../core/documents';
 import { ASSET_VERSION, AssetObjectSchema, AssetSidecarSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from '../core/sidecar';
-import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
+import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
-import { emit, log, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
+import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 import { isContentFile } from '../platform/library-layout';
 import { ensureIds, libraryPathsIn, noteListing, pathsText, withRefs } from './libraryIndex';
 
@@ -260,6 +260,42 @@ async function saveObject(o: VaultObject, doc: AssetObject): Promise<boolean> {
   updateAssetInfo();
   emit();
   return true;
+}
+
+/**
+ * Moves assets, sounds or handouts (with their sidecars) into folder `folder` of their type (E-107,
+ * DC-170 c), under free names: the open maps and scenes, objects naming them as variants and the
+ * selection follow. Not an asset open in its editor tab: said in the log. The paths now, in order.
+ */
+export async function moveVaultItems(paths: readonly string[], folder: string): Promise<string[]> {
+  if (!isDesktop()) return [];
+  const out: string[] = [];
+  for (const from of paths) {
+    if (state.tabs.some((t) => t.id === assetTabId(from))) {
+      log('log.moveOpenAsset', { file: from.replace(/^library\//, '') });
+      continue;
+    }
+    let to: string;
+    try {
+      to = await moveInLibrary(from, folder);
+    } catch (e) {
+      log('log.moveFailed', { file: from.replace(/^library\//, ''), error: String(e) });
+      continue;
+    }
+    out.push(to);
+    if (to === from) continue;
+    renameInOpenDocs(from, to);
+    // Objects name their variants by path (E-31; by id once they are assets of their own, DC-172).
+    const file = (p: string) => p.replace(/^library\//, '');
+    for (const o of state.vault.objects.filter((x) => x.doc.main === file(from) || x.doc.variants.some((v) => v.file === file(from)))) {
+      await saveObject(o, { ...o.doc, main: o.doc.main === file(from) ? file(to) : o.doc.main, variants: o.doc.variants.map((v) => (v.file === file(from) ? { ...v, file: file(to) } : v)) });
+    }
+  }
+  if (out.length) log('log.assetsMoved', { n: out.length, folder: folder.replace(/^library\//, '') });
+  await refreshVault();
+  state.vault.selected = out;
+  emit();
+  return out;
 }
 
 /** The asset's group is cleared in its sidecar (so it does not form an object again by itself). */

@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { addTags, removeTag } from '../core/catalog';
-import { collectionsOf, commonValue, ENVIRONMENTS, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
+import { collectionsOf, commonValue, ENVIRONMENTS, folderPath, foldersOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
 import { ASSET_KINDS, type AssetKind, type AssetSidecar } from '../core/sidecar';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
@@ -18,7 +18,7 @@ import {
   openAssetEditor, cancelPackImport, closePackImport, runPackImport, setAllPackFolders, setPackName, togglePackFolder,
   addAssetsToCollection, createCollection, deleteCollectionEverywhere, importDroppedFiles, refreshVault, renameCollectionEverywhere, setThumbSize, setVaultFilter,
   shownEntries, toggleFavorite, updateSelectedAssets, type VaultItem,
-  addVariant, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant,
+  addVariant, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
 } from '../app/vault';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
 
@@ -229,7 +229,8 @@ function AssetCard({ entry, selected, selection }: { entry: CatalogEntry<VaultIt
         // Dragging a selected card takes the whole selection along – each object as its main variant.
         const paths = selected ? placedPathsOf(selection) : [placedPathOf(entry)];
         e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(paths));
-        e.dataTransfer.effectAllowed = 'copy';
+        // Copied onto a map or into a collection; moved into a folder (E-107).
+        e.dataTransfer.effectAllowed = 'copyMove';
       }}
       onClick={pick}
       onDoubleClick={() => openAssetEditor(item.relPath)}
@@ -304,17 +305,14 @@ export function VaultBrowser() {
     setNaming(null);
   };
   const dropOn = (name: string) => (e: DragEvent) => {
-    const data = e.dataTransfer.getData(ASSET_DRAG);
-    if (!data) return;
+    const paths = draggedPaths(e);
+    if (!paths.length) return;
     e.preventDefault();
-    let paths: unknown;
-    try {
-      paths = JSON.parse(data);
-    } catch {
-      return;
-    }
-    if (Array.isArray(paths)) void addAssetsToCollection(paths.filter((p): p is string => typeof p === 'string'), name);
+    void addAssetsToCollection(paths, name);
   };
+  // The library's folders of assets, sounds and handouts (E-106): a click shows one, a card dropped moves into it.
+  const folders = useMemo(() => foldersOf(items.map((i) => i.relPath)), [items]);
+  const [dropFolder, setDropFolder] = useState<string | null>(null);
   return (
     <div className="panel-body vault-browser">
       <div className="sec">{t('vault.kinds')}</div>
@@ -367,6 +365,40 @@ export function VaultBrowser() {
           </div>
         </>
       )}
+      <div className="sec">{t('vault.folders')}</div>
+      <ul className="tree">
+        {folders.map((f) => {
+          const on = filter.folder === f;
+          return (
+            <li key={f}>
+              <button
+                className={`tn ${on ? 'sel' : ''} ${dropFolder === f ? 'drop' : ''}`}
+                style={{ paddingLeft: `${8 + (f.split('/').length - 1) * 14}px` }}
+                aria-pressed={on}
+                onClick={() => setVaultFilter({ folder: on ? undefined : f })}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(ASSET_DRAG)) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  setDropFolder(f);
+                }}
+                onDragLeave={() => setDropFolder(null)}
+                onDrop={(e) => {
+                  setDropFolder(null);
+                  const paths = draggedPaths(e);
+                  if (!paths.length) return;
+                  e.preventDefault();
+                  // Into a folder of their type only (E-107): a sound stays among the sounds.
+                  const fitting = paths.filter((p) => p.startsWith(`library/${f.split('/')[0]}/`));
+                  if (fitting.length) void moveVaultItems(fitting, `library/${f}`);
+                }}
+              >
+                <Icon name="folder" /><span className="nm">{f.split('/').pop()}</span><span className="meta">{items.filter((i) => i.relPath.startsWith(`library/${f}/`)).length}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       <div className="sec">{t('vault.collections')}</div>
       <ul className="tree">
         {collections.map((c) => (
@@ -402,6 +434,18 @@ export function VaultBrowser() {
       )}
     </div>
   );
+}
+
+/** The asset paths a drag carries (cards of the Vault). */
+function draggedPaths(e: DragEvent): string[] {
+  const data = e.dataTransfer.getData(ASSET_DRAG);
+  if (!data) return [];
+  try {
+    const paths: unknown = JSON.parse(data);
+    return Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function NameField({ value, onChange, onDone, onCancel }: { value: string; onChange: (v: string) => void; onDone: () => void; onCancel: () => void }) {
@@ -447,6 +491,11 @@ export function AssetPropertiesPanel() {
   const union = (pick: (a: AssetSidecar) => string[]) => [...new Set(assets.flatMap(pick))];
   const edit = (change: (a: AssetSidecar) => AssetSidecar) => void updateSelectedAssets(change);
   const subkindKeys = kind === 'mixed' ? [] : SUBKINDS[kind];
+  const folderSet = new Set(chosen.map((i) => i.relPath.replace(/^library\//, '').split('/').slice(0, -1).join('/')));
+  const folder = folderSet.size === 1 ? [...folderSet][0]! : 'mixed';
+  // Moved within their type only: all of the selection of one.
+  const tops = new Set(chosen.map((i) => i.relPath.split('/')[1]!));
+  const top = tops.size === 1 ? [...tops][0]! : null;
   return (
     <div className="panel-body vault-props">
       {object && <ObjectSection object={object} selected={selected} />}
@@ -506,6 +555,19 @@ export function AssetPropertiesPanel() {
         onAdd={(v) => void addAssetsToCollection(chosen.map((i) => i.relPath), v)}
         onRemove={(v) => edit((a) => ({ ...a, collections: a.collections.filter((x) => x !== v) }))}
       />
+      {/* Its folder (E-107): typed, the files move there – within their type (assets, sounds, handouts). */}
+      {top && (
+        <TextRow
+          label={t('vault.folder')}
+          value={folder === 'mixed' ? '' : folder}
+          placeholder={folder === 'mixed' ? t('vault.mixed') : ''}
+          suggestions={foldersOf(items.map((i) => i.relPath)).filter((f) => f.split('/')[0] === top)}
+          onCommit={(v) => {
+            const to = folderPath(v);
+            if (to && to !== folder) void moveVaultItems(chosen.map((i) => i.relPath), `library/${to.startsWith(`${top}/`) || to === top ? to : `${top}/${to}`}`);
+          }}
+        />
+      )}
       <div className="row">
         <label htmlFor="as-fav">{t('vault.favorite')}</label>
         <input id="as-fav" type="checkbox" checked={fav === true} ref={(el) => {

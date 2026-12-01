@@ -3,6 +3,8 @@ import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, newSceneOnMap, openCampaign, openMapTab, reassignSceneMap, saveCampaign } from './campaign';
 import { assignMissing, closeMissing } from './missing';
+import { moveLibraryMap, refreshLibraryMaps } from './library';
+import { moveVaultItems, refreshVault } from './vault';
 import { checkpoint, placeAsset, state } from './store';
 import { rescanIndex } from './libraryIndex';
 
@@ -37,6 +39,12 @@ beforeEach(() => {
   files = new Map([[MAP, mapFile()], [FASS, ''], ['library/audio/ambient/wind.ogg', '']]);
   const api: Partial<DcApi> = {
     listLibrary: async () => entries(),
+    // As the main process moves: a map folder or a file with its sidecar, into a folder of its type.
+    moveInLibrary: async (rel: string, toDir: string) => {
+      const to = `${toDir}/${rel.split('/').pop()!}`;
+      move(rel, to);
+      return to;
+    },
     readText: async (rel: string) => {
       const t = files.get(rel);
       if (t === undefined) throw new Error('missing');
@@ -193,5 +201,37 @@ describe('what the library lacks (E-107, DC-170 b)', () => {
     expect(state.missing).toBeNull();
     expect(state.mapFile).toBe('library/maps/halle/map.json');
     expect(sceneFile().map.path).toBe('library/maps/halle/map.json');
+  });
+});
+
+describe('moving in the catalog and the Vault (E-107, DC-170 c)', () => {
+  it('a map moves into another category; its scene still finds it; not while it is open', async () => {
+    await newCampaign('C', false);
+    await newSceneOnMap(MAP);
+    await saveCampaign(true);
+    await refreshLibraryMaps();
+    // Open in its scene's tab: not moved, said in the log.
+    expect(await moveLibraryMap(MAP, 'dungeons')).toBeNull();
+    expect(state.log.some((l) => l.key === 'log.moveOpenMap')).toBe(true);
+    await closeCampaign();
+    await newCampaign('D', false);
+    await refreshLibraryMaps();
+    expect(await moveLibraryMap(MAP, 'dungeons')).toBe('library/maps/dungeons/turm/map.json');
+    expect(files.has('library/maps/dungeons/turm/map.json') && !files.has(MAP)).toBe(true);
+    await closeCampaign();
+    await openCampaign('c');
+    expect(state.mapFile).toBe('library/maps/dungeons/turm/map.json');
+  });
+
+  it('an asset moves into another folder; the open map refers to it there at once', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    placeAsset(FASS, { x: 70, y: 70 });
+    await refreshVault();
+    expect(await moveVaultItems([FASS], 'library/assets/objects/barrels')).toEqual(['library/assets/objects/barrels/fass.png']);
+    expect(state.scene.map.assets.map((a) => a.assetPath)).toEqual(['library/assets/objects/barrels/fass.png']);
+    expect(state.vault.selected).toEqual(['library/assets/objects/barrels/fass.png']);
+    await saveCampaign(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[0].assets[0].assetPath.path).toBe('library/assets/objects/barrels/fass.png');
   });
 });

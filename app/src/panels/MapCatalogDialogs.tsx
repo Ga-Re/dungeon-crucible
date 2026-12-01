@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { log, useStore } from '../app/store';
-import { categoryFolder, createBuiltMap, duplicateLibraryMap, importDroppedMaps, importLibraryMap, mapCategories, mapIsOpen, openLibraryMap, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
+import { categoryFolder, createBuiltMap, duplicateLibraryMap, importDroppedMaps, importLibraryMap, mapCategories, mapIsOpen, moveLibraryMap, openLibraryMap, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
 import { SUBKIND_DIRS } from '../platform/library-layout';
 import { mapCategoryOf } from '../platform/map-data';
 import { BUILT_MAP_CELLS } from '../core/mapCopy';
@@ -93,6 +93,40 @@ export function LoadMapDialog({ files, onClose }: { files: readonly File[] | nul
         <div className="start-buttons">
           <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
           <button type="submit" className="btn pri" autoFocus disabled={busy}>{t(files ? 'mapCatalog.loadDroppedOk' : 'mapCatalog.loadPick')}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** "Verschieben nach …" (E-107, DC-170 c): a map into another category – its folder moves; scenes find it by its id. */
+export function MoveMapDialog({ mapFile, onClose }: { mapFile: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const map = useStore((s) => s.libraryMaps.find((m) => m.mapFile === mapFile));
+  const [category, setCategory] = useState(mapCategoryOf(mapFile));
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(ref, onClose);
+  return (
+    <div ref={ref} className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form
+        className="start-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="move-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          void moveLibraryMap(mapFile, categoryFolder(category)).finally(onClose);
+        }}
+      >
+        <h2 id="move-title">{t('mapCatalog.moveTitle', { name: map?.name ?? '' })}</h2>
+        <p className="start-lead">{t('mapCatalog.moveLead')}</p>
+        <CategoryField value={category} onChange={setCategory} />
+        <div className="start-buttons">
+          <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
+          <button type="submit" className="btn pri" disabled={busy || mapIsOpen(mapFile)}>{t('mapCatalog.move')}</button>
         </div>
       </form>
     </div>

@@ -187,6 +187,11 @@ export interface DcApi {
   /** Picks a sound and puts it into `library/audio/` – ambience, or with `sfx` the sound effects (null: cancelled). */
   importAudio(sfx: boolean): Promise<LibraryImport | null>;
   /**
+   * Moves a map folder (into another category) or an asset, sound or handout with its sidecar (into
+   * another folder of its type), under a free name (E-107); paths relative to the root. Its new path.
+   */
+  moveInLibrary(rel: string, toDir: string): Promise<string>;
+  /**
    * A new, empty map folder (E-106) for `name` in `category` (folders below `library/maps/`, '' none):
    * a free name; its path relative to the root.
    */

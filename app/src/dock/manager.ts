@@ -212,17 +212,15 @@ export class DockManager<C = unknown> {
   }
 
   /**
-   * Focuses `id` and collapses the other docked panels of `among` (e.g. the tools' panels: the one of
-   * the tool chosen opens, the others fold away). Panels outside `among` stay as they are.
+   * Shows only `id` of the panels in `among` (e.g. the tools' panels: the one of the tool chosen),
+   * expanded; the others are hidden and come back at their place when shown again. `id` null: none of
+   * them. Panels outside `among` stay as they are.
    */
-  focusAmong(id: string, among: readonly string[]): void {
-    this.focus(id);
+  showOnlyAmong(id: string | null, among: readonly string[]): void {
     let l = this.layout;
-    for (const other of among) {
-      if (other === id || findPanel(l, other)?.kind !== 'dock') continue;
-      l = setExpanded(l, other, false);
-    }
+    for (const other of among) if (other !== id) l = hidePanel(l, other);
     this.commit(l);
+    if (id) this.focus(id);
   }
 
   dockTo(id: string, edge: Edge, groupIndex?: number, panelIndex?: number): void {

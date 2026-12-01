@@ -1,5 +1,5 @@
 /**
- * The pattern or wall chosen with "Auswählen" (DC-150) in the Properties panel: its style or texture
+ * The pattern, building or wall chosen with "Auswählen" (DC-150) in the Properties panel: its style or texture
  * swapped, its look changed – the same options its tool has – and delete. A slider dragged is one
  * undo step.
  */
@@ -7,14 +7,15 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { state, useStore } from '../app/store';
-import { deleteSelectedShape, selectedOpening, selectedPattern, selectedWallLine, updateSelectedOpening, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
+import { deleteSelectedShape, selectedBuilding, selectedOpening, selectedPathLine, selectedPattern, selectedWallLine, updateSelectedBuilding, updateSelectedOpening, updateSelectedPath, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
+import { pathWidth } from '../core/pathLines';
 import { openingWidth } from '../core/openings';
 import { OPENING_KINDS } from './OpeningToolPanel';
 import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
-function TextureSelect({ id, art, value, sightOnly, noLook, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings'; value: string | null; sightOnly?: boolean; noLook?: boolean; onChange: (ref: string | null) => void }) {
+function TextureSelect({ id, art, value, sightOnly, noLook, none, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings' | 'paths'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
   const { t } = useI18n();
   const entries = useStore((s) => s.textures.entries);
   const list = entries.filter((e) => e.art === art);
@@ -23,6 +24,7 @@ function TextureSelect({ id, art, value, sightOnly, noLook, onChange }: { id: st
     <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       {sightOnly && <option value="">{t('walls.sightOnly')}</option>}
       {noLook && <option value="">{t('openings.noLook')}</option>}
+      {none && <option value="">{t(none)}</option>}
       {!known && value && <option value={value}>{value.slice(value.lastIndexOf('/') + 1)}</option>}
       {list.map((e) => <option key={e.ref} value={e.ref}>{e.name} · {e.pack}</option>)}
     </select>
@@ -75,6 +77,53 @@ function PatternProperties() {
       </div>
       <label className="cmd-check"><input type="checkbox" checked={p.outline} onChange={(e) => updateSelectedPattern({ outline: e.target.checked })} />{t('patterns.outline')}</label>
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('patterns.delete')}</button>
+    </div>
+  );
+}
+
+/** A building (DC-154): its floor and walls swapped or taken away (not both), their look changed. */
+function BuildingProperties() {
+  const { t } = useI18n();
+  const b = useStore(() => selectedBuilding());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!b) return null;
+  const thick = wallThickness(b, cell) / cell;
+  const rotation = b.floorRotation ?? 0;
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.building')}</span></div>
+      <div className="sec">{t('buildings.walls')}</div>
+      <div className="row"><label htmlFor="sb-wall">{t('walls.style')}</label><TextureSelect id="sb-wall" art="walls" none={b.floor ? 'buildings.noWalls' : undefined} value={b.wall} onChange={(wall) => updateSelectedBuilding({ wall })} /></div>
+      {b.wall && (
+        <>
+          <div className="row">
+            <label htmlFor="sb-thick">{t('walls.thickness')}</label>
+            <span className="range-value">
+              <input id="sb-thick" type="range" min={0.0625} max={1} step={0.0625} value={thick} onChange={(e) => updateSelectedBuilding({ thickness: Number(e.target.value) * state.scene.map.grid.cellWidth })} />
+              <output htmlFor="sb-thick">{t('ground.cells', { n: Math.round(thick * 1000) / 1000 })}</output>
+            </span>
+          </div>
+          <ColorRow id="sb-wcolor" value={b.wallColor ?? null} onChange={(wallColor) => updateSelectedBuilding({ wallColor })} />
+          <label className="cmd-check"><input type="checkbox" checked={!!b.shadow} onChange={(e) => updateSelectedBuilding({ shadow: e.target.checked })} />{t('walls.shadow')}</label>
+          <label className="cmd-check"><input type="checkbox" checked={!!b.rounded} onChange={(e) => updateSelectedBuilding({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
+        </>
+      )}
+      <div className="sec">{t('buildings.floor')}</div>
+      <div className="row"><label htmlFor="sb-floor">{t('patterns.texture')}</label><TextureSelect id="sb-floor" art="patterns" none={b.wall ? 'buildings.noFloor' : undefined} value={b.floor} onChange={(floor) => updateSelectedBuilding({ floor })} /></div>
+      {b.floor && (
+        <>
+          <div className="row">
+            <label htmlFor="sb-rot">{t('patterns.rotation')}</label>
+            <span className="range-value">
+              <input id="sb-rot" type="range" min={0} max={345} step={15} value={rotation} onChange={(e) => updateSelectedBuilding({ floorRotation: Number(e.target.value) })} />
+              <output htmlFor="sb-rot">{rotation}°</output>
+            </span>
+          </div>
+          <ColorRow id="sb-fcolor" value={b.floorColor ?? null} onChange={(floorColor) => updateSelectedBuilding({ floorColor })} />
+        </>
+      )}
+      <p className="hint">{t('buildings.editHint')}</p>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('buildings.delete')}</button>
     </div>
   );
 }
@@ -163,8 +212,73 @@ function OpeningProperties() {
   );
 }
 
-/** The pattern, wall or opening chosen, if any (Map Forge). */
+const PATH_ENDS: { id: 'hard' | 'fade' | 'grow'; label: MessageKey }[] = [
+  { id: 'hard', label: 'paths.hard' },
+  { id: 'fade', label: 'paths.fade' },
+  { id: 'grow', label: 'paths.grow' },
+];
+
+/** A path chosen (DC-156): everything stays changeable, unlike Dungeondraft (DM 2026-11-30). */
+function PathProperties() {
+  const { t } = useI18n();
+  const p = useStore(() => selectedPathLine());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!p) return null;
+  const width = pathWidth(p, cell) / cell;
+  const cliff = p.kind === 'cliff';
+  const order = p.order ?? 'over';
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t(cliff ? 'paths.cliff' : 'paths.path')}</span></div>
+      <div className="row">
+        <span className="label">{t('paths.kind')}</span>
+        <div className="seg" role="radiogroup" aria-label={t('paths.kind')}>
+          <button type="button" role="radio" aria-checked={!cliff} className={!cliff ? 'on' : ''} onClick={() => updateSelectedPath({ kind: 'path' })}>{t('paths.path')}</button>
+          <button type="button" role="radio" aria-checked={cliff} className={cliff ? 'on' : ''} onClick={() => updateSelectedPath({ kind: 'cliff' })}>{t('paths.cliff')}</button>
+        </div>
+      </div>
+      <div className="row"><label htmlFor="sp-ptex">{t('paths.textures')}</label><TextureSelect id="sp-ptex" art="paths" value={p.texture} onChange={(ref) => ref && updateSelectedPath({ texture: ref })} /></div>
+      <div className="row">
+        <label htmlFor="sp-pwidth">{t('paths.width')}</label>
+        <span className="range-value">
+          <input id="sp-pwidth" type="range" min={0.25} max={8} step={0.25} value={width} onChange={(e) => updateSelectedPath({ width: Number(e.target.value) * state.scene.map.grid.cellWidth })} />
+          <output htmlFor="sp-pwidth">{t('ground.cells', { n: Math.round(width * 100) / 100 })}</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="sp-psmooth">{t('paths.smooth')}</label>
+        <span className="range-value">
+          <input id="sp-psmooth" type="range" min={0} max={1} step={0.05} value={p.smooth ?? 0} onChange={(e) => updateSelectedPath({ smooth: Number(e.target.value) })} />
+          <output htmlFor="sp-psmooth">{Math.round((p.smooth ?? 0) * 100)} %</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="sp-pstart">{t('paths.start')}</label>
+        <select id="sp-pstart" value={p.start ?? 'hard'} onChange={(e) => updateSelectedPath({ start: e.target.value as 'hard' | 'fade' | 'grow' })}>
+          {PATH_ENDS.map((x) => <option key={x.id} value={x.id}>{t(x.label)}</option>)}
+        </select>
+      </div>
+      <div className="row">
+        <label htmlFor="sp-pend">{t('paths.end')}</label>
+        <select id="sp-pend" value={p.end ?? 'hard'} onChange={(e) => updateSelectedPath({ end: e.target.value as 'hard' | 'fade' | 'grow' })}>
+          {PATH_ENDS.map((x) => <option key={x.id} value={x.id}>{t(x.label)}</option>)}
+        </select>
+      </div>
+      <div className="row">
+        <span className="label">{t('walls.order')}</span>
+        <div className="seg" role="radiogroup" aria-label={t('walls.order')}>
+          <button type="button" role="radio" aria-checked={order === 'over'} className={order === 'over' ? 'on' : ''} onClick={() => updateSelectedPath({ order: 'over' })}>{t('walls.over')}</button>
+          <button type="button" role="radio" aria-checked={order === 'under'} className={order === 'under' ? 'on' : ''} onClick={() => updateSelectedPath({ order: 'under' })}>{t('walls.under')}</button>
+        </div>
+      </div>
+      {!cliff && <label className="cmd-check"><input type="checkbox" checked={!!p.blockLight} onChange={(e) => updateSelectedPath({ blockLight: e.target.checked })} />{t('paths.blockLight')}</label>}
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('paths.delete')}</button>
+    </div>
+  );
+}
+
+/** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  return kind === 'pattern' ? <PatternProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
 }

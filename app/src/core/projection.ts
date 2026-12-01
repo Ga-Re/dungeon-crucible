@@ -16,6 +16,8 @@ import { intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { pictureCuts, tvOpenings } from './openings';
 import { wallThickness } from './wallLines';
+// From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
+import { allWallLines } from './buildings';
 
 export const FRAME_VERSION = 14;
 
@@ -167,7 +169,7 @@ function framePictureCuts(scene: Scene): Polygon[] {
   const aside = scene.mapAside;
   if (!aside) return [];
   const cell = scene.map.grid.cellWidth;
-  return pictureCuts(aside.walls, aside.openings, (l) => wallThickness(l, cell), cell, (x) => scene.openingsOpen[x.id] ?? x.open ?? false);
+  return pictureCuts(allWallLines(aside), aside.openings, (l) => wallThickness(l, cell), cell, (x) => scene.openingsOpen[x.id] ?? x.open ?? false);
 }
 
 /** The door and window pictures the TV draws (DC-152), by URL; what `tvOpenings` leaves out never goes. */
@@ -177,7 +179,7 @@ function frameOpenings(scene: Scene, o: ProjectionOptions): PlayerFrame['opening
   if (!aside || !url) return [];
   const cell = scene.map.grid.cellWidth;
   const isOpen = (x: { id: string; open?: boolean }) => scene.openingsOpen[x.id] ?? x.open ?? false;
-  return tvOpenings(aside.walls, aside.openings, (l) => wallThickness(l, cell), cell, isOpen).flatMap((p) => {
+  return tvOpenings(allWallLines(aside), aside.openings, (l) => wallThickness(l, cell), cell, isOpen).flatMap((p) => {
     const u = url(p.look);
     return u && p.length > 0 ? [{ url: u, x: p.x, y: p.y, angle: p.angle, length: p.length }] : [];
   });

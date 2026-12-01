@@ -1,5 +1,5 @@
 /**
- * Storeys (E-102): between the files (map version 20, scene version 16) and the flat form the app
+ * Storeys (E-102): between the files (map version 21, scene version 16) and the flat form the app
  * works with – one storey shown, walls, doors, windows and cliffs as segments, its picture as
  * `resource`, its fog as `fog`. What the flat form cannot show (other storeys; walls with a style,
  * bends or more points; openings in a wall or with a picture; paths with a texture; patterns and
@@ -7,7 +7,9 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { MapAside, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, MapAside, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+// Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
+export { allWallLines, buildingsOf } from './buildings';
 
 /** The storey a new map gets. */
 export const FIRST_STOREY = { id: 'eg', name: 'Erdgeschoss' } as const;
@@ -30,7 +32,8 @@ function segmentOfLine(w: WallLine): Segment | null {
 /** A cliff of two points without a texture as a segment. */
 function segmentOfPath(p: PathLine): Segment | null {
   const [a, b] = p.points;
-  if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || p.width !== undefined) return null;
+  const plain = p.width === undefined && p.smooth === undefined && !p.start && !p.end && !p.order && p.blockLight === undefined && !p.closed;
+  if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || !plain) return null;
   return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
 
@@ -50,7 +53,7 @@ function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings:
 }
 
 function emptyStorey(): Storey {
-  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
+  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
 }
 
 /** A storey's painted ground: its slots' textures and how they blend (E-102, DC-146). */
@@ -85,6 +88,12 @@ export function withLineWalls(aside: MapAside | undefined, walls: readonly WallL
   return { ...base, walls: [...walls] };
 }
 
+/** `aside` with the paths of the storey shown replaced (DC-156). */
+export function withPaths(aside: MapAside | undefined, paths: readonly PathLine[]): MapAside {
+  const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
+  return { ...base, paths: [...paths] };
+}
+
 /** `aside` with the openings kept aside on the storey shown replaced (DC-149: on walls drawn as lines, or with a look). */
 export function withOpenings(aside: MapAside | undefined, openings: readonly Opening[]): MapAside {
   const base: MapAside = aside ?? { storey: FIRST_STOREY.id, storeys: [], walls: [], openings: [], paths: [] };
@@ -99,6 +108,11 @@ export function patternsOf(aside: MapAside | undefined): readonly Pattern[] {
 /** `aside` with the shown storey's pattern areas replaced. */
 export function withPatterns(aside: MapAside | undefined, patterns: readonly Pattern[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, patterns: [...patterns] }));
+}
+
+/** `aside` with the shown storey's buildings replaced. */
+export function withBuildings(aside: MapAside | undefined, buildings: readonly Building[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, buildings: [...buildings] }));
 }
 
 /** A map file in the flat form, showing storey `storeyId` (none or unknown: the first). */

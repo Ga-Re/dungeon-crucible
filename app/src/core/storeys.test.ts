@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 20, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 21, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -101,6 +101,14 @@ describe('a map with storeys', () => {
     expect(file.storeys[0]!.lights).toEqual([]);
     expect(file.storeys[0]!.patterns).toEqual(built.storeys[0]!.patterns);
     expect(file.storeys[1]).toEqual(built.storeys[1]);
+  });
+
+  it('a cliff with any version-21 field stays aside and goes back unchanged (DC-156)', () => {
+    const file = MapFileSchema.parse({ ...built, storeys: [{ ...built.storeys[0], paths: [{ id: 'c2', kind: 'cliff', texture: null, points: [{ x: 0, y: 0 }, { x: 9, y: 0 }], smooth: 0.5 }] }, built.storeys[1]] });
+    const flat = mapFromFile(file);
+    expect(flat.walls.some((w) => w.id === 'c2')).toBe(false);
+    expect(flat.aside?.paths.map((p) => p.id)).toEqual(['c2']);
+    expect(mapToFile(flat)).toEqual(file);
   });
 
   it('can show the other storey', () => {

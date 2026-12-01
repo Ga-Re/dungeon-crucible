@@ -372,8 +372,16 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Material; Objekte: Assets, Streuen, Licht, Bereiche, Klänge), noch nicht gebaute ausgegraut mit ihrer Stufe; ein
   Werkzeug wählen macht es sofort aktiv, seine Optionen stehen immer im Panel (eine Änderung aktiviert das Werkzeug),
   nach OK bleibt es aktiv (Wände, Bereiche), Abbrechen verwirft nur die laufende Zeichnung, ein Werkzeugwechsel
-  übernimmt schon gezeichnete Wände. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die Musterauswahl je
-  Werkzeug mit den neuen Werkzeugen.
+  übernimmt schon gezeichnete Wände. Nachtrag DM 2026-12-01: im Karteneditor ist **nur das Panel des gewählten
+  Werkzeugs** zu sehen, die übrigen Werkzeug-Panels sind ausgeblendet (nicht nur zugeklappt) und kommen mit ihrem
+  Werkzeug an ihren Platz zurück; Werkzeuge ohne Panel (Auswählen in der Leiste, Verschieben, Messen) zeigen keines; ein
+  beendeter Befehl lässt sein Panel stehen (Assets nach dem Platzieren); „Texturen“ zählt nicht als Werkzeug-Panel und
+  bleibt, bis der DM es ausblendet (DM 2026-12-01).
+  **Zeichenmarkierung** wie in Dungeondraft (DM 2026-12-01): ein kleiner Ring mit Punkt zeigt, wo der nächste Punkt
+  hinkommt (Wände, Pfade, Gebäude, Muster außer Pinsel, Bereiche außer Lasso, frei stehende Öffnungen), eingerastet wie
+  das Werkzeug einrastet; orange zeichnen, rot wenn Alt ausschneidet (Gebäude, Muster, Bereich abziehen), weiß wenn Alt
+  frei setzt (Wände, Pfade, Bereiche, Öffnungen) – vom DM bestätigt. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die
+  Musterauswahl je Werkzeug mit den neuen Werkzeugen.
 - ◐ **DC-146 Untergrund-Pinsel** (E-102): wie Dungeondrafts Terrain Brush – Panel „Untergrund“ (Ribbon TERRAIN):
   4 Slots bis 8 („Slots erweitern“), gewählter Slot hervorgehoben, Textur je Slot über die Rastertaste aus den
   Untergrund-Texturen der Bibliothek; Halten malt, je länger, desto mehr, Texturen ersetzen einander; Größe
@@ -453,7 +461,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   sie; eine gelöschte Wand nimmt ihre Öffnungen mit (auch wenn sie über ihre Punkte verschwindet). Eine Wand, die am
   Anfang weitergezeichnet oder an eine andere gehängt wird, behält bzw. übernimmt deren Öffnungen an ihrer Stelle; eine
   Öffnung reicht nie um eine Ecke. Eine entdeckte Geheimzone öffnet auch die Geheimtüren dieses Werkzeugs. Öffnungen
-  bleiben beim Laden immer Öffnungen (nie flache Strecken). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  bleiben beim Laden immer Öffnungen (nie flache Strecken). Mit Einrasten (DM 2026-12-01) beginnt eine Öffnung auf
+  einer Wand an der nächsten Rasterlinie – eine Tür von einem Feld füllt das Feld unter dem Zeiger, eine von zwei
+  Feldern sitzt mittig auf einem Rasterpunkt –, beim Setzen wie beim Verschieben; Alt setzt sie frei. Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
   früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
@@ -508,12 +518,53 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Objekte des Archivs (Streu-Objekte, Säulen, Turm, Schaum) kommen mit den eingebauten Assets des Vaults (DC-151);
   neue gemalte Texturen später.
 
-**Stufe 2**
+**Stufe 2** – Reihenfolge (DM 2026-11-30): Pfade → Gebäude → Wasser → Höhle (Pfade bringen die Klippen zurück, die
+seit DC-148 nicht mehr gezeichnet werden können).
 
-- **DC-154 Gebäude** (E-102): Umriss (Rechteck, Kreis, frei) → Boden und Wand, Alt schneidet heraus, Punkte bearbeiten.
-- **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche.
-- **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
-  Klippen-Sicht.
+- ◐ **DC-154 Gebäude** (E-102): Umriss (Rechteck, Kreis, frei) → Boden und Wand, Alt schneidet heraus, Punkte bearbeiten.
+  Entscheidung (DM 2026-11-30): ein Gebäude ist ein **eigenes Element** wie in Dungeondraft (Umriss + Bodentextur +
+  Wandstil; Boden und Wände folgen gemeinsam dem Umriss; später hängt das Dach daran, DC-160) – neue Liste in der
+  Kartendatei, neue Version. Weiter (DM 2026-11-30): Überlappt ein Gebäude ein gleich aussehendes, **verschmelzen** sie;
+  die Wand liegt **mittig** auf dem Umriss. Weiter (DM 2026-12-01): Gebäude verschmelzen auch, wenn sie nur eine Kante
+  teilen (nur eine Ecke: nicht), und auch bei anderem Aussehen – das ganze Gebäude übernimmt das zuletzt gezeichnete.
+  Stand: Werkzeug und Panel „Gebäude“ (Ribbon DESIGN): Rechteck, Kreis, Freiform (Umschalt biegt, Enter oder Klick auf
+  den ersten Punkt schließt), Alt schneidet aus allen berührten Gebäuden aus (ein Innenhof bekommt eine eigene
+  Wand); Wände: Stärke, Farbe, Schatten, runde Ecken, Wandstil oder „Nur Boden“; Boden: Drehung, Farbe, Bodentextur
+  (die Muster-Texturen) oder „Kein Boden“. Die Wände sind geschlossene Wandzüge je Ring des Umrisses
+  (`<gebäude>~<n>`): sie blockieren die Sicht, werden wie Wände gezeichnet und nehmen Türen und Fenster auf (Werkzeug
+  „Öffnungen“); ändert sich der Umriss (Verschmelzen, Ausschneiden, Punkte), bleibt eine Tür, wo sie auf der Karte war,
+  und geht nur, wenn dort keine Wand mehr ist. Der Boden liegt unter den Mustern; beides kommt ins Kartenbild für den
+  TV. „Auswählen“ wählt ein Gebäude auf seinen Wänden oder auf seinem Boden (liegt dort ein Bereich, gewinnt der
+  Bereich): Punkte ziehen, Kante klicken setzt einen Punkt, Entf löscht Punkt oder Gebäude (mit seinen Türen),
+  Strg+Ziehen verschiebt; im Eigenschaften-Panel bleiben Boden und Wände änderbar.
+  Kartendatei Version 21 (`buildings` je Stockwerk; eine Öffnung darf auf `<gebäude>~<n>` verweisen). In der App geprüft.
+  Offen: Prüfung durch den DM; das Dach (DC-160).
+- **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung (DM
+  2026-11-30): **wie Dungeondraft als gemalte Maske** (feines Raster neben der Kartendatei, wie die Untergrund-Gewichte);
+  Rand, Boden und Sichtwände werden daraus berechnet; keine Punktbearbeitung.
+- ◐ **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
+  Klippen-Sicht. Entscheidungen (DM 2026-11-30): gezeichnet **wie Wände** (Punkte, Umschalt biegt, Enter/Doppel-/
+  Rechtsklick beendet, Strg setzt fort) **plus Glättung** wie in Dungeondraft; Breite, Glättung und Übergänge bleiben
+  **nachträglich änderbar** (Eigenschaften); **Klippen und Pfade nutzen Pfad-Texturen im Format von Dungeondraft**
+  (Streifen, z. B. die Klippen-Pfade des DM in `TestBilder`, eingebunden als Paket – lizenzierte Bilder bleiben lokal).
+  Die Ebene wartet auf die Ebenen (DC-147: erst ohne Ebenen); über/unter gilt unter den Pfaden. Neue Felder → Kartendatei
+  Version 21.
+  Stand: Werkzeug und Panel „Pfade“ (Ribbon TERRAIN): Pfad oder Klippe, Breite, Glättung, Anfang/Ende (hart,
+  ausblenden, zulaufen), über/unter, blockiert Licht (Klippen blockieren immer von unten), die Pfad-Texturen der
+  Bibliothek; gezeichnet mit dem Befehl der Wände (ein fortgesetzter Pfad behält Aussehen und Richtung). Ein Pfad ist
+  ein Streifen der Textur (entlang wiederholt, über die Breite gestreckt), über den Mustern, unter den Wänden, auch im
+  Kartenbild für den TV. Klippen blockieren die Sicht von unten, Pfade mit „blockiert Licht“ wie Wände. „Auswählen“
+  wählt Pfade (auf ihrem Streifen): Punkte, Kanten, Strg+Ziehen, Entf; im Eigenschaften-Panel bleibt alles änderbar.
+  Paket-Ordner, die auf `_Paths` enden, gelten als Pfad-Texturen. Mit den Klippen-Pfaden des DM geprüft. Ein Pfad, der
+  auf seinem Anfangspunkt endet, schließt sich zur Schleife und wird auch dort gerundet, der Streifen ohne Naht; ein
+  gewählter Pfad zeigt seine Punkte mit dem dünnen Vieleck zwischen ihnen (wie im Video des DM aus Dungeondraft,
+  2026-12-01). Beim Zeichnen ist der Pfad schon zu sehen, wie er wird – bis zum Mauszeiger, auf dem Anfangspunkt als
+  geschlossene Schleife (DM 2026-12-01). Beim Zeichnen von Wänden und Pfaden zeigt der Entwurf nur die geklickten
+  Punkte und bei einem gebogenen Abschnitt dessen Mitte (nicht jedes Stück der Kurve); die gestrichelte Hilfslinie zum
+  Mauszeiger lässt sich in den Einstellungen (Darstellung → Kartenschmiede) abschalten, je Gerät (DM 2026-12-01). Eine
+  spitze Ecke biegt weiter aus (DM 2026-12-01): so weit, dass die Kurve an ihrer engsten Stelle Glättung × halbe Breite
+  rund ist – sonst klappt ein breiter Streifen innen um; begrenzt durch die Länge der Abschnitte.
+  Offen: Prüfung durch den DM; Ebenen.
 - **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
 

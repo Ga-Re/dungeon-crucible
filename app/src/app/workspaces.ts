@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolScatter' | 'toolSounds';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -150,7 +150,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
               { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
-              { id: 'soon:building', icon: 'home', label: 'tool.building', soon: 2 },
+              { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
               { id: 'soon:cave', icon: 'terrain', label: 'tool.cave', soon: 2 },
               { id: 'soon:roof', icon: 'home', label: 'tool.roof', soon: 3 },
             ],
@@ -174,7 +174,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             buttons: [
               { id: 'tool:ground', icon: 'brush', label: 'tool.ground', tool: 'ground', panel: 'toolGround' },
               { id: 'soon:water', icon: 'water', label: 'tool.water', soon: 2 },
-              { id: 'soon:paths', icon: 'line', label: 'tool.paths', soon: 2 },
+              { id: 'tool:paths', icon: 'line', label: 'tool.paths', tool: 'paths', panel: 'toolPaths' },
               { id: 'soon:material', icon: 'eraser', label: 'tool.material', soon: 3 },
             ],
           },
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -312,6 +312,24 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   },
 };
 
+/**
+ * The Map Forge's panel for a tool (E-102), the only tool panel shown while it is chosen (DM
+ * 2026-12-01): the one its ribbon button opens; pasting, calibrating and the fog tools have theirs too.
+ * Null: the tool has none (the map's own select, pan, measure …).
+ */
+export function forgeToolPanel(tool: ToolId): PanelId | null {
+  if (tool === 'paste') return 'toolSelect';
+  if (tool === 'calibrate') return 'toolCalibrate';
+  if (tool.startsWith('fog-') || tool === 'reveal-room') return 'fog';
+  for (const tab of WORKSPACES.forge.tabs) {
+    for (const group of tab.groups) {
+      const b = group.buttons.find((x) => x.tool === tool && x.panel);
+      if (b) return b.panel!;
+    }
+  }
+  return null;
+}
+
 export const WORKSPACE_ORDER: WorkspaceId[] = ['forge', 'vault', 'creatures', 'atlas', 'play'];
 
 /**
@@ -366,6 +384,8 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolOpenings: 'panel.toolOpenings',
   toolAreas: 'panel.toolAreas',
   toolLight: 'panel.toolLight',
+  toolPaths: 'panel.toolPaths',
+  toolBuildings: 'panel.toolBuildings',
   toolScatter: 'panel.toolScatter',
   toolSounds: 'panel.toolSounds',
   toolCalibrate: 'panel.toolCalibrate',

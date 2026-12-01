@@ -71,10 +71,11 @@ function renewAside(aside: MapAside, renew: <T extends { id: string }>(xs: reado
   const storey = (s: Storey): Storey =>
     s.id === aside.storey
       ? // Its lists come from the flat form; only its patterns lie here alone.
-        { ...s, patterns: renew(s.patterns, 'pattern') }
+        { ...s, patterns: renew(s.patterns, 'pattern'), buildings: renew(s.buildings, 'building') }
       : {
           ...s,
           patterns: renew(s.patterns, 'pattern'),
+          buildings: renew(s.buildings, 'building'),
           walls: renew(s.walls, 'wall'),
           openings: renew(s.openings, 'opening'),
           paths: renew(s.paths, 'path'),
@@ -85,7 +86,15 @@ function renewAside(aside: MapAside, renew: <T extends { id: string }>(xs: reado
           assets: renew(s.assets, 'asset'),
         };
   const renewed = { ...aside, storeys: aside.storeys.map(storey), walls: renew(aside.walls, 'wall'), openings: renew(aside.openings, 'opening'), paths: renew(aside.paths, 'path') };
-  // Openings follow their walls, once every id is new.
-  const follow = <T extends { wall?: string | undefined }>(o: T): T => (o.wall && ids.has(o.wall) ? { ...o, wall: ids.get(o.wall)! } : o);
+  // Openings follow their walls, once every id is new – a building's wall `<building>~<n>` its building.
+  const newWall = (wall: string): string | undefined => {
+    if (ids.has(wall)) return ids.get(wall);
+    const [owner, ring] = wall.split('~');
+    return owner && ring !== undefined && ids.has(owner) ? `${ids.get(owner)!}~${ring}` : undefined;
+  };
+  const follow = <T extends { wall?: string | undefined }>(o: T): T => {
+    const to = o.wall ? newWall(o.wall) : undefined;
+    return to ? { ...o, wall: to } : o;
+  };
   return { ...renewed, openings: renewed.openings.map(follow), storeys: renewed.storeys.map((s) => ({ ...s, openings: s.openings.map(follow) })) };
 }

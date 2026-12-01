@@ -22,6 +22,8 @@ import { AreasToolPanel, CalibrateToolPanel, LightToolPanel, SelectToolPanel, Wa
 import { GroundToolPanel } from '../panels/GroundToolPanel';
 import { PatternToolPanel } from '../panels/PatternToolPanel';
 import { OpeningToolPanel } from '../panels/OpeningToolPanel';
+import { PathToolPanel } from '../panels/PathToolPanel';
+import { BuildingToolPanel } from '../panels/BuildingToolPanel';
 import { ScatterToolPanel } from '../panels/ScatterToolPanel';
 import { SoundToolPanel } from '../panels/SoundToolPanel';
 import { state } from './store';
@@ -57,6 +59,8 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   toolOpenings: () => <OpeningToolPanel />,
   toolAreas: () => <AreasToolPanel />,
   toolLight: () => <LightToolPanel />,
+  toolPaths: () => <PathToolPanel />,
+  toolBuildings: () => <BuildingToolPanel />,
   toolScatter: () => <ScatterToolPanel />,
   toolSounds: () => <SoundToolPanel />,
   toolCalibrate: () => <CalibrateToolPanel />,
@@ -128,14 +132,17 @@ export function focusPanel(id: PanelId, layout?: LayoutId): void {
 
 setPanelOpener((id) => focusPanel(id, currentLayout()));
 
-/** The tools' panels of the Map Forge (E-102): one of them open at a time. */
-export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolAreas', 'toolGround', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'];
+/** The tools' panels of the Map Forge (E-102): only the one of the tool chosen is shown (DM 2026-12-01). */
+export const TOOL_PANELS: readonly PanelId[] = ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'fog'];
 
-/** Opens a tool's panel (offered again if the DM had left it out) and folds the other tools' panels away. */
-export function openToolPanel(id: PanelId): void {
+/**
+ * Shows a tool's panel (offered again if the DM had left it out) and hides the other tools' panels;
+ * they come back at their place with their tool. Null: a tool without a panel, none is shown.
+ */
+export function openToolPanel(id: PanelId | null): void {
   const layout = currentLayout();
-  if (!offeredPanels(layout, storage()).includes(id)) offerPanel(layout, id, true);
-  dock.focusAmong(id, TOOL_PANELS);
+  if (id && !offeredPanels(layout, storage()).includes(id)) offerPanel(layout, id, true);
+  dock.showOnlyAmong(id, TOOL_PANELS);
 }
 
 /** The panels `layout` offers on this device (DC-120). */

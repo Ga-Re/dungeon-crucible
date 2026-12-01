@@ -10,9 +10,10 @@ import { buildPlayerFrame, type PlayerFrame } from '../core/projection';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
+import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
-import type { InteriorTrigger, WallLine } from '../core/sidecar';
+import type { InteriorTrigger, PathLine, WallLine } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
@@ -27,7 +28,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { withLineWalls, withOpenings } from '../core/storeys';
+import { allWallLines, withLineWalls, withOpenings, withPaths } from '../core/storeys';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -69,7 +70,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'scatter' | 'sounds';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings';
 
 export interface LogEntry {
   at: number;
@@ -88,6 +89,8 @@ export interface AppState {
   roofsSeeThrough: boolean;
   /** The fog's look on this device (Dungeon-Manager's fog settings). */
   fogLook: FogLook;
+  /** The dashed guide from the last point to the pointer while walls or paths are drawn (this device; DM 2026-12-01). */
+  drawGuide: boolean;
   memoryOpacity: number;
   brushCells: number;
   /** "Nebel ausblenden" (key N): fog hidden in the DM window only; the TV never changes. */
@@ -132,12 +135,18 @@ export interface AppState {
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
    * is not in use; `texture` null: the first pattern texture of the library.
    */
+  /**
+   * The building tool (DC-154): its shape, the floor texture and wall style (null: the first of the
+   * library; wall `'none'`: the floor only), thickness in cells and the rest of its look.
+   */
+  /** Floor and wall: a texture, `null` the library's first, `'none'` none (only a floor or only walls). */
+  buildingOptions: { shape: 'rect' | 'ellipse' | 'free'; floor: string | 'none' | null; wall: string | 'none' | null; thickness: number; rounded: boolean; shadow: boolean; floorRotation: number; floorColor: string | null; wallColor: string | null };
   patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
   /**
    * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
    * the selection edits points): its points show and can be dragged, added and removed; it can be moved whole.
    */
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -150,6 +159,8 @@ export interface AppState {
   selection: { mapFile: string | null; shape: Polygon[] } | null;
   /** "Einfügen" (E-96): how the clipboard goes in – turned, mirrored. */
   pasteCommand: PasteCommand | null;
+  /** The path tool's options (DC-156). */
+  pathOptions: PathOptions;
   /** Selected walls of the map (Map Forge): a chain (a click, DC-150) or single walls (Shift). */
   selectedWallIds: string[];
   /** The point of the selected walls clicked last (DC-150): Delete removes it; none, Delete removes the walls. */
@@ -272,6 +283,7 @@ function initial(): AppState {
     dmSeeThrough: true,
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
+    drawGuide: readDrawGuide(),
     memoryOpacity: 0.6,
     brushCells: 1.5,
     dmFogHidden: false,
@@ -297,6 +309,7 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
+    buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
@@ -304,6 +317,7 @@ function initial(): AppState {
     selectionCommand: null,
     selection: null,
     pasteCommand: null,
+    pathOptions: { kind: 'path', texture: null, width: 1, smooth: 0.5, start: 'hard', end: 'hard', order: 'over', blockLight: false },
     selectedWallIds: [],
     wallJoint: null,
     log: [],
@@ -1073,7 +1087,8 @@ export function setTool(tool: ToolId): void {
   if (state.forgeCatalog && state.activeTab) state.forgeCatalog = false;
   // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
-  if (tool !== 'wall' && state.wallCommand) {
+  const draws = tool === 'wall' ? 'wall' : tool === 'paths' ? 'path' : null;
+  if (state.wallCommand && state.wallCommand.target !== draws) {
     commitWallDraft();
     state.wallCommand = null;
   }
@@ -1082,7 +1097,7 @@ export function setTool(tool: ToolId): void {
   if (tool !== 'calibrate') dropCalibration();
   state.tool = tool;
   // Choosing a drawing tool makes it ready at once (E-102): no further click to start it.
-  if (tool === 'wall' && !state.wallCommand && state.layer === 'map') state.wallCommand = freshWallCommand();
+  if (draws && !state.wallCommand && state.layer === 'map') state.wallCommand = freshWallCommand(draws);
   if (tool === 'area' && !state.areaCommand && state.layer === 'map') state.areaCommand = freshAreaCommand();
   if (tool === 'selection' && !state.selectionCommand && state.layer === 'map') state.selectionCommand = { shape: 'rect' };
   emit();
@@ -1109,6 +1124,27 @@ export function setFogLook(patch: Partial<FogLook>): void {
   if (patch.speed !== undefined) saveFogSpeed(st, patch.speed);
   if (patch.coverFrom !== undefined) saveCoverFrom(st, patch.coverFrom as CoverFrom);
   state.fogLook = readFogLook(st);
+  emit();
+}
+
+const DRAW_GUIDE_KEY = 'dc.drawGuide';
+
+function readDrawGuide(): boolean {
+  try {
+    return typeof localStorage === 'undefined' || localStorage.getItem(DRAW_GUIDE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+/** Shows or hides the dashed guide while drawing walls and paths (kept on this device). */
+export function setDrawGuide(on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(DRAW_GUIDE_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+  state.drawGuide = on;
   emit();
 }
 
@@ -1220,6 +1256,8 @@ export interface WallOptions {
  * continued from its start (`reversed`: turned back when saved, so its left stays its left).
  */
 export interface WallDraft {
+  /** What is drawn: a wall, or a path (DC-156: drawn as walls are). */
+  target: 'wall' | 'path';
   points: WallLine['points'];
   continues: string | null;
   kept: number;
@@ -1247,6 +1285,8 @@ function keepShapeSelectionValid(): void {
     sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id)
     : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
     : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
+    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === sel.id)
+    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === sel.id)
     : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }
@@ -1498,8 +1538,8 @@ export function pasteAt(p: Point): boolean {
 }
 
 /** Nothing drawn yet. */
-function freshWallCommand(): WallDraft {
-  return { points: [], continues: null, kept: 0, reversed: false };
+function freshWallCommand(target: WallDraft['target'] = state.wallCommand?.target ?? 'wall'): WallDraft {
+  return { target, points: [], continues: null, kept: 0, reversed: false };
 }
 
 /** The wall tool (E-102): ready to draw with its options. */
@@ -1520,13 +1560,50 @@ export function setWallOption(patch: Partial<WallOptions>): void {
   emit();
 }
 
-/** The walls drawn as lines on the storey shown. */
-function shownLines(): readonly WallLine[] {
-  return state.scene.mapAside?.walls ?? [];
+/** The lines of the storey shown the drawing goes into: walls drawn as lines, or paths (DC-156). */
+function shownLines(): readonly (WallLine | PathLine)[] {
+  return state.wallCommand?.target === 'path' ? (state.scene.mapAside?.paths ?? []) : (state.scene.mapAside?.walls ?? []);
 }
 
-function setLines(lines: readonly WallLine[]): void {
-  state.scene = { ...state.scene, mapAside: withLineWalls(state.scene.mapAside, lines) };
+function setLines(lines: readonly (WallLine | PathLine)[]): void {
+  state.scene = {
+    ...state.scene,
+    mapAside: state.wallCommand?.target === 'path' ? withPaths(state.scene.mapAside, lines as PathLine[]) : withLineWalls(state.scene.mapAside, lines as WallLine[]),
+  };
+}
+
+const isClosed = (w: WallLine | PathLine) => 'closed' in w && !!w.closed;
+
+/** The path tool's options (DC-156): the next path's kind and look. */
+export interface PathOptions {
+  kind: 'path' | 'cliff';
+  /** A path texture of the library; none: the first there is. */
+  texture: string | null;
+  /** Cells. */
+  width: number;
+  smooth: number;
+  start: 'hard' | 'fade' | 'grow';
+  end: 'hard' | 'fade' | 'grow';
+  order: 'over' | 'under';
+  blockLight: boolean;
+}
+
+/** The path tool (DC-156): ready to draw with its options. */
+export function startPathCommand(): void {
+  if (state.layer !== 'map') return;
+  setTool('paths');
+}
+
+/** Changes the path tool's options; changing one while another tool is in use makes the path tool active. */
+export function setPathOption(patch: Partial<PathOptions>): void {
+  const o = { ...state.pathOptions, ...patch };
+  o.width = Math.max(0.25, Math.min(8, o.width));
+  state.pathOptions = o;
+  if (state.tool !== 'paths') {
+    startPathCommand();
+    return;
+  }
+  emit();
 }
 
 /**
@@ -1539,6 +1616,7 @@ export function addWallPoint(p: Point, closeTolerance = 2): void {
   const first = c.points[0];
   const last = c.points.at(-1);
   if (last && Math.hypot(last.x - p.x, last.y - p.y) < 2) return;
+  // Ended on its first point, a wall or path closes (Dungeondraft: a path becomes a loop, rounded there too).
   if (first && c.points.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) <= closeTolerance) {
     finishWallCommand(true);
     return;
@@ -1564,16 +1642,16 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length > 0) return false;
   for (const w of shownLines()) {
-    if (w.closed) continue;
+    if (isClosed(w)) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
-      state.wallCommand = { points: [...w.points], continues: w.id, kept: w.points.length, reversed: false };
+      state.wallCommand = { target: c.target, points: [...w.points], continues: w.id, kept: w.points.length, reversed: false };
       emit();
       return true;
     }
     if (Math.hypot(a.x - p.x, a.y - p.y) <= tolerance) {
-      state.wallCommand = { points: reversedLine(w.points), continues: w.id, kept: w.points.length, reversed: true };
+      state.wallCommand = { target: c.target, points: reversedLine(w.points), continues: w.id, kept: w.points.length, reversed: true };
       emit();
       return true;
     }
@@ -1582,7 +1660,7 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
 }
 
 /** A line the other way round (bends move with their sections and turn side). */
-function reversedLine(points: WallLine['points']): WallLine['points'] {
+export function reversedLine(points: WallLine['points']): WallLine['points'] {
   const n = points.length;
   return points.map((_, i) => {
     const q = points[n - 1 - i]!;
@@ -1599,12 +1677,12 @@ export function mergeWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length === 0 || state.layer !== 'map') return false;
   for (const w of shownLines()) {
-    if (w.closed || w.id === c.continues) continue;
+    if (isClosed(w) || w.id === c.continues) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;
     if (!tail) continue;
-    checkpoint('tool.drawWalls');
+    checkpoint(c.target === 'path' ? 'tool.paths' : 'tool.drawWalls');
     // Its openings come along onto the wall drawn (re-measured when it is saved).
     // Where it starts on the wall drawn: after the section that joins the two.
     const merged = { id: w.id, tailStart: lineLength(flattenWall({ points: [...c.points, tail[0]!] })), wallLength: lineLength(flattenWall(w)), tailReversed: tail !== w.points };
@@ -1648,8 +1726,12 @@ export function finishWallCommand(closed = false): boolean {
 function commitWallDraft(step = true, closed = false, merged?: { id: string; tailStart: number; wallLength: number; tailReversed: boolean }): void {
   const c = state.wallCommand;
   if (!c || state.layer !== 'map' || c.points.length < 2) return;
-  if (step) checkpoint('tool.drawWalls');
-  const before = c.continues ? shownLines().find((w) => w.id === c.continues) : undefined;
+  if (step) checkpoint(c.target === 'path' ? 'tool.paths' : 'tool.drawWalls');
+  if (c.target === 'path') {
+    commitPathDraft(c, closed);
+    return;
+  }
+  const before = c.continues ? (shownLines() as readonly WallLine[]).find((w) => w.id === c.continues) : undefined;
   const o = state.wallOptions;
   const cell = state.scene.map.grid.cellWidth;
   const firstTexture = state.textures.entries.find((e) => e.art === 'walls')?.ref ?? null;
@@ -1690,6 +1772,40 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
     state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings) };
   }
   log('log.wallsAdded', { n: 1 });
+  recomputeVision();
+}
+
+/** The path drawn into the storey shown (DC-156): a path continued keeps its look and direction (a cliff's high side stays). */
+function commitPathDraft(c: WallDraft, closed: boolean): void {
+  const paths = shownLines() as readonly PathLine[];
+  // Without a path texture it could not be seen: none is drawn (the panel says how to get one).
+  const texture = state.pathOptions.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null;
+  if (!c.continues && !texture) {
+    log('log.pathNoTexture');
+    return;
+  }
+  const before = c.continues ? paths.find((w) => w.id === c.continues) : undefined;
+  const o = state.pathOptions;
+  const cell = state.scene.map.grid.cellWidth;
+  const points = before && c.reversed ? reversedLine(c.points) : c.points;
+  const line: PathLine = before
+    ? { ...before, points, ...(closed ? { closed: true } : {}) }
+    : {
+        id: freshId('path'),
+        ...(closed ? { closed: true } : {}),
+        kind: o.kind,
+        texture,
+        points,
+        width: o.width * cell,
+        ...(o.smooth > 0 ? { smooth: o.smooth } : {}),
+        ...(o.start !== 'hard' ? { start: o.start } : {}),
+        ...(o.end !== 'hard' ? { end: o.end } : {}),
+        ...(o.order === 'under' ? { order: 'under' as const } : {}),
+        // A cliff always blocks from below: the option left on from a path is not written.
+        ...(o.blockLight && o.kind !== 'cliff' ? { blockLight: true } : {}),
+      };
+  setLines(before ? paths.map((w) => (w.id === before.id ? line : w)) : [...paths, line]);
+  log('log.pathAdded');
   recomputeVision();
 }
 
@@ -2034,17 +2150,24 @@ export function sightWalls(scene: Scene): readonly Wall[] {
  * while nothing changed (sight and light keep what they computed for a list), per list of plain
  * walls: the DM's view and the TV's are computed in turn.
  */
-const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
 function sightWithLines(scene: Scene): readonly Wall[] {
-  const lines = scene.mapAside?.walls ?? [];
+  // Walls drawn as lines and the walls of buildings (DC-154).
+  const lines = allWallLines(scene.mapAside);
   const openings = scene.mapAside?.openings ?? [];
-  if (lines.length === 0 && openings.length === 0) return scene.walls;
+  const paths = scene.mapAside?.paths ?? [];
+  if (lines.length === 0 && openings.length === 0 && paths.length === 0) return scene.walls;
   const cell = scene.map.grid.cellWidth;
   const hit = lineWallsCache.get(scene.walls);
-  if (hit && hit.lines === lines && hit.openings === openings && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
+  if (hit && hit.lines === lines && hit.openings === openings && hit.paths === paths && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
   // Openings (DC-149) leave gaps; a door is open as the scene has it, else as the map starts it.
-  const out = [...scene.walls, ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false)];
-  lineWallsCache.set(scene.walls, { lines, openings, open: scene.openingsOpen, cell, out });
+  // Cliffs block from below, paths that block light as walls (DC-156).
+  const out = [
+    ...scene.walls,
+    ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false),
+    ...pathSightWalls(paths, cell),
+  ];
+  lineWallsCache.set(scene.walls, { lines, openings, paths, open: scene.openingsOpen, cell, out });
   return out;
 }
 

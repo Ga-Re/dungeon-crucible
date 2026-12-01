@@ -62,8 +62,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94). */
-export const MAP_VERSION = 20;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154). */
+export const MAP_VERSION = 21;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
 export const SCENE_VERSION = 16;
 
@@ -154,12 +154,15 @@ export const wallLineSchema = z.object({
 });
 export type WallLine = z.infer<typeof wallLineSchema>;
 
+/** The wall an opening lies in: a wall drawn as a line, or ring `n` of a building's walls (`<building>~<n>`, DC-154). */
+const wallRef = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}(~(0|[1-9][0-9]{0,3}))?$/, 'wall must be a wall id or <building id>~<ring>');
+
 /** A door, window, secret door or hole: in a wall (`wall`, `at` px from its start) or free-standing (`from`–`to`). */
 export const openingSchema = z.object({
   id,
   kind: z.enum(['door', 'window', 'secret-door', 'hole']),
   look: z.string().min(1).nullable().default(null),
-  wall: id.optional(),
+  wall: wallRef.optional(),
   at: z.number().min(0).optional(),
   width: z.number().positive().optional(),
   from: pointSchema.optional(),
@@ -170,12 +173,29 @@ export const openingSchema = z.object({
 export type Opening = z.infer<typeof openingSchema>;
 
 /** A path or a cliff (its upper side left of the drawing direction). */
+/** How a path begins or ends (Dungeondraft's transitions): cut off, faded out, or narrowing to nothing. */
+const pathEnd = z.enum(['hard', 'fade', 'grow']);
+
 export const pathLineSchema = z.object({
   id,
+  /** A cliff is a path that blocks sight from below (its higher side on the left of the line drawn). */
   kind: z.enum(['path', 'cliff']),
+  /** A path strip (Dungeondraft's format: along the path, across its width); null: drawn as a line only. */
   texture: z.string().min(1).nullable().default(null),
   points: z.array(linePointSchema).min(2),
+  /** Map px; none: one cell. */
   width: z.number().positive().optional(),
+  /** Version 21 (DC-156): corners rounded, 0 (sharp, none set) to 1. */
+  smooth: z.number().min(0).max(1).optional(),
+  /** How it begins and ends; none: hard. */
+  start: pathEnd.optional(),
+  end: pathEnd.optional(),
+  /** Over or under the other paths; none: over. */
+  order: z.enum(['over', 'under']).optional(),
+  /** Blocks sight and light like a wall (E-102); a cliff always blocks from below. */
+  blockLight: z.boolean().optional(),
+  /** Ended on its first point (Dungeondraft): a loop, rounded where it closes too; no ends. */
+  closed: z.boolean().optional(),
 });
 export type PathLine = z.infer<typeof pathLineSchema>;
 
@@ -194,6 +214,28 @@ export const patternSchema = z.object({
 
 export type Pattern = z.infer<typeof patternSchema>;
 
+/**
+ * A building (version 21, DC-154), as Dungeondraft's: an outline (polygons with holes) with a floor
+ * and walls along it – centred on its edges (DM 2026-11-30); buildings that look the same and touch
+ * melt into one. No floor or no wall style: that part is not drawn.
+ */
+export const buildingSchema = z.object({
+  id,
+  shape: z.array(polygonSchema).min(1),
+  /** A pattern texture; null: no floor. */
+  floor: z.string().min(1).nullable(),
+  /** A wall style; null: no walls (Dungeondraft's "X": the floor only). */
+  wall: z.string().min(1).nullable(),
+  /** Of the walls, map px; none: a quarter cell. */
+  thickness: z.number().positive().optional(),
+  floorRotation: z.number().optional(),
+  floorColor: color.optional(),
+  wallColor: color.optional(),
+  rounded: z.boolean().optional(),
+  shadow: z.boolean().optional(),
+});
+export type Building = z.infer<typeof buildingSchema>;
+
 /** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
 export const groundSchema = z.object({
   media: z.object({ resource: z.string().min(1), isVideo: z.boolean().default(false) }).optional(),
@@ -206,6 +248,7 @@ export const storeySchema = z.object({
   name: z.string().min(1),
   ground: groundSchema.default({ slots: [], blend: 'organic' }),
   patterns: z.array(patternSchema).default([]),
+  buildings: z.array(buildingSchema).default([]),
   walls: z.array(wallLineSchema).default([]),
   openings: z.array(openingSchema).default([]),
   paths: z.array(pathLineSchema).default([]),

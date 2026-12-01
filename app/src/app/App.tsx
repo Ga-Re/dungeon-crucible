@@ -8,7 +8,7 @@ import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { mapCommands } from '../panels/MapView';
 import { MonitorMenu } from '../panels/panels';
-import { PANEL_TITLES, WORKSPACES, WORKSPACE_ORDER, layoutDef, layoutName, layoutOf, type LayoutId, type PanelId, type RibbonButton } from './workspaces';
+import { PANEL_TITLES, WORKSPACES, WORKSPACE_ORDER, forgeToolPanel, layoutDef, layoutName, layoutOf, type LayoutId, type PanelId, type RibbonButton } from './workspaces';
 import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, dock, focusPanel, layoutPanels, offerPanel, openToolPanel, removeLegacyLayouts } from './docking';
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
@@ -39,13 +39,20 @@ export function App() {
   useEffect(() => {
     if (rootDir) void loadTextureLibrary();
   }, [rootDir]);
-  // A command started in the Map Forge (ribbon, shortcut, double click) opens its tool's panel (E-102).
-  const command = useStore((s) => (s.ws !== 'forge' ? null : s.wallCommand ? 'toolWalls' : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
+  // The Map Forge's library and its editor have layouts of their own (E-101); one canvas, kept.
+  const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
+  // In the map editor only the panel of the tool chosen is shown (E-102, DM 2026-12-01), the others
+  // hidden (on entering the editor: DockArea). A command started
+  // (ribbon, shortcut, double click) shows its panel; one ended leaves it: placing assets ends, their
+  // panel stays for the next.
+  const toolPanel = useStore((s) => (layoutOf(s.ws, s.forgeCatalog) === 'forge' ? forgeToolPanel(s.tool) : undefined));
+  useEffect(() => {
+    if (toolPanel !== undefined) openToolPanel(toolPanel);
+  }, [toolPanel]);
+  const command = useStore((s) => (layoutOf(s.ws, s.forgeCatalog) !== 'forge' ? null : s.wallCommand ? (s.wallCommand.target === 'path' ? 'toolPaths' : 'toolWalls') : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
   useEffect(() => {
     if (command) openToolPanel(command);
   }, [command]);
-  // The Map Forge's library and its editor have layouts of their own (E-101); one canvas, kept.
-  const layout = useStore((s) => layoutOf(s.ws, s.forgeCatalog));
   const home = useStore((s) => s.home);
   useEffect(() => {
     applyDeviceCalibration();
@@ -396,6 +403,10 @@ function DockArea({ layout }: { layout: LayoutId }) {
     if (shown.current === layout) return;
     activateLayout(layout);
     shown.current = layout;
+  }, [layout]);
+  // The map editor shows only the chosen tool's panel from the start (E-102, DM 2026-12-01).
+  useLayoutEffect(() => {
+    if (layout === 'forge') openToolPanel(forgeToolPanel(state.tool));
   }, [layout]);
   const labels = useMemo(
     () => ({ collapse: t('panels.collapse'), expand: t('panels.expand'), close: t('panels.close'), collapseZone: t('panels.collapseZone'), expandZone: t('panels.expandZone'), pin: t('panels.pin'), resize: t('panels.resize') }),

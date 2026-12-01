@@ -68,14 +68,19 @@ export function globMatches(glob: string, path: string): boolean {
   return re.test(path);
 }
 
-/** A picture's kind in a pack: its own setting, the first matching rule, a kind folder in its path, else an asset. */
+/**
+ * A picture's kind in a pack: its own setting, the first matching rule, a kind folder in its path, a
+ * folder of path strips named as Dungeondraft packs do (`…_Paths`, DC-156), else an asset.
+ */
 export function artOf(path: string, settings: PackSettings): PackArt {
   const own = settings.files[path];
   if (own) return own.art;
   const rule = settings.rules.find((r) => globMatches(r.folder, path));
   if (rule) return rule.art;
   const folders = path.split('/').slice(0, -1);
-  return TEXTURE_KINDS.find((k) => folders.includes(k)) ?? 'asset';
+  const kind = TEXTURE_KINDS.find((k) => folders.includes(k));
+  if (kind) return kind;
+  return folders.some((f) => /_paths$/i.test(f)) ? 'paths' : 'asset';
 }
 
 /** A picture there as WebP and as PNG or JPG (same path and name): only the WebP. */

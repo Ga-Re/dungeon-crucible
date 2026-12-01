@@ -20,7 +20,7 @@ const ALIGNS: { id: WallOptions['align']; label: MessageKey }[] = [
 export function WallCommandPanel() {
   const { t } = useI18n();
   const o = useStore((s) => s.wallOptions);
-  const drawing = useStore((s) => s.wallCommand?.points.length ?? 0);
+  const drawing = useStore((s) => (s.wallCommand?.target === 'wall' ? s.wallCommand.points.length : 0));
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const entries = useStore((s) => s.textures.entries);
   const [query, setQuery] = useState('');

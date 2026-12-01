@@ -13,7 +13,7 @@ const MAP = 'library/halle.map.json';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 20, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 21, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {
@@ -55,13 +55,13 @@ describe('openings', () => {
     await wallAcross();
     setOpeningOption({ kind: 'door', width: 1, flipped: true });
     expect(state.tool).toBe('openings');
-    expect(placeOpening({ x: 350, y: 303 }, 8)).toBe(true);
+    expect(placeOpening({ x: 385, y: 303 }, 8)).toBe(true);
     const o = openings()[0]!;
     expect(o).toMatchObject({ kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', wall: lines()[0]!.id, flipped: true, width: 70 });
-    expect(o.at).toBeCloseTo(350, 0);
+    expect(o.at).toBeCloseTo(385, 0);
     const sight = sightWalls(state.scene);
     expect(sight.find((w) => w.id === o.id)).toMatchObject({ kind: 'door', open: false });
-    expect(sight.some((w) => w.kind === 'wall' && w.x1 < 350 && w.x2 > 350 && Math.abs(w.y1 - 300) < 1)).toBe(false);
+    expect(sight.some((w) => w.kind === 'wall' && w.x1 < 385 && w.x2 > 385 && Math.abs(w.y1 - 300) < 1)).toBe(false);
     expect(placeOpening({ x: 350, y: 600 }, 8)).toBe(false);
     undo();
     expect(openings()).toHaveLength(0);
@@ -100,8 +100,8 @@ describe('openings', () => {
     expect(pickOpening({ x: 350, y: 300 }, 8)).toBe(true);
     const base = selectedOpening()!;
     beginShapeEdit(true);
-    moveOpening(base, { x: 500, y: 305 }, 150, 5, 8);
-    expect(selectedOpening()!.at).toBeCloseTo(500, 0);
+    moveOpening(base, { x: 525, y: 305 }, 175, 5, 8);
+    expect(selectedOpening()!.at).toBeCloseTo(525, 0);
     updateSelectedOpening({ kind: 'window', width: 140 });
     expect(selectedOpening()).toMatchObject({ kind: 'window', width: 140 });
     deleteSelectedShape();
@@ -120,14 +120,14 @@ describe('openings', () => {
     addWallPoint({ x: 200, y: 300 });
     addWallPoint({ x: 700, y: 300 });
     finishWallCommand();
-    placeOpening({ x: 450, y: 300 }, 8);
-    expect(openings()[0]!.at).toBeCloseTo(250, 0);
+    placeOpening({ x: 455, y: 300 }, 8);
+    expect(openings()[0]!.at).toBeCloseTo(255, 0);
     startWallCommand();
     expect(continueWallAt({ x: 200, y: 300 }, 5)).toBe(true);
     addWallPoint({ x: 100, y: 300 });
     finishWallCommand();
     expect(lines()[0]!.points.map((p) => p.x)).toEqual([100, 200, 700]);
-    expect(openings()[0]!.at).toBeCloseTo(350, 0);
+    expect(openings()[0]!.at).toBeCloseTo(355, 0);
   });
 
   it('a wall joined on brings its openings along, re-measured; turned round, a door still opens to the same side', async () => {
@@ -142,15 +142,40 @@ describe('openings', () => {
     addWallPoint({ x: 400, y: 300 });
     finishWallCommand();
     setOpeningOption({ kind: 'door', flipped: false });
-    placeOpening({ x: 550, y: 300 }, 8);
+    placeOpening({ x: 525, y: 300 }, 8);
     startWallCommand();
     expect(continueWallAt({ x: 200, y: 300 }, 5)).toBe(true);
     expect(mergeWallAt({ x: 400, y: 300 }, 5)).toBe(true);
     expect(lines()).toHaveLength(1);
     const o = openings()[0]!;
     expect(o.wall).toBe(a.id);
-    expect(o.at).toBeCloseTo(550, 0);
+    expect(o.at).toBeCloseTo(525, 0);
     expect(o.flipped).toBe(true);
+  });
+
+  it('snapping on, an opening fills the cell clicked, placed and slid; Alt or snapping off: exactly there', async () => {
+    await wallAcross();
+    setOpeningOption({ kind: 'door', width: 1 });
+    placeOpening({ x: 340, y: 300 }, 8);
+    expect(openings()[0]!.at).toBeCloseTo(315, 0);
+    placeOpening({ x: 160, y: 300 }, 8, true);
+    expect(openings()[1]!.at).toBeCloseTo(160, 0);
+    setOpeningOption({ width: 2 });
+    placeOpening({ x: 600, y: 300 }, 8);
+    expect(openings()[2]!.at).toBeCloseTo(630, 0);
+    setTool('select');
+    expect(pickOpening({ x: 315, y: 300 }, 8)).toBe(true);
+    const base = selectedOpening()!;
+    beginShapeEdit(true);
+    moveOpening(base, { x: 470, y: 305 }, 155, 5, 8);
+    expect(selectedOpening()!.at).toBeCloseTo(455, 0);
+    moveOpening(base, { x: 470, y: 305 }, 155, 5, 8, true, true);
+    expect(selectedOpening()!.at).toBeCloseTo(470, 0);
+    state.snap = false;
+    setOpeningOption({ width: 1 });
+    placeOpening({ x: 100, y: 300 }, 8);
+    expect(openings()[3]!.at).toBeCloseTo(100, 0);
+    state.snap = true;
   });
 
   it('a wall gone by removing its points takes its openings', async () => {

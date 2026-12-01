@@ -1,6 +1,6 @@
 /**
  * Editing through the selection (DC-150, DM 2026-11-30: "Auswählen" replaces "Punkte bearbeiten"):
- * a pattern, a wall drawn as a line or an area, once chosen, shows its points – a point is dragged, a
+ * a pattern, a building (DC-154), a wall drawn as a line or an area, once chosen, shows its points – a point is dragged, a
  * click on an edge adds one there (dragged on by the same press), Delete removes the point chosen or,
  * with none chosen, the whole element; dragging the element itself moves it. The simple walls of
  * earlier maps are edited the same way as a chain. Every change is one undo step.
@@ -9,11 +9,14 @@ import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } fr
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
 import type { Polygon } from '../core/poly/types';
-import type { Pattern, WallLine } from '../core/sidecar';
+import type { Building, PathLine, Pattern, WallLine } from '../core/sidecar';
+import { pathMiddle, pathWidth } from '../core/pathLines';
 import type { Wall, Zone } from '../core/scene';
 import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } from '../core/walls';
-import { patternsOf, withLineWalls, withOpenings, withPatterns } from '../core/storeys';
-import { openingFrame, wallPlaceAt, type OpeningFrame } from '../core/openings';
+import { allWallLines, buildingsOf, patternsOf, withLineWalls, withOpenings, withPaths, withPatterns } from '../core/storeys';
+import { setBuildings } from './buildings';
+import { snappedOpeningSpot } from './openings';
+import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../core/openings';
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
@@ -65,6 +68,74 @@ export function pickPattern(p: Point): boolean {
   return true;
 }
 
+const buildings = () => buildingsOf(state.scene.mapAside);
+
+export function selectedBuilding(): Building | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'building' ? (buildings().find((b) => b.id === s.id) ?? null) : null;
+}
+
+/**
+ * The topmost building under the pointer: chosen. On its walls (within `tol` of them) it is found
+ * over everything; `wallsOnly` false, on its floor too.
+ */
+export function pickBuilding(p: Point, tol: number, wallsOnly: boolean): boolean {
+  const cell = state.scene.map.grid.cellWidth;
+  const hit = [...buildings()].reverse().find((b) =>
+    (b.wall !== null && edgeAt(b.shape, p, tol + wallThickness(b, cell) / 2) !== null) || (!wallsOnly && areaContains(b.shape, p)));
+  if (!hit) return false;
+  state.shapeSelection = { kind: 'building', id: hit.id };
+  state.shapePoint = null;
+  emit();
+  return true;
+}
+
+function setBuilding(next: Building | null, id: string, final = true, moved = false): void {
+  setBuildings(next ? buildings().map((b) => (b.id === id ? next : b)) : buildings().filter((b) => b.id !== id), final, moved);
+}
+
+const pathLines = (): readonly PathLine[] => state.scene.mapAside?.paths ?? [];
+
+export function selectedPathLine(): PathLine | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'path' ? (pathLines().find((x) => x.id === s.id) ?? null) : null;
+}
+
+/** The topmost path under the pointer (within its strip, or `tol` of its middle): chosen (DC-156). */
+export function pickPathLine(p: Point, tol: number): boolean {
+  const cell = state.scene.map.grid.cellWidth;
+  // Drawn "under" ones first: the topmost is the last over one.
+  const lines = pathLines();
+  const drawn = [...lines.filter((l) => l.order === 'under'), ...lines.filter((l) => l.order !== 'under')];
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    const line = drawn[i]!;
+    const mid = pathMiddle(line, cell);
+    const reach = Math.max(tol, pathWidth(line, cell) / 2);
+    for (let k = 1; k < mid.length; k++) {
+      const a = mid[k - 1]!;
+      const b = mid[k]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+      if (Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) <= reach) {
+        state.shapeSelection = { kind: 'path', id: line.id };
+        state.shapePoint = null;
+        emit();
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** `final` false while dragging: sight is worked out as a preview (a cliff blocks it). */
+function setPath(next: PathLine | null, id: string, final = true): void {
+  const list = next ? pathLines().map((x) => (x.id === id ? next : x)) : pathLines().filter((x) => x.id !== id);
+  state.scene = { ...state.scene, mapAside: withPaths(state.scene.mapAside, list) };
+  recomputeVision(final);
+}
+
 /** The topmost area under the pointer: chosen (its points show; the Properties show the area). */
 export function pickZone(p: Point): boolean {
   const id = zoneAt(p);
@@ -76,10 +147,12 @@ export function pickZone(p: Point): boolean {
   return true;
 }
 
-/** The pattern or area chosen: its shape, and how a changed one is put back (null: it goes). */
+/** The pattern, building or area chosen: its shape, and how a changed one is put back (null: it goes). */
 function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Polygon[] | null) => void } | null {
   const pattern = selectedPattern();
   if (pattern) return { shape: pattern.shape, set: (shape) => setPattern(shape ? { ...pattern, shape } : null, pattern.id) };
+  const building = selectedBuilding();
+  if (building) return { shape: building.shape, set: (shape) => setBuilding(shape ? { ...building, shape } : null, building.id, final) };
   const zone = selectedZone();
   if (zone) return { shape: zone.shape, set: (shape) => setZone(shape ? { ...zone, shape } : null, zone.id, final) };
   return null;
@@ -89,8 +162,8 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
 export function shapePointAt(p: Point, tol: number): VertexRef | null {
   const area = chosenArea();
   if (area) return vertexAt(area.shape, p, tol);
-  const wall = selectedWallLine();
-  const i = wall ? wallPointAt(wall, p, tol) : null;
+  const line = selectedWallLine() ?? selectedPathLine();
+  const i = line ? wallPointAt(line, p, tol) : null;
   return i === null ? null : { part: 0, ring: 0, index: i };
 }
 
@@ -101,7 +174,7 @@ export function shapePointPosition(at: VertexRef): Point | null {
     const q = [area.shape[at.part]?.outer, ...(area.shape[at.part]?.holes ?? [])][at.ring]?.[at.index];
     return q ? { x: q[0], y: q[1] } : null;
   }
-  const q = selectedWallLine()?.points[at.index];
+  const q = (selectedWallLine() ?? selectedPathLine())?.points[at.index];
   return q ? { x: q.x, y: q.y } : null;
 }
 
@@ -109,8 +182,8 @@ export function shapePointPosition(at: VertexRef): Point | null {
 export function shapeEdgeAt(p: Point, tol: number): { at: VertexRef; point: Point } | null {
   const area = chosenArea();
   if (area) return edgeAt(area.shape, p, tol);
-  const wall = selectedWallLine();
-  const hit = wall ? wallSectionAt(wall, p, tol) : null;
+  const line = selectedWallLine() ?? selectedPathLine();
+  const hit = line ? wallSectionAt(line, p, tol) : null;
   return hit ? { at: { part: 0, ring: 0, index: hit.index + 1 }, point: hit.point } : null;
 }
 
@@ -155,6 +228,8 @@ export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
   } else {
     const wall = selectedWallLine();
     if (wall) setWall(moveWallPoint(wall, at.index, to), wall.id, done);
+    const path = selectedPathLine();
+    if (path) setPath(moveWallPoint(path, at.index, to), path.id, done);
   }
   emit();
 }
@@ -166,6 +241,8 @@ export function addShapePoint(at: VertexRef, point: Point): VertexRef {
   if (area) area.set(insertVertex(area.shape, at, point));
   const wall = selectedWallLine();
   if (wall) setWall(insertWallPoint(wall, at.index - 1, point), wall.id);
+  const path = selectedPathLine();
+  if (path) setPath(insertWallPoint(path, at.index - 1, point), path.id);
   state.shapePoint = at;
   emit();
   return at;
@@ -192,6 +269,12 @@ export function removeShapePoint(at: VertexRef): void {
       state.shapeSelection = null;
     }
   }
+  const path = selectedPathLine();
+  if (path) {
+    const next = removeWallPoint(path, at.index);
+    setPath(next, path.id);
+    if (!next) state.shapeSelection = null;
+  }
   state.shapePoint = null;
   emit();
 }
@@ -201,8 +284,10 @@ export function deleteSelectedShape(): void {
   const area = chosenArea();
   const wall = selectedWallLine();
   const opening = selectedOpening();
-  if (!area && !wall && !opening) return;
+  const path = selectedPathLine();
+  if (!area && !wall && !opening && !path) return;
   checkpoint('history.delete');
+  if (path) setPath(null, path.id);
   if (area) area.set(null);
   if (wall) {
     setWall(null, wall.id);
@@ -215,21 +300,23 @@ export function deleteSelectedShape(): void {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | WallLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
   if ('shape' in base) {
     const shape: Polygon[] = base.shape.map((poly) => ({
       outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
       holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])),
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
+    else if ('floor' in base) setBuilding({ ...base, shape }, base.id, done, true);
     else setZone({ ...base, shape }, base.id, done);
-  } else setWall(moveWall(base, dx, dy), base.id, done);
+  } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
+  else setWall(moveWall(base, dx, dy), base.id, done);
   emit();
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | WallLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedWallLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | WallLine | PathLine | Opening | Zone | null {
+  return selectedPattern() ?? selectedBuilding() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */
@@ -340,6 +427,47 @@ export function updateSelectedWall(patch: WallLookPatch): void {
   emit();
 }
 
+export type BuildingLookPatch = Partial<Pick<Building, 'floor' | 'wall' | 'thickness' | 'floorRotation' | 'rounded' | 'shadow'>> & { floorColor?: string | null; wallColor?: string | null };
+
+/** The chosen building's look changed: floor (null: none), walls (null: none), thickness (px), floor turn and colour, wall colour, corners, shadow. */
+export function updateSelectedBuilding(patch: BuildingLookPatch): void {
+  const b = selectedBuilding();
+  if (!b) return;
+  const { floorColor, wallColor, ...rest } = patch;
+  const next: Building = { ...b, ...rest };
+  // Neither floor nor walls: nothing would be left to see or choose.
+  if (next.floor === null && next.wall === null) return;
+  lookStep(b.id, patch);
+  if (floorColor === null) delete next.floorColor;
+  else if (floorColor !== undefined) next.floorColor = floorColor;
+  if (wallColor === null) delete next.wallColor;
+  else if (wallColor !== undefined) next.wallColor = wallColor;
+  if (!next.floorRotation) delete next.floorRotation;
+  if (!next.rounded) delete next.rounded;
+  if (!next.shadow) delete next.shadow;
+  // Walls taken away: what they block changes, and the openings on them go.
+  setBuilding(next, b.id);
+  emit();
+}
+
+export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight'>>;
+
+/** The chosen path's look changed (DC-156: kept changeable, unlike Dungeondraft): kind, texture, width (px), smoothing, ends, order, light. */
+export function updateSelectedPath(patch: PathLookPatch): void {
+  const path = selectedPathLine();
+  if (!path) return;
+  lookStep(path.id, patch);
+  const next: PathLine = { ...path, ...patch };
+  // Defaults are left out, as the tool writes them.
+  if (next.smooth === 0) delete next.smooth;
+  if (next.start === 'hard') delete next.start;
+  if (next.end === 'hard') delete next.end;
+  if (next.order === 'over') delete next.order;
+  if (!next.blockLight || next.kind === 'cliff') delete next.blockLight;
+  setPath(next, path.id);
+  emit();
+}
+
 /* ---------- openings (DC-149): chosen, moved along a wall, their kind and look ---------- */
 
 const openings = (): readonly Opening[] => state.scene.mapAside?.openings ?? [];
@@ -352,7 +480,8 @@ export function selectedOpening(): Opening | null {
 /** Where an opening lies now (its wall's middle, or its own ends). */
 export function frameOf(o: Opening): OpeningFrame | null {
   const cell = state.scene.map.grid.cellWidth;
-  const w = o.wall !== undefined ? walls().find((x) => x.id === o.wall) : undefined;
+  // On a wall drawn as a line or a building's (DC-154).
+  const w = o.wall !== undefined ? allWallLines(state.scene.mapAside).find((x) => x.id === o.wall) : undefined;
   return openingFrame(o, w ? wallMiddle(w, wallThickness(w, cell)) : null, cell);
 }
 
@@ -386,10 +515,11 @@ function setOpening(next: Opening | null, id: string, final = true): void {
  * The opening chosen, dragged: on a wall it slides along it (or onto another wall) to the pointer;
  * free, it moves by (dx, dy). `done`: let go.
  */
-export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number, done = false): void {
+export function moveOpening(base: Opening, p: Point, dx: number, dy: number, tol: number, done = false, free = false): void {
   if (base.wall !== undefined) {
     const cell = state.scene.map.grid.cellWidth;
-    const spot = wallPlaceAt(walls(), p, tol * 4, (l) => wallThickness(l, cell));
+    // Slid along a wall, on the grid as when placed (DC-149); Alt: exactly where it is.
+    const spot = snappedOpeningSpot(wallPlaceAt(allWallLines(state.scene.mapAside), p, tol * 4, (l) => wallThickness(l, cell)), openingWidth(base, cell), free);
     if (!spot) {
       if (done) recomputeVision();
       return;

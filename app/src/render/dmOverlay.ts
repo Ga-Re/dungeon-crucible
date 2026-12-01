@@ -33,7 +33,12 @@ export interface OverlayState {
   /** Walls selected in the Map Forge (DC-014). */
   selectedWallIds: readonly string[];
   /** "Draw walls": the pieces drawn so far and the one following the pointer. */
-  wallDraft: { kind: WallKind; walls: readonly Omit<Wall, 'id'>[]; next: { a: Point; b: Point } | null } | null;
+  /**
+   * A wall or path being drawn: its lines; `anchors` – the points to show (clicked points and a bent
+   * section's middle; none: every line's ends); `next` – from the last point to the pointer, its
+   * dashed guide only with `line` (DM 2026-12-01: a setting).
+   */
+  wallDraft: { kind: WallKind; walls: readonly Omit<Wall, 'id'>[]; anchors?: readonly Point[]; next: { a: Point; b: Point; line?: boolean } | null } | null;
   /** Placed assets for the DM (DC-041): their footprints, the selected one, missing files, hidden ones. */
   assets: readonly { fp: Footprint; name: string; selected: boolean; missing: boolean; hidden: boolean }[];
   /** Cover masks of placed assets (Map Forge, DC-108): dashed outlines. */
@@ -43,13 +48,19 @@ export interface OverlayState {
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
   brush: { p: Point; r: number } | null;
+  /**
+   * The drawing cursor (Dungeondraft): where the next point of a drawing tool goes, snapped as it
+   * will be; `cut` – Alt cuts out (red), `free` – Alt places without snapping (white).
+   */
+  drawCursor?: { p: Point; mode: 'draw' | 'cut' | 'free' } | null;
   /** "Calibrate grid": the box over N×N cells of the printed grid (E-7). */
   calibBox: { box: GridBox; cells: number } | null;
   draftTemplate: TemplateLike | null;
   /** "Create area": the shape so far, the part being drawn and a polygon or lasso path (DC-013). */
   areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null } | null;
   /** A wall drawn as a line, chosen with "Auswählen" (DC-150): its line, its points to drag, the point chosen. */
-  lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null } | null;
+  /** A line chosen: its drawn line, its points, the point chosen; `frame`: thin lines between the points (a smoothed path's, DC-156). */
+  lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null; frame?: readonly Point[] } | null;
   /** Outline of a fog tool's shape while drawing. */
   fogDraft: { polygon: Polygon | null; path: Point[]; mode: 'reveal' | 'hide' } | null;
   /** "Auswahl" and "Einfügen" (E-96): the area selected, the copy's ghost at the pointer, an area being drawn. */
@@ -137,21 +148,26 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   }
   if (o.wallEnds) drawEnd(g, o.wallEnds.x, o.wallEnds.y, px, true);
   if (o.wallDraft) {
+    const anchors = o.wallDraft.anchors;
     for (const w of o.wallDraft.walls) {
       strokeWall(g, w, px);
+      if (anchors) continue;
       drawEnd(g, w.x1, w.y1, px, false);
       drawEnd(g, w.x2, w.y2, px, false);
     }
+    for (const q of anchors ?? []) drawEnd(g, q.x, q.y, px, false);
     const next = o.wallDraft.next;
     if (next) {
-      g.save();
-      g.globalAlpha = 0.7;
-      g.setLineDash([8 * px, 5 * px]);
-      strokeWall(g, { kind: o.wallDraft.kind, x1: next.a.x, y1: next.a.y, x2: next.b.x, y2: next.b.y }, px);
-      g.restore();
-      // Both ends: where the piece starts and where it would end (snapped).
+      if (next.line !== false) {
+        g.save();
+        g.globalAlpha = 0.7;
+        g.setLineDash([8 * px, 5 * px]);
+        strokeWall(g, { kind: o.wallDraft.kind, x1: next.a.x, y1: next.a.y, x2: next.b.x, y2: next.b.y }, px);
+        g.restore();
+      }
+      // Both ends: where the piece starts and where it would end (snapped) – the drawing cursor shows the latter.
       drawEnd(g, next.a.x, next.a.y, px, true);
-      drawEnd(g, next.b.x, next.b.y, px, true);
+      if (!o.drawCursor) drawEnd(g, next.b.x, next.b.y, px, true);
     }
   }
 
@@ -314,6 +330,14 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   if (o.lineEdit) {
     const l = o.lineEdit;
     g.save();
+    if (l.frame && l.frame.length > 1) {
+      // The points' own line, as Dungeondraft shows it: the smoothed path runs inside its corners.
+      g.strokeStyle = 'rgba(255,255,255,.45)';
+      g.lineWidth = px;
+      g.beginPath();
+      l.frame.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
     g.strokeStyle = MAP_ACCENT;
     g.lineWidth = 2 * px;
     g.setLineDash([8 * px, 5 * px]);
@@ -384,6 +408,27 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.stroke();
   }
   if (o.calibBox) drawCalibBox(g, o.calibBox.box, o.calibBox.cells, px);
+  if (o.drawCursor) drawCursor(g, o.drawCursor.p, o.drawCursor.mode, px);
+}
+
+const CURSOR_COLOR = { draw: MAP_ACCENT, cut: '#e2554c', free: '#f4f1ea' } as const;
+
+/** The drawing cursor: a small ring with a dot on the point that would be set, dark-edged for any map. */
+function drawCursor(g: CanvasRenderingContext2D, p: Point, mode: 'draw' | 'cut' | 'free', px: number): void {
+  g.save();
+  g.beginPath();
+  g.arc(p.x, p.y, 6 * px, 0, Math.PI * 2);
+  g.strokeStyle = 'rgba(0,0,0,.7)';
+  g.lineWidth = 4 * px;
+  g.stroke();
+  g.strokeStyle = CURSOR_COLOR[mode];
+  g.lineWidth = 2 * px;
+  g.stroke();
+  g.beginPath();
+  g.arc(p.x, p.y, 1.75 * px, 0, Math.PI * 2);
+  g.fillStyle = CURSOR_COLOR[mode];
+  g.fill();
+  g.restore();
 }
 
 /** The calibration box with its N×N cells, to lay over the map's printed grid. */

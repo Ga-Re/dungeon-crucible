@@ -210,13 +210,24 @@ void main(void) {
   float shore = 1.0 - smoothstep(0.55, 0.97, inland);
   // How densely the fronts follow each other (DM 2026-12-01: not too close).
   const float FRONTS = 40.0;
-  float phase = inland * FRONTS + t * 1.0 + noise(p * 0.6 + t * 0.04) * 2.0;
-  // The fronts come in short pieces that rise and fade along the shore, never in one line round it.
-  float amp = smoothstep(0.45, 0.75, noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 1.1 + vec2(t * 0.09, -t * 0.07)));
-  float swell = 0.5 + 0.5 * sin(phase) * amp;
-  vec2 swellSlope = 0.5 * cos(phase) * amp * FRONTS * gradInland * 0.5;
+  const float TAU = 6.2831853;
+  float k = (inland * FRONTS + t * 1.0 + noise(p * 0.6 + t * 0.04) * 2.0) / TAU;
+  // Each wave keeps its number while it rolls in, and with it its own look (DM 2026-12-01: each
+  // wave on its own): whether it comes at all, how strong, and where along the shore it runs – in
+  // pieces that differ from wave to wave.
+  float wave = floor(k);
+  float f = fract(k);
+  float strength = smoothstep(0.2, 0.45, hash(vec2(wave, 3.7))) * (0.55 + 0.45 * hash(vec2(wave, 9.1)));
+  vec2 along = mat2(0.8, -0.6, 0.6, 0.8) * p * (0.8 + 0.6 * hash(vec2(wave, 5.3))) + vec2(hash(vec2(wave, 1.3)), hash(vec2(wave, 2.9))) * 50.0;
+  float amp = strength * smoothstep(0.4, 0.7, noise(along));
+  // A sharper crest than a sine: a long trough, a short top.
+  float s1 = sin(3.14159265 * f);
+  float profile = s1 * s1 * s1;
+  float swell = 0.15 + 0.85 * profile * amp;
+  vec2 swellSlope = 0.85 * amp * 3.0 * s1 * s1 * cos(3.14159265 * f) * 3.14159265 * (FRONTS / TAU) * gradInland * 0.5;
   // Out on the water: the slope of the noise, by small steps.
-  float h0 = open(p, t);
+  // Stronger and calmer stretches drift slowly over the open water.
+  float h0 = open(p, t) * mix(0.7, 1.15, noise(p * 0.22 - t * 0.02));
   float e = 0.06;
   vec2 openSlope = vec2(open(p + vec2(e, 0.0), t) - h0, open(p + vec2(0.0, e), t) - h0) / e;
   vec2 slope = mix(openSlope, swellSlope, shore);
@@ -229,7 +240,7 @@ void main(void) {
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
   float bits = smoothstep(0.5, 0.8, 0.6 * noise(q * 11.0 + vec2(t * 0.6, -t * 0.4)) + 0.4 * noise(mat2(0.6, 0.8, -0.8, 0.6) * p * 23.0 - t * 0.5));
   float openFoam = smoothstep(1.14, 1.26, h0) * smoothstep(0.45, 0.75, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
-  float shoreFoam = smoothstep(0.9, 0.98, swell) * smoothstep(0.4, 0.7, noise(p * 1.1 + t * 0.08));
+  float shoreFoam = smoothstep(0.8, 0.95, swell) * smoothstep(0.4, 0.7, noise(p * 1.1 + t * 0.08));
   float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.6;
   vec3 rgb = colour.rgb + light * colour.a;
   rgb = mix(rgb, vec3(colour.a), foam);

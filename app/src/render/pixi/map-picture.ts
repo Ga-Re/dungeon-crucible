@@ -9,6 +9,7 @@ import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createWallLayer, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
+import { createWaterLayer, type WaterShape } from "./water-layer";
 
 export interface PictureInput {
   /** The picture's size in pixels. */
@@ -20,6 +21,8 @@ export interface PictureInput {
   readonly patterns: readonly PatternShape[];
   readonly paths: readonly PathShape[];
   readonly walls: readonly WallGroup[];
+  /** Water and lava (DC-157), between the patterns and the paths. */
+  readonly waters: readonly WaterShape[];
 }
 
 /** Drawn this many pixels at a time: a size every GPU takes, and short enough not to be felt. */
@@ -30,10 +33,11 @@ const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 export async function paintMapPicture(renderer: Renderer, input: PictureInput): Promise<HTMLCanvasElement> {
   const terrain = createTerrainLayer();
   const patterns = createPatternLayer(renderer);
+  const waters = createWaterLayer(renderer);
   const paths = createPathLayer();
   const walls = createWallLayer(renderer);
   const built = new Container();
-  built.addChild(terrain.container, patterns.container, paths.container, walls.container);
+  built.addChild(terrain.container, patterns.container, waters.container, paths.container, walls.container);
   built.scale.set(input.scale);
   // The frame is taken in this holder's space: picture pixels.
   const holder = new Container();
@@ -41,6 +45,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   try {
     terrain.set(input.terrain);
     patterns.set(input.patterns);
+    waters.set(input.waters);
     paths.set(input.paths);
     walls.set(input.walls, []);
     const out = document.createElement("canvas");
@@ -60,6 +65,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   } finally {
     terrain.destroy();
     patterns.destroy();
+    waters.destroy();
     paths.destroy();
     walls.destroy();
     holder.destroy({ children: true });

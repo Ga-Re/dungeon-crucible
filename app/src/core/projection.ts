@@ -19,7 +19,7 @@ import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 
-export const FRAME_VERSION = 14;
+export const FRAME_VERSION = 17;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;

@@ -1,5 +1,5 @@
 /**
- * The pattern, building or wall chosen with "Auswählen" (DC-150) in the Properties panel: its style or texture
+ * The pattern, building, water or wall chosen with "Auswählen" (DC-150) in the Properties panel: its style or texture
  * swapped, its look changed – the same options its tool has – and delete. A slider dragged is one
  * undo step.
  */
@@ -7,12 +7,14 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { state, useStore } from '../app/store';
-import { deleteSelectedShape, selectedBuilding, selectedOpening, selectedPathLine, selectedPattern, selectedWallLine, updateSelectedBuilding, updateSelectedOpening, updateSelectedPath, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
+import { deleteSelectedShape, selectedWater, updateSelectedWater, selectedBuilding, selectedOpening, selectedPathLine, selectedPattern, selectedWallLine, updateSelectedBuilding, updateSelectedOpening, updateSelectedPath, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
 import { pathWidth } from '../core/pathLines';
 import { openingWidth } from '../core/openings';
 import { OPENING_KINDS } from './OpeningToolPanel';
 import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
+import { lookInCells, lookWithPatch } from '../app/waters';
+import { WaterLookFields } from './WaterLookFields';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
 function TextureSelect({ id, art, value, sightOnly, noLook, none, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings' | 'paths'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
@@ -124,6 +126,21 @@ function BuildingProperties() {
       )}
       <p className="hint">{t('buildings.editHint')}</p>
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('buildings.delete')}</button>
+    </div>
+  );
+}
+
+function WaterProperties() {
+  const { t } = useI18n();
+  const w = useStore(() => selectedWater());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!w) return null;
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t(w.kind === 'lava' ? 'tool.lava' : 'tool.water')}</span></div>
+      <WaterLookFields idPrefix="sw" look={lookInCells(w, cell)} onChange={(patch) => updateSelectedWater(lookWithPatch(w, patch, cell))} />
+      <p className="hint">{t('water.editHint')}</p>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t(w.kind === 'lava' ? 'lava.delete' : 'water.delete')}</button>
     </div>
   );
 }
@@ -280,5 +297,5 @@ function PathProperties() {
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
 }

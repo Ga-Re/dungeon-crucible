@@ -12,7 +12,7 @@ import { EMPTY_LEVEL_FOG } from './fogModel';
 import type { LevelFog, Polygon } from './poly/types';
 import { DEFAULT_TABLE, type HiddenElements, type MapAssetPlacement, type Scene, type Zone } from './scene';
 import { diffElements, resolveElements, type MapElements, type SceneLayer } from './mapLayers';
-import { MAP_VERSION, SCENE_VERSION, SCHEMA_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride, type Storey } from './sidecar';
+import { CAMPAIGN_VERSION, MAP_VERSION, SCENE_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride, type Storey } from './sidecar';
 import { FIRST_STOREY, sceneForStorey } from './storeys';
 
 export const BUILTIN_PREFIX = 'builtin:';
@@ -124,7 +124,7 @@ export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights'
   return {
     walls: walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })),
     zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}) })),
-    lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color })),
+    lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}) })),
     sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade })),
   };
 }
@@ -456,10 +456,11 @@ export function tableFromManifest(m: CampaignManifest): Partial<Scene['table']> 
 export function manifestFromState(name: string, activeScene: string | null, table: Scene['table'], players: Player[] = []): CampaignManifest {
   return {
     kind: 'campaign',
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: CAMPAIGN_VERSION,
     name,
     activeScene,
-    players,
+    // Their names live in the library (DC-171).
+    players: players.map(({ name: _n, ...rest }) => rest),
     table: {
       diagonalInches: table.display.diagonalInches,
       widthPx: table.display.widthPx,

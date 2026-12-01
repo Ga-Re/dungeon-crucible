@@ -17,7 +17,7 @@ import { ensureIds, ensureIndex, isPresent, libraryPathsIn, mapIdFor, pathsText,
 import { askMissingMap, checkMissing, closeMissing } from './missing';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { builtinMapFile, manifestFromState, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
-import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
+import { CAMPAIGN_FILE, CampaignManifestSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type MapSidecar, type SceneOverride } from '../core/sidecar';
 import { groundsOf, mapToFile, readMapFile, readSceneFile, sceneToFile } from '../core/storeys';
 import { keepUnknown, newId, readDocument, slugId, type DocumentKind, type ReadResult } from '../core/documents';
 import { partyForNewScene } from '../core/party';
@@ -42,18 +42,14 @@ import { activateSession, changeCount, checkpoint, clearTabs, subscribe, closeCr
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 import { saveTerrain } from './terrainFiles';
 import { forgetPictures, pictureIdle, saveMapPicture } from './mapPicture';
+import { creatureFilesFor, loadCreatures, playerFilesFor, savePlayers, saveCreatures, withNames } from './creatureFiles';
 
 const AUTOSAVE_MS = 1500;
-export const CREATURE_SUFFIX = '.creature.json';
 
 /** Path of a file of the open campaign, relative to the root folder. */
 export function campaignPath(rel: string): string {
   if (!state.campaign) throw new Error('No campaign open');
   return `campaigns/${state.campaign.slug}/${rel}`;
-}
-
-export function creaturePath(c: Pick<Creature, 'name'>): string {
-  return `library/${slugId(c.name, 'creature')}${CREATURE_SUFFIX}`;
 }
 
 /** The URL the renderer loads a map picture from; a map built without a picture (E-102, DC-163) has none. */
@@ -296,9 +292,10 @@ async function campaignLibraryFiles(): Promise<string[]> {
     if (folder) out.add(folder);
     for (const g of map ? groundsOf(map) : []) if (g.startsWith('library/maps/')) out.add(g.slice(0, g.lastIndexOf('/')));
     for (const a of ov.ambience) if (a.path.startsWith('library/')) out.add(a.path);
-    for (const t of ov.tokens) if (t.creatureId && creatureFiles.has(t.creatureId)) out.add(creatureFiles.get(t.creatureId)!);
+    for (const f of creatureFilesFor(ov.tokens.flatMap((t) => (t.creatureId ? [t.creatureId] : [])))) out.add(f);
   }
-  for (const p of state.players) if (p.characterId && creatureFiles.has(p.characterId)) out.add(creatureFiles.get(p.characterId)!);
+  for (const f of creatureFilesFor(state.players.flatMap((p) => (p.characterId ? [p.characterId] : [])))) out.add(f);
+  for (const f of playerFilesFor(state.players.map((p) => p.id))) out.add(f);
   return [...out];
 }
 
@@ -414,7 +411,7 @@ export async function closeCampaign({ toStart = true, save = true } = {}): Promi
   state.scenes = [];
   state.creatures = [];
   state.players = [];
-  creatureFiles.clear();
+  state.tokenImages = {};
   originals.clear();
   bases.clear();
   readOnly.clear();
@@ -422,67 +419,6 @@ export async function closeCampaign({ toStart = true, save = true } = {}): Promi
   clearTabs();
   if (toStart) state.home = true;
   emit();
-}
-
-/** The file each library creature was read from or last written to, by creature id. */
-const creatureFiles = new Map<string, string>();
-
-/** All creatures of the library (global). A second file with an id already read is reported, not used. */
-async function loadCreatures(): Promise<void> {
-  const creatures: Creature[] = [];
-  creatureFiles.clear();
-  for (const f of (await listFiles('library')).filter((x) => x.endsWith(CREATURE_SUFFIX))) {
-    const c = await readDoc(f, 'creature', CreatureSchema);
-    if (!c) continue;
-    if (creatureFiles.has(c.id)) {
-      log('log.duplicateCreature', { file: f, other: creatureFiles.get(c.id)! });
-      continue;
-    }
-    creatureFiles.set(c.id, f);
-    creatures.push(c);
-  }
-  state.creatures = creatures.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/**
- * Writes the library creatures. A creature's file is named after it; after a rename the new file
- * is written and the old one goes to the trash, so the library holds each creature once (DC-100).
- */
-async function saveCreatures(): Promise<void> {
-  const files = new Map<Creature, string>();
-  const taken = new Set<string>();
-  for (const c of state.creatures) {
-    let file = creaturePath(c);
-    // Two creatures with the same name: the second file also carries the id.
-    if (taken.has(file)) file = file.replace(CREATURE_SUFFIX, `-${c.id}${CREATURE_SUFFIX}`);
-    taken.add(file);
-    files.set(c, file);
-  }
-  const renamed: string[] = [];
-  // Every creature is tried; the first failure is reported once all were (DC-003).
-  let failed: unknown = null;
-  for (const [c, file] of files) {
-    const before = creatureFiles.get(c.id);
-    if (before && before !== file) {
-      // The unknown fields of the old file move along to the new one.
-      if (originals.has(before)) originals.set(file, originals.get(before)!);
-    }
-    try {
-      await writeDoc(file, CreatureSchema, c);
-    } catch (e) {
-      // The old file stays until the new one is written.
-      failed ??= e;
-      continue;
-    }
-    if (before && before !== file) renamed.push(before);
-    creatureFiles.set(c.id, file);
-  }
-  for (const old of renamed) {
-    if (taken.has(old)) continue;
-    await trashFile(old, false);
-    originals.delete(old);
-  }
-  if (failed) throw failed;
 }
 
 /** Loads campaign `info.slug`; false if its folder holds no (readable) campaign. */
@@ -506,8 +442,9 @@ async function openFiles(info: CampaignInfo, kept: OpenTabs | null): Promise<boo
   const manifest = await readDoc(campaignPath(CAMPAIGN_FILE), 'campaign', CampaignManifestSchema);
   if (!manifest) return false;
   state.campaign = { ...info, name: manifest.name };
-  state.players = manifest.players;
   await loadCreatures();
+  // Their names are the library's (DC-171).
+  state.players = withNames(manifest.players);
   state.selectedCreatureIdx = 0;
   // The TV is black until the DM releases it (E-30): nothing shows while the campaign opens.
   state.scene.table.blackout = true;
@@ -791,6 +728,8 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
       if (u.scenePath && u.sceneDoc) ok = (await attempt(() => writeDoc(campaignPath(u.scenePath!), SceneOverrideSchema, u.sceneDoc))) && ok;
       if (ok) sessionSaved(u.id, began);
     }
+    // Players first: their characters lie in their folders (DC-171).
+    await attempt(savePlayers);
     await attempt(saveCreatures);
     // With a map on its own shown, the campaign keeps the scene on the TV as its scene.
     await attempt(() => writeDoc(campaignPath(CAMPAIGN_FILE), CampaignManifestSchema, manifestFromState(campaign.name, state.scenePath ?? state.tvScenePath, s.table, state.players)));

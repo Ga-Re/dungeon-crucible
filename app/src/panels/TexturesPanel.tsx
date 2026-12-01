@@ -60,9 +60,10 @@ export function TexturesPanel() {
         {shown.slice(0, MAX_SHOWN).map((e) => {
           const url = textureUrl(e);
           return (
-          <li key={e.ref} className="picker-tile texture-tile" title={`${e.pack} · ${e.path}`} tabIndex={0}
-            onContextMenu={(ev) => { ev.preventDefault(); setMenu({ entry: e, x: ev.clientX, y: ev.clientY }); }}
-            onKeyDown={(ev) => { if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) { ev.preventDefault(); const r = ev.currentTarget.getBoundingClientRect(); setMenu({ entry: e, x: r.left, y: r.bottom }); } }}>
+          // The DM's own textures (DC-173) take their kind from their folder: no menu to change it.
+          <li key={e.ref} className="picker-tile texture-tile" title={`${e.pack || t('textures.own')} · ${e.path}`} tabIndex={0}
+            onContextMenu={(ev) => { ev.preventDefault(); if (e.pack) setMenu({ entry: e, x: ev.clientX, y: ev.clientY }); }}
+            onKeyDown={(ev) => { if (e.pack && (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10'))) { ev.preventDefault(); const r = ev.currentTarget.getBoundingClientRect(); setMenu({ entry: e, x: r.left, y: r.bottom }); } }}>
             <div className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</div>
             <span>{e.name}</span>
           </li>

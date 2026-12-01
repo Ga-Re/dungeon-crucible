@@ -1,108 +1,237 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DcApi, LibraryEntry } from '../platform/desktop-api';
+import type { DcApi } from '../platform/desktop-api';
+import { fakeLibrary } from '../test/fakeLibrary';
 import { state } from './store';
-import { addVariant, objectOf, refreshVault, removeVariant, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
+import { idOf } from './libraryIndex';
+import { addOwnSound, addVariant, adjustPackAsset, moveVaultItems, objectOf, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
 import { ASSET_VERSION } from '../core/sidecar';
 
-/** Asset objects with variants in the Vault (E-31, DC-112), on a library kept in memory. */
+/** Assets with variants in the Vault as packages (E-31, DC-112, DC-172), on a library kept in memory. */
 let files: Map<string, string>;
-const side = (p: string) => JSON.parse(files.get(p)!);
+const json = (p: string) => JSON.parse(files.get(p)!);
 const sidecar = (name: string, extra: object = {}) => JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name, assetKind: 'prop', ...extra });
+const O = 'library/assets/objects';
+const keys = (prefix: string) => [...files.keys()].filter((k) => k.startsWith(prefix) && !k.endsWith('/.keep')).sort();
 
 beforeEach(() => {
   files = new Map([
-    ['library/assets/objects/hut_roof.png', ''],
-    ['library/assets/objects/hut_roof.png.dm.json', sidecar('hut roof', { group: 'Hut', subkind: 'building', tags: ['roof'] })],
-    ['library/assets/objects/hut_inside.png', ''],
-    ['library/assets/objects/hut_inside.png.dm.json', sidecar('hut inside', { group: 'Hut' })],
-    ['library/assets/objects/barrel.png', ''],
-    ['library/assets/objects/barrel.png.dm.json', sidecar('barrel')],
-    ['library/assets/objects/barrel_2.png', ''],
-    ['library/assets/objects/barrel_2.png.dm.json', sidecar('barrel broken', { tags: ['broken'] })],
+    [`${O}/barrel.png`, ''],
+    [`${O}/barrel.png.dm.json`, sidecar('barrel', { id: 'l-barrel', tags: ['wood'] })],
+    [`${O}/barrel_2.png`, ''],
+    [`${O}/barrel_2.png.dm.json`, sidecar('barrel broken', { tags: ['broken'], plugin: { x: 1 } })],
+    [`${O}/lamp.png`, ''],
   ]);
-  const entries = (): LibraryEntry[] => [...files.keys()].filter((k) => !k.endsWith('.dm.json') && /^library\/(assets|audio|handouts)\//.test(k)).map((k) => ({ name: k.slice('library/'.length), size: 1, mtimeMs: 1, sidecar: files.get(`${k}.dm.json`) ?? null }));
   const api: Partial<DcApi> = {
-    listLibrary: async () => entries(),
+    ...fakeLibrary(files),
     readText: async (rel: string) => {
       const t = files.get(rel);
       if (t === undefined) throw new Error('missing');
       return t;
     },
     writeText: async (rel: string, content: string) => void files.set(rel, content),
-    trash: async (rel: string) => void files.delete(rel),
+    listFiles: async (dir: string) => [...files.keys()].filter((k) => k.startsWith(`${dir}/`) && !k.slice(dir.length + 1).includes('/')),
+    trash: async (rel: string) => {
+      for (const k of [...files.keys()]) if (k === rel || k.startsWith(`${rel}/`)) files.delete(k);
+    },
   };
-  window.dc = api as DcApi;
+  window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
   state.vault.objects = [];
-  state.vault.objectFiles = [];
+  state.vault.items = [];
   state.vault.filter = {};
+  state.vault.selected = [];
 });
 afterEach(() => {
   delete window.dc;
 });
 
-describe('asset objects', () => {
-  it('a variant group becomes an object file; the catalog shows it once', async () => {
+const PKG = `${O}/barrel/asset.json`;
+
+describe('asset packages (DC-172)', () => {
+  it('a variant added to a single asset makes a package: a folder with asset.json, the files moved in, no sidecars inside', async () => {
     await refreshVault();
-    expect(files.has('library/assets/objects/hut.object.json')).toBe(true);
-    expect(side('library/assets/objects/hut.object.json')).toMatchObject({ kind: 'object', name: 'Hut', main: 'assets/objects/hut_inside.png', variants: [{ file: 'assets/objects/hut_inside.png' }, { file: 'assets/objects/hut_roof.png' }] });
-    expect(shownEntries().map((e) => [e.name, e.variants.length])).toEqual([['barrel', 1], ['barrel broken', 1], ['Hut', 2]]);
-    // Read again: the object is read, not made anew.
-    await refreshVault();
-    expect([...files.keys()].filter((k) => k.endsWith('.object.json'))).toEqual(['library/assets/objects/hut.object.json']);
+    expect(await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`)).toBe(true);
+    expect(keys(`${O}/`)).toEqual([`${O}/barrel/asset.json`, `${O}/barrel/barrel.png`, `${O}/barrel/barrel_2.png`, `${O}/lamp.png`]);
+    const pkg = json(PKG);
+    expect(pkg).toMatchObject({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'barrel', main: 'barrel.png', tags: ['wood'] });
+    // Each variant keeps its id (references follow it); the second only what differs.
+    expect(pkg.variants[0]).toEqual({ file: 'barrel.png', name: 'barrel', id: 'l-barrel' });
+    expect(pkg.variants[1]).toMatchObject({ file: 'barrel_2.png', name: 'barrel broken', tags: ['broken'] });
+    expect(pkg.variants[1].id).toMatch(/^l-/);
+    expect(pkg.id).toMatch(/^l-/);
+    const entry = shownEntries().find((e) => e.name === 'barrel')!;
+    expect(entry.key).toBe(PKG);
+    expect(entry.variants.map((v) => v.relPath)).toEqual([`${O}/barrel/barrel.png`, `${O}/barrel/barrel_2.png`]);
   });
 
-  it('a shared field changed on the object goes to every variant; tags stay their own', async () => {
+  it('a change to the main variant reaches the others where they keep its value; a shared field all of them', async () => {
     await refreshVault();
-    selectEntry(shownEntries().find((e) => e.name === 'Hut')!, 'single');
-    expect(state.vault.selected.sort()).toEqual(['library/assets/objects/hut_inside.png', 'library/assets/objects/hut_roof.png']);
-    await updateSelectedAssets((a) => ({ ...a, environments: ['village'] }));
-    expect(side('library/assets/objects/hut.object.json').environments).toEqual(['village']);
-    const roof = state.vault.items.find((i) => i.relPath === 'library/assets/objects/hut_roof.png')!;
-    expect(roof.asset).toMatchObject({ environments: ['village'], tags: ['roof'] });
-    // The search finds the object by a tag of one of its variants.
-    state.vault.filter = { query: 'roof' };
-    expect(shownEntries().map((e) => e.name)).toEqual(['Hut']);
+    await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`);
+    await addVariant(PKG, `${O}/lamp.png`);
+    state.vault.selected = [`${O}/barrel/barrel.png`];
+    await updateSelectedAssets((a) => ({ ...a, tags: ['oak'], environments: ['cellar'] }));
+    const by = (f: string) => state.vault.items.find((i) => i.relPath === `${O}/barrel/${f}`)!.asset;
+    // The broken barrel set its own tags: they stay; the shared environments reach every variant.
+    expect(by('barrel.png').tags).toEqual(['oak']);
+    expect(by('barrel_2.png').tags).toEqual(['broken']);
+    expect(by('lamp.png').environments).toEqual(['cellar']);
+    expect(json(PKG)).toMatchObject({ tags: ['oak'], environments: ['cellar'] });
   });
 
-  it('adding a variant to a single asset makes an object; the main variant is chosen; taking one out dissolves it', async () => {
+  it('another main variant keeps every variant as it was; taking one out makes it a single asset with its own sidecar again', async () => {
     await refreshVault();
-    expect(await addVariant('library/assets/objects/barrel.png', 'library/assets/objects/barrel_2.png')).toBe(true);
-    const o = objectOf('library/assets/objects/barrel.png')!;
-    expect(o.relPath).toBe('library/assets/objects/barrel.object.json');
-    expect(o.doc.variants.map((v) => v.file)).toEqual(['assets/objects/barrel.png', 'assets/objects/barrel_2.png']);
-    expect(shownEntries().find((e) => e.name === 'barrel')!.variants.map((v) => v.relPath)).toEqual(['library/assets/objects/barrel.png', 'library/assets/objects/barrel_2.png']);
-    await setMainVariant('library/assets/objects/barrel_2.png');
-    expect(shownEntries().find((e) => e.name === 'barrel')!.variants[0].relPath).toBe('library/assets/objects/barrel_2.png');
-    expect(await removeVariant('library/assets/objects/barrel.png')).toBe(true);
-    expect(files.has('library/assets/objects/barrel.object.json')).toBe(false);
-    expect(objectOf('library/assets/objects/barrel_2.png')).toBeNull();
-    // No group left behind that would make the object again.
-    await refreshVault();
-    expect(files.has('library/assets/objects/barrel.object.json')).toBe(false);
+    await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`);
+    await addVariant(PKG, `${O}/lamp.png`);
+    await setMainVariant(`${O}/barrel/barrel_2.png`);
+    expect(json(PKG).main).toBe('barrel_2.png');
+    expect(shownEntries().find((e) => e.key === PKG)!.variants[0].relPath).toBe(`${O}/barrel/barrel_2.png`);
+    expect(state.vault.items.find((i) => i.relPath === `${O}/barrel/barrel.png`)!.asset.tags).toEqual(['wood']);
+    expect(await removeVariant(`${O}/barrel/lamp.png`)).toBe(true);
+    expect(keys(`${O}/`)).toContain(`${O}/lamp.png.dm.json`);
+    expect(json(`${O}/lamp.png.dm.json`)).toMatchObject({ name: 'lamp' });
+    expect(json(PKG).variants.map((v: { file: string }) => v.file)).toEqual(['barrel.png', 'barrel_2.png']);
   });
 
-  it('never writes over an object file it cannot read (e.g. from a newer app): no groups turned into objects then', async () => {
-    const newer = JSON.stringify({ kind: 'object', schemaVersion: 2, name: 'Hut', future: true });
-    files.set('library/assets/objects/hut.object.json', newer);
+  it('down to one variant the package is a single file again, its id kept', async () => {
     await refreshVault();
-    expect(files.get('library/assets/objects/hut.object.json')).toBe(newer);
-    expect([...files.keys()].filter((k) => k.endsWith('.object.json'))).toEqual(['library/assets/objects/hut.object.json']);
-    // Nor does "Add a variant" take its name.
-    await addVariant('library/assets/objects/hut_roof.png', 'library/assets/objects/barrel.png');
-    expect(files.get('library/assets/objects/hut.object.json')).toBe(newer);
+    await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`);
+    expect(await removeVariant(`${O}/barrel/barrel_2.png`)).toBe(true);
+    expect(keys(`${O}/`)).toEqual([`${O}/barrel.png`, `${O}/barrel.png.dm.json`, `${O}/barrel_2.png`, `${O}/barrel_2.png.dm.json`, `${O}/lamp.png`]);
+    expect(json(`${O}/barrel.png.dm.json`)).toMatchObject({ id: 'l-barrel', tags: ['wood'] });
+    expect(objectOf(`${O}/barrel.png`)).toBeNull();
   });
 
-  it('turning groups into objects clears the groups; an object taken apart does not come back after edits', async () => {
+  it('picking a package moves it whole; its variants keep their paths in the package', async () => {
     await refreshVault();
-    expect(side('library/assets/objects/hut_roof.png.dm.json').group).toBeUndefined();
-    await addVariant('library/assets/objects/barrel.png', 'library/assets/objects/barrel_2.png');
-    await removeVariant('library/assets/objects/barrel.png');
-    // Edit both barrels, then read the library again.
-    state.vault.selected = ['library/assets/objects/barrel.png', 'library/assets/objects/barrel_2.png'];
-    await updateSelectedAssets((a) => ({ ...a, environments: ['cellar'] }));
+    await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`);
+    selectEntry(shownEntries().find((e) => e.key === PKG)!, 'single');
+    const moved = await moveVaultItems(state.vault.selected, `${O}/cellar`);
+    expect(moved).toEqual([`${O}/cellar/barrel/barrel.png`, `${O}/cellar/barrel/barrel_2.png`]);
+    expect(keys(`${O}/cellar/`)).toEqual([`${O}/cellar/barrel/asset.json`, `${O}/cellar/barrel/barrel.png`, `${O}/cellar/barrel/barrel_2.png`]);
+    expect(objectOf(`${O}/cellar/barrel/barrel.png`)!.relPath).toBe(`${O}/cellar/barrel/asset.json`);
+  });
+
+  it('a sound of its own: a single asset becomes a package; the sound is written by its name in the folder', async () => {
     await refreshVault();
-    expect(files.has('library/assets/objects/barrel.object.json')).toBe(false);
-    expect(objectOf('library/assets/objects/barrel.png')).toBeNull();
+    window.dc!.pickPackageSound = async (folder: string) => {
+      files.set(`${folder}/crackle.ogg`, '');
+      return 'crackle.ogg';
+    };
+    const r = await addOwnSound(`${O}/lamp.png`);
+    expect(r).toEqual({ asset: `${O}/lamp/lamp.png`, sound: `${O}/lamp/crackle.ogg` });
+    expect(ownSoundsOf(`${O}/lamp/lamp.png`)).toEqual([`${O}/lamp/crackle.ogg`]);
+    state.vault.selected = [r!.asset];
+    await updateSelectedAssets((a) => ({ ...a, sound: { sound: r!.sound, radiusFt: 15, volume: 0.5, fade: true } }));
+    expect(json(`${O}/lamp/asset.json`).sound).toEqual({ file: 'crackle.ogg', radiusFt: 15, volume: 0.5, fade: true });
+    // The sound is no variant.
+    await refreshVault();
+    expect(shownEntries().find((e) => e.name === 'lamp')!.variants.map((v) => v.relPath)).toEqual([`${O}/lamp/lamp.png`]);
+    expect(state.vault.items.find((i) => i.relPath === `${O}/lamp/lamp.png`)!.asset.sound?.sound).toBe(`${O}/lamp/crackle.ogg`);
+  });
+
+  it('a house whose inside joins it: the inside is named by its file in the package, and found again when taken out', async () => {
+    const trigger = { mode: 'enter', nearFt: 10, confirm: false, leaveOff: true };
+    files.set(`${O}/hut.png`, '');
+    files.set(`${O}/hut.png.dm.json`, sidecar('hut', { interior: { asset: `${O}/hut_in.png`, walls: [], trigger } }));
+    files.set(`${O}/hut_in.png`, '');
+    await refreshVault();
+    await addVariant(`${O}/hut.png`, `${O}/hut_in.png`);
+    expect(json(`${O}/hut/asset.json`).interior.asset).toBe('hut_in.png');
+    expect(state.vault.items.find((i) => i.relPath === `${O}/hut/hut.png`)!.asset.interior!.asset).toBe(`${O}/hut/hut_in.png`);
+    await removeVariant(`${O}/hut/hut_in.png`);
+    expect(json(`${O}/hut.png.dm.json`).interior.asset).toBe(`${O}/hut_in.png`);
+  });
+
+  it('a sound dialog cancelled leaves the single asset as it was, its id kept', async () => {
+    files.set(`${O}/lamp.png.dm.json`, sidecar('lamp', { id: 'l-lamp0000' }));
+    await refreshVault();
+    window.dc!.pickPackageSound = async () => null;
+    expect(await addOwnSound(`${O}/lamp.png`)).toBeNull();
+    expect(keys(`${O}/lamp`)).toEqual([`${O}/lamp.png`, `${O}/lamp.png.dm.json`]);
+    expect(json(`${O}/lamp.png.dm.json`).id).toBe('l-lamp0000');
+    await refreshVault();
+    expect(idOf(`${O}/lamp.png`)).toBe('l-lamp0000');
+  });
+
+  it('a variant whose file is missing keeps what it took from the main variant when another becomes main', async () => {
+    files.set(`${O}/torch/asset.json`, JSON.stringify({
+      kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Torch', assetKind: 'light', main: 'on.png',
+      light: { x: 0.5, y: 0.5, brightFt: 20, dimFt: 40, color: '#ffb060' },
+      variants: [{ file: 'on.png', name: 'On', id: 'l-on' }, { file: 'off.png', name: 'Off', id: 'l-off', light: null }, { file: 'gone.png', name: 'Gone', id: 'l-gone', hand: 1 }],
+    }));
+    files.set(`${O}/torch/on.png`, '');
+    files.set(`${O}/torch/off.png`, '');
+    await refreshVault();
+    await setMainVariant(`${O}/torch/off.png`);
+    const pkg = json(`${O}/torch/asset.json`);
+    expect(pkg.main).toBe('off.png');
+    expect(pkg.variants.find((v: { file: string }) => v.file === 'gone.png')).toMatchObject({ id: 'l-gone', light: { brightFt: 20 }, hand: 1 });
+    // An edit to another variant while the main's file is missing keeps the main.
+    files.delete(`${O}/torch/off.png`);
+    await refreshVault();
+    state.vault.selected = [`${O}/torch/on.png`];
+    await updateSelectedAssets((a) => ({ ...a, tags: ['x'] }));
+    expect(json(`${O}/torch/asset.json`)).toMatchObject({ main: 'off.png' });
+    expect(json(`${O}/torch/asset.json`).light).toBeUndefined();
+  });
+
+  it('a single asset is never moved into a package folder by its folder; a variant without id keeps its unknown fields', async () => {
+    await refreshVault();
+    await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`);
+    expect(await moveVaultItems([`${O}/lamp.png`], `${O}/barrel`)).toEqual([]);
+    expect(files.has(`${O}/lamp.png`)).toBe(true);
+    expect(state.log[0]!.key).toBe('log.moveIntoPackage');
+    const pkg = json(PKG);
+    pkg.variants[1] = { file: 'barrel_2.png', name: 'barrel broken', mine: true };
+    files.set(PKG, JSON.stringify(pkg));
+    await refreshVault();
+    await renameObject(PKG, 'Barrels');
+    expect(json(PKG).variants[1]).toMatchObject({ file: 'barrel_2.png', mine: true, id: expect.stringMatching(/^l-/) });
+  });
+
+  it('a pack\'s assets are shown live when their pack is chosen; they are read only', async () => {
+    state.textures = { ...state.textures, content: [{ ref: 'pack:Forest/assets/objects/oak.webp', pack: 'Forest', path: 'assets/objects/oak.webp', name: 'oak', kind: 'prop', subkind: 'objects' }] };
+    await refreshVault();
+    expect(shownEntries().some((e) => e.key.startsWith('pack:'))).toBe(false);
+    state.vault.filter = { pack: 'Forest' };
+    expect(shownEntries().map((e) => [e.key, e.variants[0].asset.tags])).toEqual([['pack:Forest/assets/objects/oak.webp', ['assets', 'objects', 'pack: Forest']]]);
+    state.vault.selected = ['pack:Forest/assets/objects/oak.webp'];
+    expect(await updateSelectedAssets((a) => ({ ...a, tags: ['x'] }))).toBe(false);
+    expect(state.log[0]!.key).toBe('log.packReadOnly');
+    expect(await moveVaultItems(['pack:Forest/assets/objects/oak.webp'], `${O}/x`)).toEqual([]);
+    state.textures = { ...state.textures, content: [] };
+  });
+
+  it('a pack\'s asset adjusted (L-12): a package of the library refers to the pack\'s picture; its settings are written there; taken out, the pack\'s asset is as it was', async () => {
+    const REF = 'pack:Forest/assets/objects/oak.webp';
+    state.textures = { ...state.textures, content: [{ ref: REF, pack: 'Forest', path: 'assets/objects/oak.webp', name: 'oak', kind: 'prop', subkind: 'objects' }] };
+    await refreshVault();
+    const made = await adjustPackAsset(REF);
+    expect(made).toBe(`${O}/oak/asset.json`);
+    expect(json(made!)).toMatchObject({ kind: 'asset', name: 'oak', main: REF, variants: [{ file: REF, name: 'oak' }] });
+    expect(json(made!).variants[0].id).toBeUndefined();
+    // Shown as the library's own; changes are written into the package.
+    state.vault.filter = {};
+    expect(shownEntries().find((e) => e.key === made)!.variants[0].relPath).toBe(REF);
+    state.vault.selected = [REF];
+    expect(await updateSelectedAssets((a) => ({ ...a, light: { x: 0.5, y: 0.5, brightFt: 10, dimFt: 20, color: '#ffaa00' } }))).toBe(true);
+    expect(json(made!).light).toMatchObject({ brightFt: 10 });
+    expect(state.assetInfo[REF]!.light).toMatchObject({ brightFt: 10 });
+    // Not shown twice under its pack.
+    state.vault.filter = { pack: 'Forest' };
+    expect(shownEntries()).toEqual([]);
+    expect(await removeVariant(REF)).toBe(true);
+    expect(files.has(made!)).toBe(false);
+    expect(shownEntries().map((e) => e.key)).toEqual([REF]);
+    state.textures = { ...state.textures, content: [] };
+  });
+
+  it('never writes over a package it cannot read (e.g. from a newer app)', async () => {
+    const newer = JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION + 1, name: 'Hut', future: true });
+    files.set(`${O}/hut/asset.json`, newer);
+    files.set(`${O}/hut/roof.png`, '');
+    await refreshVault();
+    expect(files.get(`${O}/hut/asset.json`)).toBe(newer);
+    expect(state.vault.items.some((i) => i.relPath.startsWith(`${O}/hut/`))).toBe(false);
   });
 });

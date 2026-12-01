@@ -5,6 +5,7 @@
  * sound and tint.
  * A command panel holds the options; nothing is saved before OK.
  */
+import { LightAnimationFields } from './LightAnimationFields';
 import { useEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { pixelsToCells } from '../core/assets';
 import { outlineFromAlpha, simplifyPath } from '../core/outline';
@@ -14,10 +15,10 @@ import { SoundSelect } from './SoundPanels';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon, type IconName } from '../ui/Icon';
-import { absolutePath, assetUrl } from '../platform/bridge';
 import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
-import { backToCatalog, closeAssetEditor, saveAssetEditor, setEditorTool, updateEditorDraft, type EditorTool } from '../app/vault';
+import { addOwnSound, backToCatalog, closeAssetEditor, ownSoundsOf, saveAssetEditor, setEditorTool, updateEditorDraft, type EditorTool } from '../app/vault';
+import { mediaUrl } from '../app/textureLibrary';
 
 type Pt = [number, number];
 type Cover = NonNullable<AssetSidecar['cover']>;
@@ -61,7 +62,7 @@ export function AssetEditorView() {
   useEffect(() => {
     let live = true;
     // The full picture to draw over; for a video its thumbnail (a frame).
-    if (!isVideo) void absolutePath(editor.relPath).then(assetUrl).then((u) => live && setImage(u));
+    if (!isVideo) void mediaUrl(editor.relPath).then((u) => live && setImage(u));
     if (item) void thumbnailUrl(item.relPath, item.size, item.mtimeMs).then((u) => live && setThumb(u));
     return () => {
       live = false;
@@ -71,7 +72,7 @@ export function AssetEditorView() {
   useEffect(() => {
     let live = true;
     setInnerImage(null);
-    if (innerPath && !/\.(webm|mp4)$/i.test(innerPath)) void absolutePath(innerPath).then(assetUrl).then((u) => live && setInnerImage(u));
+    if (innerPath && !/\.(webm|mp4)$/i.test(innerPath)) void mediaUrl(innerPath).then((u) => live && setInnerImage(u));
     return () => {
       live = false;
     };
@@ -346,7 +347,7 @@ function EditorPanel(props: { busy: boolean; canSuggest: boolean; onSuggest: () 
   const toggleLight = (on: boolean) =>
     updateEditorDraft((a) => {
       const { light: _l, ...rest } = a;
-      return on ? { ...rest, light: { x: size.w / 2, y: size.h / 2, brightFt: 10, dimFt: 20, color: '#ffb14a', flicker: 0 } } : rest;
+      return on ? { ...rest, light: { x: size.w / 2, y: size.h / 2, brightFt: 10, dimFt: 20, color: '#ffb14a' } } : rest;
     });
   return (
     <form
@@ -420,11 +421,8 @@ function EditorPanel(props: { busy: boolean; canSuggest: boolean; onSuggest: () 
                 <span>{t('light.color')}</span>
                 <input type="color" value={l.color} onChange={(e) => setLight({ color: e.target.value })} />
               </label>
-              <label className="cmd-field">
-                <span>{t('editor.flicker')}</span>
-                <input type="range" min={0} max={1} step={0.05} value={l.flicker} onChange={(e) => setLight({ flicker: Number(e.target.value) })} />
-              </label>
             </div>
+            <LightAnimationFields idPrefix="ed-light" value={l.animation} color={l.color} onChange={(animation) => setLight({ animation })} />
             <button type="button" className={`btn sm ${tool === 'light' ? 'pri' : ''}`} aria-pressed={tool === 'light'} onClick={() => setEditorTool(tool === 'light' ? 'select' : 'light')}><Icon name="light" />{t('editor.placeLight')}</button>
           </>
         )}
@@ -501,8 +499,8 @@ function InteriorFields({ inside, setInside, innerKind, setInnerKind }: { inside
   const { draft, tool } = editor;
   const i = draft.interior;
   // The other variants of its object (E-31) can be its inside.
-  const object = useStore((s) => s.vault.objects.find((o) => o.doc.variants.some((v) => `library/${v.file}` === editor.relPath)));
-  const group = object ? items.filter((x) => x.relPath !== editor.relPath && object.doc.variants.some((v) => `library/${v.file}` === x.relPath)) : [];
+  const object = useStore((s) => s.vault.objects.find((o) => o.doc.variants.some((v) => v.file === editor.relPath)));
+  const group = object ? items.filter((x) => x.relPath !== editor.relPath && object.doc.variants.some((v) => v.file === x.relPath)) : [];
   const setInterior = (patch: Partial<NonNullable<AssetSidecar['interior']>>) => updateEditorDraft((a) => (a.interior ? { ...a, interior: { ...a.interior, ...patch } } : a));
   const setTrigger = (patch: Partial<NonNullable<AssetSidecar['interior']>['trigger']>) => i && setInterior({ trigger: { ...i.trigger, ...patch } });
   const toggle = (on: boolean) =>
@@ -584,8 +582,17 @@ function setField<K extends 'sound' | 'tint'>(key: K, value: AssetSidecar[K] | u
 function SmartFields() {
   const { t } = useI18n();
   const draft = useStore((s) => s.vault.editor!.draft);
+  const relPath = useStore((s) => s.vault.editor!.relPath);
+  // A package's own sounds (DC-172), read again when its files change.
+  useStore((s) => s.vault.objects);
+  const own = ownSoundsOf(relPath);
   const snd = draft.sound;
   const tint = draft.tint;
+  // A sound file of the asset's own: copied into its folder, then chosen.
+  const pickOwn = async () => {
+    const r = await addOwnSound(relPath);
+    if (r) updateEditorDraft((a) => ({ ...a, sound: { ...(a.sound ?? { radiusFt: 30, volume: 0.7, fade: true }), sound: r.sound } }));
+  };
   return (
     <>
       <div className="cmd-sec">{t('editor.smart')}</div>
@@ -597,8 +604,11 @@ function SmartFields() {
         <>
           <label className="cmd-field">
             <span>{t('sound.sound')}</span>
-            <SoundSelect value={snd.sound} onChange={(sound) => setField('sound', { ...snd, sound })} />
+            <SoundSelect value={snd.sound} own={own} onChange={(sound) => setField('sound', { ...snd, sound })} />
           </label>
+          <div className="cmd-row">
+            <button type="button" className="btn sm" title={t('asset.ownSoundHint')} onClick={() => void pickOwn()}><Icon name="plus" />{t('asset.ownSound')}</button>
+          </div>
           <div className="cmd-two">
             <label className="cmd-field">
               <span>{t('sound.radius')}</span>

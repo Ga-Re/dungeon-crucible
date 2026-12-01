@@ -14,6 +14,7 @@ import {
 } from '../app/terrain';
 import { shownTerrainUnreadable } from '../app/terrainFiles';
 import { textureUrl } from '../app/textureLibrary';
+import { SubkindSelect } from './TextureSubkind';
 
 const biomeLabel = (b: TerrainBiome): MessageKey => `terrainBiome.${b}` as MessageKey;
 
@@ -34,13 +35,14 @@ export function GroundToolPanel() {
   const ready = useStore(() => shownTerrainReady());
   const [picking, setPicking] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+  const [sub, setSub] = useState('');
   // The slots as the map has them (or Dungeondraft's start); `aside` changes with every change of them.
   const ground = useMemo(() => shownGround(), [aside]);
   const byRef = useMemo(() => new Map(entries.map((e) => [e.ref, e])), [entries]);
   const terrain = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'terrain' && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query]);
+    return entries.filter((e) => e.art === 'terrain' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
+  }, [entries, query, sub]);
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('ground.noMap')}</p></div>;
   const slot = Math.min(o.slot, ground.slots.length - 1);
@@ -72,6 +74,7 @@ export function GroundToolPanel() {
         <div className="ground-picker" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPicking(null); } }}>
           <div className="library-tools">
             <input type="search" autoFocus value={query} placeholder={t('textures.search')} aria-label={t('ground.texturesOf', { n: picking + 1 })} onChange={(e) => setQuery(e.target.value)} />
+            <SubkindSelect art="terrain" entries={entries} value={sub} onChange={setSub} />
           </div>
           {terrain.length === 0 ? <p className="hint">{t('ground.noTextures')}</p> : (
             <ul className="picker-grid">

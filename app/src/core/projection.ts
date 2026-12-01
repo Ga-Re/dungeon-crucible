@@ -5,6 +5,7 @@
  * whitelist of fields. The table validates every frame with `parsePlayerFrame`; anything invalid,
  * stale or missing fog results in black.
  */
+import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
 import { clearArea, openArea } from './fogModel';
@@ -19,7 +20,7 @@ import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 
-export const FRAME_VERSION = 17;
+export const FRAME_VERSION = 19;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -96,7 +97,7 @@ export const PlayerFrameSchema = z.object({
   lighting: z.object({
     darkness: z.number().min(0).max(1),
     lit: z.array(polygonSchema),
-    glows: z.array(z.object({ x: z.number(), y: z.number(), brightPx: z.number().min(0), dimPx: z.number().min(0), color: z.string(), flicker: z.number().min(0).max(1).optional(), area: z.array(polygonSchema) })),
+    glows: z.array(z.object({ x: z.number(), y: z.number(), brightPx: z.number().min(0), dimPx: z.number().min(0), color: z.string(), animation: lightAnimationSchema.optional(), area: z.array(polygonSchema) })),
   }),
   tokens: z.array(
     z.object({
@@ -111,6 +112,8 @@ export const PlayerFrameSchema = z.object({
       down: z.boolean(),
       locked: z.boolean(),
       active: z.boolean(),
+      /** Its creature's token picture (DC-171): a URL of the asset protocol, nothing else of the creature. */
+      image: z.string().startsWith('dc-asset://').optional(),
     }),
   ),
   templates: z.array(
@@ -152,6 +155,8 @@ export interface ProjectionOptions {
   lights: readonly LitSource[];
   /** The scene's shown placed assets, as drawn (`assetShapes`). */
   assets?: readonly AssetDraw[];
+  /** Token pictures (DC-171) by creature id: URLs of the asset protocol. */
+  tokenImages?: Readonly<Record<string, string>>;
   /** Their cover masks: figures inside one stay hidden until a character is in there too. */
   covers?: readonly Polygon[];
   /** The TV's last change of picture (DC-105); none: no transition yet. */
@@ -197,7 +202,7 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
       return [];
     }
   };
-  const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.flicker ? { flicker: l.flicker } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
+  const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }
 
@@ -245,6 +250,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       down: t.hp <= 0,
       locked: o.movementLocked && t.kind === 'pc',
       active: t.id === o.activeTokenId,
+      ...(t.creatureId && o.tokenImages?.[t.creatureId] ? { image: o.tokenImages[t.creatureId] } : {}),
     })),
     lighting: playerLighting(scene, o.lights, clearArea(scene.fog, o.visible)),
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),

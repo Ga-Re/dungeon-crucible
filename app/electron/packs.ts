@@ -9,12 +9,12 @@ import path from 'node:path';
 import type { PackAddResult } from '../src/platform/desktop-api';
 import { isInside, writeAtomic } from './files';
 
-/** Pictures and videos a pack may hold. */
-const PACK_FILE = /\.(webp|png|jpe?g|webm|mp4)$/i;
+/** Pictures, videos and sounds a pack may hold (sounds since DC-173: packs laid out as a library, DM 2026-12-01). */
+const PACK_FILE = /\.(webp|png|jpe?g|webm|mp4|mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
 /** A pack's own settings file is read only up to this size. */
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 
-/** Whether a path inside a pack is a picture or video, not hidden: the only files of a pack outside the root that are served. */
+/** Whether a path inside a pack is a picture, video or sound, not hidden: the only files of a pack outside the root that are served. */
 export function isPackFile(rel: string): boolean {
   const parts = rel.split(/[\\/]/);
   return PACK_FILE.test(rel) && parts.every((p) => p !== '' && !p.startsWith('.') && p !== '..');
@@ -134,7 +134,7 @@ export class PackRegistry {
 }
 
 /** A starter-set file: `<kind>/<name>[.<n>].webp` as the app ships it. */
-const STARTER_PATH = /^(terrain|patterns|walls|openings|paths|materials)\/[a-z0-9-]+(\.\d+)?\.webp$/;
+const STARTER_PATH = /^textures\/(terrain|patterns|walls|openings|paths|materials)\/[a-z0-9-]+\/[a-z0-9-]+(\.\d+)?\.webp$/;
 const MAX_STARTER_BYTES = 8 * 1024 * 1024;
 
 /**

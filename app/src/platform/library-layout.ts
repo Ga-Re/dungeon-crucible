@@ -1,7 +1,8 @@
 /**
  * The library's folders (E-106, DC-169): one folder per type, its second level the kind within it
  * (suggested here, the DM may add own ones), anything deeper only sorts. Maps are folders of their
- * own (`map-data.ts`); assets, sounds and handouts single files with an optional `<file>.dm.json`.
+ * own (`map-data.ts`); assets, sounds and handouts single files with an optional `<file>.dm.json` – an
+ * asset with variants or a sound of its own a package (a folder with `asset.json`, DC-172).
  * Shared by the page and the main process; no imports.
  */
 
@@ -48,7 +49,45 @@ export function subkindDirOf(rel: string): string {
   return parts.length > 3 ? parts[2]! : '';
 }
 
+/** An asset package's main file (DC-172): a folder of `assets/` holding one is that asset, with its files. */
+export const ASSET_MAIN = 'asset.json';
+
+/** Whether `rel` is a package's main file: `library/assets/…/<asset>/asset.json`. */
+export function isAssetPackageFile(rel: string): boolean {
+  const parts = rel.split('/');
+  return parts[0] === 'library' && parts[1] === 'assets' && parts.length >= 4 && parts.at(-1) === ASSET_MAIN;
+}
+
 /** Whether `rel` lies among the assets, sounds or handouts. */
 export function isContentFile(rel: string): boolean {
   return CONTENT_DIRS.some((d) => rel.startsWith(`${d}/`));
+}
+
+/** The main files of creatures, characters and players (E-106, DC-171): a folder holding one is that thing. */
+export const CREATURE_MAIN = 'creature.json';
+export const CHARACTER_MAIN = 'character.json';
+export const PLAYER_MAIN = 'player.json';
+
+/** Where characters without a player lie (shown as "ohne Spieler"). */
+export const UNASSIGNED_PLAYER = '_unassigned';
+
+/** A creature's or character's own pictures: its token and its portrait. */
+export const THING_IMAGE = /^(token|portrait)\.(png|jpe?g|webp)$/;
+
+/** A folder name the app makes below creatures and players: lower case, digits, dashes (`_unassigned` too). */
+export const THING_SEGMENT = /^(?:[a-z0-9][a-z0-9_-]{0,79}|_unassigned)$/;
+
+/**
+ * Whether `rel` (from the root) is a thing's main file of the creatures and players: a monster's or
+ * NPC's `creatures/<monsters|npcs>/…/<kreatur>/creature.json`, a character's
+ * `players/<spieler>/<charakter>/character.json`, a player's `players/<spieler>/player.json`.
+ */
+export function thingKindOf(rel: string): 'creature' | 'character' | 'player' | null {
+  const parts = rel.split('/');
+  if (parts[0] !== 'library' || parts.slice(2, -1).some((p) => !THING_SEGMENT.test(p))) return null;
+  const main = parts.at(-1);
+  if (parts[1] === 'creatures' && main === CREATURE_MAIN && parts.length >= 5 && parts.length <= 12 && (parts[2] === 'monsters' || parts[2] === 'npcs')) return 'creature';
+  if (parts[1] === 'players' && main === CHARACTER_MAIN && parts.length === 5) return 'character';
+  if (parts[1] === 'players' && main === PLAYER_MAIN && parts.length === 4 && parts[2] !== UNASSIGNED_PLAYER) return 'player';
+  return null;
 }

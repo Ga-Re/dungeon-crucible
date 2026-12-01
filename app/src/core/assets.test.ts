@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addToCollection, assetDefaults, collectionsOf, searchSuggestions, subkindsOf, commonValue, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, pixelsToCells, removeCollection, renameCollection, type CatalogItem,
+  addToCollection, assetDefaults, collectionsOf, searchSuggestions, subkindsOf, commonValue, filterAssets, kindFromFile, packDefaults, packOf, parseAssetSidecar, pixelsToCells, removeCollection, renameCollection, type CatalogItem,
 } from './assets';
 import { ASSET_VERSION, type AssetSidecar } from './sidecar';
 
@@ -46,17 +46,17 @@ describe('the catalog', () => {
   const names = (xs: CatalogItem[]) => xs.map((x) => x.asset.name);
 
   it('searches name, tags, subkind, environments and file name, in any case', () => {
-    expect(names(filterAssets(items, { query: 'TREE' }))).toEqual(['Oak']);
-    expect(names(filterAssets(items, { query: 'furni' }))).toEqual(['Long table']);
-    expect(names(filterAssets(items, { query: 'wind.ogg' }))).toEqual(['Wind']);
-    expect(names(filterAssets(items, { query: '' }))).toEqual(['Oak', 'Long table', 'Wind']);
+    expect(names(filterAssets(items, { query: 'TREE' }, undefined, packOf))).toEqual(['Oak']);
+    expect(names(filterAssets(items, { query: 'furni' }, undefined, packOf))).toEqual(['Long table']);
+    expect(names(filterAssets(items, { query: 'wind.ogg' }, undefined, packOf))).toEqual(['Wind']);
+    expect(names(filterAssets(items, { query: '' }, undefined, packOf))).toEqual(['Oak', 'Long table', 'Wind']);
   });
 
   it('filters by kind, environment, collection and favourites together', () => {
-    expect(names(filterAssets(items, { kinds: ['sound'] }))).toEqual(['Wind']);
-    expect(names(filterAssets(items, { environment: 'forest' }))).toEqual(['Oak']);
-    expect(names(filterAssets(items, { collection: 'Crypt set', kinds: ['prop'] }))).toEqual(['Oak']);
-    expect(names(filterAssets(items, { favorites: true }))).toEqual(['Oak']);
+    expect(names(filterAssets(items, { kinds: ['sound'] }, undefined, packOf))).toEqual(['Wind']);
+    expect(names(filterAssets(items, { environment: 'forest' }, undefined, packOf))).toEqual(['Oak']);
+    expect(names(filterAssets(items, { collection: 'Crypt set', kinds: ['prop'] }, undefined, packOf))).toEqual(['Oak']);
+    expect(names(filterAssets(items, { favorites: true }, undefined, packOf))).toEqual(['Oak']);
   });
 
   it('lists collections; adds, renames and removes them on assets', () => {
@@ -127,7 +127,7 @@ describe('search suggestions (E-31, DC-114)', () => {
 
   it('the free text also finds translated kinds and subkinds and collections', () => {
     const items = list.map((a, i) => ({ relPath: `library/${i}.png`, asset: a }));
-    expect(filterAssets(items, { query: 'gebäu' }, labels).map((a) => a.asset.name)).toEqual(['Simple hut']);
-    expect(filterAssets(items, { query: 'brandenb' }, labels).map((a) => a.asset.name)).toEqual(['Simple hut']);
+    expect(filterAssets(items, { query: 'gebäu' }, labels, packOf).map((a) => a.asset.name)).toEqual(['Simple hut']);
+    expect(filterAssets(items, { query: 'brandenb' }, labels, packOf).map((a) => a.asset.name)).toEqual(['Simple hut']);
   });
 });

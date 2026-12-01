@@ -13,6 +13,7 @@ import { assetSoundsOf, removeSound, selectSound, setAssetSoundLevel, setMapSoun
 import { allPlacements } from '../core/persistence';
 import type { SoundSource } from '../core/scene';
 import { refreshVault } from '../app/vault';
+import { packOf } from '../core/assets';
 
 /** A sound's name: a built-in one translated, a library file by its asset name (else its file name). */
 export function useSoundName(): (sound: string) => string {
@@ -24,8 +25,8 @@ export function useSoundName(): (sound: string) => string {
   };
 }
 
-/** A choice of sound: the built-in ones and the library's audio files; optionally none. */
-export function SoundSelect({ id, value, onChange, none }: { id?: string; value: string; onChange: (sound: string) => void; none?: boolean }) {
+/** A choice of sound: the built-in ones and the library's audio files; optionally none; `own`: an asset package's own sounds (DC-172), offered first. */
+export function SoundSelect({ id, value, onChange, none, own = [] }: { id?: string; value: string; onChange: (sound: string) => void; none?: boolean; own?: readonly string[] }) {
   const { t } = useI18n();
   const items = useStore((s) => s.vault.items);
   const root = useStore((s) => s.root?.root);
@@ -33,12 +34,20 @@ export function SoundSelect({ id, value, onChange, none }: { id?: string; value:
   useEffect(() => {
     void refreshVault();
   }, [root]);
-  const files = items.filter((i) => AUDIO_FILE.test(i.relPath)).map((i) => i.relPath);
+  const all = items.filter((i) => AUDIO_FILE.test(i.relPath)).map((i) => i.relPath);
+  // The library's sounds, then each pack's (DC-173).
+  const files = all.filter((f) => !packOf(f));
+  const packs = [...new Set(all.map(packOf).filter((p): p is string => !!p))].sort();
   // A file no longer in the library still shows as chosen.
-  if (value && !value.startsWith(BUILTIN_SOUND) && !files.includes(value)) files.push(value);
+  if (value && !value.startsWith(BUILTIN_SOUND) && !all.includes(value) && !own.includes(value)) files.push(value);
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       {none && <option value="">{t('sound.none')}</option>}
+      {own.length > 0 && (
+        <optgroup label={t('sound.inAsset')}>
+          {own.map((f) => <option key={f} value={f}>{f.slice(f.lastIndexOf('/') + 1)}</option>)}
+        </optgroup>
+      )}
       <optgroup label={t('sound.builtin')}>
         {BUILTIN_SOUNDS.map((k) => <option key={k} value={`${BUILTIN_SOUND}${k}`}>{name(`${BUILTIN_SOUND}${k}`)}</option>)}
       </optgroup>
@@ -47,6 +56,11 @@ export function SoundSelect({ id, value, onChange, none }: { id?: string; value:
           {files.map((f) => <option key={f} value={f}>{name(f)}</option>)}
         </optgroup>
       )}
+      {packs.map((p) => (
+        <optgroup key={p} label={p}>
+          {all.filter((f) => packOf(f) === p).map((f) => <option key={f} value={f}>{name(f)}</option>)}
+        </optgroup>
+      ))}
     </select>
   );
 }

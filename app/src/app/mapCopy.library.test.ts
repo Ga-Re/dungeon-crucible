@@ -193,7 +193,7 @@ describe('a new empty map (DC-163)', () => {
     const file = await createBuiltMap('Wachturm', 12, 8, 'winter');
     expect(file).toBe('library/maps/wachturm/map.json');
     const doc = JSON.parse(files.get(file!)!);
-    expect(doc.storeys[0].ground).toEqual({ slots: ['winter-snow', 'winter-ground', 'winter-gravel', 'winter-rock'].map((n) => `pack:Grundset/terrain/${n}.webp`), blend: 'organic' });
+    expect(doc.storeys[0].ground).toEqual({ slots: ['winter-snow', 'winter-ground', 'winter-gravel', 'winter-rock'].map((n) => `pack:Grundset/textures/terrain/winter/${n}.webp`), blend: 'organic' });
     expect(doc.storeys[0].ground.media).toBeUndefined();
     expect(state.libraryMaps.find((m) => m.mapFile === file)).toMatchObject({ name: 'Wachturm', resource: '', copy: false, widthPx: 840, heightPx: 560 });
     expect(state.mapSelected).toBe(file);
@@ -238,6 +238,6 @@ describe('a new empty map (DC-163)', () => {
     await refreshLibraryMaps();
     const file = await createBuiltMap('Sumpfhütte', 5, 5, 'swamp');
     const copy = await duplicateLibraryMap(file!, 'Sumpfhütte 2', false);
-    expect(JSON.parse(files.get(copy!)!).storeys[0].ground.slots[0]).toBe('pack:Grundset/terrain/swamp-grass.webp');
+    expect(JSON.parse(files.get(copy!)!).storeys[0].ground.slots[0]).toBe('pack:Grundset/textures/terrain/swamp/swamp-grass.webp');
   });
 });

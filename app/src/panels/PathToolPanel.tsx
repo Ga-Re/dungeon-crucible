@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { cancelWallCommand, finishWallCommand, setPathOption, useStore, type PathOptions } from '../app/store';
 import { textureUrl } from '../app/textureLibrary';
+import { SubkindSelect } from './TextureSubkind';
 
 const ENDS: { id: PathOptions['start']; label: MessageKey }[] = [
   { id: 'hard', label: 'paths.hard' },
@@ -24,10 +25,11 @@ export function PathToolPanel() {
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const entries = useStore((s) => s.textures.entries);
   const [query, setQuery] = useState('');
+  const [sub, setSub] = useState('');
   const textures = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'paths' && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query]);
+    return entries.filter((e) => e.art === 'paths' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
+  }, [entries, query, sub]);
   // None chosen yet: the first path texture of the library.
   const chosen = o.texture ?? entries.find((e) => e.art === 'paths')?.ref ?? null;
   const cliff = o.kind === 'cliff';
@@ -91,6 +93,7 @@ export function PathToolPanel() {
       <div className="sec">{t('paths.textures')}</div>
       <div className="library-tools">
         <input type="search" value={query} placeholder={t('paths.search')} aria-label={t('paths.search')} onChange={(e) => setQuery(e.target.value)} />
+        <SubkindSelect art="paths" entries={entries} value={sub} onChange={setSub} />
       </div>
       {textures.length === 0 ? (
         <p className="hint">{t('paths.none')}</p>

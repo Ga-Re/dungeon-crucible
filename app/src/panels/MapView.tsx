@@ -253,13 +253,14 @@ function DmMap() {
         sc.tokens.map((k): TokenShape => ({
           id: k.id, name: k.label, x: k.x - (k.size * cell) / 2, y: k.y - (k.size * cell) / 2, width: k.size * cell, height: k.size * cell,
           color: k.ringColor, selected: k.id === state.selectedTokenId, hidden: k.hidden, active: k.id === active,
+          image: k.creatureId ? state.tokenImages[k.creatureId] : undefined,
         })),
       );
       // The DM sees all light, unclipped (the TV gets only what players see, see projection.ts).
       r.setLighting(
         sc.ambient === 'lit'
           ? null
-          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, flicker: l.flicker, area: l.area })), softEdge: cell * 0.35 },
+          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, animation: l.animation, area: l.area })), softEdge: cell * 0.35 },
       );
       const editMode = state.ws === 'forge';
       if (editMode || state.dmFogHidden) {

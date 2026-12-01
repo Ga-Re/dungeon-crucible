@@ -1,7 +1,7 @@
 /**
  * What the open map or scene refers to and the library lacks (E-107, DC-170 b): listed once it
  * opened. Each entry is assigned anew from the library – a map, another map's picture, an asset, a
- * sound – and every reference to it follows; "Später" leaves the placeholders. A scene whose map is
+ * sound, a texture – and every reference to it follows; "Später" leaves the placeholders. A scene whose map is
  * gone opens once its map is assigned.
  */
 import { useEffect, useState } from 'react';
@@ -18,7 +18,10 @@ import './start.css';
 function useCandidates(kind: Missing['kind']): { value: string; label: string }[] {
   const maps = useStore((s) => s.libraryMaps);
   const items = useStore((s) => s.vault.items);
+  const textures = useStore((s) => s.textures.entries);
   if (kind === 'map') return maps.map((m) => ({ value: m.mapFile, label: m.name }));
+  // A texture of the DM's own: another of theirs (DC-173).
+  if (kind === 'texture') return textures.filter((e) => !e.pack).map((e) => ({ value: e.ref, label: `${e.name} · ${e.path.replace(/^library\//, '')}` }));
   if (kind === 'picture') return maps.filter((m) => m.resource && !m.copy).map((m) => ({ value: m.resource, label: m.name }));
   const sound = kind === 'sound';
   return items.filter((i) => (i.asset.assetKind === 'sound') === sound).map((i) => ({ value: i.relPath, label: `${i.asset.name} · ${i.relPath.replace(/^library\//, '')}` }));

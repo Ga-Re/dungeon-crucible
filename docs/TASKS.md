@@ -163,7 +163,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
 |---|---|---|---|
 | E-106 | Bibliothek mit Ordnern je Typ | DM 2026-12-01: Die Bibliothek bekommt **feste Ordner je Typ** – `maps/`, `assets/`, `audio/`, `textures/`, `creatures/`, `players/`, `handouts/`, `packs/` – mit **Unterarten** auf der zweiten Ebene (Vorschlagsliste, von der App angelegt und übersetzt, eigene erlaubt; Ordnernamen englisch und fest); tiefere Ordner werden Tags. **Ein Ordner mit Hauptdatei ist ein Ding** (`map.json`, `asset.json`, `creature.json`, `character.json`), einfache Dinge bleiben **Einzeldateien** mit optionalem Sidecar. **Karten** sind Ordner mit Kartendatei, Bild/Video, Untergrund-Gewichten und Render-Bild (eine Kartenform); weitere Karten auf demselben Bild **verweisen per Id auf die Ursprungskarte**. **Verweise** gehen über eine **feste Id**, der Pfad ist Rückfall (Verschieben im Finder bricht nichts); Pack-Inhalte bleiben bei `pack:<Pack>/<Pfad>`. **Assets als Paket** bringen Varianten, Licht und Klang mit; **Lichtarten** Durchgehend, Flackern, Pulsieren, Kerze, Blitz, Farbwechsel (mit Stärke und Tempo); **je Platzierung** lassen sich Licht und Klang abweichend einstellen. **Kreaturen und Spieler getrennt**; Spieler mit ihren Charakteren global, die Kampagne verweist nur. **Packs** eigener Herkunft und das Grundset haben den Aufbau der Bibliothek, fremde behalten ihre Ordnung; ein Pack-Asset wird über Einstellungen in der eigenen Bibliothek angepasst (das Bild bleibt im Pack). **Asset-Protokoll** (DM-Freigabe Sicherheit): nur Medien, nie `.json`, aus `creatures/` und `players/` nur Token- und Porträtbilder. **Reihenfolge:** erst die Fehler aus der Code-Einschätzung und der Muster-Pinsel, dann die Bibliothek; der Karteneditor pausiert bis nach Stufe 2. Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. | Löst aus **E-1** die flache Bibliothek ab, aus **E-27** das Sidecar je Datei als einzige Form und die Art „Geräusch“/„Handout“ als Asset, aus **E-31** die Objekt-Datei (geht in `asset.json` auf), aus **E-32** die Kartenkopie neben dem Bild, aus **E-102** `library/packs/<Pack>/` in freier Ordnung für eigene Packs und die `.data`-Ordner; die Spieler ziehen aus `campaign.dm.json` (DC-096) in die Bibliothek. |
-| E-107 | Verweise per Id (DC-170) | DM 2026-12-01 (Interview): Auf **Id mit Pfad als Rückfall** (`{ "id": "…", "path": "…" }`, L-2) stellen um: die **Karte einer Szene**, das **Bild einer anderen Karte** (Kopien, E-32), **platzierte Assets** (Karte und Szene) und **alle Klangverweise** (Klangquellen, Kartenklang, Asset-Klang, Szenen-Ambience); Kreaturen mit DC-171, Objekt-Varianten mit DC-172; Pack-Inhalte bleiben `pack:<Pack>/<Pfad>`. Die App sucht über einen **Index im Datenordner der App**. **Id vergeben:** Karten in `map.json`, Einzeldateien im Sidecar – ein Ding ohne Id bekommt sie **beim ersten Verweis**. **Doppelte Id** (im Finder kopiert): das Ding, auf das schon verwiesen wird, sonst das ältere, behält sie; das andere bekommt automatisch eine neue, mit Hinweis. **Fehlendes:** Platzhalter (Asset als Platzhalter-Kachel, Klang stumm, Karte leerer Hintergrund); beim Öffnen einer Karte oder Szene listet ein **Dialog** alles Fehlende, „Zuordnen …“ wählt Ersatz **aus der Bibliothek** und stellt alle Verweise darauf auf einmal um, „Später“ lässt die Platzhalter; der Verweis bleibt und greift wieder, sobald das Ding zurück ist. **Verschieben:** Karten zwischen Kategorien im Katalog, Assets, Klänge und Handouts zwischen Unterordnern im Vault – je „Verschieben nach …“ (Menü und Details) und Ziehen auf eine Kategorie bzw. einen Ordner im Browser; das Sidecar wandert mit. | konkretisiert **E-106** (§5 von `docs/BIBLIOTHEK-STRUKTUR.md`) |
+| E-107 | Verweise per Id (DC-170) | DM 2026-12-01 (Interview): Auf **Id mit Pfad als Rückfall** (`{ "id": "…", "path": "…" }`, L-2) stellen um: die **Karte einer Szene**, das **Bild einer anderen Karte** (Kopien, E-32), **platzierte Assets** (Karte und Szene) und **alle Klangverweise** (Klangquellen, Kartenklang, Asset-Klang, Szenen-Ambience); Kreaturen mit DC-171, Paket-Varianten mit DC-172 (`variants[].id` in `asset.json`); Pack-Inhalte bleiben `pack:<Pack>/<Pfad>`. Die App sucht über einen **Index im Datenordner der App**. **Id vergeben:** Karten in `map.json`, Einzeldateien im Sidecar – ein Ding ohne Id bekommt sie **beim ersten Verweis**. **Doppelte Id** (im Finder kopiert): das Ding, auf das schon verwiesen wird, sonst das ältere, behält sie; das andere bekommt automatisch eine neue, mit Hinweis. **Fehlendes:** Platzhalter (Asset als Platzhalter-Kachel, Klang stumm, Karte leerer Hintergrund); beim Öffnen einer Karte oder Szene listet ein **Dialog** alles Fehlende, „Zuordnen …“ wählt Ersatz **aus der Bibliothek** und stellt alle Verweise darauf auf einmal um, „Später“ lässt die Platzhalter; der Verweis bleibt und greift wieder, sobald das Ding zurück ist. **Verschieben:** Karten zwischen Kategorien im Katalog, Assets, Klänge und Handouts zwischen Unterordnern im Vault – je „Verschieben nach …“ (Menü und Details) und Ziehen auf eine Kategorie bzw. einen Ordner im Browser; das Sidecar wandert mit. | konkretisiert **E-106** (§5 von `docs/BIBLIOTHEK-STRUKTUR.md`) |
 
 ---
 
@@ -420,14 +420,77 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
     nie über etwas, nie durch eine Verknüpfung hinaus. In der App geprüft (Menü und Feld; Ziehen nur über Tests).
     Offen: Undo-Schritte von vor dem Verschieben behalten den alten Pfad – zurückgenommen zeigen sie den Platzhalter,
     gespeichert verliert der Verweis seine Id (der Fehlend-Dialog ordnet ihn wieder zu).
-- ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
+- ◐ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
   `players/<spieler>/player.json` und `<charakter>/character.json`; die Kampagne verweist auf Spieler und Charakter.
-- ✗ **DC-172 Asset-Pakete:** `asset.json` Version 6 (das Asset-Sidecar ist seit E-107 Version 5) (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
+  DM 2026-12-01: Token- und Porträtbild im Editor setzen, Figuren zeigen ihr Token-Bild auf Karte und TV (Porträt auf
+  den TV später); ein Charakter ohne Spieler liegt in `players/_unassigned/` (in der App „ohne Spieler“) und zieht beim
+  Zuordnen in den Ordner des Spielers; Monster und NSC liegen nach Rolle in `creatures/monsters/` bzw.
+  `creatures/npcs/`, darunter eine Kategorie (verschiebbar). Stand: Werteblock Version 2 (`token.image`,
+  `token.portrait`: Dateien im Ordner), Spielerdatei `player.json` Version 1, Kampagne Version 2 (Spieler per Id, mit
+  Charakter und Anwesenheit; der Name steht in der Bibliothek). Beim Speichern folgt der Ordner Rolle, Spieler und
+  Kategorie (Rollenwechsel benennt die Hauptdatei um); ein Umbenennen behält den Ordner. Eigenschaften der Kreatur:
+  „Bilder und Ordner“ (Token, Porträt, Kategorie, Ordner). Gruppe: „Spieler aus der Bibliothek …“. Der TV bekommt
+  Token-Bilder nur als Adresse des Asset-Protokolls für die Figuren, die er zeigt; das Protokoll liefert aus
+  `creatures/` und `players/` nur `token.*` und `portrait.*`. Kampagnen-Export und -Import nehmen Werteblöcke,
+  Bilder und Spielerdateien mit (beim Import behält die Bibliothek gleichnamige eigene). Alte `*.creature.json` liest
+  die App nicht mehr (E-103). In der App geprüft (Token-Bild im Ring, Werteblock vom Protokoll abgewiesen). Offen:
+  Kategorie beim Anlegen in einem Dialog statt im Editor-Feld; Porträt auf den TV; Prüfung durch den DM.
+- ✓ **DC-172 Asset-Pakete:** `asset.json` Version 6 (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
   Paket oder als Verweis), Einzelbild bleibt einfaches Asset; `overrides` für Licht und Klang je Platzierung mit
   Einstellungen auf der Karte; die sechs Lichtarten im Renderer (DM-Fenster und TV), auch für Lichtquellen der Karte.
-- ✗ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
+  DM 2026-12-01: Pakete wie in `docs/BIBLIOTHEK-STRUKTUR.md` §4.2 – eine Datei je Ordner, keine Sidecars im Paket,
+  ersetzt die Objektdateien (E-31) ganz. Stand: (a) Lichtarten `steady`, `flicker`, `pulse`, `candle`, `strobe`,
+  `shift` mit Stärke, Tempo und zweiter Farbe (`core/lightAnimation.ts`) für Asset-Licht und Lichtquellen der Karte,
+  im DM-Fenster und auf dem TV (Frame Version 19; Asset-Sidecar 6, Karte 25, Szene 19); (b) `overrides` je
+  Platzierung, in den Eigenschaften „Licht hier“ und „Klang hier“ (wie das Asset, eigene Werte, hier keins);
+  (c) Pakete: der Vault liest `assets/…/<asset>/asset.json` mit seinen Dateien; die Hauptvariante gibt die Werte des
+  Pakets, die anderen Varianten halten nur ihre Abweichungen (`null` = keins), eine Änderung an der Hauptvariante
+  erreicht sie, wo sie deren Wert hatten. „Variante hinzufügen“ legt den Ordner an und verschiebt die Dateien hinein
+  (Sidecars und Ids gehen in `asset.json`), Herausnehmen legt die Datei mit eigenem Sidecar daneben, ein Paket mit
+  nur noch einer Variante wird wieder Einzeldatei; Variantengruppen eines Pack-Imports werden Pakete; Verschieben
+  im Vault nimmt das ganze Paket. Jede Variante hat ihre Id (Platzierungen finden sie auch nach Verschieben im
+  Finder), eine Innenansicht steht mit ihrem Dateinamen im Paket. „Eigene Klangdatei …“ im Asset-Editor kopiert
+  eine Tondatei in den Ordner (neue IPC `library:pickPackageSound`: Dateidialog, nur Tondateien, nur in einen
+  Paketordner der Bibliothek); im Klangfeld stehen die eigenen Klänge unter „Im Asset“. Das Asset-Protokoll liefert
+  die Medien des Pakets, `asset.json` nicht. In der App geprüft (Paket aus zwei Assets, eigener Klang im Editor
+  gewählt und als `file` gespeichert). Ein einzelnes Asset kommt nur als Variante in einen Paketordner (das
+  Ordnerfeld weist ihn ab); die letzte Variante eines Pakets mit eigenem Klang bleibt darin. Offen: Pakete im
+  Kampagnen-Export (mit DC-174); eine herausgenommene Variante, die den eigenen Klang des Pakets nutzte, verweist
+  weiter per Pfad darauf; Prüfung durch den DM.
+- ✓ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
   Werkzeug-Panels; Grundset und eigene Packs im Aufbau der Bibliothek, Regeln fremder Packs mit Unterart; Pack-Assets
   über Einstellungen in der Bibliothek anpassen; `audio/` und `handouts/` als eigene Ebenen.
+  DM 2026-12-01: Das **Grundset zieht um** in `packs/Grundset/textures/<art>/<unterart>/`; Kartenverweise auf den alten
+  Aufbau (`pack:Grundset/<art>/<datei>`) bildet die App beim Lesen still auf die neuen ab (feste Tabelle, bewusste
+  Ausnahme von E-103). **Eigene Texturen** in `library/textures/…` werden **per Id** verwiesen wie Assets (E-107).
+  **Pack-Assets anpassen** (L-12) kommt mit DC-173. **Packs** im neuen Aufbau dürfen auch `audio/` und `handouts/`
+  haben; die App zeigt deren Klänge und Handouts.
+  Stand (a): Das Grundset liegt als `packs/Grundset/textures/<art>/<unterart>/` (Unterarten wie §4.4; Boden nach
+  Biom); ein schon installiertes Grundset zieht beim Start um (neu hingelegt, alte Datei in den Papierkorb, vom DM
+  gelöschte bleiben weg, Einstellungen je Datei folgen); `pack:Grundset/<art>/<datei>` in Karten und Szenen liest die
+  App als den neuen Pfad (`STARTER_MOVED`). Pack-Texturen haben eine Unterart (Ordner unter dem Art-Ordner, oder
+  `subkind` in Regel bzw. Datei-Einstellung von `pack.json`); die Werkzeug-Panels Boden, Muster, Wände, Öffnungen und
+  Pfade filtern danach. In der App geprüft (Umzug im Testordner, alte Karte zeigt ihren Boden, Filter „Treppen“).
+  (b): Eigene Texturen in `library/textures/<art>/<unterart>/` erscheinen in den Werkzeug-Panels (Art und Unterart
+  aus den Ordnern, im Texturen-Panel „Eigene“, ohne Art-Menü); Karten verweisen per Id auf sie (Bodenslots, Muster,
+  Wände, Öffnungen, Pfade, Gebäude, Lava-Kruste – `{id, path}`, die Id im Sidecar `assetKind: texture`, beim ersten
+  Verweis); fehlt eine, bietet der Zuordnen-Dialog die eigenen Texturen an. In der App geprüft (Wand mit eigener
+  Textur gezeichnet, per Id gespeichert).
+  (c): DM 2026-12-01: Pack-Inhalte **live aus dem Pack**. Packs dürfen Klänge enthalten (Scan und Asset-Protokoll für
+  hinzugefügte Packs: Bilder, Videos, Klänge); alles, was keine Textur ist, zeigt die App als Pack-Inhalt: Klänge,
+  Handouts (Ordner `handouts`), Effekte (Videos), sonst Requisiten – mit Unterart aus `assets/<unterart>/` bzw.
+  `audio/<unterart>/` und den Ordnern als Tags. Der Vault zeigt sie, wenn das Pack im Browser („Packs“) gewählt ist
+  (nur lesen: Ändern und Verschieben weist er mit Hinweis ab); das Asset-Panel der Kartenschmiede wählt ein Pack, die
+  Klangauswahl gruppiert Pack-Klänge je Pack. Platzierungen und Klänge verweisen mit `pack:<Pack>/<Pfad>`. In der App
+  geprüft (Testpack mit Asset, Klang, Handout; Asset auf der Karte platziert und gespeichert, Klang lädt).
+  (d) L-12: „Anpassen …“ an einem Pack-Asset (Requisite, Effekt) legt ein Paket in `assets/<unterart>/` an, dessen
+  Variante das Pack-Bild ist (`"main": "pack:<Pack>/<Pfad>"`, nichts wird kopiert); seine Einstellungen (Licht, Klang,
+  Maske …) gelten für alle Platzierungen des Pack-Bilds. Es erscheint als Asset der Bibliothek (nicht doppelt unter
+  dem Pack), weitere Varianten – eigene oder Pack-Bilder – kommen wie sonst dazu; Herausnehmen der letzten entfernt
+  die Anpassung. Pakete halten ihre Varianten dafür mit vollem Pfad. In der App geprüft (Truhe angepasst, Kerzenlicht
+  im Paket, die platzierte Truhe hat es). Offen: Pack-Klänge im Soundboard selbst (heute über die Klangauswahl), das
+  Grundset als Pack mit Assets und Klängen, Vorschaubilder von Pack-Assets nach einem Pack-Update neu erzeugen (sie
+  tragen keine Größe und Zeit), Prüfung durch den DM.
 - ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
   Archiv; „Als Pack exportieren“.
 

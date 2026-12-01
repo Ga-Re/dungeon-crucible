@@ -15,7 +15,7 @@ const MAP = 'library/maps/see/map.json';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 24, name: 'See', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID, mapBiome: 'swamp',
+    kind: 'map', schemaVersion: 25, name: 'See', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID, mapBiome: 'swamp',
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {
@@ -55,7 +55,7 @@ describe('drawing water', () => {
     drawWaterPart(rectPolygon(140, 140, 420, 420), false);
     await saveCampaign(true);
     const file = MapFileSchema.parse(JSON.parse(files.get(MAP)!));
-    expect(file.schemaVersion).toBe(24);
+    expect(file.schemaVersion).toBe(25);
     expect(file.storeys[0]!.waters).toHaveLength(1);
   });
 

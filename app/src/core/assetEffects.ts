@@ -8,14 +8,17 @@ import type { AssetSidecar } from './sidecar';
 type Effects = Pick<AssetSidecar, 'sound' | 'tint'>;
 /** What this needs of each asset, by path. */
 export type EffectInfo = Readonly<Record<string, Readonly<Partial<Effects>>>>;
-type Placement = Pick<MapAssetPlacement, 'id' | 'assetPath' | 'x' | 'y'>;
+type Placement = Pick<MapAssetPlacement, 'id' | 'assetPath' | 'x' | 'y' | 'overrides'>;
 
 /** The sound sources placed assets bring, by placement id (`<id>:sound`), at the footprint's middle. */
 export function placementSounds(placements: readonly Placement[], info: EffectInfo): SoundSource[] {
   const out: SoundSource[] = [];
   for (const p of placements) {
-    const s = info[p.assetPath]?.sound;
-    if (!s) continue;
+    // Its sound here (DC-172): the asset's with what differs at this place; none here, none.
+    const own = p.overrides?.sound;
+    const base = info[p.assetPath]?.sound;
+    if (!base || own === null) continue;
+    const s = { ...base, ...own };
     out.push({ id: `${p.id}:sound`, sound: s.sound, x: p.x, y: p.y, radiusFt: s.radiusFt, volume: s.volume, fade: s.fade });
   }
   return out;

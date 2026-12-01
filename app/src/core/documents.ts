@@ -15,16 +15,16 @@
  */
 import { z } from 'zod';
 
-export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'asset' | 'object' | 'session' | 'pack';
+export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'player' | 'asset' | 'session' | 'pack';
 
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
-  campaign: 1,
-  map: 24,
-  scene: 18,
-  creature: 1,
-  asset: 5,
-  object: 1,
+  campaign: 2,
+  map: 25,
+  scene: 19,
+  creature: 2,
+  player: 1,
+  asset: 6,
   session: 1,
   pack: 1,
 };

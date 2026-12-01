@@ -5,8 +5,11 @@
  * id when something first refers to it; an id two things carry (copied in the Finder) is resolved.
  */
 import { newId } from '../core/documents';
+import { STARTER_PACK, withMovedPackRefs } from '../core/packs';
+import { STARTER_MOVED } from '../textures/builtin';
 import { buildIndex, holderOf, libraryPathsIn, pathsToRefs, refOf, refsToPaths, resolveRef, type Identified, type LibraryIndex } from '../core/refs';
 import { isMapFile } from '../platform/map-data';
+import { ASSET_MAIN, isAssetPackageFile } from '../platform/library-layout';
 import { assetDefaults } from '../core/assets';
 import { ASSET_VERSION, MAP_VERSION } from '../core/sidecar';
 import type { LibraryEntry } from '../platform/desktop-api';
@@ -22,6 +25,8 @@ let index: LibraryIndex = EMPTY;
 let present: Set<string> | null = null;
 /** The root folder the index was last built from this session (none: built from the device's copy at most). */
 let scanned: string | null = null;
+/** The asset packages' folders as last listed (DC-172): a variant's id is in its package's `asset.json`. */
+let packages = new Set<string>();
 
 const fromPairs = (pairs: readonly (readonly [string, string])[]): LibraryIndex => ({ byId: new Map(pairs), byPath: new Map(pairs.map(([id, p]) => [p, id])) });
 
@@ -77,6 +82,17 @@ function idIn(text: string | null): string | undefined {
   }
 }
 
+/** The ids a package's text gives its variants, by file name. */
+function variantIds(text: string | null): { file: string; id: string }[] {
+  try {
+    const vs = (JSON.parse(text ?? '') as { variants?: unknown }).variants;
+    if (!Array.isArray(vs)) return [];
+    return vs.flatMap((v: { file?: unknown; id?: unknown }) => (typeof v?.file === 'string' && typeof v.id === 'string' && v.id ? [{ file: v.file, id: v.id }] : []));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The index from a listing of the library (every caller of `listLibrary` passes it here): an id two
  * things carry stays with the one the index had, else the older; the other gets a new one, said in
@@ -87,15 +103,25 @@ export async function noteListing(entries: readonly LibraryEntry[]): Promise<voi
   if (!root) return;
   const things: Identified[] = [];
   const there = new Set<string>();
+  const pkgs = new Set<string>();
   for (const e of entries) {
     if (e.badName) continue;
     there.add(`library/${e.name}`);
     // A map's pictures are there too: another map may lie on one.
     const dir = e.name.endsWith('/map.json') ? `library/${e.name.slice(0, -'map.json'.length)}` : null;
     if (dir) for (const name of Object.keys(e.pictures ?? {})) there.add(`${dir}${name}`);
+    // A package (DC-172): its own id, and each variant's by its file.
+    if (isAssetPackageFile(`library/${e.name}`)) {
+      const dir = `library/${e.name.slice(0, e.name.lastIndexOf('/'))}`;
+      pkgs.add(dir);
+      for (const name of Object.keys(e.pictures ?? {})) there.add(`${dir}/${name}`);
+      // Only those whose files are there: a missing one never holds an id another file has now.
+      for (const v of variantIds(e.sidecar)) if (e.pictures?.[v.file]) things.push({ path: `${dir}/${v.file}`, id: v.id, mtimeMs: e.mtimeMs });
+    }
     const id = idIn(e.sidecar);
     if (id) things.push({ path: `library/${e.name}`, id, mtimeMs: e.sidecarMtimeMs ?? e.mtimeMs });
   }
+  packages = pkgs;
   const { index: built, duplicates } = buildIndex(things, currentIndex());
   index = built;
   present = there;
@@ -114,9 +140,14 @@ export async function noteListing(entries: readonly LibraryEntry[]): Promise<voi
 
 const freshId = () => newId('l', (x) => index.byId.has(x));
 
-/** Writes id `id` into the file of thing `path` (a map's `map.json`, else the file's sidecar – made if there is none) and notes it. */
+/**
+ * Writes id `id` into the file of thing `path` (a map's `map.json`, a package's `asset.json` – for the
+ * package or one of its variants –, else the file's sidecar, made if there is none) and notes it.
+ */
 async function giveId(path: string, id: string): Promise<void> {
-  const file = isMapFile(path) ? path : `${path}.dm.json`;
+  const dir = path.slice(0, path.lastIndexOf('/'));
+  if (packages.has(dir) && !isAssetPackageFile(path)) return giveVariantId(path, id);
+  const file = isMapFile(path) || isAssetPackageFile(path) ? path : `${path}.dm.json`;
   let doc: Record<string, unknown>;
   try {
     doc = JSON.parse(await readText(file)) as Record<string, unknown>;
@@ -125,22 +156,48 @@ async function giveId(path: string, id: string): Promise<void> {
     if (isMapFile(path)) throw e;
     const files = await listFiles(path.slice(0, path.lastIndexOf('/')));
     if (!files.includes(path) || files.includes(file)) throw e;
-    doc = { kind: 'asset', schemaVersion: ASSET_VERSION, ...assetDefaults(path) };
+    doc = { kind: 'asset', schemaVersion: ASSET_VERSION, ...assetDefaults(path), ...(path.startsWith('library/textures/') ? { assetKind: 'texture' } : {}) };
   }
   // Only a file of this app's version (E-103: others are not read, so never written).
   if (doc.schemaVersion !== (isMapFile(path) ? MAP_VERSION : ASSET_VERSION)) throw new Error(`Not of this version: ${file}`);
   await writeText(file, JSON.stringify({ ...doc, id }, null, 2));
-  const byId = new Map(index.byId);
-  const old = index.byPath.get(path);
-  if (old && byId.get(old) === path) byId.delete(old);
-  byId.set(id, path);
-  index = fromPairs([...byId]);
+  noteId(path, id);
   // The Vault's copy of the sidecar keeps it too: a later write must not drop it.
   const item = state.vault.items.find((i) => i.relPath === path);
   if (item) {
     item.asset = { ...item.asset, id };
     if (item.raw) item.raw = { ...item.raw, id };
   }
+}
+
+/** A package's variant `path` gets id `id` in its package's `asset.json` (DC-172). */
+async function giveVariantId(path: string, id: string): Promise<void> {
+  const file = `${path.slice(0, path.lastIndexOf('/'))}/${ASSET_MAIN}`;
+  const doc = JSON.parse(await readText(file)) as { schemaVersion?: unknown; variants?: unknown };
+  if (doc.schemaVersion !== ASSET_VERSION || !Array.isArray(doc.variants)) throw new Error(`Not of this version: ${file}`);
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  if (!doc.variants.some((v: { file?: unknown }) => v?.file === name)) throw new Error(`Not a variant: ${path}`);
+  await writeText(file, JSON.stringify({ ...doc, variants: doc.variants.map((v: { file?: unknown }) => (v?.file === name ? { ...v, id } : v)) }, null, 2));
+  noteId(path, id);
+  const item = state.vault.items.find((i) => i.relPath === path);
+  if (item) item.asset = { ...item.asset, id };
+}
+
+/** Notes that thing `path` has id `id` now. */
+function noteId(path: string, id: string): void {
+  const byId = new Map(index.byId);
+  const old = index.byPath.get(path);
+  if (old && byId.get(old) === path) byId.delete(old);
+  byId.set(id, path);
+  index = fromPairs([...byId]);
+}
+
+/** A new id for thing `path` (a package or a variant written by the Vault, DC-172): noted at once, so no other thing gets it. */
+export function newLibraryId(path: string): string {
+  const id = freshId();
+  noteId(path, id);
+  keep();
+  return id;
 }
 
 /**
@@ -188,10 +245,13 @@ export function mapIdFor(mapFile: string, held?: string): string {
   return id;
 }
 
-/** A file's text with its references as paths now (not JSON: as it is). */
+/**
+ * A file's text with its references as paths now (not JSON: as it is) – the starter set's textures
+ * where they lie since its new layout too (DC-173).
+ */
 export function pathsText(text: string): string {
   try {
-    return JSON.stringify(refsToPaths(JSON.parse(text), (r) => resolveRef(r, currentIndex())));
+    return JSON.stringify(withMovedPackRefs(refsToPaths(JSON.parse(text), (r) => resolveRef(r, currentIndex())), STARTER_PACK, STARTER_MOVED));
   } catch {
     return text;
   }

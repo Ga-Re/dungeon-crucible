@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { LightAnimationFields } from './LightAnimationFields';
 import { sceneIssues, type ElementChange } from '../core/persistence';
 import { FOG_BIOMES, type TableRotation, type Wall, type WallKind } from '../core/scene';
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
-import type { InteriorTrigger } from '../core/sidecar';
+import type { AssetSidecar, Creature, InteriorTrigger, PlacementOverrides } from '../core/sidecar';
+import { folderPath } from '../core/assets';
+import { creatureCategory, creatureFolderOf, pickCreatureImage, setCreatureCategory } from '../app/creatureFiles';
 import { useI18n } from '../i18n/i18n';
 import { ShapeProperties } from './ShapeProperties';
 import type { MessageKey } from '../i18n/en';
@@ -16,7 +19,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -273,6 +276,7 @@ function MapProperties() {
           <div className="row"><label htmlFor="l-b">{t('light.bright')}</label><input id="l-b" type="number" min={0} step={5} value={light.brightFt} onChange={(e) => updateLight(light.id, { brightFt: Math.max(0, Number(e.target.value)) })} /></div>
           <div className="row"><label htmlFor="l-d">{t('light.dim')}</label><input id="l-d" type="number" min={0} step={5} value={light.dimFt} onChange={(e) => updateLight(light.id, { dimFt: Math.max(0, Number(e.target.value)) })} /></div>
           <div className="row"><label htmlFor="l-c">{t('light.color')}</label><input id="l-c" type="color" value={light.color} onChange={(e) => updateLight(light.id, { color: e.target.value })} /></div>
+          <LightAnimationFields idPrefix="l-anim" value={light.animation} color={light.color} onChange={(animation) => updateLight(light.id, { animation })} />
           <div className="row"><label>{t('light.on')}</label><input type="checkbox" checked={light.on} onChange={() => toggleLight(light.id)} /></div>
           <button className="btn sm danger" onClick={() => removeLight(light.id)}><Icon name="trash" />{t('light.remove')}</button>
         </>
@@ -334,10 +338,75 @@ function PlacedAssetProperties({ id }: { id: string }) {
       <NumberRow id="pa-rot" label={t('placed.rotation')} value={a.rotation} step={15} onCommit={(v) => rotatePlacedAsset(id, v - a.rotation)} />
       <NumberRow id="pa-scale" label={t('placed.scale')} value={a.scale} step={0.25} min={0.25} max={8} onCommit={(v) => v > 0 && scalePlacedAsset(id, v / a.scale)} />
       {info?.interior && <PlacedInteriorTrigger id={id} own={a.interiorTrigger} fromAsset={info.interior.trigger} />}
+      {info?.light && <PlacedLight id={id} own={a.overrides?.light} asset={info.light} />}
+      {info?.sound && <PlacedSound id={id} own={a.overrides?.sound} asset={info.sound} />}
       <button className="btn sm" aria-pressed={!!a.flip} onClick={() => flipPlacedAsset(id)}><Icon name="flip" />{t('paste.flip')}</button>
       {hasVariants && <button className="btn sm" onClick={() => cycleAssetVariant(id)}><Icon name="next" />{t('placed.variant')}</button>}
       <button className="btn sm danger" onClick={() => deletePlacedAsset(id)}><Icon name="trash" />{t('placed.remove')}</button>
       <p className="hint">{t('picker.hint')}</p>
+    </>
+  );
+}
+
+/** Whether a placement keeps its asset's light or sound, has its own, or none here (DC-172). */
+type OwnChoice = 'asset' | 'own' | 'none';
+const choiceOf = (own: object | null | undefined): OwnChoice => (own === undefined ? 'asset' : own === null ? 'none' : 'own');
+
+/** A placed asset's light here (DC-172, L-11): the asset's, its own values, or none. */
+function PlacedLight({ id, own, asset }: { id: string; own: PlacementOverrides['light']; asset: NonNullable<AssetSidecar['light']> }) {
+  const { t } = useI18n();
+  const choice = choiceOf(own);
+  const l = { ...asset, ...(own ?? {}), animation: own?.animation === null ? undefined : (own?.animation ?? asset.animation) };
+  const set = (patch: NonNullable<PlacementOverrides['light']>) => setPlacementOverride(id, 'light', patch);
+  return (
+    <>
+      <div className="row">
+        <label htmlFor="pa-light">{t('placed.light')}</label>
+        <select id="pa-light" value={choice} onChange={(e) => {
+          const v = e.target.value as OwnChoice;
+          setPlacementOverride(id, 'light', v === 'asset' ? undefined : v === 'none' ? null : {});
+        }}>
+          <option value="asset">{t('placed.asAsset')}</option>
+          <option value="own">{t('placed.ownHere')}</option>
+          <option value="none">{t('placed.noneHere')}</option>
+        </select>
+      </div>
+      {choice === 'own' && (
+        <>
+          <NumberRow id="pa-lb" label={t('light.bright')} value={l.brightFt} step={5} min={0} onCommit={(v) => set({ brightFt: Math.max(0, v) })} />
+          <NumberRow id="pa-ld" label={t('light.dim')} value={l.dimFt} step={5} min={0} onCommit={(v) => set({ dimFt: Math.max(0, v) })} />
+          <div className="row"><label htmlFor="pa-lc">{t('light.color')}</label><input id="pa-lc" type="color" value={l.color} onChange={(e) => set({ color: e.target.value })} /></div>
+          <LightAnimationFields idPrefix="pa-la" value={l.animation} color={l.color} onChange={(animation) => set({ animation: animation ?? null })} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** A placed asset's sound here (DC-172, L-11): the asset's, its own volume and reach, or none. */
+function PlacedSound({ id, own, asset }: { id: string; own: PlacementOverrides['sound']; asset: NonNullable<AssetSidecar['sound']> }) {
+  const { t } = useI18n();
+  const choice = choiceOf(own);
+  const s = { ...asset, ...(own ?? {}) };
+  return (
+    <>
+      <div className="row">
+        <label htmlFor="pa-sound">{t('placed.sound')}</label>
+        <select id="pa-sound" value={choice} onChange={(e) => {
+          const v = e.target.value as OwnChoice;
+          setPlacementOverride(id, 'sound', v === 'asset' ? undefined : v === 'none' ? null : {});
+        }}>
+          <option value="asset">{t('placed.asAsset')}</option>
+          <option value="own">{t('placed.ownHere')}</option>
+          <option value="none">{t('placed.noneHere')}</option>
+        </select>
+      </div>
+      {choice === 'own' && (
+        <>
+          <div className="row"><label htmlFor="pa-sv">{t('sound.volume')}</label><input id="pa-sv" type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => setPlacementOverride(id, 'sound', { volume: Number(e.target.value) })} /></div>
+          <NumberRow id="pa-sr" label={t('sound.radius')} value={s.radiusFt} step={5} min={5} onCommit={(v) => v > 0 && setPlacementOverride(id, 'sound', { radiusFt: v })} />
+        </>
+      )}
     </>
   );
 }
@@ -675,12 +744,50 @@ export function EncounterPanel() {
   );
 }
 
+/**
+ * Where a creature lies and its pictures (DC-171): its token and portrait picked into its folder, a
+ * monster's or NPC's category (its folder moves there when saved).
+ */
+function CreatureFiling({ c }: { c: Creature }) {
+  const { t } = useI18n();
+  useStore((s) => s.creatures);
+  const folder = creatureFolderOf(c.id);
+  const [category, setCategory] = useState(creatureCategory(c.id));
+  useEffect(() => setCategory(creatureCategory(c.id)), [c.id, folder]);
+  const commit = () => {
+    const next = folderPath(category);
+    setCategory(next);
+    if (next !== creatureCategory(c.id)) setCreatureCategory(c.id, next);
+  };
+  return (
+    <>
+      <div className="sec">{t('creature.filing')}</div>
+      <div className="row">
+        <label>{t('creature.token')}</label>
+        <button className="btn sm" onClick={() => void pickCreatureImage(c.id, 'token')}><Icon name="import" />{c.token.image ? t('creature.replaceImage') : t('creature.pickImage')}</button>
+      </div>
+      <div className="row">
+        <label>{t('creature.portrait')}</label>
+        <button className="btn sm" onClick={() => void pickCreatureImage(c.id, 'portrait')}><Icon name="import" />{c.token.portrait ? t('creature.replaceImage') : t('creature.pickImage')}</button>
+      </div>
+      {c.role !== 'pc' && (
+        <div className="row">
+          <label htmlFor="cr-category">{t('mapCatalog.category')}</label>
+          <input id="cr-category" value={category} placeholder={t('mapCatalog.noCategoryShort')} onChange={(e) => setCategory(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+        </div>
+      )}
+      {folder && <div className="row"><label>{t('vault.folder')}</label><span className="mono hint" title={folder}>{folder.replace(/^library\//, '')}</span></div>}
+    </>
+  );
+}
+
 /* ---------- Creature stat block (2024) ---------- */
 
 export function CreaturePanel() {
   const { t } = useI18n();
   const idx = useStore((s) => s.selectedCreatureIdx);
   const c = useStore((s) => s.creatures[idx]);
+  const tokenUrl = useStore((s) => (c ? s.tokenImages[c.id] : undefined));
   if (!c) return null;
   const level = c.classes?.reduce((s, x) => s + x.level, 0) ?? 1;
   const pb = c.role === 'pc' ? proficiencyBonusForLevel(Math.max(1, Math.min(20, level))) : proficiencyBonusForCr(c.cr ?? '0');
@@ -689,8 +796,8 @@ export function CreaturePanel() {
     <div className="panel-body">
       <div className="sheet">
         <div className="top">
-          <div style={{ width: 64, height: 64, borderRadius: '50%', border: `4px solid ${c.token.ringColor}`, display: 'grid', placeItems: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: 22, color: c.token.ringColor }}>
-            {c.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
+          <div style={{ width: 64, height: 64, borderRadius: '50%', border: `4px solid ${c.token.ringColor}`, display: 'grid', placeItems: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: 22, color: c.token.ringColor, overflow: 'hidden' }}>
+            {tokenUrl ? <img src={tokenUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : c.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
           </div>
           <div style={{ flex: 1 }}>
             <input className="name" aria-label={t('props.name')} value={c.name} onChange={(e) => set(() => (c.name = e.target.value))} />
@@ -737,6 +844,7 @@ export function CreaturePanel() {
           </p>
         ))}
         <button className="btn pri" style={{ marginBottom: 8 }} onClick={() => addCreatureToken(idx)}><Icon name="plus" />{t('creature.addToMap')}</button>
+        <CreatureFiling c={c} />
         <p className="hint">{t('creature.manual')}</p>
       </div>
     </div>

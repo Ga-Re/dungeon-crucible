@@ -67,20 +67,20 @@ describe('pack folders added on this device', () => {
 describe('the starter set', () => {
   it('writes the files the pack does not have, never over one that is there', async () => {
     const pack = path.join(tmp, 'library/packs/Grundset');
-    touch('library/packs/Grundset/walls/brick.webp', 'mine');
+    touch('library/packs/Grundset/textures/walls/brick/brick.webp', 'mine');
     const data = new Uint8Array([1, 2, 3]);
-    const written = await installStarterFiles(pack, [{ path: 'walls/brick.webp', data }, { path: 'terrain/temperate-grass.1.webp', data }]);
-    expect(written).toEqual(['terrain/temperate-grass.1.webp']);
-    expect(fs.readFileSync(path.join(pack, 'walls/brick.webp'), 'utf8')).toBe('mine');
-    expect([...fs.readFileSync(path.join(pack, 'terrain/temperate-grass.1.webp'))]).toEqual([1, 2, 3]);
+    const written = await installStarterFiles(pack, [{ path: 'textures/walls/brick/brick.webp', data }, { path: 'textures/terrain/temperate/temperate-grass.1.webp', data }]);
+    expect(written).toEqual(['textures/terrain/temperate/temperate-grass.1.webp']);
+    expect(fs.readFileSync(path.join(pack, 'textures/walls/brick/brick.webp'), 'utf8')).toBe('mine');
+    expect([...fs.readFileSync(path.join(pack, 'textures/terrain/temperate/temperate-grass.1.webp'))]).toEqual([1, 2, 3]);
     // Written aside and linked in: no temporary file is left.
-    expect(fs.readdirSync(path.join(pack, 'terrain'))).toEqual(['temperate-grass.1.webp']);
+    expect(fs.readdirSync(path.join(pack, 'textures/terrain/temperate'))).toEqual(['temperate-grass.1.webp']);
   });
 
-  it('refuses anything but a starter file’s path', async () => {
+  it('refuses anything but a starter file’s path (by kind and subkind, DC-173)', async () => {
     const pack = path.join(tmp, 'library/packs/Grundset');
     const data = new Uint8Array([1]);
-    for (const p of ['../evil.webp', 'walls/../../evil.webp', '/abs.webp', 'walls/x.png', 'other/x.webp', 'walls/X.webp']) {
+    for (const p of ['../evil.webp', 'textures/walls/../../evil.webp', 'textures/walls/x/../../../evil.webp', '/abs.webp', 'textures/walls/x/a.png', 'textures/other/x/a.webp', 'textures/walls/X/a.webp', 'walls/brick.webp']) {
       await expect(installStarterFiles(pack, [{ path: p, data }])).rejects.toThrow();
     }
     expect(fs.existsSync(path.join(tmp, 'library/evil.webp'))).toBe(false);
@@ -100,10 +100,11 @@ describe('what may be a pack folder', () => {
     expect(packFolderRefusal(path.join(tmp, 'Packs/d&d'), root, appData)).toBeNull();
   });
 
-  it('pack files: pictures and videos only, no hidden part', () => {
+  it('pack files: pictures, videos and sounds only (DC-173), no hidden part', () => {
     expect(isPackFile('Textures/Wood/w.webp')).toBe(true);
     expect(isPackFile('a/b.MP4')).toBe(true);
-    for (const p of ['notes.txt', 'campaigns/c/campaign.dm.json', '.hidden/x.png', 'a/.x.png', '../x.png']) expect(isPackFile(p)).toBe(false);
+    expect(isPackFile('audio/ambient/wind.ogg')).toBe(true);
+    for (const p of ['notes.txt', 'campaigns/c/campaign.dm.json', 'assets/x/asset.json', '.hidden/x.png', 'a/.x.png', '../x.png', 'a/.x.ogg']) expect(isPackFile(p)).toBe(false);
   });
 
   it('a pack.json that is a link or too large is not read', async () => {

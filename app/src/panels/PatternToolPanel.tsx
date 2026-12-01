@@ -11,6 +11,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { PATTERN_BRUSH, patternTexture, setPatternOption, type PatternOptions } from '../app/patterns';
 import { textureUrl } from '../app/textureLibrary';
+import { SubkindSelect } from './TextureSubkind';
 
 const SHAPES: { id: PatternOptions['shape']; icon: IconName; label: MessageKey }[] = [
   { id: 'rect', icon: 'rect', label: 'patterns.rect' },
@@ -30,10 +31,11 @@ export function PatternToolPanel() {
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   const chosen = useStore(() => patternTexture());
   const [query, setQuery] = useState('');
+  const [sub, setSub] = useState('');
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'patterns' && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query]);
+    return entries.filter((e) => e.art === 'patterns' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
+  }, [entries, query, sub]);
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('patterns.noMap')}</p></div>;
   return (
@@ -95,6 +97,7 @@ export function PatternToolPanel() {
       <div className="sec">{t('patterns.textures')}</div>
       <div className="library-tools">
         <input type="search" value={query} placeholder={t('patterns.search')} aria-label={t('patterns.search')} onChange={(e) => setQuery(e.target.value)} />
+        <SubkindSelect art="patterns" entries={entries} value={sub} onChange={setSub} />
       </div>
       {shown.length === 0 ? <p className="hint">{t('patterns.noTextures')}</p> : (
         <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('patterns.textures')}>

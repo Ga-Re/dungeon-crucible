@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fakeLibrary } from '../test/fakeLibrary';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, newCampaign, newCreature, openCampaign, reloadCampaign, saveCampaign } from './campaign';
 import { discardRescue, resetRunMarkerForTests, restoreRescue, startRunMarker, takingOverLocalStorage, useRescueBackendForTests } from './rescue';
@@ -18,6 +19,7 @@ beforeEach(() => {
   kept = null;
   useRescueBackendForTests({ read: async () => kept, write: async (t) => void (kept = t) });
   const api: Partial<DcApi> = {
+    ...fakeLibrary(files),
     readText: async (rel: string) => {
       const t = files.get(rel);
       if (t === undefined) throw new Error('missing');

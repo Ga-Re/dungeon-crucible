@@ -1,12 +1,15 @@
 # Starter set of textures (E-102, DC-153)
 
 The built-in pack "Grundset" of the texture library: the project's own textures from the earlier Map Forge
-(branch `archive/kartenschmiede-v1`, `app/src/render/build/textures/`), sorted by kind. A file is addressed as
-`library/packs/Grundset/<kind>/<name>` once the app has copied the pack (E-102); `<name>.1.webp`, `.2.webp` … are variants of `<name>` (same palette and scale).
+(branch `archive/kartenschmiede-v1`, `app/src/render/build/textures/`), sorted by kind and subkind
+(`<kind>/<subkind>/<name>.webp`, E-106 §4.4, DC-173). A file is addressed as
+`library/packs/Grundset/textures/<kind>/<subkind>/<name>` once the app has copied the pack (E-102); `<name>.1.webp`,
+`.2.webp` … are variants of `<name>` (same palette and scale). Maps made with the first set (`Grundset/<kind>/<name>`)
+find the files in their new places (`STARTER_MOVED` in `builtin.ts`).
 
 | Folder | What | From the archive |
 |---|---|---|
-| `terrain/` | ground textures, square and seamless; `<biome>-<class>` form the biome sets (`temperate`, `desert`, `swamp`, `winter`, `dungeon` × grass, tallgrass, earth, rock, gravel, moss, leaves, paving, snow), `<biome>-ground` the biome's base ground | `terrain-<biome>-<class>`, `terrain-ground-<biome>`, `ground-*` |
+| `terrain/` (by biome) | ground textures, square and seamless; `<biome>-<class>` form the biome sets (`temperate`, `desert`, `swamp`, `winter`, `dungeon` × grass, tallgrass, earth, rock, gravel, moss, leaves, paving, snow), `<biome>-ground` the biome's base ground | `terrain-<biome>-<class>`, `terrain-ground-<biome>`, `ground-*` |
 | `patterns/` | floors and surfaces for pattern areas, square and seamless; also water, ice and cliff faces (water itself is drawn with colours, as in Dungeondraft) | `floor-*`, `water-river`, `water-deep`, `water-ice`, `cliff-*` |
 | `walls/` | walls from above: blocks of stone, rock, brick, wood (square) and line structures cut out, seamless along their length (palisade, fence, drystone, hedge, castle) | `wall-*`, `line-*` |
 | `openings/` | doors (wood, iron, a door leaf), portcullis, window, rubble of a breach – from above, cut out | `door-*`, `part-door`, `part-rubble` |

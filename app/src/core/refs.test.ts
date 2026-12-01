@@ -48,6 +48,18 @@ describe('references in a file', () => {
   });
 });
 
+describe('references to the DM\'s own textures (DC-173)', () => {
+  it('ground slots, pattern, wall, building and crust textures of the library are references; packs stay as they are', () => {
+    const T = 'library/textures/walls/stone/quader.webp';
+    const doc = { ground: { slots: [T, 'pack:Grundset/textures/terrain/temperate/grass.webp'] }, walls: [{ style: T }], patterns: [{ texture: T }], buildings: [{ floor: T, wall: 'pack:P/w.webp' }], waters: [{ crust: T }], openings: [{ look: T }] };
+    const out = pathsToRefs(doc, (p) => (p === T ? { id: 'l-q', path: p } : null)) as typeof doc;
+    const ref = { id: 'l-q', path: T };
+    expect(out).toEqual({ ground: { slots: [ref, 'pack:Grundset/textures/terrain/temperate/grass.webp'] }, walls: [{ style: ref }], patterns: [{ texture: ref }], buildings: [{ floor: ref, wall: 'pack:P/w.webp' }], waters: [{ crust: ref }], openings: [{ look: ref }] });
+    expect(refsToPaths(out, (r) => r.path.replace('stone', 'moved'))).toEqual(JSON.parse(JSON.stringify(doc).replaceAll('stone', 'moved')));
+    expect(libraryPathsIn(doc)).toEqual([T]);
+  });
+});
+
 describe('the index', () => {
   it('an id two things carry stays with the older; the other is to get a new one', () => {
     const { index: i, duplicates } = buildIndex([

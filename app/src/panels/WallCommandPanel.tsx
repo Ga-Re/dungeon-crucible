@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { cancelWallCommand, finishWallCommand, setWallOption, useStore, type WallOptions } from '../app/store';
 import { textureUrl } from '../app/textureLibrary';
+import { SubkindSelect } from './TextureSubkind';
 
 const ALIGNS: { id: WallOptions['align']; label: MessageKey }[] = [
   { id: 'left', label: 'walls.alignLeft' },
@@ -24,10 +25,11 @@ export function WallCommandPanel() {
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const entries = useStore((s) => s.textures.entries);
   const [query, setQuery] = useState('');
+  const [sub, setSub] = useState('');
   const textures = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'walls' && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query]);
+    return entries.filter((e) => e.art === 'walls' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
+  }, [entries, query, sub]);
   // No style chosen yet: the first wall texture of the library (DM 2026-11-30: new walls always with a texture).
   const chosen = o.style ?? entries.find((e) => e.art === 'walls')?.ref ?? null;
 
@@ -80,6 +82,7 @@ export function WallCommandPanel() {
       <div className="sec">{t('walls.styles')}</div>
       <div className="library-tools">
         <input type="search" value={query} placeholder={t('walls.search')} aria-label={t('walls.search')} onChange={(e) => setQuery(e.target.value)} />
+        <SubkindSelect art="walls" entries={entries} value={sub} onChange={setSub} />
       </div>
       <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('walls.styles')}>
         <li role="option" aria-selected={o.style === 'sight'}>

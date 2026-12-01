@@ -39,10 +39,13 @@ export function placementLights(placements: readonly MapAssetPlacement[], info: 
   const out: LightSource[] = [];
   for (const p of placements) {
     const a = info[p.assetPath];
-    const l = a?.light;
-    if (!l) continue;
+    // Its light here (DC-172): the asset's with what differs at this place; none here, none.
+    const own = p.overrides?.light;
+    if (!a?.light || own === null) continue;
+    const { animation: ownAnim, ...rest } = own ?? {};
+    const l = { ...a.light, ...rest, ...(ownAnim === null ? { animation: undefined } : ownAnim ? { animation: ownAnim } : {}) };
     const [x, y] = toMap(p, a.sizeCells ?? { w: 1, h: 1 }, grid, [l.x, l.y]);
-    out.push({ id: `${p.id}:light`, x, y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, on: true, ...(l.flicker > 0 ? { flicker: l.flicker } : {}) });
+    out.push({ id: `${p.id}:light`, x, y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, on: true, ...(l.animation ? { animation: l.animation } : {}) });
   }
   return out;
 }

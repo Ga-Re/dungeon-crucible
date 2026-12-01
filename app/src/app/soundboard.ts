@@ -6,12 +6,13 @@
 import {
   BUILTIN_AMBIENCE, BUILTIN_PREFIX, playAmbience, playSfx, playSfxFile, setAmbienceVolume, setMasterVolume, stopAmbience, type BuiltinSfx,
 } from './audio';
-import { absolutePath, assetUrl, importAudio as importAudioFile, isDesktop, listLibrary, readText, writeText } from '../platform/bridge';
+import { importAudio as importAudioFile, isDesktop, listLibrary, readText, writeText } from '../platform/bridge';
 import { ASSET_VERSION, AssetSidecarSchema, type AssetSidecar } from '../core/sidecar';
 import { assetDefaults, parseAssetSidecar } from '../core/assets';
 import { emit, log, markDirty, state } from './store';
 import { noteListing, pathsText, withRefs } from './libraryIndex';
 import { AUDIO_FILE } from '../core/sound';
+import { mediaUrl } from './textureLibrary';
 
 export interface AmbienceEntry {
   /** `builtin:<key>` or a path relative to the campaign folder. */
@@ -36,10 +37,10 @@ export function trackFileName(id: string): string {
   return id.split('/').pop()!.replace(/\.[^.]+$/, '');
 }
 
-/** The URL a sound plays from: none for a built-in one, else its file's asset URL. */
+/** The URL a sound plays from: none for a built-in one, else its file's asset URL – in the library or a pack (DC-173). */
 export async function soundUrl(id: string): Promise<string | undefined> {
   if (id.startsWith(BUILTIN_PREFIX)) return undefined;
-  return assetUrl(await absolutePath(id));
+  return mediaUrl(id);
 }
 
 /**

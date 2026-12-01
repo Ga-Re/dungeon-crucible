@@ -82,7 +82,7 @@ describe('cover in sight and light', () => {
 
   it('asset lights shine like placed lights', () => {
     const s = scene();
-    const lights = placementLights([placed({ assetPath: 'library/torch.png' })], { 'library/torch.png': { light: { x: 0.5, y: 0.5, brightFt: 20, dimFt: 40, color: '#ffaa00', flicker: 0 } } }, grid);
+    const lights = placementLights([placed({ assetPath: 'library/torch.png' })], { 'library/torch.png': { light: { x: 0.5, y: 0.5, brightFt: 20, dimFt: 40, color: '#ffaa00' } } }, grid);
     expect(litSources(s, { lights }).map((l) => [Math.round(l.x), Math.round(l.y)])).toEqual([[1000, 800]]);
   });
 });
@@ -91,7 +91,7 @@ describe('cover in the crypt (regression)', () => {
   it('a small round mask next to walls does not break sight; the barrel stays visible', () => {
     const s = createSampleScene();
     const covers = placementCovers([placed({ assetPath: 'library/barrel.png', x: 455, y: 875 })], { 'library/barrel.png': { cover: { shape: 'circle', x: 0.5, y: 0.5, r: 0.45 } } }, s.map.grid);
-    const lights = placementLights([placed({ assetPath: 'library/oak.png', x: 980, y: 1120 })], { 'library/oak.png': { sizeCells: { w: 2, h: 2 }, light: { x: 1, y: 1, brightFt: 20, dimFt: 40, color: '#ffb14a', flicker: 0 } } }, s.map.grid);
+    const lights = placementLights([placed({ assetPath: 'library/oak.png', x: 980, y: 1120 })], { 'library/oak.png': { sizeCells: { w: 2, h: 2 }, light: { x: 1, y: 1, brightFt: 20, dimFt: 40, color: '#ffb14a' } } }, s.map.grid);
     const v = visiblePolygons(updateVision(s, { covers, lights }));
     expect(isInside(v, [455, 875])).toBe(true);
   });
@@ -153,5 +153,17 @@ describe('a light near a wall corner (regression, DC-110)', () => {
     const vis = visiblePolygons(updateVision(s, { lights }));
     expect(() => playerLighting(s, lit, clearArea(s.fog, vis))).not.toThrow();
     expect(playerLighting(s, lit, clearArea(s.fog, vis)).glows.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a placement\'s own light (DC-172)', () => {
+  it('its own values over the asset\'s; none here: no light; an animation switched off here: steady', () => {
+    const grid = { ...DEFAULT_GRID };
+    const info = { 'library/assets/objects/fackel.png': { sizeCells: { w: 1, h: 1 }, light: { x: 0.5, y: 0.5, brightFt: 20, dimFt: 40, color: '#ffaa00', animation: { kind: 'flicker' as const, strength: 0.5, speed: 1 } } } };
+    const at = { id: 'p', assetPath: 'library/assets/objects/fackel.png', x: 35, y: 35, rotation: 0, scale: 1 };
+    expect(placementLights([at], info, grid)[0]).toMatchObject({ brightFt: 20, animation: { kind: 'flicker' } });
+    expect(placementLights([{ ...at, overrides: { light: { brightFt: 5, color: '#00ff00' } } }], info, grid)[0]).toMatchObject({ brightFt: 5, dimFt: 40, color: '#00ff00', animation: { kind: 'flicker' } });
+    expect(placementLights([{ ...at, overrides: { light: null } }], info, grid)).toEqual([]);
+    expect(placementLights([{ ...at, overrides: { light: { animation: null } } }], info, grid)[0]!.animation).toBeUndefined();
   });
 });

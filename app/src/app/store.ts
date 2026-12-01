@@ -3,6 +3,7 @@
  * `useStore`, actions mutate state and call `emit()`.
  */
 import { replacePath } from '../core/refs';
+import type { PlacementOverrides } from '../core/sidecar';
 import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
@@ -200,6 +201,10 @@ export interface AppState {
   frame: PlayerFrame | null;
   frameSeq: number;
   creatures: Creature[];
+  /** The library's players (DC-171): offered when a campaign adds one. */
+  libraryPlayers: { id: string; name: string }[];
+  /** The creatures' token pictures (DC-171) by creature id: URLs, for the map and the TV. */
+  tokenImages: Record<string, string>;
   /** The open campaign's players and their characters (DC-096). */
   players: Player[];
   /** The "Map settings" dialog is open (Map Forge, DC-011). */
@@ -347,7 +352,7 @@ function initial(): AppState {
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
-    openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
+    openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
     shapePoint: null,
     selectionCommand: null,
@@ -364,6 +369,8 @@ function initial(): AppState {
     frame: null,
     frameSeq: 0,
     creatures: SAMPLE_CREATURES,
+    tokenImages: {},
+    libraryPlayers: [],
     players: [],
     mapSettingsOpen: false,
     settingsOpen: null,
@@ -385,7 +392,7 @@ function initial(): AppState {
     home: false,
     root: null,
     libraryMaps: [],
-    textures: { packs: [], entries: [], manifests: {}, loading: false },
+    textures: { packs: [], entries: [], content: [], manifests: {}, loading: false },
     forgeCatalog: false,
     mapSelected: null,
     mapCatalogAsk: null,
@@ -417,7 +424,7 @@ function initial(): AppState {
     tvAsk: null,
     tvMapPending: false,
     blackUntilRelease: false,
-    vault: { items: [], objects: [], object: null, objectFiles: [], filter: {}, selected: [], anchor: null, thumbPx: 120, newCollections: [], pack: null, editor: null, drafts: {} },
+    vault: { items: [], objects: [], object: null, filter: {}, selected: [], anchor: null, thumbPx: 120, newCollections: [], pack: null, editor: null, drafts: {} },
     soundboard: initialSoundboard(),
   };
   s.vision = updateVision(scene);
@@ -2191,6 +2198,24 @@ export function setPlacementInteriorTrigger(id: string, trigger: InteriorTrigger
   emit();
 }
 
+/**
+ * A placement's light or sound here (DC-172, L-11): `undefined` its asset's again, `null` none here,
+ * else the fields that differ (merged into what it had). One undoable step.
+ */
+export function setPlacementOverride<K extends 'light' | 'sound'>(id: string, part: K, value: NonNullable<PlacementOverrides[K]> | null | undefined): void {
+  const a = placed(id);
+  if (!a) return;
+  checkpoint();
+  const now = { ...(a.overrides ?? {}) };
+  if (value === undefined) delete now[part];
+  else now[part] = value === null ? null : ({ ...(now[part] ?? {}), ...value } as PlacementOverrides[K]);
+  if (Object.keys(now).length) a.overrides = now;
+  else delete a.overrides;
+  markDirty();
+  recomputeVision();
+  emit();
+}
+
 /** The DM's answer to "show the interior?" after a player character came in. */
 export function answerInteriorAsk(id: string, yes: boolean): void {
   if (yes) setInterior(id, true);
@@ -2369,8 +2394,8 @@ function rollNext(): void {
  * click; an object starts with a random variant, a single asset as it is.
  */
 export function startPlacing(path: string, name: string): void {
-  const o = state.vault.objects.find((x) => x.doc.variants.some((v) => `library/${v.file}` === path));
-  const variants = o ? o.doc.variants.map((v) => `library/${v.file}`).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
+  const o = state.vault.objects.find((x) => x.doc.variants.some((v) => v.file === path));
+  const variants = o ? o.doc.variants.map((v) => v.file).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
   state.areaCommand = null;
   state.wallCommand = null;
   state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1, flip: false }, at: null };
@@ -3267,8 +3292,9 @@ function tableCentre(): Point {
 /* ---------- Players of the campaign (DC-096) ---------- */
 
 /** A new player without a character yet; returns its id. */
-export function addPlayer(name: string): string {
-  const id = newId('player', (x) => state.players.some((p) => p.id === x));
+/** A player into the campaign: a new one, or (`id`) one of the library's (DC-171). */
+export function addPlayer(name: string, id: string = newId('player', (x) => state.players.some((p) => p.id === x) || state.libraryPlayers.some((p) => p.id === x))): string {
+  if (state.players.some((p) => p.id === id)) return id;
   state.players = [...state.players, { id, name, present: true }];
   markDirty();
   emit();
@@ -3468,6 +3494,7 @@ export function produceFrame(now: number): PlayerFrame {
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
     pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
+    tokenImages: state.tokenImages,
   });
   return state.frame;
 }

@@ -1,45 +1,88 @@
 import { describe, expect, it } from 'vitest';
-import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, randomChoices, rollPlacement, stampSteps, sharedOf } from './assetObjects';
+import { applyObjects, catalogEntries, followMain, groupsOf, packageFileJson, packageObject, packageOf, packageVariants, parseAssetPackage, randomChoices, rollPlacement, sharedOf, stampSteps, withUnknown } from './assetObjects';
 import { ASSET_VERSION, type AssetSidecar } from './sidecar';
 
-/** Asset objects with variants (E-31, DC-112). */
+/** Assets with variants (E-31, DC-112) as packages (DC-172). */
 const asset = (name: string, p: Partial<AssetSidecar> = {}): AssetSidecar => ({
   kind: 'asset', schemaVersion: ASSET_VERSION, name, assetKind: 'prop', tags: [], environments: [], collections: [], favorite: false, ...p,
 });
 const item = (file: string, a: AssetSidecar) => ({ relPath: `library/${file}`, asset: a });
 
-describe('the object file', () => {
-  it('is read with its defaults; one without variants or of another kind is no object', () => {
-    const r = parseAssetObject(JSON.stringify({ kind: 'object', schemaVersion: 1, name: 'Simple hut', assetKind: 'prop', main: 'hut_roof.png', variants: [{ file: 'hut_roof.png', name: 'Roof' }] }));
-    expect(r.ok && r.value).toMatchObject({ name: 'Simple hut', environments: [], collections: [], favorite: false });
-    expect(parseAssetObject(JSON.stringify({ kind: 'object', schemaVersion: 1, name: 'X', assetKind: 'prop', main: 'a.png', variants: [] })).ok).toBe(false);
-    expect(parseAssetObject(JSON.stringify({ kind: 'asset', schemaVersion: 3, name: 'X', assetKind: 'prop' })).ok).toBe(false);
+const DIR = 'library/assets/objects/lighting/torch';
+const FILE = `${DIR}/asset.json`;
+const torchJson = {
+  kind: 'asset', schemaVersion: ASSET_VERSION, id: 'a-torch', name: 'Torch', assetKind: 'light', subkind: 'lighting', tags: ['wall'],
+  sizeCells: { w: 1, h: 1 }, main: 'torch.webp',
+  variants: [
+    { file: 'torch.webp', name: 'Burning', id: 'v-on' },
+    { file: 'torch-off.webp', name: 'Out', id: 'v-off', light: null, sound: null },
+  ],
+  light: { x: 0.5, y: 0.5, brightFt: 20, dimFt: 40, color: '#ffb060', animation: { kind: 'flicker', strength: 0.4, speed: 1 } },
+  sound: { file: 'crackle.ogg', radiusFt: 15, volume: 0.5, fade: true },
+  plugin: { keep: true },
+};
+
+describe('an asset package (DC-172)', () => {
+  it('is read with its own files as library paths; each variant a full asset with what it sets', () => {
+    const r = parseAssetPackage(FILE, JSON.stringify(torchJson));
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.value.sound).toMatchObject({ sound: `${DIR}/crackle.ogg` });
+    const [on, off] = packageVariants(FILE, r.value);
+    expect(on).toMatchObject({ relPath: `${DIR}/torch.webp`, asset: { name: 'Burning', id: 'v-on', tags: ['wall'], light: { brightFt: 20 }, sound: { sound: `${DIR}/crackle.ogg` } } });
+    expect(off!.relPath).toBe(`${DIR}/torch-off.webp`);
+    expect(off!.asset).toMatchObject({ name: 'Out', id: 'v-off', tags: ['wall'] });
+    expect(off!.asset.light).toBeUndefined();
+    expect(off!.asset.sound).toBeUndefined();
+    expect(packageObject(FILE, r.value)).toMatchObject({ id: 'a-torch', name: 'Torch', main: `${DIR}/torch.webp`, variants: [{ file: `${DIR}/torch.webp`, name: 'Burning' }, { file: `${DIR}/torch-off.webp`, name: 'Out' }] });
   });
 
-  it('gets a free file name from its name, beside its main variant (E-106)', () => {
-    const main = 'library/assets/buildings/hut.png';
-    expect(objectFileFor('Simple hut', main, new Set())).toBe('library/assets/buildings/simple-hut.object.json');
-    expect(objectFileFor('Simple hut', main, new Set(['library/assets/buildings/simple-hut.object.json']))).toBe('library/assets/buildings/simple-hut-2.object.json');
+  it('a file without variants, with a variant in another folder or of another kind is no package', () => {
+    expect(parseAssetPackage(FILE, JSON.stringify({ ...torchJson, variants: [] })).ok).toBe(false);
+    expect(parseAssetPackage(FILE, JSON.stringify({ ...torchJson, variants: [{ file: '../x.webp', name: 'X' }] })).ok).toBe(false);
+    expect(parseAssetPackage(FILE, JSON.stringify({ ...torchJson, kind: 'map' })).ok).toBe(false);
   });
-});
 
-describe('groups become objects', () => {
-  it('a group of two or more files without an object: name and shared fields from the first file', () => {
-    const items = [
-      item('hut_roof.png', asset('hut roof', { group: 'Hut', subkind: 'building', environments: ['village'], sizeCells: { w: 3, h: 3 }, tags: ['roof'] })),
-      item('hut_inside.png', asset('hut inside', { group: 'Hut', subkind: 'furniture' })),
-      item('barrel.png', asset('barrel', { group: 'Barrel' })),
-      item('rock.png', asset('rock')),
-    ];
-    const objs = objectsFromGroups(items, []);
-    expect(objs).toHaveLength(1);
-    // The first file by path is the main variant and gives the shared fields.
-    expect(objs[0]).toMatchObject({
-      name: 'Hut', assetKind: 'prop', subkind: 'furniture', environments: [], main: 'hut_inside.png',
-      variants: [{ file: 'hut_inside.png', name: 'hut inside' }, { file: 'hut_roof.png', name: 'hut roof' }],
-    });
-    // A group that already has an object is left alone.
-    expect(objectsFromGroups(items, [{ relPath: 'library/hut.object.json', doc: objs[0]! }])).toEqual([]);
+  it('is written from its variants: the main variant\'s values on top, the others only what differs; unknown fields and own files kept', () => {
+    const r = parseAssetPackage(FILE, JSON.stringify(torchJson));
+    if (!r.ok) throw new Error(r.reason);
+    const members = packageVariants(FILE, r.value);
+    const doc = packageOf(packageObject(FILE, r.value), members);
+    expect(doc.variants).toEqual([
+      { file: 'torch.webp', name: 'Burning', id: 'v-on' },
+      { file: 'torch-off.webp', name: 'Out', id: 'v-off', light: null, sound: null },
+    ]);
+    const json = packageFileJson(FILE, withUnknown(doc, r.raw));
+    expect(json).toMatchObject({ id: 'a-torch', main: 'torch.webp', sound: { file: 'crackle.ogg' }, plugin: { keep: true } });
+    expect((json.sound as Record<string, unknown>).sound).toBeUndefined();
+    // Read again, the same.
+    const again = parseAssetPackage(FILE, JSON.stringify(json));
+    expect(again.ok && packageVariants(FILE, again.value)).toEqual(members);
+  });
+
+  it('another main variant: the values move, every variant stays as it was', () => {
+    const r = parseAssetPackage(FILE, JSON.stringify(torchJson));
+    if (!r.ok) throw new Error(r.reason);
+    const members = packageVariants(FILE, r.value);
+    const o = packageObject(FILE, r.value);
+    const doc = packageOf({ ...o, main: `${DIR}/torch-off.webp` }, members);
+    expect(doc.main).toBe('torch-off.webp');
+    expect(doc.light).toBeUndefined();
+    expect(doc.variants[0]).toMatchObject({ file: 'torch.webp', light: { brightFt: 20 } });
+    expect(packageVariants(FILE, doc)).toEqual(members);
+  });
+
+  it('a change to the main variant reaches the others where they kept its value', () => {
+    const base = asset('on', { tags: ['wall'], light: { x: 0, y: 0, brightFt: 20, dimFt: 40, color: '#ffb060' } });
+    const others = [item('a.png', asset('same', { tags: ['wall'], light: base.light })), item('b.png', asset('own', { tags: ['own'], light: { ...base.light!, color: '#0000ff' } }))];
+    const after = { ...base, tags: ['torch'], light: { ...base.light!, brightFt: 10 } };
+    const [a, b] = followMain(others, base, after);
+    expect(a!.asset).toMatchObject({ tags: ['torch'], light: { brightFt: 10 } });
+    expect(b!.asset).toMatchObject({ tags: ['own'], light: { brightFt: 20, color: '#0000ff' } });
+  });
+
+  it('groups of two or more single assets become packages, members by path', () => {
+    const items = [item('hut_roof.png', asset('roof', { group: 'Hut' })), item('hut_in.png', asset('in', { group: 'Hut' })), item('barrel.png', asset('barrel', { group: 'Barrel' }))];
+    expect(groupsOf(items)).toEqual([{ name: 'Hut', members: ['library/hut_in.png', 'library/hut_roof.png'] }]);
   });
 });
 
@@ -48,8 +91,8 @@ describe('the catalog', () => {
   const burnt = item('hut_burnt.png', asset('hut burnt', { group: 'Hut', tags: ['burning'] }));
   const rock = item('rock.png', asset('rock'));
   const obj = {
-    relPath: 'library/hut.object.json',
-    doc: { kind: 'object' as const, schemaVersion: 1 as const, name: 'Simple hut', assetKind: 'prop' as const, subkind: 'building', environments: ['village'], collections: [], favorite: true, sizeCells: { w: 3, h: 3 }, main: 'hut_roof.png', variants: [{ file: 'hut_roof.png', name: 'Roof' }, { file: 'hut_burnt.png', name: 'Burnt' }] },
+    relPath: 'library/hut/asset.json',
+    doc: { name: 'Simple hut', assetKind: 'prop' as const, subkind: 'building', environments: ['village'], collections: [], favorite: true, sizeCells: { w: 3, h: 3 }, main: 'library/hut_roof.png', variants: [{ file: 'library/hut_roof.png', name: 'Roof' }, { file: 'library/hut_burnt.png', name: 'Burnt' }] },
   };
 
   it('variants take the shared fields of their object; their own tags stay', () => {
@@ -63,7 +106,7 @@ describe('the catalog', () => {
     const entries = catalogEntries(applyObjects([roof, burnt, rock], [obj]), [obj]);
     expect(entries.map((e) => [e.key, e.name, e.variants.map((v) => v.relPath)])).toEqual([
       ['library/rock.png', 'rock', ['library/rock.png']],
-      ['library/hut.object.json', 'Simple hut', ['library/hut_roof.png', 'library/hut_burnt.png']],
+      ['library/hut/asset.json', 'Simple hut', ['library/hut_roof.png', 'library/hut_burnt.png']],
     ]);
   });
 
@@ -75,7 +118,7 @@ describe('the catalog', () => {
 
 describe('a random variant (E-31, DC-115)', () => {
   const barrels = [item('barrel_a.png', asset('a')), item('barrel_b.png', asset('b')), item('barrel_c.png', asset('c'))];
-  const obj = { relPath: 'library/barrel.object.json', doc: { kind: 'object' as const, schemaVersion: 1 as const, name: 'Barrel', assetKind: 'prop' as const, environments: [], collections: [], favorite: false, main: 'barrel_a.png', variants: barrels.map((b) => ({ file: b.relPath.slice(8), name: b.asset.name })) } };
+  const obj = { relPath: 'library/barrel/asset.json', doc: { name: 'Barrel', assetKind: 'prop' as const, environments: [], collections: [], favorite: false, main: 'library/barrel_a.png', variants: barrels.map((b) => ({ file: b.relPath, name: b.asset.name })) } };
 
   it('chooses among the variants of the object; an asset in no object is the only one', () => {
     expect(randomChoices('library/barrel_a.png', barrels, [obj])).toEqual(['library/barrel_a.png', 'library/barrel_b.png', 'library/barrel_c.png']);
@@ -84,7 +127,7 @@ describe('a random variant (E-31, DC-115)', () => {
 
   it('never the inside of a house', () => {
     const house = [item('hut_roof.png', asset('roof', { interior: { asset: 'library/hut_in.png', walls: [], trigger: { mode: 'enter', nearFt: 10, confirm: false, leaveOff: true } } })), item('hut_in.png', asset('in'))];
-    const hut = { relPath: 'library/hut.object.json', doc: { ...obj.doc, name: 'Hut', main: 'hut_roof.png', variants: [{ file: 'hut_roof.png', name: 'roof' }, { file: 'hut_in.png', name: 'in' }] } };
+    const hut = { relPath: 'library/hut/asset.json', doc: { ...obj.doc, name: 'Hut', main: 'library/hut_roof.png', variants: [{ file: 'library/hut_roof.png', name: 'roof' }, { file: 'library/hut_in.png', name: 'in' }] } };
     expect(randomChoices('library/hut_roof.png', house, [hut])).toEqual(['library/hut_roof.png']);
   });
 });

@@ -118,7 +118,7 @@ export const TERRAIN_TILE_CELLS = 4;
 
 /**
  * Dungeondraft's biomes: a set sets the first four slots; slots 5–8, once added, take the set's
- * other textures. Names of the starter set's terrain textures (`terrain/<name>.webp`).
+ * other textures. Names of the starter set's terrain textures (see `starterTerrainRef`).
  */
 export const TERRAIN_BIOMES = {
   temperate: ['temperate-grass', 'temperate-ground', 'temperate-earth', 'temperate-rock', 'temperate-moss', 'temperate-gravel', 'temperate-leaves', 'temperate-tallgrass'],
@@ -130,8 +130,11 @@ export const TERRAIN_BIOMES = {
 export type TerrainBiome = keyof typeof TERRAIN_BIOMES;
 export const TERRAIN_BIOME_IDS = Object.keys(TERRAIN_BIOMES) as TerrainBiome[];
 
-/** A texture of the starter set's ground (`terrain/<name>.webp` of the pack "Grundset"). */
-export const starterTerrainRef = (name: string) => textureRef(STARTER_PACK, `terrain/${name}.webp`);
+/** The biome folder of the starter set's ground textures without a biome in their name (DC-173). */
+const LONE: Readonly<Record<string, string>> = { grass: 'temperate', sand: 'desert', snow: 'winter', swamp: 'swamp', ash: 'dungeon' };
+
+/** A texture of the starter set's ground (`textures/terrain/<biome>/<name>.webp` of the pack "Grundset", DC-173). */
+export const starterTerrainRef = (name: string) => textureRef(STARTER_PACK, `textures/terrain/${name.includes('-') ? name.split('-')[0] : (LONE[name] ?? 'temperate')}/${name}.webp`);
 
 /** The first `count` slots of a biome set. */
 export function biomeSlots(biome: TerrainBiome, count: number = TERRAIN_SLOTS.start): string[] {

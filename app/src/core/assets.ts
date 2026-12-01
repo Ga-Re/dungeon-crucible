@@ -88,9 +88,16 @@ export interface CatalogFilter {
   favorites?: boolean;
   /** A folder of the library (`assets/objects`, E-106): the files in it and below it. */
   folder?: string;
+  /** A pack (DC-173): its assets only; none: the library's only (a pack's are many, shown when asked for). */
+  pack?: string;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The pack an asset is shown live from (`pack:<Pack>/…`, DC-173); null: the library's own. */
+export function packOf(relPath: string): string | null {
+  return relPath.startsWith('pack:') && relPath.indexOf('/') > 5 ? relPath.slice(5, relPath.indexOf('/')) : null;
+}
 
 /** How built-in keys are shown (translated); without, the keys themselves. */
 export interface Labels {
@@ -103,9 +110,11 @@ const AS_IS: Labels = { kind: (k) => k, subkind: (s) => s, env: (e) => e };
 
 /**
  * The items matching every filter given; the query looks at name, tags, kind, subkind,
- * environments, collections and file name – built-in ones also by their labels.
+ * environments, collections and file name – built-in ones also by their labels. `packOfItem`: the pack
+ * an item is shown under (none: the library's; a pack's picture the library adjusts is the library's).
  */
-export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, labels: Labels = AS_IS): CatalogItem[] {
+export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, labels: Labels | undefined, packOfItem: (relPath: string) => string | null): CatalogItem[] {
+  const l = labels ?? AS_IS;
   const q = (f.query ?? '').trim().toLowerCase();
   return items.filter(({ relPath, asset: a }) => {
     if (f.kinds && f.kinds.length > 0 && !f.kinds.includes(a.assetKind)) return false;
@@ -115,9 +124,10 @@ export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, la
     if (f.collection && !a.collections.some((c) => same(c, f.collection!))) return false;
     if (f.favorites && !a.favorite) return false;
     if (f.folder && !relPath.startsWith(`library/${f.folder}/`)) return false;
+    if ((f.pack ?? null) !== packOfItem(relPath)) return false;
     if (!q) return true;
-    const sub = a.subkind ? [a.subkind, labels.subkind(a.subkind)] : [];
-    return [a.name, labels.kind(a.assetKind), ...sub, ...a.tags, ...a.environments, ...a.environments.map(labels.env), ...a.collections, baseName(relPath)].some((v) => v.toLowerCase().includes(q));
+    const sub = a.subkind ? [a.subkind, l.subkind(a.subkind)] : [];
+    return [a.name, l.kind(a.assetKind), ...sub, ...a.tags, ...a.environments, ...a.environments.map(l.env), ...a.collections, baseName(relPath)].some((v) => v.toLowerCase().includes(q));
   });
 }
 

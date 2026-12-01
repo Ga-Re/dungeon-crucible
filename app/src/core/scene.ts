@@ -1,4 +1,6 @@
 /** Runtime scene model used by the DM window. Never sent to the table as a whole. */
+import type { PlacementOverrides } from './sidecar';
+import type { LightAnimation } from './lightAnimation';
 import type { MapAside, SceneAside } from './sidecar';
 import type { Point, Segment } from './geometry';
 import type { GridConfig, DisplaySpec } from './grid';
@@ -84,8 +86,8 @@ export interface LightSource {
   dimFt: number;
   color: string;
   on: boolean;
-  /** How much an asset's light flickers (0–1, DC-110); placed lights do not. */
-  flicker?: number;
+  /** How it moves (DC-172): flickering, pulsing, a candle's sway, a strobe, shifting colour; none: steady. */
+  animation?: LightAnimation;
 }
 
 /** Ambient light of a map: dark (dungeon, night) or lit (daylight, well-lit hall). */
@@ -185,6 +187,8 @@ export interface MapAssetPlacement {
   flip?: boolean;
   /** A house's own interior trigger (E-29); none: the asset's. */
   interiorTrigger?: InteriorTrigger;
+  /** Its light and sound here, where they differ from its asset's (DC-172). */
+  overrides?: PlacementOverrides;
 }
 
 /** Catalog defaults of a map that has none yet. */

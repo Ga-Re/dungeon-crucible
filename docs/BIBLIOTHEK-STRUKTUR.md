@@ -94,7 +94,7 @@ assets/objects/lighting/fackel/
   knistern.ogg                 eigener Klang
 ```
 
-`asset.json` (Version 6; das Sidecar einer Einzeldatei ist seit E-107 Version 5) fasst die heutige Objekt-Datei (E-31) und die Sidecars der Varianten zusammen:
+`asset.json` (Version 6, wie das Sidecar einer Einzeldatei; umgesetzt mit DC-172) ersetzt die Objekt-Datei (E-31) und die Sidecars der Varianten:
 
 ```json
 {
@@ -103,8 +103,8 @@ assets/objects/lighting/fackel/
   "sizeCells": { "w": 1, "h": 1 },
   "main": "fackel.webp",
   "variants": [
-    { "file": "fackel.webp", "name": "Brennend" },
-    { "file": "fackel-aus.webp", "name": "Aus", "light": null, "sound": null }
+    { "file": "fackel.webp", "name": "Brennend", "id": "l-4f9q…" },
+    { "file": "fackel-aus.webp", "name": "Aus", "id": "l-8d2x…", "light": null, "sound": null }
   ],
   "anchor": { "x": 0.5, "y": 0.5, "wallSnap": true },
   "light": {
@@ -119,8 +119,22 @@ assets/objects/lighting/fackel/
   `flicker` (flackern), `pulse` (pulsieren), `candle` (Kerze: sanft und langsam), `strobe` (Blitz: kurze helle
   Stöße in Abständen), `shift` (Farbwechsel zwischen `color` und `animation.color2`); `strength` und `speed`
   stellen jede Art ein. Ersetzt das heutige `flicker: 0–1`. Dieselben Arten gelten für Lichtquellen der Karte.
-- **Klang:** eine eigene Datei im Paket (`file`) oder ein Verweis in die Klangbibliothek (`ref`).
-- **Varianten** erben alles vom Asset und überschreiben einzelne Felder (`null` = „hat keins“).
+- **Klang:** eine eigene Datei im Paket (`file`) oder ein Verweis in die Klangbibliothek (`sound`, per Id wie jeder
+  Klangverweis, E-107). „Eigene Klangdatei …“ im Asset-Editor kopiert eine Datei in den Ordner; ein einzelnes Asset
+  wird dafür zum Paket.
+- **Varianten** erben alles vom Asset und überschreiben einzelne Felder (`null` = „hat keins“). Überschreiben
+  können sie Tags, Maske, Licht, Anker, Tür, Innenansicht, Effekt, Klang und Tönung; Art, Unterart, Größe,
+  Umgebungen, Sammlungen und Favorit gelten für alle.
+- **Hauptvariante:** Ihre Werte sind die des Assets (oben in der Datei). Eine Änderung an ihr gilt für die anderen
+  Varianten, soweit sie das Feld nicht selbst festlegen; eine andere Hauptvariante zu wählen ändert keine Variante.
+- **Ids:** Jede Variante hat ihre eigene Id (`variants[].id`), Platzierungen verweisen per Id auf sie (E-107); das
+  Paket hat eine eigene (`id`). Eine Innenansicht im Paket steht mit ihrem Dateinamen da.
+- **Entstehen und Auflösen:** „Variante hinzufügen“ an einem einzelnen Asset legt daneben den Ordner an, verschiebt
+  beide Dateien hinein und übernimmt ihre Sidecars (samt Ids) in `asset.json`; die Sidecars entfallen. Herausnehmen
+  legt die Datei neben den Ordner, wieder mit eigenem Sidecar; bleibt nur eine Variante und sonst keine Datei,
+  wird das Paket wieder eine Einzeldatei. Variantengruppen eines Pack-Imports werden gleich zu Paketen.
+- Verschieben im Vault verschiebt das ganze Paket. Im Ordner liegende Dateien, die keine Variante sind, zählen als
+  eigene Dateien des Pakets (Klang); die App listet sie nicht einzeln.
 - Deckungsmaske, Tür, Innenansicht, Effekt-Verhalten und Tönung bleiben, wie sie sind.
 
 **Je Platzierung anpassbar – Licht und Klang:** Eine Platzierung auf der Karte bekommt `overrides` – nur die
@@ -129,7 +143,7 @@ bleiben Sache des Assets). So stellt man in den Asset-Einstellungen auf der Kart
 für *diese* Fackel um, ohne das Asset der Bibliothek zu ändern:
 
 ```json
-{ "id": "p-…", "asset": "a-7k2m…", "x": 420, "y": 310, "rotation": 90,
+{ "id": "p-…", "assetPath": { "id": "l-4f9q…", "path": "library/assets/objects/lighting/fackel/fackel.webp" }, "x": 420, "y": 310, "rotation": 90,
   "overrides": { "light": { "brightFt": 10, "dimFt": 20, "animation": { "kind": "pulse" } } } }
 ```
 
@@ -165,6 +179,8 @@ textures/
   blockiert Sicht von unten).
 - Varianten bleiben `name.1.webp`, `name.2.webp`.
 - Hier liegen die **eigenen** Texturen des DM. Das Grundset und fremde Sammlungen bleiben Packs (§4.7).
+- Karten verweisen auf eigene Texturen per Id (§5; die Id im Sidecar der Datei, DC-173), auf Pack-Texturen weiter mit
+  `pack:<Pack>/<Pfad>`.
 
 ### 4.5 Kreaturen – `creatures/`
 
@@ -203,7 +219,8 @@ players/
 - Packs werden nur gelesen. **Ein Pack-Asset anpassen** (einer Fackel aus einem fremden Pack Licht geben): Das Bild
   bleibt im Pack; die Einstellungen liegen als `asset.json` in der eigenen Bibliothek und verweisen auf das
   Pack-Bild (`"main": "pack:<Pack>/<Pfad>"`). Kein Duplikat, Pack-Updates bleiben möglich; fehlt das Pack auf einem
-  Gerät, zeigt das Asset den Platzhalter. Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in
+  Gerät, zeigt das Asset den Platzhalter. (Umgesetzt mit DC-173: „Anpassen …“ im Vault; Varianten eines Pakets dürfen Pack-Bilder sein,
+  `"file": "pack:<Pack>/<Pfad>"`.) Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in
   E-102.
 - Das **Grundset** bleibt ein Pack, bekommt aber den neuen Aufbau (`packs/Grundset/textures/terrain/…`).
 - **Eigenes weitergeben:** „Als Pack exportieren“ kopiert die gewählten Dinge mit ihren Ordnern in ein neues Pack.

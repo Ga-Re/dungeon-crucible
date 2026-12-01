@@ -6,6 +6,7 @@
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { addPlayer, placeParty, removePlayer, updatePlayer, useStore } from '../app/store';
+import { otherPlayers } from '../app/creatureFiles';
 
 export function PartyPanel() {
   const { t } = useI18n();
@@ -14,6 +15,9 @@ export function PartyPanel() {
   const campaign = useStore((s) => s.campaign);
   const layer = useStore((s) => s.layer);
   const pcs = creatures.filter((c) => c.role === 'pc');
+  // Players of the library not in this campaign (DC-171): one chosen joins it.
+  useStore((s) => s.libraryPlayers);
+  const others = otherPlayers();
   if (!campaign) return <div className="panel-body hint">{t('party.noCampaign')}</div>;
   return (
     <div className="panel-body party">
@@ -58,6 +62,15 @@ export function PartyPanel() {
       )}
       <div className="party-buttons">
         <button className="btn sm" onClick={() => addPlayer('')}><Icon name="plus" />{t('party.add')}</button>
+        {others.length > 0 && (
+          <select value="" aria-label={t('party.addExisting')} onChange={(e) => {
+            const p = others.find((x) => x.id === e.target.value);
+            if (p) addPlayer(p.name, p.id);
+          }}>
+            <option value="">{t('party.addExisting')}</option>
+            {others.map((p) => <option key={p.id} value={p.id}>{p.name || t('party.unnamed')}</option>)}
+          </select>
+        )}
         <button className="btn sm pri" disabled={layer === 'map'} onClick={placeParty}><Icon name="users" />{t('tool.placeParty')}</button>
       </div>
     </div>

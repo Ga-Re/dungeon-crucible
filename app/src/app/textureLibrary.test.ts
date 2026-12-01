@@ -3,7 +3,7 @@ import type { DcApi, TexturePack } from '../platform/desktop-api';
 import { STARTER_FILES } from '../textures/builtin';
 import { state } from './store';
 import { STARTER_PACK } from '../core/packs';
-import { addPack, ensureStarterPack, refreshTextures, setTextureArt, textureUrl } from './textureLibrary';
+import { addPack, ensureStarterPack, ownTextures, refreshTextures, setTextureArt, textureUrl } from './textureLibrary';
 
 /** The texture library (E-102, DC-144), files and packs kept in memory. */
 let files: Map<string, string>;
@@ -77,6 +77,42 @@ describe('the starter set (pack "Grundset")', () => {
     await ensureStarterPack();
     expect(installed.flat().map((f) => f.path)).toEqual([all[0]]);
   });
+
+  it('old files left behind by a move that stopped go to the trash; an unreadable folder moves nothing', async () => {
+    const trashed: string[] = [];
+    const all = STARTER_FILES.map((f) => f.path);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: all }));
+    Object.assign(window.dc!, {
+      listFiles: async (dir: string) => (dir === 'library/packs/Grundset/walls' ? ['library/packs/Grundset/walls/brick.webp'] : []),
+      trash: async (rel: string) => void trashed.push(rel),
+    });
+    await ensureStarterPack();
+    expect(trashed).toEqual(['library/packs/Grundset/walls/brick.webp']);
+    expect(installed).toEqual([]);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: ['walls/brick.webp'] }));
+    Object.assign(window.dc!, { listFiles: async () => { throw new Error('denied'); } });
+    await ensureStarterPack();
+    expect(installed).toEqual([]);
+    expect(JSON.parse(files.get('library/packs/Grundset.pack.json')!).installed).toEqual(['walls/brick.webp']);
+  });
+
+  it('the first set (by kind only) moves to the new layout: put there anew, the old file to the trash; one the DM deleted stays away', async () => {
+    const trashed: string[] = [];
+    Object.assign(window.dc!, {
+      listFiles: async (dir: string) => (dir === 'library/packs/Grundset/walls' ? ['library/packs/Grundset/walls/brick.webp'] : []),
+      trash: async (rel: string) => void trashed.push(rel),
+    });
+    const all = STARTER_FILES.map((f) => f.path);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: [...all.filter((p) => !/\/(brick|wood)(\.\d)?\.webp$/.test(p) || !p.includes('/walls/')), 'walls/brick.webp', 'walls/wood.webp'], files: { 'walls/brick.webp': { art: 'patterns' } } }));
+    await ensureStarterPack();
+    const sent = installed.flat().map((f) => f.path);
+    // brick was there: put anew where it belongs now; wood was deleted: not again. Their variants are new files.
+    expect(sent).toContain('textures/walls/brick/brick.webp');
+    expect(sent).not.toContain('textures/walls/wood/wood.webp');
+    expect(trashed).toEqual(['library/packs/Grundset/walls/brick.webp']);
+    expect(settings().installed).not.toContain('walls/brick.webp');
+    expect(settings().files).toEqual({ 'textures/walls/brick/brick.webp': { art: 'patterns' } });
+  });
 });
 
 describe('the packs', () => {
@@ -115,5 +151,16 @@ describe('the packs', () => {
     window.dc!.addTexturePack = async () => 'containsRoot';
     await addPack();
     expect(state.log[0]).toMatchObject({ key: 'log.packRefusedRoot' });
+  });
+});
+
+describe('the DM\'s own textures (DC-173)', () => {
+  it('by kind and subkind from their folders, referred to by their paths, loaded from the library', async () => {
+    const own = ownTextures(['library/textures/walls/stone/quader.webp', 'library/textures/walls/stone/quader.png', 'library/assets/objects/x.png', 'library/textures/odd/y.webp']);
+    expect(own).toEqual([{ ref: 'library/textures/walls/stone/quader.webp', pack: '', path: 'library/textures/walls/stone/quader.webp', name: 'quader', art: 'walls', subkind: 'stone' }]);
+    expect(textureUrl(own[0]!)).toMatch(/^dc-asset:\/\/file\/.*%2Froot%2Flibrary%2Ftextures%2Fwalls%2Fstone%2Fquader\.webp$/);
+    Object.assign(window.dc!, { listLibrary: async () => [{ name: 'textures/paths/cliffs/rand.webp', size: 1, mtimeMs: 1, sidecar: null }] });
+    await refreshTextures();
+    expect(state.textures.entries.find((e) => !e.pack)).toMatchObject({ ref: 'library/textures/paths/cliffs/rand.webp', art: 'paths', subkind: 'cliffs' });
   });
 });

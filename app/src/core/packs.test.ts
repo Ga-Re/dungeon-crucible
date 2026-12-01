@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artOf, globMatches, packEntries, presetRules, preferWebp, textureRef, type PackSettings } from './packs';
+import { artOf, globMatches, packContent, packEntries, packRefParts, placeOf, presetRules, preferWebp, textureRef, withMovedPackRefs, type PackSettings } from './packs';
 
 /** Packs of the texture library (E-102, docs/KARTENEDITOR-DATEIEN.md §4). */
 const none: PackSettings = { rules: [], files: {} };
@@ -56,5 +56,48 @@ describe('a pack’s pictures', () => {
       { ref: 'pack:Core/FA_Assets_Webp/Textures/Wood/w.webp', pack: 'Core', path: 'FA_Assets_Webp/Textures/Wood/w.webp', name: 'w', art: 'patterns' },
     ]);
     expect(textureRef('Grundset', 'walls/brick.webp')).toBe('pack:Grundset/walls/brick.webp');
+  });
+});
+
+describe('subkinds (DC-173)', () => {
+  it('the folder below the kind, or a rule\'s or a file\'s own; none when the file lies right in its kind', () => {
+    expect(placeOf('textures/paths/cliffs/rock.webp', { rules: [], files: {} })).toEqual({ art: 'paths', subkind: 'cliffs' });
+    expect(placeOf('walls/brick.webp', { rules: [], files: {} })).toEqual({ art: 'walls' });
+    expect(placeOf('FA/Cliffs/a.webp', { rules: [{ folder: '**/Cliffs/**', art: 'paths', subkind: 'cliffs' }], files: {} })).toEqual({ art: 'paths', subkind: 'cliffs' });
+    expect(placeOf('x/a.webp', { rules: [], files: { 'x/a.webp': { art: 'walls', subkind: 'fences' } } })).toEqual({ art: 'walls', subkind: 'fences' });
+    expect(packEntries('P', ['textures/walls/stone/castle.webp'], { rules: [], files: {} })[0]).toMatchObject({ art: 'walls', subkind: 'stone' });
+  });
+
+  it('old references into a moved pack point to the new places; others stay', () => {
+    const moved = new Map([['walls/brick.webp', 'textures/walls/brick/brick.webp']]);
+    expect(withMovedPackRefs({ a: ['pack:Grundset/walls/brick.webp', 'pack:Grundset/walls/x.webp', 'pack:Other/walls/brick.webp'] }, 'Grundset', moved))
+      .toEqual({ a: ['pack:Grundset/textures/walls/brick/brick.webp', 'pack:Grundset/walls/x.webp', 'pack:Other/walls/brick.webp'] });
+  });
+});
+
+describe('a pack\'s assets, sounds and handouts (DC-173)', () => {
+  it('everything that is no texture: sounds, handouts, effects, props – with their subkind in a library-like pack', () => {
+    const items = packContent('P', ['textures/walls/stone/a.webp', 'assets/objects/fass.webp', 'assets/objects/fass.png', 'assets/effects/glut.webm', 'audio/ambient/wind.ogg', 'audio/ambient/wind.webp', 'handouts/brief.png', 'Misc/chair.png'], { rules: [], files: {} });
+    expect(items.map((i) => [i.path, i.kind, i.subkind ?? null])).toEqual([
+      ['assets/effects/glut.webm', 'effect', 'effects'],
+      ['assets/objects/fass.webp', 'prop', 'objects'],
+      ['audio/ambient/wind.ogg', 'sound', 'ambient'],
+      ['audio/ambient/wind.webp', 'prop', null],
+      ['handouts/brief.png', 'handout', null],
+      ['Misc/chair.png', 'prop', null],
+    ]);
+    expect(items.at(-1)!.ref).toBe('pack:P/Misc/chair.png');
+    expect(packRefParts('pack:P/a/b.webp')).toEqual({ pack: 'P', path: 'a/b.webp' });
+    expect(packRefParts('library/x.webp')).toBeNull();
+  });
+});
+
+describe('kinds in a pack laid out as a library (DC-173)', () => {
+  it('the kind right below textures/; never a texture under assets/, audio/ or handouts/', () => {
+    const none = { rules: [], files: {} };
+    expect(placeOf('textures/walls/terrain/x.webp', none)).toEqual({ art: 'walls', subkind: 'terrain' });
+    expect(placeOf('assets/terrain/x.png', none)).toEqual({ art: 'asset' });
+    expect(placeOf('textures/odd/x.webp', none)).toEqual({ art: 'asset' });
+    expect(placeOf('Old/walls/x.webp', none)).toEqual({ art: 'walls' });
   });
 });

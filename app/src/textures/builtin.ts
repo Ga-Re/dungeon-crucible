@@ -1,6 +1,7 @@
 /**
- * The built-in texture pack "Grundset" (E-102, DC-153): the project's own textures, by kind, as
- * `builtin:textures/<kind>/<name>` with their URL. Variants (`<name>.1.webp` …) belong to their base.
+ * The built-in texture pack "Grundset" (E-102, DC-153): the project's own textures, by kind and
+ * subkind (`<kind>/<subkind>/<name>.webp`, E-106, DC-173), as `builtin:textures/<kind>/<name>` with
+ * their URL. Variants (`<name>.1.webp` …) belong to their base.
  */
 import { TEXTURE_KINDS, type TextureKind } from '../core/packs';
 
@@ -15,13 +16,13 @@ export interface BuiltinTexture {
   readonly variants: readonly string[];
 }
 
-const files = import.meta.glob('./*/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const files = import.meta.glob('./*/*/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
-/** Builds the list from file paths `./<kind>/<name>[.<n>].webp` → URL. */
+/** Builds the list from file paths `./<kind>/<subkind>/<name>[.<n>].webp` → URL. */
 export function listTextures(paths: Readonly<Record<string, string>>): BuiltinTexture[] {
   const byRef = new Map<string, { kind: TextureKind; name: string; url?: string; variants: [number, string][] }>();
   for (const [path, url] of Object.entries(paths)) {
-    const m = /^\.\/([a-z]+)\/([a-z0-9-]+?)(?:\.(\d+))?\.webp$/.exec(path);
+    const m = /^\.\/([a-z]+)\/[a-z0-9-]+\/([a-z0-9-]+?)(?:\.(\d+))?\.webp$/.exec(path);
     const kind = TEXTURE_KINDS.find((k) => k === m?.[1]);
     if (!m || !kind) continue;
     const ref = `builtin:textures/${kind}/${m[2]}`;
@@ -38,10 +39,24 @@ export function listTextures(paths: Readonly<Record<string, string>>): BuiltinTe
 
 export const BUILTIN_TEXTURES: readonly BuiltinTexture[] = listTextures(files);
 
-/** Every file of the starter set as `<kind>/<name>[.<n>].webp` with its URL – what the app puts into the pack "Grundset". */
+/**
+ * Every file of the starter set as `textures/<kind>/<subkind>/<name>[.<n>].webp` with its URL – what the
+ * app puts into the pack "Grundset" (laid out as a library, E-106).
+ */
 export const STARTER_FILES: readonly { path: string; url: string }[] = Object.entries(files)
-  .map(([p, url]) => ({ path: p.replace(/^\.\//, ''), url }))
+  .map(([p, url]) => ({ path: `textures/${p.replace(/^\.\//, '')}`, url }))
   .sort((a, b) => a.path.localeCompare(b.path));
 
+/**
+ * Where each file of the first starter set (`<kind>/<file>`, version 1) lies now: maps made with it
+ * still find their textures (DM 2026-12-01, DC-173).
+ */
+export const STARTER_MOVED: ReadonlyMap<string, string> = new Map(
+  STARTER_FILES.map((f) => {
+    const [, kind, , file] = f.path.split('/');
+    return [`${kind}/${file}`, f.path];
+  }),
+);
+
 /** Raised when the starter set changes: a newer app adds the files the pack never had. */
-export const STARTER_VERSION = '1';
+export const STARTER_VERSION = '2';

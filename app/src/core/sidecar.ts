@@ -6,10 +6,17 @@ import { z } from 'zod';
 import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
+import { lightAnimationSchema } from './lightAnimation';
 
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
 export const SCHEMA_VERSION = 1;
+/** Version 2 (E-106, DC-171): a creature is a folder (`creature.json` / `character.json`), its token picture named in it. */
+export const CREATURE_VERSION = 2;
+/** Version 2 (DC-171): players live in the library; the campaign names them by id, with their character and presence. */
+export const CAMPAIGN_VERSION = 2;
+/** A player of the library (DC-171, L-5): `players/<spieler>/player.json`. */
+export const PLAYER_VERSION = 1;
 
 export function sidecarPathFor(resourcePath: string): string {
   return resourcePath + SIDECAR_SUFFIX;
@@ -46,7 +53,8 @@ export const mapAreaSchema = z.object({
   color,
   biome: biome.optional(),
 });
-export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color });
+/** A light source of the map; `animation` how it moves (DC-172, version 25), none: steady. */
+export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, animation: lightAnimationSchema.optional() });
 
 /** A sound: a library audio file (relative to the root folder) or a built-in one (`builtin:<key>`). */
 const soundRef = z.string().min(1);
@@ -62,10 +70,10 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107). */
-export const MAP_VERSION = 24;
-/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107). */
-export const SCENE_VERSION = 18;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172). */
+export const MAP_VERSION = 25;
+/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172). */
+export const SCENE_VERSION = 19;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -84,7 +92,17 @@ export type InteriorTrigger = z.infer<typeof interiorTriggerSchema>;
  * An asset placed on a map or in a scene (DC-041, DC-110): its file, centre, turn and scale; a
  * house may trigger its interior differently from its asset (E-29).
  */
-export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
+/**
+ * What one placement does otherwise than its asset (DC-172, L-11): only the fields of its light and
+ * sound that differ here; `null`: none here.
+ */
+export const placementOverridesSchema = z.object({
+  light: z.object({ brightFt: z.number().min(0).optional(), dimFt: z.number().min(0).optional(), color: color.optional(), animation: lightAnimationSchema.nullable().optional() }).nullable().optional(),
+  sound: z.object({ volume: z.number().min(0).max(1).optional(), radiusFt: z.number().positive().optional(), fade: z.boolean().optional() }).nullable().optional(),
+});
+export type PlacementOverrides = z.infer<typeof placementOverridesSchema>;
+
+export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), /** Its light and sound here (DC-172); none: the asset's. */ overrides: placementOverridesSchema.optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
 
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
@@ -305,8 +323,8 @@ export interface MapAside {
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107). */
-export const ASSET_VERSION = 5;
+/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107); version 6: a light's animation instead of its flicker, and packages (`asset.json`, DC-172). */
+export const ASSET_VERSION = 6;
 
 /**
  * Sidecar of a library file other than a map (E-27, DC-040): props, map pieces, textures,
@@ -338,8 +356,8 @@ export const AssetSidecarSchema = z.object({
       z.object({ shape: z.literal('polygon'), points: z.array(z.tuple([z.number(), z.number()])).min(3) }),
     ])
     .optional(),
-  /** The light a light source (or an effect) brings: position in cells, radii in ft, flicker 0–1. */
-  light: z.object({ x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, flicker: z.number().min(0).max(1).default(0) }).optional(),
+  /** The light a light source (or an effect) brings: position in cells, radii in ft, how it moves (version 6, DC-172). */
+  light: z.object({ x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, animation: lightAnimationSchema.optional() }).optional(),
   /**
    * Anchor (E-29, DC-042): in cells from the footprint's top left corner; the placed asset turns and
    * scales about it and it snaps to the grid – or, with `wallSnap`, onto a near wall.
@@ -370,29 +388,50 @@ export const AssetSidecarSchema = z.object({
 });
 export type AssetSidecar = z.infer<typeof AssetSidecarSchema>;
 
-export const OBJECT_VERSION = 1;
+/** What a variant of an asset package may set for itself (DC-172); everything else is the package's. */
+export const VARIANT_FIELDS = ['tags', 'cover', 'light', 'anchor', 'door', 'interior', 'effect', 'sound', 'tint'] as const;
+export type VariantField = (typeof VARIANT_FIELDS)[number];
+
+/** A file of a package's folder, by its name alone. */
+const packageFile = z.string().min(1).regex(/^[^/\\]+$/).refine((n) => n !== '.' && n !== '..');
+/** A pack's picture (`pack:<Pack>/<path>`, L-12): an asset of the library adjusting one of a pack. */
+const packPicture = z.string().regex(/^pack:[^/\\]+(\/[^/\\]+)+$/).refine((r) => !r.split('/').some((p) => p === '.' || p === '..'));
+/** A variant's file: one of the package's folder, or a pack's picture. */
+const variantFile = z.union([packageFile, packPicture]);
+
+const S = AssetSidecarSchema.shape;
 
 /**
- * An asset object with variants (E-31, DC-112): its own file next to the variants' files
- * (`<name>.object.json` beside its main variant, E-106). It names its variants (by their path in the library) and
- * its main variant, and holds what all of them share; each variant keeps its own tags, mask,
- * light, anchor, door and interior in its sidecar.
+ * An asset package (E-106, DC-172): a folder `<asset>/` with `asset.json` and its files. The file holds
+ * what an asset's sidecar holds (its main variant's values) plus its variants – each a file of the
+ * folder with its name and id and only what it sets otherwise (`null`: it has none). Read here with
+ * its own files as library paths; in the file a sound of the folder is `file`, an inside its name.
  */
-export const AssetObjectSchema = z.object({
-  kind: z.literal('object'),
-  schemaVersion: z.literal(OBJECT_VERSION),
-  name: z.string().min(1),
-  assetKind: z.enum(ASSET_KINDS),
-  subkind: z.string().min(1).optional(),
-  environments: z.array(z.string()).default([]),
-  sizeCells: z.object({ w: z.number().positive(), h: z.number().positive() }).optional(),
-  collections: z.array(z.string()).default([]),
-  favorite: z.boolean().default(false),
-  /** The variant shown for the object and placed by default (a file name of `variants`). */
-  main: z.string().min(1),
-  variants: z.array(z.object({ file: z.string().min(1), name: z.string().min(1) })).min(1),
+export const AssetPackageSchema = AssetSidecarSchema.omit({ group: true }).extend({
+  /** The variant shown and placed by default. */
+  main: variantFile,
+  variants: z
+    .array(
+      z.object({
+        file: variantFile,
+        name: z.string().min(1),
+        /** The variant's fixed id (E-107): placements refer to it. */
+        id: id.optional(),
+        tags: z.array(z.string()).nullable().optional(),
+        cover: S.cover.unwrap().nullable().optional(),
+        light: S.light.unwrap().nullable().optional(),
+        anchor: S.anchor.unwrap().nullable().optional(),
+        door: S.door.unwrap().nullable().optional(),
+        interior: S.interior.unwrap().nullable().optional(),
+        effect: S.effect.unwrap().nullable().optional(),
+        sound: S.sound.unwrap().nullable().optional(),
+        tint: S.tint.unwrap().nullable().optional(),
+      }),
+    )
+    .min(1),
 });
-export type AssetObject = z.infer<typeof AssetObjectSchema>;
+export type AssetPackage = z.infer<typeof AssetPackageSchema>;
+export type PackageVariant = AssetPackage['variants'][number];
 
 const scores = z.object({ str: z.number().int().min(1).max(30), dex: z.number().int().min(1).max(30), con: z.number().int().min(1).max(30), int: z.number().int().min(1).max(30), wis: z.number().int().min(1).max(30), cha: z.number().int().min(1).max(30) });
 
@@ -400,7 +439,7 @@ const creatureObject = z.object({
   kind: z.literal('creature'),
   /** Fixed id that tokens and players refer to; a rename keeps it (DC-096). */
   id,
-  schemaVersion: z.literal(SCHEMA_VERSION),
+  schemaVersion: z.literal(CREATURE_VERSION),
   role: z.enum(['pc', 'npc', 'monster']),
   name: z.string().min(1),
   size: z.enum(['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan']),
@@ -431,7 +470,8 @@ const creatureObject = z.object({
   bonusActions: z.array(z.object({ name: z.string(), text: z.string() })).default([]),
   reactions: z.array(z.object({ name: z.string(), text: z.string() })).default([]),
   legendaryActions: z.array(z.object({ name: z.string(), text: z.string() })).default([]),
-  token: z.object({ image: z.string().optional(), ringColor: color, lightFt: z.number().int().min(0).default(0) }),
+  /** `image`: its token picture in its folder (`token.webp`, DC-171); none: the ring with initials. `portrait`: likewise. */
+  token: z.object({ image: z.string().optional(), portrait: z.string().optional(), ringColor: color, lightFt: z.number().int().min(0).default(0) }),
 });
 
 /**
@@ -571,12 +611,22 @@ export const PlayerSchema = z.object({
 });
 export type Player = z.infer<typeof PlayerSchema>;
 
+/** A player of the library (DC-171): who they are, wherever the campaigns they play in are. */
+export const PlayerFileSchema = z.object({
+  kind: z.literal('player'),
+  schemaVersion: z.literal(PLAYER_VERSION),
+  id,
+  name: z.string(),
+});
+export type PlayerFile = z.infer<typeof PlayerFileSchema>;
+
 export const CampaignManifestSchema = z.object({
   kind: z.literal('campaign'),
-  schemaVersion: z.literal(SCHEMA_VERSION),
+  schemaVersion: z.literal(CAMPAIGN_VERSION),
   name: z.string().min(1),
   activeScene: z.string().nullable(),
-  players: z.array(PlayerSchema).default([]),
+  /** Who plays in it (DC-171): the player by id (their name is in the library), their character, at the table today. */
+  players: z.array(PlayerSchema.omit({ name: true })).default([]),
   table: z.object({
     diagonalInches: z.number().positive(),
     widthPx: z.number().int().positive(),

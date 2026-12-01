@@ -13,7 +13,7 @@ const MAP = 'library/maps/halle/map.json';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 24, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 25, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {
@@ -57,7 +57,7 @@ describe('openings', () => {
     expect(state.tool).toBe('openings');
     expect(placeOpening({ x: 385, y: 303 }, 8)).toBe(true);
     const o = openings()[0]!;
-    expect(o).toMatchObject({ kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', wall: lines()[0]!.id, flipped: true, width: 70 });
+    expect(o).toMatchObject({ kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', wall: lines()[0]!.id, flipped: true, width: 70 });
     expect(o.at).toBeCloseTo(385, 0);
     const sight = sightWalls(state.scene);
     expect(sight.find((w) => w.id === o.id)).toMatchObject({ kind: 'door', open: false });
@@ -70,7 +70,7 @@ describe('openings', () => {
   it('a kind brings its own look; a hole leaves only the gap; free-standing by dragging', async () => {
     await wallAcross();
     setOpeningOption({ kind: 'window' });
-    expect(state.openingOptions.look).toBe('pack:Grundset/openings/window.webp');
+    expect(state.openingOptions.look).toBe('pack:Grundset/textures/openings/windows/window.webp');
     setOpeningOption({ kind: 'hole' });
     expect(state.openingOptions.look).toBeNull();
     placeOpening({ x: 100, y: 300 }, 8);

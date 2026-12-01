@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { addTags, removeTag } from '../core/catalog';
-import { collectionsOf, commonValue, ENVIRONMENTS, folderPath, foldersOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
+import { collectionsOf, commonValue, ENVIRONMENTS, folderPath, foldersOf, packOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
 import { ASSET_KINDS, type AssetKind, type AssetSidecar } from '../core/sidecar';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
@@ -18,7 +18,7 @@ import {
   openAssetEditor, cancelPackImport, closePackImport, runPackImport, setAllPackFolders, setPackName, togglePackFolder,
   addAssetsToCollection, createCollection, deleteCollectionEverywhere, importDroppedFiles, refreshVault, renameCollectionEverywhere, setThumbSize, setVaultFilter,
   shownEntries, toggleFavorite, updateSelectedAssets, type VaultItem,
-  addVariant, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
+  addVariant, adjustPackAsset, filedAs, isPackItem, objectOf, shownUnder, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
 } from '../app/vault';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
 
@@ -62,7 +62,8 @@ export function VaultPanel() {
   const searchLabels = useMemo(() => ({ kind: (k: string) => t(`assetKind.${k}` as MessageKey), subkind: labels.subkind, env: labels.env }), [t]);
   // Each object once (E-31), each other asset by itself.
   const shown = useMemo(() => shownEntries(searchLabels), [items, objects, filter, searchLabels]);
-  const total = useMemo(() => catalogEntries(items, objects).length, [items, objects]);
+  // Of what is looked at: the library's, or the pack's chosen (DC-173).
+  const total = useMemo(() => catalogEntries(items.filter((i) => shownUnder(i.relPath) === (filter.pack ?? null)), objects).length, [items, objects, filter.pack]);
   const sel = new Set(selected);
   // One editor per asset: its local state (pictures, a polygon being drawn) never carries over.
   if (editing) return <AssetEditorView key={editing} />;
@@ -287,8 +288,10 @@ export function VaultBrowser() {
   const objects = useStore((s) => s.vault.objects);
   const filter = useStore((s) => s.vault.filter);
   const fresh = useStore((s) => s.vault.newCollections);
-  // Counted as the catalog shows them: an object once (its variants share kind, subkind, favourite).
-  const shownAssets = useMemo(() => catalogEntries(items, objects).map((e) => e.variants[0].asset), [items, objects]);
+  // Counted as the catalog shows them: an object once (its variants share kind, subkind, favourite) –
+  // the library's, or the pack's chosen (DC-173).
+  const scoped = useMemo(() => items.filter((i) => shownUnder(i.relPath) === (filter.pack ?? null)), [items, filter.pack]);
+  const shownAssets = useMemo(() => catalogEntries(scoped, objects).map((e) => e.variants[0].asset), [scoped, objects]);
   const [naming, setNaming] = useState<{ from: string | null; value: string } | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const collections = useMemo(() => [...new Set([...collectionsOf(items), ...fresh])].sort((a, b) => a.localeCompare(b)), [items, fresh]);
@@ -311,7 +314,16 @@ export function VaultBrowser() {
     void addAssetsToCollection(paths, name);
   };
   // The library's folders of assets, sounds and handouts (E-106): a click shows one, a card dropped moves into it.
-  const folders = useMemo(() => foldersOf(items.map((i) => i.relPath)), [items]);
+  const folders = useMemo(() => foldersOf(items.filter((i) => !isPackItem(i.relPath)).map((i) => filedAs(i.relPath))), [items]);
+  // The packs with assets, sounds or handouts (DC-173): a click shows one pack's, live from it.
+  const packCounts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const i of items) {
+      const p = shownUnder(i.relPath);
+      if (p) n.set(p, (n.get(p) ?? 0) + 1);
+    }
+    return [...n].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [items]);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   return (
     <div className="panel-body vault-browser">
@@ -399,6 +411,23 @@ export function VaultBrowser() {
           );
         })}
       </ul>
+      {packCounts.length > 0 && (
+        <>
+          <div className="sec">{t('vault.packs')}</div>
+          <ul className="tree">
+            {packCounts.map(([p, n]) => {
+              const on = filter.pack === p;
+              return (
+                <li key={p}>
+                  <button className={`tn ${on ? 'sel' : ''}`} aria-pressed={on} title={t('vault.packHint')} onClick={() => setVaultFilter({ pack: on ? undefined : p, folder: undefined })}>
+                    <Icon name="archive" /><span className="nm">{p}</span><span className="meta">{n}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       <div className="sec">{t('vault.collections')}</div>
       <ul className="tree">
         {collections.map((c) => (
@@ -480,7 +509,7 @@ export function AssetPropertiesPanel() {
   const objectPath = useStore((s) => s.vault.object);
   const objects = useStore((s) => s.vault.objects);
   // The object picked (E-31), while the selection is it or one of its variants.
-  const object = objects.find((o) => o.relPath === objectPath && chosen.every((c) => o.doc.variants.some((v) => `library/${v.file}` === c.relPath))) ?? null;
+  const object = objects.find((o) => o.relPath === objectPath && chosen.every((c) => o.doc.variants.some((v) => v.file === c.relPath))) ?? null;
   if (chosen.length === 0) return <div className="panel-body hint">{t('vault.noSelection')}</div>;
   const assets = chosen.map((i) => i.asset);
   const one = chosen.length === 1 ? chosen[0] : null;
@@ -491,20 +520,38 @@ export function AssetPropertiesPanel() {
   const union = (pick: (a: AssetSidecar) => string[]) => [...new Set(assets.flatMap(pick))];
   const edit = (change: (a: AssetSidecar) => AssetSidecar) => void updateSelectedAssets(change);
   const subkindKeys = kind === 'mixed' ? [] : SUBKINDS[kind];
-  const folderSet = new Set(chosen.map((i) => i.relPath.replace(/^library\//, '').split('/').slice(0, -1).join('/')));
+  const folderSet = new Set(chosen.map((i) => filedAs(i.relPath).replace(/^library\//, '').split('/').slice(0, -1).join('/')));
   const folder = folderSet.size === 1 ? [...folderSet][0]! : 'mixed';
   // Moved within their type only: all of the selection of one.
   const tops = new Set(chosen.map((i) => i.relPath.split('/')[1]!));
   const top = tops.size === 1 ? [...tops][0]! : null;
+  // A pack's assets are read only (DC-173): what they are, and "Anpassen …" for one (L-12).
+  if (chosen.some((i) => isPackItem(i.relPath))) {
+    return (
+      <div className="panel-body vault-props">
+        <div className="sec">{one ? t('panel.asset') : t('vault.selected', { n: chosen.length })}</div>
+        {one && (
+          <>
+            <div className="row"><label>{t('props.name')}</label><span>{one.asset.name}</span></div>
+            <div className="row"><label>{t('vault.file')}</label><span className="mono hint" title={one.relPath}>{one.relPath}</span></div>
+          </>
+        )}
+        <p className="hint">{t('vault.packAsset', { pack: [...new Set(chosen.map((i) => packOf(i.relPath) ?? ''))].join(', ') })}</p>
+        {one && (one.asset.assetKind === 'prop' || one.asset.assetKind === 'effect') && (
+          <div className="row"><span /><button type="button" className="btn sm" title={t('vault.adjustHint')} onClick={() => void adjustPackAsset(one.relPath)}>{t('vault.adjust')}</button></div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="panel-body vault-props">
       {object && <ObjectSection object={object} selected={selected} />}
-      <div className="sec">{one ? t(object ? 'vault.variant' : 'panel.asset') : object ? t('vault.object') : t('vault.selected', { n: chosen.length })}</div>
+      <div className="sec">{one ? t(object ? 'vault.variant' : 'panel.asset') : object ? t('vault.wholeObject') : t('vault.selected', { n: chosen.length })}</div>
       {one && (
         <>
           <TextRow label={t('props.name')} value={one.asset.name} onCommit={(v) => v.trim() && edit((a) => ({ ...a, name: v.trim() }))} />
           <div className="row"><label>{t('vault.file')}</label><span className="mono hint" title={one.relPath}>{one.relPath.replace(/^library\//, '')}</span></div>
-          {one.raw === null && <p className="hint">{t('vault.notSaved')}</p>}
+          {one.raw === null && !objectOf(one.relPath) && <p className="hint">{t('vault.notSaved')}</p>}
         </>
       )}
       <div className="row">
@@ -561,7 +608,7 @@ export function AssetPropertiesPanel() {
           label={t('vault.folder')}
           value={folder === 'mixed' ? '' : folder}
           placeholder={folder === 'mixed' ? t('vault.mixed') : ''}
-          suggestions={foldersOf(items.map((i) => i.relPath)).filter((f) => f.split('/')[0] === top)}
+          suggestions={foldersOf(items.map((i) => filedAs(i.relPath))).filter((f) => f.split('/')[0] === top)}
           onCommit={(v) => {
             const to = folderPath(v);
             if (to && to !== folder) void moveVaultItems(chosen.map((i) => i.relPath), `library/${to.startsWith(`${top}/`) || to === top ? to : `${top}/${to}`}`);
@@ -682,13 +729,14 @@ function GridPreview({ item }: { item: VaultItem }) {
 }
 
 /**
- * The object picked (E-31, DC-112): its name, file and variants – each with its picture; a click
- * picks one (its own tags, its editor), the star makes it the main variant, ✕ takes it out.
+ * The asset package picked (E-31, DC-112, DC-172): its name, file and variants – each with its
+ * picture; a click picks one (its own tags, its editor), the star makes it the main variant (the
+ * others inherit from it), ✕ takes it out of the package.
  */
 function ObjectSection({ object, selected }: { object: NonNullable<ReturnType<typeof objectOf>>; selected: readonly string[] }) {
   const { t } = useI18n();
   const items = useStore((s) => s.vault.items);
-  const variants = object.doc.variants.map((v) => items.find((i) => i.relPath === `library/${v.file}`)).filter((i): i is VaultItem => !!i);
+  const variants = object.doc.variants.map((v) => items.find((i) => i.relPath === v.file)).filter((i): i is VaultItem => !!i);
   const one = selected.length === 1 ? selected[0] : null;
   const [first, ...others] = variants;
   return (
@@ -699,9 +747,10 @@ function ObjectSection({ object, selected }: { object: NonNullable<ReturnType<ty
       <div className="row"><label>{t('vault.variants')}</label>
         <button className="btn sm" disabled={!one} onClick={() => first && selectEntry({ key: object.relPath, name: object.doc.name, object, variants: [first, ...others] }, 'single')}>{t('vault.wholeObject')}</button>
       </div>
+      <p className="hint">{t('vault.inheritHint')}</p>
       <ul className="vault-variant-list" aria-label={t('vault.variants')}>
         {variants.map((v) => (
-          <VariantTile key={v.relPath} item={v} main={`library/${object.doc.main}` === v.relPath} on={one === v.relPath} />
+          <VariantTile key={v.relPath} item={v} main={object.doc.main === v.relPath} on={one === v.relPath} />
         ))}
       </ul>
       <AddVariant target={object.relPath} />
@@ -724,17 +773,18 @@ function VariantTile({ item, main, on }: { item: VaultItem; main: boolean; on: b
   );
 }
 
-/** "Add a variant": a single asset of the library joins the object (or, for a single asset, makes one with it). */
+/** "Add a variant": a single asset of the library joins the package (or, for a single asset, makes one with it). */
 function AddVariant({ target }: { target: string }) {
   const { t } = useI18n();
   const items = useStore((s) => s.vault.items);
   const objects = useStore((s) => s.vault.objects);
-  const inObject = new Set(objects.flatMap((o) => o.doc.variants.map((v) => `library/${v.file}`)));
+  const inObject = new Set(objects.flatMap((o) => o.doc.variants.map((v) => v.file)));
   // Variants are of one kind: a sound never joins a prop.
   const o = objects.find((x) => x.relPath === target);
   const kind = (o ? o.doc.assetKind : items.find((i) => i.relPath === target)?.asset.assetKind) ?? null;
-  const free = items.filter((i) => !inObject.has(i.relPath) && i.relPath !== target && i.asset.assetKind === kind);
-  if (!free.length) return null;
+  const free = items.filter((i) => !inObject.has(i.relPath) && i.relPath !== target && i.asset.assetKind === kind && i.relPath.startsWith('library/assets/'));
+  // Packages are assets' (DC-172): sounds and handouts stay single files.
+  if (!free.length || !target.startsWith('library/assets/')) return null;
   return (
     <div className="row">
       <label htmlFor="as-addvar">{t('vault.addVariant')}</label>

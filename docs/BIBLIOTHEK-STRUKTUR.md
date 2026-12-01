@@ -215,7 +215,8 @@ Bilder und Texte für die Spieler, als Einzeldateien; heute eine Asset-Art, aber
 ## 5. Verweise: Id statt Pfad
 
 Heute verweisen Karten und Szenen auf **Pfade** (`library/fass.webp`). Mit Unterordnern, die der DM umsortiert,
-bricht das bei jedem Verschieben. Vorschlag:
+bricht das bei jedem Verschieben. Entschieden (E-106, Einzelheiten E-107 in `docs/TASKS.md`: Umfang, doppelte Ids,
+Fehlendes mit Zuordnen-Dialog, Verschieben in Katalog und Vault):
 
 - Jedes Ding nach Regel 1 trägt eine feste **Id** in seiner Hauptdatei (wie Kreaturen seit DC-096).
 - Einzeldateien (Regel 2) bekommen ihre Id im Sidecar, sobald zum ersten Mal auf sie verwiesen wird.

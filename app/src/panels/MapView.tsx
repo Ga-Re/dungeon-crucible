@@ -43,7 +43,7 @@ import { loadShownTerrain } from '../app/terrainFiles';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
-import { crustShapes, drawWaterPart, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
+import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, previewPatternStroke, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
@@ -682,7 +682,8 @@ function DmMap() {
     if (!isWaterTool() || drawsRiver() || state.layer !== 'map') return null;
     if (d?.kind === 'pattern-drag' && d.target === 'water') {
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
-      return part ? { shape: [part], cut: d.cut } : null;
+      // Frayed as the water made will be.
+      return part ? { shape: [frayShape(part)], cut: d.cut } : null;
     }
     if (d?.kind === 'water-brush') {
       // Worked out again as the stroke grows (a brush stroke's area is cheap).
@@ -695,7 +696,7 @@ function DmMap() {
     const free = freeDraft.current;
     if (free.length) {
       const ring = [...freeformOutline(free), mouse.current].map((q) => [q.x, q.y] as [number, number]);
-      return ring.length >= 3 ? { shape: [{ outer: ring, holes: [] }], cut: altHeld.current } : null;
+      return ring.length >= 3 ? { shape: [frayShape({ outer: ring, holes: [] })], cut: altHeld.current } : null;
     }
     return null;
   };

@@ -4,7 +4,7 @@
  * stops at the shore (no water lies twice) and its current runs on into the lake for two cells; the
  * shore lines of both leave out where they meet. Pure; the table window may import it.
  */
-import { difference, intersection, union } from 'polyclip-ts';
+import { difference, intersection } from 'polyclip-ts';
 import type { Point } from './geometry';
 import { pathMiddle, pathWidth } from './pathLines';
 import { isInside } from './poly/fog';
@@ -103,15 +103,4 @@ function enteringAt(points: readonly Point[], lakes: readonly Polygon[], cellPx:
     }
   }
   return null;
-}
-
-/**
- * A shore line as an area: a band `width` wide along every edge of `shape`, less `others` – where
- * a river meets a lake neither draws its shore across the other.
- */
-export function shoreBands(shape: readonly Polygon[], width: number, others: readonly Polygon[]): Polygon[] {
-  const bands = shape.flatMap((p) => [p.outer, ...p.holes]).flatMap((ring) => strokeArea([...ring, ring[0]!], width / 2) ?? []);
-  if (bands.length === 0) return [];
-  // The bands of all rings as one area (they overlap at corners), less the other water.
-  return fromClip(others.length ? difference(asGeom(bands), asGeom(others)) : union(asGeom(bands)));
 }

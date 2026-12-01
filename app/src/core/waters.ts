@@ -9,7 +9,7 @@
 import { difference, intersection, union } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { isInside } from './poly/fog';
-import { strokeArea } from './poly/shapes';
+import { simplify } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { LightSource } from './scene';
 import type { MapAside, Water } from './sidecar';
@@ -31,12 +31,24 @@ function meets(shape: readonly Polygon[], part: Polygon): boolean {
  * A shape or brush stroke drawn: it melts with every water it meets into the topmost, which then
  * looks as drawn; else it is new water `id` on top. Also says which water it is now part of.
  */
+/**
+ * `shape` with its rings thinned to points `tolerance` px apart from the line through them: frayed
+ * strokes melted together would otherwise pile up points, and every drawing of the water pays for them.
+ */
+export function simplifyShape(shape: readonly Polygon[], tolerance = 1): Polygon[] {
+  const ring = (r: readonly (readonly [number, number])[]) => simplify([...r, r[0]!].map(([x, y]) => [x, y] as [number, number]), tolerance).slice(0, -1) as [number, number][];
+  return shape.flatMap((p) => {
+    const outer = ring(p.outer);
+    return outer.length >= 3 ? [{ outer, holes: p.holes.map(ring).filter((h) => h.length >= 3) }] : [];
+  });
+}
+
 export function addWater(waters: readonly Water[], part: Polygon, look: WaterLook, id: string): { waters: Water[]; id: string } {
   // Only the same kind melts (E-105): lava drawn against a lake stays lava, the lake water.
   const touched = waters.filter((w) => (w.kind ?? 'water') === (look.kind ?? 'water') && meets(w.shape, part));
-  if (touched.length === 0) return { waters: [...waters, { id, shape: [part], ...look }], id };
+  if (touched.length === 0) return { waters: [...waters, { id, shape: simplifyShape([part]), ...look }], id };
   const top = touched.at(-1)!;
-  const shape = fromClip(union(asGeom([part]), ...touched.map((w) => asGeom(w.shape))));
+  const shape = simplifyShape(fromClip(union(asGeom([part]), ...touched.map((w) => asGeom(w.shape)))));
   const gone = new Set(touched.map((w) => w.id));
   return { waters: waters.flatMap((w) => (w === top ? [{ id: w.id, shape, ...look }] : gone.has(w.id) ? [] : [w])), id: top.id };
 }
@@ -46,7 +58,7 @@ export function cutWaters(waters: readonly Water[], part: Polygon): readonly Wat
   if (!waters.some((w) => overlaps(w.shape, part))) return waters;
   return waters.flatMap((w) => {
     if (!overlaps(w.shape, part)) return [w];
-    const shape = fromClip(difference(asGeom(w.shape), asGeom([part])));
+    const shape = simplifyShape(fromClip(difference(asGeom(w.shape), asGeom([part]))));
     return shape.length ? [{ ...w, shape }] : [];
   });
 }
@@ -130,15 +142,6 @@ export function visibleWater(waters: readonly Water[], covers: readonly Polygon[
   });
 }
 
-/**
- * `shape` shrunk by `by` px from every edge (holes grow): where the deep colour begins to show, half
- * way to `depth`. Nothing left: an empty list.
- */
-export function erodedShape(shape: readonly Polygon[], by: number): Polygon[] {
-  if (!(by > 0)) return [...shape];
-  const bands = shape.flatMap((p) => [p.outer, ...p.holes]).flatMap((ring) => strokeArea([...ring, ring[0]!], by) ?? []);
-  return bands.length ? fromClip(difference(asGeom(shape), asGeom(bands))) : [...shape];
-}
 
 /** How far lava's dim light reaches beyond it when not set (E-105), in feet. */
 export const LAVA_LIGHT_FT = 10;
@@ -214,24 +217,16 @@ function denser(ring: readonly (readonly [number, number])[], step: number): [nu
 }
 
 /**
- * A brush stroke with a frayed edge (DM 2026-12-01, as Dungeondraft's water brush): its outline, a
- * point every `step` px, each moved in or out along the edge by up to `amount` px – by noise of where
- * it lies, so the same place frays the same way (the mask shown while painting is the water made).
- * The largest piece if it falls apart.
+ * A shape with a frayed edge (DM 2026-12-01, as Dungeondraft's water): its outline, a point every
+ * `step` px, each moved by up to `amount` px – by a field of noise over the map, so the same place
+ * frays the same way: the mask shown while drawing is the water made, and two shapes sharing an edge
+ * still meet along it. The largest piece if it falls apart.
  */
 export function frayed(part: Polygon, amount: number, step: number): Polygon {
-  const fray = (ring: readonly (readonly [number, number])[]): [number, number][] => {
-    const pts = denser(ring, step);
-    return pts.map(([x, y], i) => {
-      const [px, py] = pts[(i - 1 + pts.length) % pts.length]!;
-      const [nx, ny] = pts[(i + 1) % pts.length]!;
-      const len = Math.hypot(nx - px, ny - py) || 1;
-      // Coarse and fine noise: bays and small tatters.
-      const k = (noise2(x / (amount * 3), y / (amount * 3)) - 0.5) * 1.4 + (noise2(x / amount, y / amount) - 0.5) * 0.6;
-      const d = Math.max(-1, Math.min(1, k)) * amount;
-      return [x + (-(ny - py) / len) * d, y + ((nx - px) / len) * d];
-    });
-  };
+  const offset = (x: number, y: number, seed: number) =>
+    ((noise2(x / (amount * 3) + seed, y / (amount * 3)) - 0.5) * 1.4 + (noise2(x / amount, y / amount + seed) - 0.5) * 0.6) * amount;
+  const fray = (ring: readonly (readonly [number, number])[]): [number, number][] =>
+    denser(ring, step).map(([x, y]) => [x + offset(x, y, 0), y + offset(x, y, 17.3)]);
   const pieces = fromClip(union(asGeom([{ outer: fray(part.outer), holes: part.holes.map(fray) }])));
   const size = (p: Polygon) => Math.abs(p.outer.reduce((n, [x, y], i) => {
     const [x2, y2] = p.outer[(i + 1) % p.outer.length]!;

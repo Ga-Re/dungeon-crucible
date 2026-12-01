@@ -1,7 +1,8 @@
 /**
  * Water (E-104, DC-157), as Dungeondraft draws it: each water see-through in its shallow colour, the
- * deep colour coming in from `depth` px off the shore (a blurred mask of the shape shrunk by half the
- * depth) and less see-through, and a shore line along its edge. What lies under the water – ground,
+ * deep colour coming in from `depth` px off the shore (a blurred mask of the shape with its edge
+ * erased half the depth wide – drawn, not clipped, so a ragged shape costs nothing) and less
+ * see-through, and a shore line along its edge. What lies under the water – ground,
  * patterns, or on the TV the storey picture – is refracted by moving waves (`createRefraction`), as
  * strong as the water's `motion`. The storey picture takes the still water. A water is built again
  * only when it changes.
@@ -24,10 +25,11 @@ export interface WaterShape {
     /** Lava: its crust is a path texture, drawn with the paths. */
     readonly crust?: string | undefined;
   };
-  /** The shape less half the depth, where the deep colour starts (worked out in the core). */
-  readonly deepCore: readonly Polygon[];
-  /** Its shore line as an area, less where other water meets it (a river's mouth, E-105). */
-  readonly shoreBand: readonly Polygon[];
+  /**
+   * Where its shore line is left out (a river's mouth, E-105): over `shapes`, and `edge` px wide
+   * along their edges. None: all round.
+   */
+  readonly shoreCut?: { readonly shapes: readonly Polygon[]; readonly edge: number } | undefined;
   /** A river's colour running on into a lake (E-105): its shallow colour, fading from `from` to `to`. */
   readonly blend?: { readonly from: { x: number; y: number }; readonly to: { x: number; y: number } };
 }
@@ -93,17 +95,23 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       const deep = new Graphics();
       drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: lava ? 1 : DEEP_ALPHA }));
       node.addChild(deep);
-    } else if (input.deepCore.length) {
-      // The deep colour over a blurred copy of the core: half deep at half the depth, fully at the depth.
+    } else {
+      // The deep colour over a blurred core – the shape with its edge erased half the depth in: half
+      // deep at half the depth, fully at the depth.
       const deep = new Graphics();
       drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: lava ? 1 : DEEP_ALPHA }));
       const core = new Graphics();
-      drawShape(core, input.deepCore, () => core.fill({ color: 0xffffff }));
+      drawShape(core, w.shape, () => core.fill({ color: 0xffffff }));
+      const edge = new Graphics();
+      for (const polygon of w.shape) for (const ring of [polygon.outer, ...polygon.holes]) edge.poly(flat(ring)).stroke({ color: 0xffffff, width: w.depth, join: "round" });
+      edge.blendMode = "erase";
+      const eroded = new Container();
+      eroded.addChild(core, edge);
       const pad = Math.ceil(w.depth);
       const cb = core.getLocalBounds();
-      core.filters = [new BlurFilter({ strength: (w.depth / 2) * MASK_RESOLUTION, quality: 4, resolution: MASK_RESOLUTION })];
+      eroded.filters = [new BlurFilter({ strength: (w.depth / 2) * MASK_RESOLUTION, quality: 4, resolution: MASK_RESOLUTION })];
       const holder = new Container();
-      holder.addChild(core);
+      holder.addChild(eroded);
       const frame = new Rectangle(cb.x - pad, cb.y - pad, cb.width + 2 * pad, cb.height + 2 * pad);
       mask = renderer.generateTexture({ target: holder, frame, resolution: MASK_RESOLUTION, clearColor: [0, 0, 0, 0] });
       holder.destroy({ children: true });
@@ -117,11 +125,19 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       node.addChild(deepHolder);
     }
     // Lava's crust drawn with a path texture comes with the paths instead (DM 2026-12-01).
-    if (w.shore && input.shoreBand.length && !w.crust) {
+    if (w.shore && !w.crust) {
       const line = new Graphics();
-      const shore = w.shore;
-      drawShape(line, input.shoreBand, () => line.fill({ color: shore.color, alpha: 0.85 }));
+      for (const polygon of w.shape) for (const ring of [polygon.outer, ...polygon.holes]) line.poly(flat(ring)).stroke({ color: w.shore.color, width: w.shore.width, alpha: 0.85, join: "round" });
       node.addChild(line);
+      const cut = input.shoreCut;
+      if (cut && cut.shapes.length) {
+        // Left out where a river and a lake meet.
+        const hide = new Graphics();
+        drawShape(hide, cut.shapes, () => hide.fill({ color: 0xffffff }));
+        if (cut.edge > 0) for (const polygon of cut.shapes) for (const ring of [polygon.outer, ...polygon.holes]) hide.poly(flat(ring)).stroke({ color: 0xffffff, width: cut.edge });
+        node.addChild(hide);
+        line.setMask({ mask: hide, inverse: true });
+      }
     }
     return { input, node, mask };
   };
@@ -144,7 +160,7 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       }
       waters.forEach((input, index) => {
         let b = built.get(input.water.id);
-        if (b && (b.input.water !== input.water || b.input.deepCore !== input.deepCore || b.input.shoreBand !== input.shoreBand)) {
+        if (b && (b.input.water !== input.water || b.input.shoreCut !== input.shoreCut)) {
           drop(b);
           b = undefined;
         }

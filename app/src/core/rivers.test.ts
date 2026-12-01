@@ -3,7 +3,7 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { PathLine, Water } from './sidecar';
-import { riverParts, shoreBands, type RiverLook } from './rivers';
+import { riverParts, type RiverLook } from './rivers';
 
 /** Rivers (E-105): water drawn as a path flows the way it was drawn and runs out into a lake. */
 const look: RiverLook = { shallowColor: '#5e9fa6', deepColor: '#2b5e73', depth: 105, shore: { width: 6, color: '#dbe7e0' }, motion: 0.8 };
@@ -48,15 +48,5 @@ describe('river parts', () => {
     expect(waters).toHaveLength(1);
     // Lava does not cut it.
     expect(Math.max(...waters[0]!.shape.flatMap((p) => p.outer.map(([x]) => x)))).toBeGreaterThan(900);
-  });
-});
-
-describe('shore lines where river and lake meet', () => {
-  it('a band along every edge, less where other water lies', () => {
-    const square = [rectPolygon(0, 0, 700, 700)];
-    const all = shoreBands(square, 10, []);
-    expect(area(all)).toBeGreaterThan(4 * 700 * 9);
-    const cut = shoreBands(square, 10, [rectPolygon(650, 300, 800, 400)]);
-    expect(area(cut)).toBeLessThan(area(all) - 100 * 9);
   });
 });

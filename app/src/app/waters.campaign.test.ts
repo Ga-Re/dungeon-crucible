@@ -142,8 +142,10 @@ describe('editing water with "Auswählen"', () => {
     expect(pickWater({ x: 300, y: 300 })).toBe(true);
     const w = selectedWater()!;
     beginShapeEdit(true);
+    const right = () => Math.max(...shownWaters()[0]!.shape[0]!.outer.map(([x]) => x));
+    const before = right();
     moveSelectedShape(w, 70, 0, true);
-    expect(shownWaters()[0]!.shape[0]!.outer.map(([x]) => x)).toContain(490);
+    expect(right()).toBeCloseTo(before + 70, 6);
     const cell = state.scene.map.grid.cellWidth;
     updateSelectedWater(lookWithPatch(selectedWater()!, { depth: 1 }, cell));
     updateSelectedWater(lookWithPatch(selectedWater()!, { depth: 1.5 }, cell));

@@ -3,7 +3,7 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { Water } from './sidecar';
-import { addWater, cutWaters, erodedShape, frayed, lavaLights, LAVA_LIGHT_FT, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
+import { addWater, cutWaters, frayed, simplifyShape, lavaLights, LAVA_LIGHT_FT, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
 
 /** Water (DC-157, E-104): outlines like patterns, a look per area, waves where it can be seen. */
 const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, motion: 0.4, ...over });
@@ -87,14 +87,11 @@ describe('the water the TV puts waves on', () => {
   });
 });
 
-describe('the depth', () => {
-  it('the shape shrunk from every edge, a hole grown; too thin: nothing', () => {
-    expect(area(erodedShape([rectPolygon(0, 0, 280, 140)], 35))).toBeCloseTo(210 * 70, -1);
-    const ring = [{ ...rectPolygon(0, 0, 280, 280), holes: [rectPolygon(100, 100, 180, 180).outer] }];
-    // The hole, 80 px square, grows 10 px with rounded corners.
-    expect(area(erodedShape(ring, 10))).toBeCloseTo(260 * 260 - (80 * 80 + 4 * 80 * 10 + Math.PI * 100), -1);
-    expect(erodedShape([rectPolygon(0, 0, 50, 50)], 30)).toEqual([]);
-    expect(erodedShape([rectPolygon(0, 0, 50, 50)], 0)).toEqual([rectPolygon(0, 0, 50, 50)]);
+describe('outlines thinned (frayed strokes would pile up points)', () => {
+  it('points on a straight edge go, corners stay; a ring too small goes', () => {
+    const square = { outer: [[0, 0], [50, 0], [100, 0.2], [100, 100], [0, 100]] as [number, number][], holes: [] };
+    expect(simplifyShape([square])[0]!.outer).toEqual([[0, 0], [100, 0.2], [100, 100], [0, 100]]);
+    expect(simplifyShape([{ outer: [[0, 0], [0.5, 0], [0.5, 0.4]], holes: [] }])).toEqual([]);
   });
 });
 
@@ -127,12 +124,21 @@ describe('a frayed brush edge (DM 2026-12-01, as Dungeondraft)', () => {
     const f = frayed(disc, 20, 6);
     expect(f.outer.length).toBeGreaterThan(60);
     const r = f.outer.map(([x, y]) => Math.hypot(x - 300, y - 300));
-    expect(Math.max(...r)).toBeLessThanOrEqual(121);
-    expect(Math.min(...r)).toBeGreaterThanOrEqual(79);
+    // Moved by up to the amount in x and y.
+    expect(Math.max(...r)).toBeLessThanOrEqual(129);
+    expect(Math.min(...r)).toBeGreaterThanOrEqual(71);
     expect(Math.max(...r) - Math.min(...r)).toBeGreaterThan(8);
     expect(area([f])).toBeGreaterThan(area([disc]) * 0.8);
   });
   it('the same place frays the same way: the mask shown is the water made', () => {
     expect(frayed(disc, 20, 6)).toEqual(frayed(disc, 20, 6));
+  });
+  it('two shapes sharing an edge still meet along it', () => {
+    const left = frayed(rectPolygon(0, 0, 140, 140), 17, 7);
+    const right = frayed(rectPolygon(140, 0, 280, 140), 17, 7);
+    const melted = addWater(addWater([], left, look(), 'a').waters, right, look(), 'b').waters;
+    expect(melted).toHaveLength(1);
+    expect(melted[0]!.shape).toHaveLength(1);
+    expect(melted[0]!.shape[0]!.holes).toEqual([]);
   });
 });

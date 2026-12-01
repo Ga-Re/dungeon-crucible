@@ -9,9 +9,9 @@ import type { Point } from '../core/geometry';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
 import type { PathLine, Water } from '../core/sidecar';
-import { isRiver, riverOutline, riverParts, shoreBands, type RiverFlow, type RiverMouth } from '../core/rivers';
+import { isRiver, riverOutline, riverParts, type RiverFlow, type RiverMouth } from '../core/rivers';
 import { withWaters } from '../core/storeys';
-import { addWater, cutWaters, erodedShape, frayed, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
+import { addWater, cutWaters, frayed, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
 import type { WaterShape } from '../render/pixi/water-layer';
 import type { PathShape } from '../render/pixi/path-layer';
 import { pathStrip } from '../core/pathLines';
@@ -110,10 +110,15 @@ export function lookWithPatch(look: WaterLook, patch: Partial<WaterLookInCells>,
   };
 }
 
-/** The water of the storey shown replaced; lava lights its surroundings, so sight is worked out again (`final` false: while dragging). */
+/**
+ * The water of the storey shown replaced. Lava lights its surroundings: with lava before or after,
+ * sight is worked out again (`final` false: while dragging); plain water changes no sight.
+ */
 export function setWaters(waters: readonly Water[], final = true): void {
+  const lava = (ws: readonly Water[]) => ws.some((w) => w.kind === 'lava');
+  const relight = lava(shownWaters()) || lava(waters);
   state.scene = { ...state.scene, mapAside: withWaters(state.scene.mapAside, waters) };
-  recomputeVision(final);
+  if (relight) recomputeVision(final);
 }
 
 /**
@@ -136,8 +141,19 @@ function changeWaters(change: (before: readonly Water[]) => readonly Water[] | n
   emit();
 }
 
-/** A shape drawn (rectangle, circle, freeform): water – melted into what it meets – or, with `cut` (Alt), cut out of every water it touches. */
-export function drawWaterPart(part: Polygon, cut: boolean): void {
+/** A drawn shape's edge frayed as a brush stroke's (DM 2026-12-01): its mask and the water made are the same. */
+export function frayShape(part: Polygon): Polygon {
+  const cell = state.scene.map.grid.cellWidth;
+  try {
+    return frayed(part, cell * 0.25, Math.max(3, cell / 10));
+  } catch {
+    return part;
+  }
+}
+
+/** A shape drawn (rectangle, circle, freeform), its edge frayed: water – melted into what it meets – or, with `cut` (Alt), cut out of every water it touches. */
+export function drawWaterPart(drawnPart: Polygon, cut: boolean): void {
+  const part = frayShape(drawnPart);
   if (cut) {
     changeWaters((before) => cutWaters(before, part));
     return;
@@ -175,40 +191,13 @@ export function waterBrushMask(path: readonly Point[]): Polygon | null {
   }
 }
 
-const cores = new WeakMap<Water, Polygon[]>();
-
-/** Where the deep colour starts in `water`: its shape less half its depth, worked out once per water. */
-function deepCoreOf(water: Water): Polygon[] {
-  let core = cores.get(water);
-  if (!core) {
-    try {
-      core = erodedShape(water.shape, water.depth / 2);
-    } catch {
-      // Clipping noise: the deep colour then starts at the shore.
-      core = [...water.shape];
-    }
-    cores.set(water, core);
-  }
-  return core;
-}
-
-/** A shore line as an area, less `others` (clipping noise: the whole band). */
-function bandOf(water: Water, others: readonly Polygon[]): Polygon[] {
-  if (!water.shore) return [];
-  try {
-    return shoreBands(water.shape, water.shore.width, others);
-  } catch {
-    return shoreBands(water.shape, water.shore.width, []);
-  }
-}
-
 let drawn: { waters: readonly Water[]; paths: readonly PathLine[]; cell: number; out: { shapes: WaterShape[]; currents: RiverFlow[] } } | null = null;
 
 /**
- * Water and rivers (E-105) as the map view and the storey picture draw them: each with the core
- * where the deep colour starts and its shore line as an area – a lake's left out where a river
- * flows in, a river's where it meets the lake – and the rivers' currents. Worked out again only
- * when water, paths or the cell change.
+ * Water and rivers (E-105) as the map view and the storey picture draw them, and the rivers'
+ * currents: a lake's shore line left out where a river flows in, a river's where it meets the lake;
+ * each river's colour running on into the lake. Worked out again only when water, paths or the
+ * cell change.
  */
 export function waterShapes(waters: readonly Water[], paths: readonly PathLine[], cell = state.scene.map.grid.cellWidth): { shapes: WaterShape[]; currents: RiverFlow[] } {
   if (drawn && drawn.waters === waters && drawn.paths === paths && drawn.cell === cell) return drawn.out;
@@ -219,16 +208,17 @@ export function waterShapes(waters: readonly Water[], paths: readonly PathLine[]
     rivers = { waters: [], flows: [], mouths: [] };
   }
   const outlines = paths.flatMap((p) => (isRiver(p) ? (riverOutline(p, cell) ?? []) : []));
-  // What a river's shore line leaves out: the water it ends in, and a band round it as wide as a shore line.
   const lakes = waters.filter((w) => w.kind !== 'lava');
-  const lakeEdges = lakes.flatMap((w) => [...w.shape, ...shoreBands(w.shape, Math.max(w.shore?.width ?? 0, cell * 0.2), [])]);
-  const shapes = [
-    ...waters.map((water) => ({ water, deepCore: deepCoreOf(water), shoreBand: bandOf(water, water.kind === 'lava' ? [] : outlines) })),
-    ...rivers.waters.map((water) => ({ water, deepCore: deepCoreOf(water), shoreBand: bandOf(water, lakeEdges) })),
+  // A river's shore line stops short of the lake, by a shore line's width round its edge.
+  const lakeCut = { shapes: lakes.flatMap((w) => w.shape), edge: 2 * Math.max(cell * 0.2, ...lakes.map((w) => w.shore?.width ?? 0)) };
+  const riverCut = { shapes: outlines, edge: 0 };
+  const shapes: WaterShape[] = [
+    ...waters.map((water) => ({ water, ...(water.kind !== 'lava' && outlines.length ? { shoreCut: riverCut } : {}) })),
+    ...rivers.waters.map((water) => ({ water, ...(lakes.length ? { shoreCut: lakeCut } : {}) })),
     // Over the lakes: each river's colour running on into the lake it flows into.
     ...rivers.mouths.map((m) => ({
       water: { id: m.id, shape: m.shape, shallowColor: m.color, deepColor: m.color, depth: 0, shore: null, motion: 0 },
-      deepCore: [], shoreBand: [], blend: { from: m.from, to: m.to },
+      blend: { from: m.from, to: m.to },
     })),
   ];
   const out = { shapes, currents: rivers.flows };

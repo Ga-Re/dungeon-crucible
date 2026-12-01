@@ -208,11 +208,13 @@ void main(void) {
   vec2 dv = vec2(0.0, 0.3 * uCell / uMaskFrame.w);
   vec2 gradInland = vec2(inlandAt(vMaskUv + du) - inlandAt(vMaskUv - du), inlandAt(vMaskUv + dv) - inlandAt(vMaskUv - dv)) / 0.6;
   float shore = 1.0 - smoothstep(0.55, 0.9, inland);
-  float phase = inland * 55.0 + t * 1.3 + noise(p * 0.6 + t * 0.04) * 2.6;
+  // How densely the fronts follow each other (DM 2026-12-01: not too close).
+  const float FRONTS = 26.0;
+  float phase = inland * FRONTS + t * 1.0 + noise(p * 0.6 + t * 0.04) * 2.0;
   // The fronts come in short pieces that rise and fade along the shore, never in one line round it.
   float amp = smoothstep(0.45, 0.75, noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 1.1 + vec2(t * 0.09, -t * 0.07)));
   float swell = 0.5 + 0.5 * sin(phase) * amp;
-  vec2 swellSlope = 0.5 * cos(phase) * amp * 55.0 * gradInland * 0.3;
+  vec2 swellSlope = 0.5 * cos(phase) * amp * FRONTS * gradInland * 0.5;
   // Out on the water: the slope of the noise, by small steps.
   float h0 = open(p, t);
   float e = 0.06;

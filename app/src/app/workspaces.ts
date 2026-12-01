@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolScatter' | 'toolSounds';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -173,7 +173,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             label: 'group.tools',
             buttons: [
               { id: 'tool:ground', icon: 'brush', label: 'tool.ground', tool: 'ground', panel: 'toolGround' },
-              { id: 'soon:water', icon: 'water', label: 'tool.water', soon: 2 },
+              { id: 'tool:water', icon: 'water', label: 'tool.water', tool: 'water', panel: 'toolWater' },
               { id: 'tool:paths', icon: 'line', label: 'tool.paths', tool: 'paths', panel: 'toolPaths' },
               { id: 'soon:material', icon: 'eraser', label: 'tool.material', soon: 3 },
             ],
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolWater', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -386,6 +386,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolLight: 'panel.toolLight',
   toolPaths: 'panel.toolPaths',
   toolBuildings: 'panel.toolBuildings',
+  toolWater: 'panel.toolWater',
   toolScatter: 'panel.toolScatter',
   toolSounds: 'panel.toolSounds',
   toolCalibrate: 'panel.toolCalibrate',

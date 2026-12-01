@@ -3,7 +3,7 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { Water } from './sidecar';
-import { addWater, cutWaters, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
+import { addWater, cutWaters, erodedShape, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
 
 /** Water (DC-157, E-104): outlines like patterns, a look per area, waves where it can be seen. */
 const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, motion: 0.4, ...over });
@@ -72,5 +72,16 @@ describe('the water the TV puts waves on', () => {
     expect(area(out[0]!.shape)).toBeCloseTo((280 - 70) * 140, 0);
     expect(out[0]).not.toHaveProperty('id');
     expect(visibleWater(waters, [])).toHaveLength(2);
+  });
+});
+
+describe('the depth', () => {
+  it('the shape shrunk from every edge, a hole grown; too thin: nothing', () => {
+    expect(area(erodedShape([rectPolygon(0, 0, 280, 140)], 35))).toBeCloseTo(210 * 70, -1);
+    const ring = [{ ...rectPolygon(0, 0, 280, 280), holes: [rectPolygon(100, 100, 180, 180).outer] }];
+    // The hole, 80 px square, grows 10 px with rounded corners.
+    expect(area(erodedShape(ring, 10))).toBeCloseTo(260 * 260 - (80 * 80 + 4 * 80 * 10 + Math.PI * 100), -1);
+    expect(erodedShape([rectPolygon(0, 0, 50, 50)], 30)).toEqual([]);
+    expect(erodedShape([rectPolygon(0, 0, 50, 50)], 0)).toEqual([rectPolygon(0, 0, 50, 50)]);
   });
 });

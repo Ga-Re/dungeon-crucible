@@ -33,6 +33,7 @@ import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
+import { createWaterLayer, type WaterShape } from "./water-layer";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -283,6 +284,11 @@ export interface Renderer {
   setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
   /** Paths (DC-156): drawn over the patterns, under the walls; the TV gets them through the storey picture. */
   setPaths(paths: readonly PathShape[]): void;
+  /**
+   * Water (DC-157): over the patterns, under the paths, with moving waves (drawn every frame while
+   * any moves). DM view only; the TV gets the still water in the storey picture.
+   */
+  setWaters(waters: readonly WaterShape[], cellPx: number): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
   paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
@@ -351,6 +357,10 @@ export async function createRenderer(
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
   world.addChild(patternLayer.container);
+  // Water (DC-157): over the patterns, under the paths.
+  const waterLayer = createWaterLayer(app.renderer);
+  world.addChild(waterLayer.container);
+  const waterStart = now();
   // Paths (DC-156): over the patterns, under the walls.
   const pathLayer = createPathLayer();
   world.addChild(pathLayer.container);
@@ -1098,13 +1108,14 @@ export async function createRenderer(
         stepGlides();
         stepFlicker();
         stepAssetFades();
+        if (waterLayer.moving()) waterLayer.setTime((now() - waterStart) / 1000);
         applyCamera();
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
         gate.drawn();
         showVideo();
-        if (playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
+        if (playingVideos > 0 || flickering.length > 0 || assetsFading() || waterLayer.moving()) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1263,6 +1274,10 @@ export async function createRenderer(
       pathLayer.set(paths);
       requestDraw();
     },
+    setWaters(waters, cellPx) {
+      waterLayer.set(waters, cellPx);
+      requestDraw();
+    },
     paintPicture(input) {
       return paintMapPicture(app.renderer, input);
     },
@@ -1347,6 +1362,8 @@ export async function createRenderer(
       wallLayer.destroy();
       world.removeChild(pathLayer.container);
       pathLayer.destroy();
+      world.removeChild(waterLayer.container);
+      waterLayer.destroy();
       world.removeChild(patternLayer.container);
       patternLayer.destroy();
       world.removeChild(terrainLayer.container);

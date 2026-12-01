@@ -8,6 +8,7 @@
  */
 import { difference, intersection, union } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
+import { strokeArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { MapAside, Water } from './sidecar';
 import type { TerrainBiome } from './terrain';
@@ -109,4 +110,14 @@ export function visibleWater(waters: readonly Water[], covers: readonly Polygon[
     const shape = over ? fromClip(difference(asGeom(w.shape), over)) : [...w.shape];
     return shape.length ? [{ shape, motion: w.motion }] : [];
   });
+}
+
+/**
+ * `shape` shrunk by `by` px from every edge (holes grow): where the deep colour begins to show, half
+ * way to `depth`. Nothing left: an empty list.
+ */
+export function erodedShape(shape: readonly Polygon[], by: number): Polygon[] {
+  if (!(by > 0)) return [...shape];
+  const bands = shape.flatMap((p) => [p.outer, ...p.holes]).flatMap((ring) => strokeArea([...ring, ring[0]!], by) ?? []);
+  return bands.length ? fromClip(difference(asGeom(shape), asGeom(bands))) : [...shape];
 }

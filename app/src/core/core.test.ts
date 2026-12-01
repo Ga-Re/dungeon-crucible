@@ -36,7 +36,7 @@ import { CreatureSchema, GridSchema, MAP_VERSION, MapSidecarSchema, parseSidecar
 
 const seq = (...vals: number[]) => {
   let i = 0;
-  return () => vals[i++ % vals.length];
+  return () => vals[i++ % vals.length]!;
 };
 
 describe('visibility', () => {
@@ -356,7 +356,7 @@ describe('light and sight (2024)', () => {
     expect(isInside(v, ftRight(100))).toBe(true);
     expect(isInside(v, ftRight(50))).toBe(false);
     expect(tokensVisibleToPlayers(s.tokens, s.fog, v).map((t) => t.id)).toContain('m');
-    s.lights[0].on = false;
+    s.lights[0]!.on = false;
     expect(isInside(visiblePolygons(updateVision(s)), ftRight(100))).toBe(false);
   });
   it('light does not pass walls', () => {

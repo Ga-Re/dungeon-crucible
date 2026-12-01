@@ -30,7 +30,7 @@ import { disposeFog } from "./fog-dispose";
 import { easeOut, fadeProgress } from "./fog-fade";
 import { mapTiles } from "./map-tiles";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
-import { createPatternLayer, type PatternShape } from "./pattern-layer";
+import { createPatternLayer, type PatternShape, type PatternStroke } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
@@ -100,7 +100,7 @@ export interface FogOptions {
 
 export type { LivingFog } from "./fog-living";
 export type { TerrainLook } from "./terrain-layer";
-export type { PatternShape } from "./pattern-layer";
+export type { PatternShape, PatternStroke } from "./pattern-layer";
 export type { OpeningPicture, WallGroup } from "./wall-layer";
 export { LIVING_EDGE_MAX, LIVING_HALO_CELLS } from "./fog-living";
 
@@ -280,6 +280,8 @@ export interface Renderer {
    * given. The DM's view only, like the ground. An empty list removes them.
    */
   setPatterns(patterns: readonly PatternShape[]): void;
+  /** Dungeon Crucible (DC-168): the pattern brush's stroke while it is painted, above the patterns; null: none. */
+  setPatternStroke(stroke: PatternStroke | null): void;
   /** Dungeon Crucible (E-102, DC-148): walls drawn as lines, over the patterns, under the grid. DM view only. */
   setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
   /** Paths (DC-156): drawn over the patterns, under the walls; the TV gets them through the storey picture. */
@@ -319,6 +321,11 @@ export interface Renderer {
    * over the next scene; it holds only what this view already showed.
    */
   snapshot(): HTMLCanvasElement;
+  /**
+   * Dungeon Crucible (DC-166): whether the last frame could not be drawn. The canvas is hidden from
+   * then until a frame is drawn again – a frame drawn half (the map without its fog) never shows.
+   */
+  drawFailed(): boolean;
   destroy(): void;
 }
 
@@ -1106,6 +1113,8 @@ export async function createRenderer(
     if (outgoing) livingLayers.get(outgoing.layer)?.setTime(livingTime);
   };
 
+  /** The last frame could not be drawn: the canvas is hidden until one is. */
+  let failedDraw = false;
   const requestDraw = () => {
     if (frame !== null || destroyed) return;
     frame = requestAnimationFrame(() => {
@@ -1121,6 +1130,10 @@ export async function createRenderer(
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
+        if (failedDraw) {
+          failedDraw = false;
+          options.canvas.style.visibility = "";
+        }
         gate.drawn();
         showVideo();
         if (assetsFading() || (animate && (playingVideos > 0 || flickering.length > 0))) requestDraw();
@@ -1128,6 +1141,9 @@ export async function createRenderer(
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
         hideVideo();
+        // The canvas too (DC-166): what was drawn of this frame may lack its fog.
+        failedDraw = true;
+        options.canvas.style.visibility = "hidden";
         console.error("The renderer failed to draw a frame.", error);
       }
       const done = waiting;
@@ -1274,6 +1290,10 @@ export async function createRenderer(
       patternLayer.set(patterns);
       requestDraw();
     },
+    setPatternStroke(stroke) {
+      patternLayer.setStroke(stroke);
+      requestDraw();
+    },
     setWalls(groups, openings) {
       wallLayer.set(groups, openings);
       requestDraw();
@@ -1338,6 +1358,7 @@ export async function createRenderer(
         requestDraw();
       });
     },
+    drawFailed: () => failedDraw,
     snapshot() {
       const out = document.createElement("canvas");
       out.width = options.canvas.width;

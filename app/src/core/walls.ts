@@ -36,9 +36,10 @@ export function wallAt(walls: readonly Wall[], p: Point, tol: number): string | 
   let best: string | null = null;
   let bestD = tol;
   for (let i = walls.length - 1; i >= 0; i--) {
-    const d = distToSegment(p, walls[i]);
+    const wall = walls[i]!;
+    const d = distToSegment(p, wall);
     if (d <= bestD && (best === null || d < bestD)) {
-      best = walls[i].id;
+      best = wall.id;
       bestD = d;
     }
   }

@@ -476,8 +476,27 @@ export function onDirty(fn: () => void): () => void {
 /** Counts changes of the view (for the TV's scene while the Map Forge shows the map). */
 let viewVersion = 0;
 
+/**
+ * Counts changes to save (DC-165). A save notes the count when it begins; a document changed after
+ * that still has changes to save when the save ends – it wrote the state from before them.
+ */
+let changes = 0;
+/** The count at the last change of the document shown. */
+let shownChange = 0;
+
+/** The count of changes so far: what a save beginning now will have written. */
+export function changeCount(): number {
+  return changes;
+}
+
+/** The document shown was saved by a save begun at count `at`: unchanged since, it has nothing to save. */
+export function shownSaved(at: number): void {
+  if (shownChange <= at) state.dirty = false;
+}
+
 export function markDirty(): void {
   viewVersion++;
+  shownChange = ++changes;
   state.dirty = true;
   // A change of the TV scene's map waits for the DM before it reaches the TV (E-30).
   if (state.layer === 'map' && state.tvScenePath && state.mapFile === tvMapFile()) state.tvMapPending = true;
@@ -654,9 +673,10 @@ export function creatureTabId(creatureId: string): string {
  */
 export function openCreatureTab(creatureId: string): void {
   const i = state.creatures.findIndex((c) => c.id === creatureId);
-  if (i < 0) return;
+  const creature = state.creatures[i];
+  if (!creature) return;
   const id = creatureTabId(creatureId);
-  if (!state.tabs.some((x) => x.id === id)) state.tabs = [...state.tabs, { id, kind: 'creature', name: state.creatures[i].name }];
+  if (!state.tabs.some((x) => x.id === id)) state.tabs = [...state.tabs, { id, kind: 'creature', name: creature.name }];
   state.selectedCreatureIdx = i;
   state.creatureTab = id;
   if (state.ws !== 'creatures') setWorkspace('creatures');
@@ -702,6 +722,8 @@ interface Session {
   editStart: boolean;
   history: History<Snapshot>;
   dirty: boolean;
+  /** The count of changes at its last change (see `changeCount`). */
+  lastChange: number;
   effectRuns: Record<string, number>;
   interiorAsks: { id: string; name: string }[];
   /** Where the TV is centred on this scene's map (the other table settings belong to the TV). */
@@ -722,7 +744,7 @@ function stashSession(): void {
   if (state.mapDoc) openMaps.set(state.mapFile, state.mapDoc);
   sessions.set(state.activeTab, {
     scenePath: state.scenePath, sceneName: state.sceneName, mapResource: state.mapResource, mapFile: state.mapFile, mapFileName: state.mapFileName, imageUrl: state.scene.map.imageUrl,
-    sceneDoc: state.sceneDoc, mapDoc: state.mapDoc, round: state.round, turn: state.turn, editStart: state.editStart, history, dirty: state.dirty,
+    sceneDoc: state.sceneDoc, mapDoc: state.mapDoc, round: state.round, turn: state.turn, editStart: state.editStart, history, dirty: state.dirty, lastChange: shownChange,
     effectRuns: state.effectRuns, interiorAsks: state.interiorAsks, center: { x: state.scene.table.centerX, y: state.scene.table.centerY }, layer: state.layer,
   });
   if (state.dirty) {
@@ -736,9 +758,10 @@ export function unsavedSessions(): { id: string; mapFile: string; mapDoc: MapSid
   return [...sessions.entries()].filter(([, s]) => s.dirty).map(([id, s]) => ({ id, mapFile: s.mapFile, mapDoc: openMaps.get(s.mapFile) ?? s.mapDoc, scenePath: s.scenePath, sceneDoc: s.sceneDoc }));
 }
 
-/** A document put away was saved. */
-export function sessionSaved(id: string): void {
+/** A document put away was saved by a save begun at count `at`; changed after that, it stays unsaved. */
+export function sessionSaved(id: string, at: number): void {
   const s = sessions.get(id);
+  if (s && s.lastChange > at) return;
   if (s) s.dirty = false;
   state.tabs = state.tabs.map((x) => (x.id === id && x.unsaved ? { id: x.id, kind: x.kind, name: x.name } : x));
 }
@@ -807,6 +830,7 @@ export function activateSession(tabId: string): boolean {
   recomputeVision();
   interiorInside = charactersInHouses();
   state.dirty = s.dirty;
+  shownChange = s.lastChange;
   state.tabs = state.tabs.map((x) => (x.id === tabId && x.unsaved ? { id: x.id, kind: x.kind, name: x.name } : x));
   state.sceneVersion++;
   // What was put away unsaved gets saved soon (autosave).
@@ -2919,15 +2943,18 @@ export function initiativeOrder(): Token[] {
 }
 
 export function nextTurn(): void {
-  markDirty();
   const order = initiativeOrder();
+  // Nobody on the map: there is no turn to pass on.
+  if (!order.length) return;
+  markDirty();
   state.turn++;
   if (state.turn >= order.length) {
     state.turn = 0;
     state.round++;
     log('log.round', { n: state.round });
   }
-  log('log.turn', { name: order[state.turn].name });
+  const next = order[state.turn];
+  if (next) log('log.turn', { name: next.name });
   emit();
 }
 

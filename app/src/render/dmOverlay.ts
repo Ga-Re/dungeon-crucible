@@ -58,7 +58,8 @@ export interface OverlayState {
   calibBox: { box: GridBox; cells: number } | null;
   draftTemplate: TemplateLike | null;
   /** "Create area": the shape so far, the part being drawn and a polygon or lasso path (DC-013). */
-  areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null } | null;
+  /** `band`: the path is a brush stroke this wide (map px) that cuts out (DC-168), shown as the band it erases. */
+  areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null; band?: number } | null;
   /** A wall drawn as a line, chosen with "Auswählen" (DC-150): its line, its points to drag, the point chosen. */
   /** Water or lava being drawn (DC-157): a mask of the shape or stroke – yellow, red while it cuts out (as Dungeondraft). */
   waterMask?: { shape: readonly Polygon[]; cut: boolean } | null;
@@ -322,7 +323,19 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.setLineDash([8 * px, 5 * px]);
     g.strokeStyle = a.subtract ? 'rgba(226,85,76,.95)' : hexToRgba(a.color, 0.95);
     if (a.part) g.stroke(areaPath([a.part]));
-    if (a.path.length > 1) {
+    const start = a.path[0];
+    if (a.band && start) {
+      g.setLineDash([]);
+      g.lineWidth = a.band;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(226,85,76,.35)';
+      g.beginPath();
+      g.moveTo(start.x, start.y);
+      // A stroke of one point is a dot as wide as the brush.
+      for (const q of a.path.length > 1 ? a.path.slice(1) : [start]) g.lineTo(q.x, q.y);
+      g.stroke();
+    } else if (a.path.length > 1) {
       g.beginPath();
       a.path.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
       g.stroke();

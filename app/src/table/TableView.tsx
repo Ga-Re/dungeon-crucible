@@ -2,7 +2,8 @@
  * Draws PlayerFrames with the PixiJS renderer from Dungeon-Manager. Used by the table window
  * and by the DM's preview panel, so the preview is exactly what the TV shows.
  *
- * Fail-closed: without a fresh, valid, non-blackout frame the whole view is hidden on black.
+ * Fail-closed: without a fresh, valid, non-blackout frame the whole view is hidden on black – also
+ * when a frame cannot be applied or drawn (DC-166): black until another frame works.
  * Scene transitions (DC-105) lay only a still of what this view already showed, and black, over
  * the new scene; a stale frame ends them at once. While the TV is calibrated (DC-054) the frame
  * carries an empty, blacked-out scene and the check square, drawn on top at its pixel size.
@@ -52,6 +53,8 @@ export function TableView({ source }: { source: FrameSource }) {
     let disposed = false;
     let raf = 0;
     let lastSeq = -1;
+    /** A frame that could not be applied (DC-166): black until another one comes. */
+    let failedSeq = -1;
     let map: ReturnType<typeof bindMap> | null = null;
     /** The storey picture shown (DC-152): its URL; a new version replaces it once loaded. */
     let pictureUrl: string | null = null;
@@ -180,16 +183,32 @@ export function TableView({ source }: { source: FrameSource }) {
       const r = renderer;
       const latest = source.current();
       const now = Date.now();
-      if (!r || !latest || now - latest.receivedAt > MAX_FRAME_AGE_MS) {
-        // No fresh frame: black at once, a transition and the check square included.
+      // Black at once, a transition and the check square included.
+      const dark = () => {
         drawCheck(null, size());
         blank();
         cut = null;
         cutCanvas.style.visibility = 'hidden';
         lastCut = -1;
+      };
+      // No fresh frame, or one that could not be applied.
+      if (!r || !latest || now - latest.receivedAt > MAX_FRAME_AGE_MS || latest.frame.seq === failedSeq) {
+        dark();
         return;
       }
       const f = latest.frame;
+      try {
+        show(r, f, now, now - latest.receivedAt);
+      } catch (error) {
+        // Part of the frame may be applied (a new map under the fog before): nothing of it shows.
+        failedSeq = f.seq;
+        dark();
+        console.error('The table could not show a frame.', error);
+      }
+    };
+
+    /** Applies and draws a fresh frame; throws when a step fails (the caller goes black). */
+    const show = (r: Renderer, f: PlayerFrame, now: number, age: number) => {
       const s = size();
       drawCheck(f, s);
       // A new change of picture (E-38): the still of what is shown now, before the new frame is drawn.
@@ -212,27 +231,30 @@ export function TableView({ source }: { source: FrameSource }) {
       const fit = Math.min(s.width / f.display.widthPx, s.height / f.display.heightPx);
       const camera = { centerX: f.center.x, centerY: f.center.y, zoom: f.zoom * fit, rotation: f.rotation };
       if (f.seq !== lastSeq || doorsLoaded) {
-        lastSeq = f.seq;
         doorsLoaded = false;
         const cell = f.map.grid.cellWidth;
-        void map?.set(f.map.imageUrl, f.map.isVideo);
         // A map built with the tools has no picture of its own: its size comes with the frame.
         r.setMapSize({ width: f.map.widthPx, height: f.map.heightPx });
+        // What covers first (DC-166): if it fails, nothing of the new frame is there yet.
+        const look = lookFromWire(f.fog.look);
+        // Another scene's fog comes at once, never grown out of the fog before (DC-105).
+        r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
+        r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
+        r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
+        void map?.set(f.map.imageUrl, f.map.isVideo);
         showPicture(r, f.map.pictureUrl);
         r.setPictureCuts(f.pictureCuts);
         r.setWalls([], doorPictures(f));
         r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
         r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active })), { glide: 120 });
-        r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
-        const look = lookFromWire(f.fog.look);
-        r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
-        // Another scene's fog comes at once, never grown out of the fog before (DC-105).
-        r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
+        // Applied whole: only now it counts as shown.
+        lastSeq = f.seq;
       }
       r.setCamera(camera);
-      drawOverlay(overlay, f, camera, s, now - latest.receivedAt);
-      host.style.visibility = 'visible';
+      drawOverlay(overlay, f, camera, s, age);
+      // A frame the renderer could not draw stays hidden until it draws again.
+      host.style.visibility = r.drawFailed() ? 'hidden' : 'visible';
       drawCut(now, s);
     };
     raf = requestAnimationFrame(tick);
@@ -321,5 +343,5 @@ function drawOverlay(c: HTMLCanvasElement, f: PlayerFrame, cam: { centerX: numbe
 
 function withAlpha(hex: string, a: number): string {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : `rgba(255,255,255,${a})`;
+  return m ? `rgba(${parseInt(m[1]!, 16)},${parseInt(m[2]!, 16)},${parseInt(m[3]!, 16)},${a})` : `rgba(255,255,255,${a})`;
 }

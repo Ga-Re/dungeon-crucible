@@ -14,8 +14,8 @@ describe('door of a placed asset', () => {
   it('lies where the door line is on the turned and scaled footprint; closed unless the scene opened it', () => {
     expect(ends(assetDoorWalls([place()], info, grid, {}))).toEqual([['d1:door', 'door', 70, 140, 140, 140]]);
     expect(ends(assetDoorWalls([place({ rotation: 90 })], info, grid, {}))).toEqual([['d1:door', 'door', 105, 105, 105, 175]]);
-    expect(assetDoorWalls([place()], info, grid, { 'd1:door': true })[0].open).toBe(true);
-    expect(assetDoorWalls([place()], info, grid, {})[0].open).toBe(false);
+    expect(assetDoorWalls([place()], info, grid, { 'd1:door': true })[0]!.open).toBe(true);
+    expect(assetDoorWalls([place()], info, grid, {})[0]!.open).toBe(false);
   });
 
   it('assets without a door bring none', () => {

@@ -87,7 +87,7 @@ function masksOf(covers: readonly Polygon[]): Mask[] {
 
 function segmentsOf(masks: readonly Mask[]): Segment[] {
   return masks.flatMap((m) => m.pts.map((a, i) => {
-    const b = m.pts[(i + 1) % m.pts.length];
+    const b = m.pts[(i + 1) % m.pts.length]!;
     return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
   }));
 }

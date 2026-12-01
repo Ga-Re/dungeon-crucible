@@ -34,11 +34,11 @@ export function wallsFromFloor(floor: Uint8Array, cols: number, rows: number, ce
   const merge = (m: Map<number, number[]>, horizontal: boolean) => {
     for (const [k, list] of m) {
       const a = [...new Set(list)].sort((p, q) => p - q);
-      let start = a[0];
-      let prev = a[0];
+      let start = a[0]!;
+      let prev = a[0]!;
       for (let i = 1; i <= a.length; i++) {
         if (i < a.length && a[i] === prev + 1) {
-          prev = a[i];
+          prev = a[i]!;
           continue;
         }
         walls.push(
@@ -46,7 +46,8 @@ export function wallsFromFloor(floor: Uint8Array, cols: number, rows: number, ce
             ? { id: `w${n++}`, kind: 'wall', x1: start * cell, y1: k * cell, x2: (prev + 1) * cell, y2: k * cell }
             : { id: `w${n++}`, kind: 'wall', x1: k * cell, y1: start * cell, x2: k * cell, y2: (prev + 1) * cell },
         );
-        start = prev = a[i];
+        // Past the end the run above was the last one.
+        start = prev = a[i] ?? prev;
       }
     }
   };

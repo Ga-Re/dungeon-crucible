@@ -34,7 +34,7 @@ import { addRecent, loadRecent, saveRecent } from './recent';
 import type { WorkspaceId } from './store';
 import { createSampleScene } from '../sample/crypt';
 import { SAMPLE_CREATURES } from '../sample/creatures';
-import { activateSession, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
+import { activateSession, changeCount, checkpoint, clearTabs, subscribe, closeCreatureTab, closeSessionTab, markDirty, openCreatureTab, commitView, emit, isSceneOpen, latestMap, layerFor, log, mapTabId, onDirty, openSceneDoc, refreshView, replaceScene, sessionSaved, shownSaved, fadeTvIn, setTvScene, setWorkspace, showLayer, soundScene, state, unsavedSessions } from './store';
 import { applySceneAmbience, refreshAudioFiles, stopAll } from './soundboard';
 import { saveTerrain } from './terrainFiles';
 import { forgetPictures, pictureIdle, saveMapPicture } from './mapPicture';
@@ -656,7 +656,7 @@ export async function showTab(id: string): Promise<void> {
 
 /** A new library creature (a player character or a monster) from a template, with a new id; it opens as a tab. */
 export function newCreature(role: 'pc' | 'monster', name: string): void {
-  const tpl = structuredClone(SAMPLE_CREATURES.find((c) => c.role === role) ?? SAMPLE_CREATURES[0]);
+  const tpl = structuredClone(SAMPLE_CREATURES.find((c) => c.role === role) ?? SAMPLE_CREATURES[0]!);
   const taken = new Set(state.creatures.map((c) => c.id));
   tpl.id = newId(slugId(name, 'creature').slice(0, 40), (x) => taken.has(x));
   tpl.name = name;
@@ -713,6 +713,8 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
   state.saving = true;
   emit();
   const shown = state.activeTab;
+  // What is changed from here on is not in this save (DC-165).
+  const began = changeCount();
   // Every document is tried, also after one failed: each failed one is kept as a rescue copy (DC-003).
   const errors: unknown[] = [];
   const attempt = async (write: () => Promise<void>): Promise<boolean> => {
@@ -748,15 +750,15 @@ async function writeCampaign(unsaved: ReturnType<typeof unsavedSessions>): Promi
         written.add(u.mapFile);
       }
       if (u.scenePath && u.sceneDoc) ok = (await attempt(() => writeDoc(campaignPath(u.scenePath!), SceneOverrideSchema, u.sceneDoc))) && ok;
-      if (ok) sessionSaved(u.id);
+      if (ok) sessionSaved(u.id, began);
     }
     await attempt(saveCreatures);
     // With a map on its own shown, the campaign keeps the scene on the TV as its scene.
     await attempt(() => writeDoc(campaignPath(CAMPAIGN_FILE), CampaignManifestSchema, manifestFromState(campaign.name, state.scenePath ?? state.tvScenePath, s.table, state.players)));
     if (!errors.length) {
       // Saved is what was shown when the save began; shown by now in a tab, that one is saved.
-      if (state.activeTab === shown) state.dirty = false;
-      else if (shown) sessionSaved(shown);
+      if (state.activeTab === shown) shownSaved(began);
+      else if (shown) sessionSaved(shown, began);
       state.lastSavedAt = Date.now();
     }
     for (const e of errors) log('log.saveFailed', { error: String(e) });

@@ -4,7 +4,7 @@ import { outlineFromAlpha, simplifyPath } from './outline';
 /** "Suggest from outline" (DC-109): the largest opaque shape of an image as a polygon. */
 function grid(rows: string[]): { alpha: Uint8ClampedArray; w: number; h: number } {
   const h = rows.length;
-  const w = rows[0].length;
+  const w = rows[0]!.length;
   const alpha = new Uint8ClampedArray(w * h);
   rows.forEach((r, y) => [...r].forEach((c, x) => (alpha[y * w + x] = c === '#' ? 255 : 0)));
   return { alpha, w, h };
@@ -13,8 +13,8 @@ function grid(rows: string[]): { alpha: Uint8ClampedArray; w: number; h: number 
 function area(p: [number, number][]): number {
   let a = 0;
   for (let i = 0; i < p.length; i++) {
-    const [x1, y1] = p[i];
-    const [x2, y2] = p[(i + 1) % p.length];
+    const [x1, y1] = p[i]!;
+    const [x2, y2] = p[(i + 1) % p.length]!;
     a += x1 * y2 - x2 * y1;
   }
   return Math.abs(a / 2);

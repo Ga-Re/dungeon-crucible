@@ -89,7 +89,8 @@ export function templatePath(t: TemplateLike, grid: GridConfig): { kind: 'circle
   if (t.shape === 'cube') {
     const c = Math.cos(a);
     const s = Math.sin(a);
-    const pts: [number, number][] = [[0, -L / 2], [L, -L / 2], [L, L / 2], [0, L / 2]].map(([x, y]) => [t.x + x * c - y * s, t.y + x * s + y * c]);
+    const corners: [number, number][] = [[0, -L / 2], [L, -L / 2], [L, L / 2], [0, L / 2]];
+    const pts: [number, number][] = corners.map(([x, y]) => [t.x + x * c - y * s, t.y + x * s + y * c]);
     return { kind: 'poly', pts };
   }
   if (t.shape === 'cone') {
@@ -130,5 +131,5 @@ export function drawTemplate(g: CanvasRenderingContext2D, t: TemplateLike, grid:
 export function hexToRgba(hex: string, alpha: number): string {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) return `rgba(255,255,255,${alpha})`;
-  return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${alpha})`;
+  return `rgba(${parseInt(m[1]!, 16)},${parseInt(m[2]!, 16)},${parseInt(m[3]!, 16)},${alpha})`;
 }

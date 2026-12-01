@@ -38,7 +38,7 @@ describe('groups become objects', () => {
       variants: [{ file: 'hut_inside.png', name: 'hut inside' }, { file: 'hut_roof.png', name: 'hut roof' }],
     });
     // A group that already has an object is left alone.
-    expect(objectsFromGroups(items, [{ relPath: 'library/hut.object.json', doc: objs[0] }])).toEqual([]);
+    expect(objectsFromGroups(items, [{ relPath: 'library/hut.object.json', doc: objs[0]! }])).toEqual([]);
   });
 });
 
@@ -53,8 +53,8 @@ describe('the catalog', () => {
 
   it('variants take the shared fields of their object; their own tags stay', () => {
     const [r, b] = applyObjects([roof, burnt, rock], [obj]);
-    expect(r.asset).toMatchObject({ subkind: 'building', environments: ['village'], favorite: true, sizeCells: { w: 3, h: 3 }, tags: ['roof'] });
-    expect(b.asset).toMatchObject({ subkind: 'building', tags: ['burning'] });
+    expect(r!.asset).toMatchObject({ subkind: 'building', environments: ['village'], favorite: true, sizeCells: { w: 3, h: 3 }, tags: ['roof'] });
+    expect(b!.asset).toMatchObject({ subkind: 'building', tags: ['burning'] });
     expect(sharedOf(obj.doc)).toEqual({ assetKind: 'prop', subkind: 'building', environments: ['village'], collections: [], favorite: true, sizeCells: { w: 3, h: 3 } });
   });
 

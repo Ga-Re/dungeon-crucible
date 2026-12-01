@@ -145,10 +145,10 @@ describe('the Asset Vault', () => {
   it('selects one, toggles more, and a range', async () => {
     await refreshVault();
     const order = shownEntries().map((e) => e.key);
-    selectAsset(order[0], 'single');
-    selectAsset(order[2], 'range');
+    selectAsset(order[0]!, 'single');
+    selectAsset(order[2]!, 'range');
     expect(state.vault.selected).toEqual(order.slice(0, 3));
-    selectAsset(order[1], 'toggle');
+    selectAsset(order[1]!, 'toggle');
     expect(state.vault.selected).toEqual([order[0], order[2]]);
   });
 });
@@ -258,7 +258,7 @@ describe('asset tabs', () => {
     backToCatalog();
     expect(state.vault.editor).toBeNull();
     expect(state.assetTab).toBeNull();
-    expect(draftChanged(state.vault.drafts['library/oak.png'])).toBe(true);
+    expect(draftChanged(state.vault.drafts['library/oak.png']!)).toBe(true);
     openAssetEditor('library/wind.ogg');
     expect(state.tabs).toHaveLength(2);
     // Back to the oak: its draft as it was left; not saved yet.

@@ -45,7 +45,7 @@ import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
-  drawPatternPart, paintPatternStroke, previewPatternStroke, shownPatterns, shownPatternShapes, shapesOfPatterns,
+  drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
@@ -113,7 +113,7 @@ type Drag =
   /** A rectangle or circle dragged for a pattern, a building or water (DC-147, DC-154, DC-157). */
   | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
-  | { kind: 'pattern-brush'; path: Point[]; cut: boolean; preview: readonly Pattern[] | null; previewOf: number; previewAt: number }
+  | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
   /** A water or lava brush stroke (DC-157): shown as a mask until let go (DM 2026-12-01, as Dungeondraft). */
   | { kind: 'water-brush'; path: Point[]; cut: boolean; mask: Polygon | null; maskOf: number }
   /** A free-standing opening dragged from one end to the other (DC-149). */
@@ -176,6 +176,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
+    let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; key: string } = { list: null, waters: null, key: '' };
     let pushedWaters: unknown = null;
     let pushedAnimations = true;
@@ -307,22 +308,24 @@ function DmMap() {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
         }
-        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed. A brush stroke
-        // being painted shows as what it makes (Dungeondraft paints at once), worked out every few frames.
-        const dp = drag.current;
-        if (dp?.kind === 'pattern-brush' && dp.path.length !== dp.previewOf && performance.now() - dp.previewAt > 40) {
-          dp.preview = previewPatternStroke(dp.path, dp.cut);
-          dp.previewOf = dp.path.length;
-          dp.previewAt = performance.now();
-        }
-        const patterns = dp?.kind === 'pattern-brush' && dp.preview ? dp.preview : shownPatterns();
+        // The pattern areas (DC-147): changed, their pictures loaded, the grid changed.
+        const patterns = shownPatterns();
         const patternKey = `${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
         // Building floors (DC-154) lie under the pattern areas.
         const floors = shownFloors();
         if (patterns !== pushedPatterns.list || floors !== pushedPatterns.floors || patternKey !== pushedPatterns.key) {
           pushedPatterns = { list: patterns, floors, key: patternKey };
-          const shapes = patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns);
+          const shapes = shownPatternShapes();
           r.setPatterns(floors.length ? [...shapesOfPatterns(floors), ...shapes] : shapes);
+        }
+        // A brush stroke being painted (DC-168) shows at once as a band of its texture; the area it
+        // makes is worked out when it ends. A stroke that cuts out shows on the overlay instead.
+        const dp = drag.current;
+        const strokeKey = dp?.kind === 'pattern-brush' && !dp.cut ? `${dp.path.length}|${patternKey}` : '';
+        if (strokeKey !== pushedStroke) {
+          pushedStroke = strokeKey;
+          const look = strokeKey ? patternStrokeLook() : null;
+          r.setPatternStroke(look && dp?.kind === 'pattern-brush' ? { ...look, points: dp.path } : null);
         }
         // Animations on or off (DM 2026-12-01): this view only, the TV goes on.
         if (state.animations !== pushedAnimations) {
@@ -456,10 +459,11 @@ function DmMap() {
       }
       // Calibrating: arrow keys move the grid by 1 px (Shift: 10 px).
       const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      if (state.calibration && arrows[e.key]) {
+      const arrow = arrows[e.key];
+      if (state.calibration && arrow) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
-        moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
+        moveCalibration(arrow[0] * step, arrow[1] * step);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool())) {
         // Dungeondraft: the last point of a freeform shape.
@@ -670,9 +674,10 @@ function DmMap() {
   const patternDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
     const part = d?.kind === 'pattern-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(false)) : null;
     const free = freeDraft.current;
-    // A brush stroke shows as its patterns (see the tick); only a freeform shape has a line to follow.
-    const path = free.length ? [...freeformOutline(free), mouse.current] : [];
     const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' || d?.kind === 'water-brush' ? d.cut : altHeld.current;
+    // A brush stroke that paints shows as its texture (see the tick); one that cuts out as the band it erases.
+    if (d?.kind === 'pattern-brush') return cut ? { shape: [], part: null, path: d.path, color: MAP_ACCENT, subtract: true, editing: null, band: patternBrushPx() } : null;
+    const path = free.length ? [...freeformOutline(free), mouse.current] : [];
     if (!part && path.length < 2) return null;
     return { shape: [], part, path, color: MAP_ACCENT, subtract: cut, editing: null };
   };
@@ -914,10 +919,11 @@ function DmMap() {
           // the point chosen; Shift takes only the selected walls' ends.
           const walls = state.scene.walls;
           const ends = endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined);
-          if (ends.length) {
-            if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWallChain(ends[0].id);
-            const w = walls.find((x) => x.id === ends[0].id)!;
-            const at = ends[0].end === 1 ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 };
+          const end = ends[0];
+          if (end) {
+            if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWallChain(end.id);
+            const w = walls.find((x) => x.id === end.id)!;
+            const at = end.end === 1 ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 };
             chooseWallJoint(at);
             drag.current = { kind: 'wall-ends', ends, to: at, moved: false };
             return;
@@ -1020,8 +1026,9 @@ function DmMap() {
         return;
       case 'fog-polygon': {
         const pts = polygonDraft.current;
+        const first = pts[0];
         // Clicking the first point again closes the polygon.
-        if (pts.length >= 3 && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) * view.current.zoom < 10) finishPolygon();
+        if (first && pts.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) * view.current.zoom < 10) finishPolygon();
         else pts.push(p);
         return;
       }
@@ -1035,7 +1042,8 @@ function DmMap() {
         else if (c.tool === 'lasso') drag.current = { kind: 'area-path', path: [p] };
         else {
           const pts = polygonDraft.current;
-          if (pts.length >= 3 && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) * view.current.zoom < 10) finishPolygon(e.altKey);
+          const first = pts[0];
+          if (first && pts.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) * view.current.zoom < 10) finishPolygon(e.altKey);
           else pts.push(p);
         }
         return;
@@ -1049,7 +1057,7 @@ function DmMap() {
       case 'patterns': {
         const o = state.patternOptions;
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'pattern' };
-        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey, preview: null, previewOf: 0, previewAt: 0 };
+        else if (o.shape === 'brush') drag.current = { kind: 'pattern-brush', path: [p], cut: e.altKey };
         else {
           const pts = freeDraft.current;
           const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
@@ -1122,11 +1130,9 @@ function DmMap() {
     altHeld.current = alt;
     const d = drag.current;
     if (d?.kind === 'pattern-drag') d.cut = alt;
-    else if (d?.kind === 'pattern-brush') {
-      d.cut = alt;
-      // Shown again as what it makes now.
-      d.previewOf = -1;
-    } else if (d?.kind === 'water-brush') d.cut = alt; else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
+    else if (d?.kind === 'pattern-brush') d.cut = alt;
+    else if (d?.kind === 'water-brush') d.cut = alt;
+    else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
     else if (d?.kind === 'ground' && d.stroke.erase !== alt) {
       // No eraser without a picture map: the stroke goes on as it was.
       const stroke = beginGroundStroke(alt);
@@ -1269,7 +1275,7 @@ function DmMap() {
       const last = d.path[d.path.length - 1]!;
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'fog-path' || d.kind === 'area-path') {
-      const last = d.path[d.path.length - 1];
+      const last = d.path[d.path.length - 1]!;
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'fog-rect' || d.kind === 'fog-ellipse') {
       d.b = p;

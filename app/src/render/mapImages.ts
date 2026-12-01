@@ -111,7 +111,7 @@ function drawCrypt(): HTMLCanvasElement {
     for (let x = 0; x < COLS; x++) {
       if (!isFloor(x, y)) continue;
       const v = (hash(x, y) - 0.5) * 16;
-      const base = x >= 27 && y < 10 ? [104, 116, 104] : x >= 28 && y >= 14 ? [112, 104, 126] : x < 9 && y < 7 ? [134, 110, 78] : [126, 120, 106];
+      const base: [number, number, number] = x >= 27 && y < 10 ? [104, 116, 104] : x >= 28 && y >= 14 ? [112, 104, 126] : x < 9 && y < 7 ? [134, 110, 78] : [126, 120, 106];
       g.fillStyle = `rgb(${(base[0] + v) | 0},${(base[1] + v) | 0},${(base[2] + v) | 0})`;
       g.fillRect(x * CELL, y * CELL, CELL, CELL);
       g.strokeStyle = 'rgba(30,26,22,.35)';
@@ -121,7 +121,7 @@ function drawCrypt(): HTMLCanvasElement {
   }
   g.fillStyle = 'rgba(120,30,30,.55)';
   g.fillRect(17.6 * CELL, 11 * CELL, 1.8 * CELL, 8 * CELL);
-  for (const [x, y] of [[15, 13], [21, 13], [15, 17], [21, 17]]) {
+  for (const [x, y] of [[15, 13], [21, 13], [15, 17], [21, 17]] as const) {
     g.fillStyle = '#4a4640';
     g.beginPath();
     g.arc((x + 0.5) * CELL, (y + 0.5) * CELL, CELL * 0.42, 0, 7);

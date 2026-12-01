@@ -84,7 +84,7 @@ describe('changes per element', () => {
     expect(reset.lights[0]).toMatchObject({ dimFt: 20, color: '#ffaa00', on: false });
     expect(sceneChanges(elementsFromSidecar(map), reset)).toEqual([]);
     // The scene it came from is unchanged.
-    expect(s.lights[0].dimFt).toBe(30);
+    expect(s.lights[0]!.dimFt).toBe(30);
   });
 });
 

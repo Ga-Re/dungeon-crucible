@@ -628,13 +628,14 @@ function ObjectSection({ object, selected }: { object: NonNullable<ReturnType<ty
   const items = useStore((s) => s.vault.items);
   const variants = object.doc.variants.map((v) => items.find((i) => i.relPath === `library/${v.file}`)).filter((i): i is VaultItem => !!i);
   const one = selected.length === 1 ? selected[0] : null;
+  const [first, ...others] = variants;
   return (
     <>
       <div className="sec">{t('vault.object')}</div>
       <TextRow label={t('props.name')} value={object.doc.name} onCommit={(v) => void renameObject(object.relPath, v)} />
       <div className="row"><label>{t('vault.file')}</label><span className="mono hint" title={object.relPath}>{object.relPath.replace(/^library\//, '')}</span></div>
       <div className="row"><label>{t('vault.variants')}</label>
-        <button className="btn sm" disabled={!one} onClick={() => selectEntry({ key: object.relPath, name: object.doc.name, object, variants }, 'single')}>{t('vault.wholeObject')}</button>
+        <button className="btn sm" disabled={!one} onClick={() => first && selectEntry({ key: object.relPath, name: object.doc.name, object, variants: [first, ...others] }, 'single')}>{t('vault.wholeObject')}</button>
       </div>
       <ul className="vault-variant-list" aria-label={t('vault.variants')}>
         {variants.map((v) => (

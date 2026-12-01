@@ -75,7 +75,7 @@ export function scaleBy(scale: number, factor: number): number {
 export function nextVariant(group: readonly string[], current: string): string {
   const sorted = [...group].sort();
   const i = sorted.indexOf(current);
-  return sorted.length === 0 ? current : sorted[(i + 1) % sorted.length];
+  return sorted[(i + 1) % sorted.length] ?? current;
 }
 
 /** An asset as drawn (renderer and TV frame): its picture, centre, size before turning, turn. */

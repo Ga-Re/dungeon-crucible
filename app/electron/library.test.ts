@@ -29,7 +29,7 @@ describe('listLibrary', () => {
       ['oak.png', PNG.length, '{"kind":"asset"}'],
       ['wind.ogg', 3, null],
     ]);
-    expect(list[0].mtimeMs).toBeGreaterThan(0);
+    expect(list[0]!.mtimeMs).toBeGreaterThan(0);
   });
 
   it('a map\u2019s storey pictures with size and time (DC-152): regular files of the fixed name only', async () => {
@@ -93,7 +93,7 @@ describe('ThumbCache', () => {
     await expect(cache.write('../x', webp)).rejects.toThrow();
     await expect(cache.read('../../settings')).rejects.toThrow();
     await expect(cache.write(key, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))).rejects.toThrow();
-    await expect(cache.write(key, new Uint8Array(600 * 1024).fill(0).map((v, i) => (i < 12 ? webp[i] : v)))).rejects.toThrow();
+    await expect(cache.write(key, new Uint8Array(600 * 1024).fill(0).map((v, i) => (i < 12 ? webp[i]! : v)))).rejects.toThrow();
   });
 });
 

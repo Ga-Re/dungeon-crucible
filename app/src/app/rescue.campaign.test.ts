@@ -66,7 +66,7 @@ describe('rescue copies (DC-003)', () => {
     expect(savedX(scenePath, pcId)).not.toBe(x);
     await openCampaign('c');
     expect(state.rescueOffer.map((c) => c.path)).toEqual([scenePath]);
-    expect(await restoreRescue(state.rescueOffer[0], reloadCampaign)).toBe('restored');
+    expect(await restoreRescue(state.rescueOffer[0]!, reloadCampaign)).toBe('restored');
     expect(savedX(scenePath, pcId)).toBe(x);
     expect(state.rescueOffer).toEqual([]);
     expect(state.scene.tokens.find((t) => t.id === pcId)!.x).toBe(x);
@@ -82,7 +82,7 @@ describe('rescue copies (DC-003)', () => {
     other.name = 'changed elsewhere';
     files.set(scenePath, JSON.stringify(other, null, 2));
     await openCampaign('c');
-    const copy = state.rescueOffer[0];
+    const copy = state.rescueOffer[0]!;
     expect(await restoreRescue(copy, reloadCampaign)).toBe('changed');
     expect(savedX(scenePath, pcId)).not.toBe(x);
     expect(await restoreRescue(copy, reloadCampaign, true)).toBe('restored');
@@ -96,7 +96,7 @@ describe('rescue copies (DC-003)', () => {
     newer.schemaVersion += 1;
     files.set(scenePath, JSON.stringify(newer));
     const before = files.get(scenePath);
-    expect(await restoreRescue(state.rescueOffer[0], reloadCampaign, true)).toBe('newer');
+    expect(await restoreRescue(state.rescueOffer[0]!, reloadCampaign, true)).toBe('newer');
     expect(files.get(scenePath)).toBe(before);
   });
 
@@ -114,7 +114,7 @@ describe('rescue copies (DC-003)', () => {
     await saveCampaign(true);
     await openCampaign('c');
     expect(state.rescueOffer).toHaveLength(1);
-    expect(await restoreRescue(state.rescueOffer[0], reloadCampaign, true)).toBe('restored');
+    expect(await restoreRescue(state.rescueOffer[0]!, reloadCampaign, true)).toBe('restored');
     expect(savedX(scenePath, pcId)).toBe(x);
   });
 
@@ -137,7 +137,7 @@ describe('rescue copies (DC-003)', () => {
   it('discard drops the copy and leaves the file as it is', async () => {
     const { scenePath, pcId, x } = await failedSave();
     await openCampaign('c');
-    await discardRescue(state.rescueOffer[0]);
+    await discardRescue(state.rescueOffer[0]!);
     expect(state.rescueOffer).toEqual([]);
     expect(savedX(scenePath, pcId)).not.toBe(x);
     await openCampaign('c');

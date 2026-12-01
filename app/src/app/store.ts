@@ -2156,7 +2156,7 @@ function sightWithLines(scene: Scene): readonly Wall[] {
   const out = [
     ...scene.walls,
     ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false),
-    ...pathSightWalls(paths),
+    ...pathSightWalls(paths, cell),
   ];
   lineWallsCache.set(scene.walls, { lines, openings, paths, open: scene.openingsOpen, cell, out });
   return out;

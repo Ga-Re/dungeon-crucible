@@ -37,20 +37,30 @@ function distinct(line: readonly Point[]): Point[] {
  * The line with its corners rounded by `smooth` (0: as it is, 1: each corner cut back along both its
  * sections by half the shorter one, a curve between); its ends stay where they are. A closed line
  * (its last point its first) is a loop: the corner where it closes is rounded too.
+ *
+ * A sharp corner bends wider (DM 2026-12-01): cut back so far that the curve, at its tightest, is
+ * `smooth` × half of `width` round – else a strip that wide folds over on the inside. It never cuts
+ * back further than its sections allow: half a section between two corners, all of one to an end.
  */
-export function smoothLine(line: readonly Point[], smooth: number, closed = false): Point[] {
+export function smoothLine(line: readonly Point[], smooth: number, closed = false, width = 0): Point[] {
   const all = distinct(line);
   const loop = closed && all.length > 3;
   const pts = loop ? all.slice(0, -1) : all;
   if (smooth <= 0 || pts.length < 3) return all;
   const n = pts.length;
+  // How far a corner may cut back along the section to point `j` of length `len`.
+  const room = (len: number, j: number) => (!loop && (j === 0 || j === n - 1) ? len : len / 2);
   const corner = (i: number): Point[] => {
     const p = pts[i]!;
     const a = pts[(i - 1 + n) % n]!;
     const b = pts[(i + 1) % n]!;
     const la = Math.hypot(a.x - p.x, a.y - p.y);
     const lb = Math.hypot(b.x - p.x, b.y - p.y);
-    const cut = smooth * 0.5 * Math.min(la, lb);
+    // Half the angle between the two sections (π/2: straight on).
+    const half = Math.acos(Math.max(-1, Math.min(1, ((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y)) / (la * lb)))) / 2;
+    // The curve (a quadratic one) cut back by c is c·sin²(half)/cos(half) round at its tightest.
+    const wide = half > 1e-6 ? (smooth * (width / 2) * Math.cos(half)) / Math.sin(half) ** 2 : Infinity;
+    const cut = Math.min(Math.max(smooth * 0.5 * Math.min(la, lb), wide), room(la, (i - 1 + n) % n), room(lb, (i + 1) % n));
     if (cut <= 0) return [{ x: p.x, y: p.y }];
     const from = { x: p.x + ((a.x - p.x) * cut) / la, y: p.y + ((a.y - p.y) * cut) / la };
     const to = { x: p.x + ((b.x - p.x) * cut) / lb, y: p.y + ((b.y - p.y) * cut) / lb };
@@ -64,9 +74,9 @@ export function smoothLine(line: readonly Point[], smooth: number, closed = fals
   return distinct([{ ...pts[0]! }, ...pts.slice(1, -1).flatMap((_, i) => corner(i + 1)), { ...pts[n - 1]! }]);
 }
 
-/** The middle of a path as drawn: its bends flattened, its corners smoothed. */
-export function pathMiddle(line: Pick<PathLine, 'points' | 'smooth' | 'closed'>): Point[] {
-  return smoothLine(flattenWall({ points: line.points, closed: line.closed }), line.smooth ?? 0, !!line.closed);
+/** The middle of a path as drawn: its bends flattened, its corners smoothed (`cellPx`: a cell, for its width). */
+export function pathMiddle(line: Pick<PathLine, 'points' | 'smooth' | 'closed' | 'width'>, cellPx: number): Point[] {
+  return smoothLine(flattenWall({ points: line.points, closed: line.closed }), line.smooth ?? 0, !!line.closed, pathWidth(line, cellPx));
 }
 
 /** A mesh along a path: two vertices per point of its middle (left edge, right edge). */
@@ -148,12 +158,12 @@ export function pathStrip(middle: readonly Point[], width: number, tileLength: n
  * The sight walls of paths: a cliff blocks from below along its middle (its higher side on the left
  * of the line drawn); a path that blocks light acts as a wall; other paths do nothing.
  */
-export function pathSightWalls(lines: readonly PathLine[]): Wall[] {
+export function pathSightWalls(lines: readonly PathLine[], cellPx: number): Wall[] {
   const out: Wall[] = [];
   for (const line of lines) {
     const kind = line.kind === 'cliff' ? 'cliff' : line.blockLight ? 'wall' : null;
     if (!kind) continue;
-    const mid = pathMiddle(line);
+    const mid = pathMiddle(line, cellPx);
     for (let i = 1; i < mid.length; i++) {
       const a = mid[i - 1]!;
       const b = mid[i]!;

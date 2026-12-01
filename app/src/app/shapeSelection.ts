@@ -81,7 +81,7 @@ export function pickPathLine(p: Point, tol: number): boolean {
   const drawn = [...lines.filter((l) => l.order === 'under'), ...lines.filter((l) => l.order !== 'under')];
   for (let i = drawn.length - 1; i >= 0; i--) {
     const line = drawn[i]!;
-    const mid = pathMiddle(line);
+    const mid = pathMiddle(line, cell);
     const reach = Math.max(tol, pathWidth(line, cell) / 2);
     for (let k = 1; k < mid.length; k++) {
       const a = mid[k - 1]!;

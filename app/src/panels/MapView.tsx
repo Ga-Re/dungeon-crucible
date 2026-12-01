@@ -621,7 +621,7 @@ function DmMap() {
     if (path) {
       const points = path.points.map((q) => ({ x: q.x, y: q.y }));
       const frame = path.closed ? [...points, points[0]!] : points;
-      return { line: pathMiddle(path), points, corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null, frame };
+      return { line: pathMiddle(path, state.scene.map.grid.cellWidth), points, corner: state.shapePoint ? shapePointPosition(state.shapePoint) : null, frame };
     }
     const wall = state.tool === 'select' && state.layer === 'map' ? selectedWallLine() : null;
     // A simple wall's point chosen (DC-150): marked; its walls show their ends anyway.

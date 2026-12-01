@@ -9,15 +9,34 @@ const look: BuildingLook = { floor: 'pack:Grundset/patterns/wood.webp', wall: 'p
 const area = (b: Building) => b.shape.reduce((n, p) => n + Math.abs(ringArea(p.outer)) - p.holes.reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0);
 
 describe('drawing buildings', () => {
-  it('a shape is a new building; touching one that looks the same, they melt into one (DM 2026-11-30)', () => {
+  it('a shape is a new building; overlapping one, they melt into one (DM 2026-11-30)', () => {
     const one = addBuilding([], rectPolygon(0, 0, 280, 280), look, 'b1');
     expect(one).toHaveLength(1);
     const two = addBuilding(one, rectPolygon(210, 70, 420, 210), look, 'b2');
     expect(two).toHaveLength(1);
     expect(two[0]!.id).toBe('b1');
     expect(area(two[0]!)).toBeCloseTo(280 * 280 + 140 * 140, 0);
-    // Another look: a building of its own.
-    expect(addBuilding(one, rectPolygon(210, 70, 420, 210), { ...look, wall: 'pack:Grundset/walls/stone.webp' }, 'b3')).toHaveLength(2);
+    expect(buildingWallLines(two[0]!)).toHaveLength(1);
+  });
+
+  it('only sharing an edge, they melt too – no wall between them; touching at a corner they do not (DM 2026-12-01)', () => {
+    let rooms = addBuilding([], rectPolygon(0, 0, 280, 280), look, 'b1');
+    rooms = addBuilding(rooms, rectPolygon(280, 70, 420, 210), look, 'b2');
+    rooms = addBuilding(rooms, rectPolygon(420, 0, 700, 280), look, 'b3');
+    expect(rooms.map((b) => b.id)).toEqual(['b1']);
+    expect(rooms[0]!.shape).toHaveLength(1);
+    expect(buildingWallLines(rooms[0]!)).toHaveLength(1);
+    expect(addBuilding(rooms, rectPolygon(700, 280, 840, 420), look, 'b4')).toHaveLength(2);
+  });
+
+  it('another look melts as well: the building takes the look drawn last (DM 2026-12-01)', () => {
+    const one = addBuilding([], rectPolygon(0, 0, 280, 280), { ...look, floorColor: '#884422' }, 'b1');
+    const stone = { ...look, wall: 'pack:Grundset/walls/stone.webp' };
+    const melted = addBuilding(one, rectPolygon(210, 70, 420, 210), stone, 'b2');
+    expect(melted).toHaveLength(1);
+    expect(melted[0]).toEqual({ id: 'b1', shape: melted[0]!.shape, ...stone });
+    // Apart: a building of its own.
+    expect(addBuilding(one, rectPolygon(490, 0, 700, 210), stone, 'b3')).toHaveLength(2);
   });
 
   it('Alt cuts out of every building it touches; one left empty goes', () => {

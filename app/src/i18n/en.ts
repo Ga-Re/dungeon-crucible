@@ -391,7 +391,7 @@ export const en = {
   'wall.editHint': 'Drag an end: every wall joined there moves along (Shift: only the end of this wall; Alt: no snapping). Delete removes the selection.',
   'panel.toolBuildings': 'Buildings',
   'hint.buildings': 'Draw a building · Alt cuts out · freeform: Shift bends, Enter closes',
-  'toolHint.buildings': 'A building is a floor with walls along its edge. Drawn over one that looks the same, it melts into it; a shape drawn with Alt cuts out of every building it touches. Points are edited with Select.',
+  'toolHint.buildings': 'A building is a floor with walls along its edge. Drawn over another or against its edge, they melt into one with the look drawn last; a shape drawn with Alt cuts out of every building it touches. Points are edited with Select.',
   'buildings.noMap': 'Open a map in the Map Forge to draw buildings on it.',
   'buildings.dragHint': 'Drag on the map. Alt: cut out.',
   'buildings.walls': 'Walls',

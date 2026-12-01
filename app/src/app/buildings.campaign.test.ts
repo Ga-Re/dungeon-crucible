@@ -75,14 +75,18 @@ describe('drawing buildings', () => {
     expect(JSON.parse(files.get(MAP)!).storeys[0].buildings).toHaveLength(1);
   });
 
-  it('over one that looks the same it melts into it; another look is a building of its own; Alt cuts out', async () => {
+  it('over one or along its edge it melts into it, which takes the look drawn last; apart, a building of its own; Alt cuts out', async () => {
     await openMap();
     drawBuildingPart(rectPolygon(0, 0, 280, 280), false);
     drawBuildingPart(rectPolygon(210, 70, 490, 210), false);
     expect(shownBuildings()).toHaveLength(1);
     setBuildingOption({ floor: WOOD });
     expect(state.tool).toBe('buildings');
-    drawBuildingPart(rectPolygon(420, 0, 700, 280), false);
+    drawBuildingPart(rectPolygon(490, 0, 700, 280), false);
+    expect(shownBuildings()).toHaveLength(1);
+    expect(shownBuildings()[0]!.floor).toBe(WOOD);
+    expect(shownWallLines()).toHaveLength(1);
+    drawBuildingPart(rectPolygon(840, 0, 1000, 280), false);
     expect(shownBuildings()).toHaveLength(2);
     // A courtyard: a second wall ring.
     drawBuildingPart(rectPolygon(70, 70, 140, 140), true);

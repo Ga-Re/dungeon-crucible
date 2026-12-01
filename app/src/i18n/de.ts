@@ -391,7 +391,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'wall.editHint': 'Ein Ende ziehen: alle Wände, die dort zusammenstoßen, gehen mit (Umschalt: nur das Ende dieser Wand; Alt: ohne Einrasten). Entf löscht die Auswahl.',
   'panel.toolBuildings': 'Gebäude',
   'hint.buildings': 'Gebäude zeichnen · Alt schneidet aus · Freiform: Umschalt biegt, Enter schließt',
-  'toolHint.buildings': 'Ein Gebäude ist ein Boden mit Wänden am Rand. Über ein gleich aussehendes gezeichnet, verschmilzt es damit; eine Form mit Alt schneidet aus jedem Gebäude aus, das sie berührt. Punkte bearbeitest du mit „Auswählen“.',
+  'toolHint.buildings': 'Ein Gebäude ist ein Boden mit Wänden am Rand. Über ein anderes oder an seine Kante gezeichnet, verschmelzen beide zu einem mit dem zuletzt gewählten Aussehen; eine Form mit Alt schneidet aus jedem Gebäude aus, das sie berührt. Punkte bearbeitest du mit „Auswählen“.',
   'buildings.noMap': 'Öffne eine Karte in der Kartenschmiede, um Gebäude darauf zu zeichnen.',
   'buildings.dragHint': 'Auf der Karte ziehen. Alt: ausschneiden.',
   'buildings.walls': 'Wände',

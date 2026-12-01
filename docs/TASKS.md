@@ -515,7 +515,8 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Entscheidung (DM 2026-11-30): ein Gebäude ist ein **eigenes Element** wie in Dungeondraft (Umriss + Bodentextur +
   Wandstil; Boden und Wände folgen gemeinsam dem Umriss; später hängt das Dach daran, DC-160) – neue Liste in der
   Kartendatei, neue Version. Weiter (DM 2026-11-30): Überlappt ein Gebäude ein gleich aussehendes, **verschmelzen** sie;
-  die Wand liegt **mittig** auf dem Umriss.
+  die Wand liegt **mittig** auf dem Umriss. Weiter (DM 2026-12-01): Gebäude verschmelzen auch, wenn sie nur eine Kante
+  teilen (nur eine Ecke: nicht), und auch bei anderem Aussehen – das ganze Gebäude übernimmt das zuletzt gezeichnete.
   Stand: Werkzeug und Panel „Gebäude“ (Ribbon DESIGN): Rechteck, Kreis, Freiform (Umschalt biegt, Enter oder Klick auf
   den ersten Punkt schließt), Alt schneidet aus allen berührten Gebäuden aus (ein Innenhof bekommt eine eigene
   Wand); Wände: Stärke, Farbe, Schatten, runde Ecken, Wandstil oder „Nur Boden“; Boden: Drehung, Farbe, Bodentextur

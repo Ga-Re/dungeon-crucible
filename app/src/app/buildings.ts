@@ -1,7 +1,7 @@
 /**
  * The building tool (E-102, DC-154), as Dungeondraft's: a rectangle, circle or freeform outline gets a
- * floor and walls along its edges (centred, DM 2026-11-30); touching a building that looks the same
- * it melts into it (DM 2026-11-30); Alt cuts out of every building it touches. Every shape is one
+ * floor and walls along its edges (centred, DM 2026-11-30); overlapping a building or sharing an edge
+ * with it, it melts into it and gives it its look (DM 2026-12-01); Alt cuts out of every building it touches. Every shape is one
  * undo step. Buildings live in the storey shown; their walls are wall lines (`core/buildings.ts`).
  */
 import { addBuilding, buildingFloor, buildingsWallLines, cutBuildings, type BuildingLook } from '../core/buildings';
@@ -91,7 +91,7 @@ export function setBuildings(next: readonly Building[], final = true, moved = fa
   recomputeVision(final);
 }
 
-/** A shape drawn: a building – melted into one that looks the same and touches it – or, with `cut` (Alt), cut out of every one it touches. */
+/** A shape drawn: a building – melted into every one it overlaps or shares an edge with – or, with `cut` (Alt), cut out of every one it touches. */
 export function drawBuildingPart(part: Polygon, cut: boolean): void {
   if (cut) {
     changeBuildings((before) => cutBuildings(before, part));

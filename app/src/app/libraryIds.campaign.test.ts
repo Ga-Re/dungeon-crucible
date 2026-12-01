@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, newSceneOnMap, openCampaign, openMapTab, reassignSceneMap, saveCampaign } from './campaign';
@@ -7,6 +7,9 @@ import { moveLibraryMap, refreshLibraryMaps } from './library';
 import { moveVaultItems, refreshVault } from './vault';
 import { checkpoint, placeAsset, state } from './store';
 import { rescanIndex } from './libraryIndex';
+
+// No sound here: what plays is the soundboard's state.
+vi.mock('./audio', async (original) => ({ ...(await original<typeof import('./audio')>()), playAmbience: () => undefined, stopAmbience: () => undefined }));
 
 /** References into the library by id (E-107, DC-170): things the DM moves in the Finder are still found. */
 let files: Map<string, string>;
@@ -233,5 +236,22 @@ describe('moving in the catalog and the Vault (E-107, DC-170 c)', () => {
     expect(state.vault.selected).toEqual(['library/assets/objects/barrels/fass.png']);
     await saveCampaign(true);
     expect(JSON.parse(files.get(MAP)!).storeys[0].assets[0].assetPath.path).toBe('library/assets/objects/barrels/fass.png');
+  });
+});
+
+describe('a sound moved while it plays (E-107)', () => {
+  it('the soundboard follows it; the live scene keeps it by its id', async () => {
+    await newCampaign('C', false);
+    await newSceneOnMap(MAP);
+    state.soundboard.ambience.push({ id: 'library/audio/ambient/wind.ogg', volume: 0.5, playing: true });
+    checkpoint();
+    await saveCampaign(true);
+    const id = sceneFile().ambience[0].path.id;
+    await refreshVault();
+    await moveVaultItems(['library/audio/ambient/wind.ogg'], 'library/audio/ambient/outside');
+    expect(state.soundboard.ambience.find((a) => a.playing)?.id).toBe('library/audio/ambient/outside/wind.ogg');
+    checkpoint();
+    await saveCampaign(true);
+    expect(sceneFile().ambience[0].path).toEqual({ id, path: 'library/audio/ambient/outside/wind.ogg' });
   });
 });

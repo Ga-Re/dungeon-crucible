@@ -89,6 +89,8 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102), their
   // references into the library as paths, found by their things' ids (E-107).
   const s = schema as z.ZodType;
+  // The file as it is on disk: what a rescue copy is compared with (DC-003).
+  const onDisk = text;
   if (s === MapSidecarSchema || s === SceneOverrideSchema) {
     await ensureIndex();
     text = pathsText(text);
@@ -96,7 +98,7 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   const r = (s === MapSidecarSchema ? readMapFile(text, (stored) => mediaFromFile(stored, rel)) : s === SceneOverrideSchema ? readSceneFile(text) : readDocument(kind, schema, text)) as ReadResult<T>;
   if (r.ok) {
     originals.set(rel, r.raw);
-    bases.set(rel, fileHash(text));
+    bases.set(rel, fileHash(onDisk));
     readOnly.delete(rel);
     return r.value;
   }

@@ -67,11 +67,11 @@ export interface MapUsage {
 /** Maps of the library with their catalog data, from the listing (its `map.json` texts come along). */
 export async function refreshLibraryMaps(): Promise<void> {
   if (!isDesktop() || !state.root?.root) return;
+  const listed = await listLibrary();
+  // The index of ids follows every listing (E-107) – before the scenes are read, so they find moved maps.
+  await noteListing(listed);
   const scenes = await campaignMapScenes();
   const maps: LibraryMap[] = [];
-  const listed = await listLibrary();
-  // The index of ids follows every listing (E-107).
-  await noteListing(listed);
   const entries = listed.filter((e) => e.name.startsWith('maps/') && e.name.endsWith(`/${MAP_MAIN}`));
   // The pictures of every map folder: a copy's picture lies in another one.
   const files = new Map<string, { size: number; mtimeMs: number }>();

@@ -67,6 +67,29 @@ export async function refreshAudioFiles(): Promise<void> {
   emit();
 }
 
+/**
+ * A sound file of the library moved or was assigned anew (E-107): the soundboard's track follows it –
+ * playing, it plays on from there – so the scene keeps referring to it.
+ */
+export async function renameAmbience(from: string, to: string): Promise<void> {
+  const sb = state.soundboard;
+  const olds = sb.ambience.filter((x) => x.id === from);
+  if (olds.length) {
+    const playing = olds.find((x) => x.playing);
+    const volume = (playing ?? olds[0]!).volume;
+    const there = sb.ambience.find((x) => x.id === to);
+    // One track for it, where the first stood; playing if one of them played.
+    sb.ambience = sb.ambience.flatMap((x) => (x.id !== from ? [x] : x === olds[0] && !there ? [{ id: to, volume, playing: !!playing }] : []));
+    if (there && playing) there.playing = true;
+    if (playing) {
+      stopAmbience(from);
+      playAmbience(to, volume, await soundUrl(to));
+    }
+  }
+  sb.sfxFiles = sb.sfxFiles.map((f) => (f === from ? to : f));
+  emit();
+}
+
 export async function toggleAmbience(id: string): Promise<void> {
   const a = state.soundboard.ambience.find((x) => x.id === id);
   if (!a) return;

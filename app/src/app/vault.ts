@@ -14,7 +14,8 @@ import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, import
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 import { isContentFile } from '../platform/library-layout';
-import { ensureIds, libraryPathsIn, noteListing, pathsText, withRefs } from './libraryIndex';
+import { renameAmbience } from './soundboard';
+import { ensureIds, idOf, libraryPathsIn, noteListing, pathsText, withRefs } from './libraryIndex';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -285,6 +286,7 @@ export async function moveVaultItems(paths: readonly string[], folder: string): 
     out.push(to);
     if (to === from) continue;
     renameInOpenDocs(from, to);
+    await renameAmbience(from, to);
     // Objects name their variants by path (E-31; by id once they are assets of their own, DC-172).
     const file = (p: string) => p.replace(/^library\//, '');
     for (const o of state.vault.objects.filter((x) => x.doc.main === file(from) || x.doc.variants.some((v) => v.file === file(from)))) {
@@ -441,7 +443,9 @@ export function setThumbSize(px: number): void {
 
 /** Writes an asset's sidecar (unknown fields of what was read survive) and returns the item as now saved. */
 async function writeAsset(item: VaultItem, next: AssetSidecar): Promise<VaultItem> {
-  const doc = AssetSidecarSchema.parse(next);
+  // Its id kept (E-107), also one given since the Vault read it.
+  const id = next.id ?? idOf(item.relPath);
+  const doc = AssetSidecarSchema.parse(id ? { ...next, id } : next);
   const merged = keepUnknown(AssetSidecarSchema, item.raw ?? {}, doc) as Record<string, unknown>;
   // Its sound by id (E-107): one referred to the first time gets its id now.
   await ensureIds(libraryPathsIn(merged), item.relPath);

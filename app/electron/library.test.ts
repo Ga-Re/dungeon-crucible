@@ -172,6 +172,12 @@ describe('moving in the library (E-107)', () => {
     await expect(moveInLibrary(library, 'assets/objects/barrels/fass.png', 'audio/sfx')).rejects.toThrow();
     await expect(moveInLibrary(library, 'assets/objects/barrels/fass.png', 'assets/Big Folder')).rejects.toThrow();
     await expect(moveInLibrary(library, 'assets/objects/barrels/fass.png.dm.json', 'assets/x')).rejects.toThrow();
+    // Only what lies at its path, of its type: no way round with `..`.
+    put('maps/krypta/map.json', '{}');
+    await expect(moveInLibrary(library, 'assets/../maps/krypta/map.json', 'assets/objects')).rejects.toThrow();
+    expect(fs.existsSync(path.join(library, 'maps/krypta/map.json'))).toBe(true);
+    // Into its own folder: stays as it is.
+    expect(await moveInLibrary(library, 'assets/objects/barrels/fass.png', 'assets/objects/barrels')).toBe('assets/objects/barrels/fass.png');
   });
 });
 

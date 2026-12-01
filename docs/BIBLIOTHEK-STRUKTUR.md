@@ -94,11 +94,11 @@ assets/objects/lighting/fackel/
   knistern.ogg                 eigener Klang
 ```
 
-`asset.json` (Version 5) fasst die heutige Objekt-Datei (E-31) und die Sidecars der Varianten zusammen:
+`asset.json` (Version 6; das Sidecar einer Einzeldatei ist seit E-107 Version 5) fasst die heutige Objekt-Datei (E-31) und die Sidecars der Varianten zusammen:
 
 ```json
 {
-  "kind": "asset", "schemaVersion": 5, "id": "a-7k2m…", "name": "Fackel",
+  "kind": "asset", "schemaVersion": 6, "id": "a-7k2m…", "name": "Fackel",
   "subkind": "lighting", "tags": ["wand"], "environments": ["dungeon"],
   "sizeCells": { "w": 1, "h": 1 },
   "main": "fackel.webp",
@@ -270,7 +270,7 @@ Karteneditor (E-102) pausiert bis nach Stufe 2.
 1. **Gerüst und Karten:** oberste Ordner, Karten als Ordner, eine Kartenform (Version 23).
 2. **Verweise per Id** mit Index; Verschieben im Katalog.
 3. **Kreaturen und Spieler** getrennt, als Ordner.
-4. **Asset-Pakete:** `asset.json` Version 5, Licht-Animation, Klang im Paket, `overrides` je Platzierung.
+4. **Asset-Pakete:** `asset.json` Version 6, Licht-Animation, Klang im Paket, `overrides` je Platzierung.
 5. **Texturen:** eigene Texturen in `textures/`, Unterarten, Grundset und Pack-Regeln im neuen Aufbau.
 6. **Export** je Ding und „Als Pack exportieren“.
 

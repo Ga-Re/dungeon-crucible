@@ -308,10 +308,11 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
         result.renamed++;
       }
     }
+    // Every renamed map's new id first: a map may lie on the picture of one renamed after it.
+    for (const [folder, now] of target) if (now !== null && now !== folder) await renewId(path.join(inWork('maps', folder), MAP_MAIN), `library/${folder}`, ids);
     for (const [folder, now] of target) {
       if (now === null) continue;
       const from = inWork('maps', folder);
-      if (now !== folder) await renewId(path.join(from, MAP_MAIN), `library/${folder}`, ids);
       if (renames.size > 0) await rewriteFile(path.join(from, MAP_MAIN), referenceMap(renames), ids);
       // Its parent made inside the library only, never through a link out of it.
       const parent = await mkdirInside(libraryDir, now.slice(0, now.lastIndexOf('/')));

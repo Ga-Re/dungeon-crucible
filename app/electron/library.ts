@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { LibraryEntry } from '../src/platform/desktop-api';
 import { freeName, sha256 } from './archive';
-import { isInside, mkdirInside, SIDECAR_SUFFIX } from './files';
+import { isInside, mkdirInside, SIDECAR_SUFFIX, toRel } from './files';
 import { GROUND_EXTENSIONS, GROUND_FILE, groundFileOf, isMapFile, MAP_MAIN, MAPS_DIR, RENDER_FILE } from '../src/platform/map-data';
 import { CONTENT_DIRS, importDirFor } from '../src/platform/library-layout';
 
@@ -240,9 +240,11 @@ const CONTENT_SEGMENT = /^[a-z0-9][a-z0-9_-]{0,79}$/;
  */
 export async function moveInLibrary(library: string, from: string, toDir: string): Promise<string> {
   const realLibrary = await fs.promises.realpath(library);
-  const source = path.join(library, ...from.split('/'));
+  // Plain folder names only; and the thing really lies at `from` – no `..`, no link on the way.
+  if (from.split('/').some((p) => p === '' || p === '.' || p === '..' || p.includes('\\'))) throw new Error(`Path not allowed: ${from}`);
+  const source = path.join(realLibrary, ...from.split('/'));
   const st = await fs.promises.lstat(source);
-  if (st.isSymbolicLink() || !isInside(realLibrary, await fs.promises.realpath(source))) throw new Error(`Not in the library: ${from}`);
+  if (st.isSymbolicLink() || toRel(realLibrary, await fs.promises.realpath(source)) !== from) throw new Error(`Not in the library: ${from}`);
   const map = st.isDirectory() && isMapFile(`library/${from}/${MAP_MAIN}`) && fs.existsSync(path.join(source, MAP_MAIN));
   if (map) {
     // Into a category: a folder of maps, never a map, never the map itself.
@@ -261,9 +263,18 @@ export async function moveInLibrary(library: string, from: string, toDir: string
   // A free name: the file's and its sidecar's both free.
   const name = freeName(dir, base, (n) => fs.existsSync(path.join(dir, n)) || (!map && fs.existsSync(path.join(dir, n + SIDECAR_SUFFIX))));
   const dest = path.join(dir, name);
-  if (path.dirname(source) === dir && name === base) return from;
+  // Already there: nothing moves.
+  if (path.dirname(source) === dir) return from;
   await fs.promises.rename(source, dest);
-  if (!map && fs.existsSync(source + SIDECAR_SUFFIX)) await fs.promises.rename(source + SIDECAR_SUFFIX, dest + SIDECAR_SUFFIX);
+  if (!map && fs.existsSync(source + SIDECAR_SUFFIX)) {
+    try {
+      await fs.promises.rename(source + SIDECAR_SUFFIX, dest + SIDECAR_SUFFIX);
+    } catch (e) {
+      // Never a file without its sidecar (its id): back where it was.
+      await fs.promises.rename(dest, source);
+      throw e;
+    }
+  }
   return `${toDir}/${name}`;
 }
 

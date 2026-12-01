@@ -418,10 +418,11 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
     hinein, nur innerhalb ihrer Art), Feld „Ordner“ in den Eigenschaften; offene Karten und Szenen, Objekte und
     Auswahl folgen; nicht, solange das Asset im Editor offen ist. Der Hauptprozess verschiebt unter freiem Namen,
     nie über etwas, nie durch eine Verknüpfung hinaus. In der App geprüft (Menü und Feld; Ziehen nur über Tests).
-    Offen: Undo-Schritte von vor dem Verschieben behalten den alten Pfad (zeigen dann den Platzhalter).
+    Offen: Undo-Schritte von vor dem Verschieben behalten den alten Pfad – zurückgenommen zeigen sie den Platzhalter,
+    gespeichert verliert der Verweis seine Id (der Fehlend-Dialog ordnet ihn wieder zu).
 - ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
   `players/<spieler>/player.json` und `<charakter>/character.json`; die Kampagne verweist auf Spieler und Charakter.
-- ✗ **DC-172 Asset-Pakete:** `asset.json` Version 5 (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
+- ✗ **DC-172 Asset-Pakete:** `asset.json` Version 6 (das Asset-Sidecar ist seit E-107 Version 5) (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
   Paket oder als Verweis), Einzelbild bleibt einfaches Asset; `overrides` für Licht und Klang je Platzierung mit
   Einstellungen auf der Karte; die sechs Lichtarten im Renderer (DM-Fenster und TV), auch für Lichtquellen der Karte.
 - ✗ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den

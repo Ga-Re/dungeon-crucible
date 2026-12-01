@@ -9,6 +9,7 @@ import { holderOf, libraryPathsIn, replacePath } from '../core/refs';
 import { isMapFile } from '../platform/map-data';
 import { isPresent, rescanIndex } from './libraryIndex';
 import { pictureUrlOf } from './campaign';
+import { renameAmbience } from './soundboard';
 import { commitView, emit, log, markDirty, refreshView, state } from './store';
 
 export type MissingKind = 'map' | 'picture' | 'asset' | 'sound';
@@ -73,6 +74,8 @@ export function closeMissing(): void {
 export function assignMissing(from: string, to: string): void {
   const ask = state.missing;
   if (!ask || !state.mapDoc) return;
+  // The soundboard's track too: the live scene takes its ambience from it.
+  void renameAmbience(from, to);
   commitView();
   state.mapDoc = replacePath(state.mapDoc, from, to);
   if (state.sceneDoc) state.sceneDoc = replacePath(state.sceneDoc, from, to);

@@ -907,6 +907,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'vault.mainVariant': 'Hauptvariante (gezeigt, platziert; die anderen erben von ihr)',
   'vault.removeVariant': 'Herausnehmen (wird wieder ein einzelnes Asset)',
   'textures.own': 'Eigene',
+  'openings.turnHint': 'Umschalt + Mausrad dreht die Öffnung (15° je Raste, mit Alt 1°).',
   'select.filter': 'Wählbar',
   'select.kind.assets': 'Assets',
   'select.kind.walls': 'Wände',

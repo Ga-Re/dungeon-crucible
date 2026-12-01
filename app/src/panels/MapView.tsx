@@ -48,7 +48,7 @@ import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
 import {
-  addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint,
+  addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
   selectedOpening, frameOf,
@@ -1401,6 +1401,11 @@ function DmMap() {
       const delta = e.deltaY || e.deltaX;
       if (delta) stepGroundSize(delta < 0 ? 1 : -1);
       return;
+    }
+    // A chosen free-standing opening: Shift+wheel turns it, 15° a step, Alt 1° (DC-149).
+    if (state.tool === 'select' && e.shiftKey) {
+      const delta = e.deltaY || e.deltaX;
+      if (delta && rotateSelectedOpening((delta < 0 ? -1 : 1) * (e.altKey ? 1 : 15))) return;
     }
     const r = glRef.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;

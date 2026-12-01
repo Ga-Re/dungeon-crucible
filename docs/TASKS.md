@@ -634,8 +634,9 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Öffnung reicht nie um eine Ecke. Eine entdeckte Geheimzone öffnet auch die Geheimtüren dieses Werkzeugs. Öffnungen
   bleiben beim Laden immer Öffnungen (nie flache Strecken). Mit Einrasten (DM 2026-12-01) beginnt eine Öffnung auf
   einer Wand an der nächsten Rasterlinie – eine Tür von einem Feld füllt das Feld unter dem Zeiger, eine von zwei
-  Feldern sitzt mittig auf einem Rasterpunkt –, beim Setzen wie beim Verschieben; Alt setzt sie frei. Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
-  früherer Karten; frei stehende Öffnungen mit dem Mausrad drehen; Licht durch Fenster/offene Türen getrennt
+  Feldern sitzt mittig auf einem Rasterpunkt –, beim Setzen wie beim Verschieben; Alt setzt sie frei. Frei stehende Öffnungen drehen (DM-Wunsch wie Dungeondraft): gewählt mit „Auswählen“, Umschalt + Mausrad um
+  ihre Mitte, 15° je Raste, Alt 1°; schnelle Rasten sind ein Undo-Schritt (in der App geprüft). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
+  früherer Karten; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
   Stil tauschen, löschen, kopieren/einfügen.

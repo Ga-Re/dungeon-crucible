@@ -3,7 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { state, undo } from './store';
-import { beginShapeEdit, deleteSelectedShape, moveOpening, pickOpening, pickWallLine, removeShapePoint, selectedOpening, updateSelectedOpening } from './shapeSelection';
+import { beginShapeEdit, deleteSelectedShape, moveOpening, pickOpening, pickWallLine, removeShapePoint, rotateSelectedOpening, selectedOpening, updateSelectedOpening } from './shapeSelection';
 import { addWallPoint, continueWallAt, discoverZone, finishWallCommand, mergeWallAt, setTool, sightWalls, startWallCommand, toggleDoor } from './store';
 import { placeFreeOpening, placeOpening, setOpeningOption } from './openings';
 
@@ -79,6 +79,26 @@ describe('openings', () => {
     expect(placeFreeOpening({ x: 0, y: 0 }, { x: 0, y: 70 })).toBe(true);
     expect(openings()[1]).toMatchObject({ from: { x: 0, y: 0 }, to: { x: 0, y: 70 } });
     expect(placeFreeOpening({ x: 0, y: 0 }, { x: 1, y: 1 })).toBe(false);
+  });
+
+  it('a free-standing opening chosen turns about its middle, quick turns one step; one in a wall does not', async () => {
+    await wallAcross();
+    setOpeningOption({ kind: 'door', freestanding: true });
+    placeFreeOpening({ x: 0, y: 0 }, { x: 0, y: 70 });
+    expect(pickOpening({ x: 0, y: 35 }, 4)).toBe(true);
+    expect(rotateSelectedOpening(45)).toBe(true);
+    expect(rotateSelectedOpening(45)).toBe(true);
+    const o = openings().at(-1)!;
+    expect(o.from!.x).toBeCloseTo(35);
+    expect(o.from!.y).toBeCloseTo(35);
+    expect(o.to!.x).toBeCloseTo(-35);
+    expect(o.to!.y).toBeCloseTo(35);
+    undo();
+    expect(openings().at(-1)).toMatchObject({ from: { x: 0, y: 0 }, to: { x: 0, y: 70 } });
+    setOpeningOption({ freestanding: false });
+    placeOpening({ x: 100, y: 300 }, 8);
+    expect(pickOpening({ x: 100, y: 300 }, 8)).toBe(true);
+    expect(rotateSelectedOpening(90)).toBe(false);
   });
 
   it('a door opens and closes (one step each), starting as the map says', async () => {

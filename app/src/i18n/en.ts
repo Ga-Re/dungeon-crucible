@@ -907,6 +907,7 @@ export const en = {
   'vault.mainVariant': 'Main variant (shown, placed; the others inherit from it)',
   'vault.removeVariant': 'Take out (a single asset again)',
   'textures.own': 'Own',
+  'openings.turnHint': 'Shift + mouse wheel turns the opening (15° a step, with Alt 1°).',
   'select.filter': 'Selectable',
   'select.kind.assets': 'Assets',
   'select.kind.walls': 'Walls',

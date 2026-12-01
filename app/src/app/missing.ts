@@ -12,7 +12,7 @@ import { pictureUrlOf } from './campaign';
 import { renameAmbience } from './soundboard';
 import { commitView, emit, log, markDirty, refreshView, state } from './store';
 
-export type MissingKind = 'map' | 'picture' | 'asset' | 'sound';
+export type MissingKind = 'map' | 'picture' | 'asset' | 'sound' | 'texture';
 
 export interface Missing {
   path: string;
@@ -27,10 +27,11 @@ export interface MissingAsk {
 
 const AUDIO = /\.(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
 
-/** What a missing path was: a map, a picture of a map, a sound, an asset. */
+/** What a missing path was: a map, a picture of a map, a texture of the DM's own, a sound, an asset. */
 export function kindOfPath(path: string): MissingKind {
   if (isMapFile(path)) return 'map';
   if (holderOf(path) !== path) return 'picture';
+  if (path.startsWith('library/textures/')) return 'texture';
   return AUDIO.test(path) ? 'sound' : 'asset';
 }
 

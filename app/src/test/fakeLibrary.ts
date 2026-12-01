@@ -33,7 +33,7 @@ export function fakeLibrary(files: Map<string, string>): Pick<DcApi, 'listLibrar
           const own = [...files.keys()].filter((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes('/') && /\.(png|jpe?g|webp|webm|mp4|mp3|ogg|wav)$/i.test(f));
           return [{ name, size: 1, mtimeMs: 1, sidecar: files.get(k)!, pictures: Object.fromEntries(own.map((f) => [f.slice(dir.length + 1), { size: 1, mtimeMs: 1 }])) }];
         }
-        if (/^library\/(assets|audio|handouts)\//.test(k) && !k.endsWith('.dm.json') && !k.endsWith('/.keep') && !inPackage(k)) return [{ name, size: 1, mtimeMs: 1, sidecar: files.get(`${k}.dm.json`) ?? null }];
+        if (/^library\/(assets|audio|handouts|textures)\//.test(k) && !k.endsWith('.dm.json') && !k.endsWith('/.keep') && !inPackage(k)) return [{ name, size: 1, mtimeMs: 1, sidecar: files.get(`${k}.dm.json`) ?? null }];
         return [];
       });
     },

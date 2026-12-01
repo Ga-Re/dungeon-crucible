@@ -181,6 +181,21 @@ describe('moving in the library (E-107)', () => {
   });
 });
 
+describe('the DM\'s own textures (DC-173)', () => {
+  it('are listed with their sidecars; other files there are not', async () => {
+    const put = (rel: string, data: Buffer | string) => {
+      fs.mkdirSync(path.dirname(path.join(library, rel)), { recursive: true });
+      fs.writeFileSync(path.join(library, rel), data);
+    };
+    put('textures/walls/stone/quader.webp', PNG);
+    put('textures/walls/stone/quader.webp.dm.json', '{"id":"l-q"}');
+    put('textures/walls/stone/notes.txt', 'x');
+    put('textures/walls/stone/klang.ogg', 'x');
+    const list = (await listLibrary(library)).filter((e) => e.name.startsWith('textures/'));
+    expect(list.map((e) => [e.name, e.sidecar])).toEqual([['textures/walls/stone/quader.webp', '{"id":"l-q"}']]);
+  });
+});
+
 describe('asset packages (DC-172)', () => {
   const put = (rel: string, data: Buffer | string) => {
     fs.mkdirSync(path.dirname(path.join(library, rel)), { recursive: true });

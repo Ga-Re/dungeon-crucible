@@ -156,7 +156,7 @@ async function giveId(path: string, id: string): Promise<void> {
     if (isMapFile(path)) throw e;
     const files = await listFiles(path.slice(0, path.lastIndexOf('/')));
     if (!files.includes(path) || files.includes(file)) throw e;
-    doc = { kind: 'asset', schemaVersion: ASSET_VERSION, ...assetDefaults(path) };
+    doc = { kind: 'asset', schemaVersion: ASSET_VERSION, ...assetDefaults(path), ...(path.startsWith('library/textures/') ? { assetKind: 'texture' } : {}) };
   }
   // Only a file of this app's version (E-103: others are not read, so never written).
   if (doc.schemaVersion !== (isMapFile(path) ? MAP_VERSION : ASSET_VERSION)) throw new Error(`Not of this version: ${file}`);

@@ -30,7 +30,8 @@ const inLibrary = (rel: string) => rel.slice('library/'.length);
 
 /**
  * The library's maps, assets, sounds and handouts (E-106): each map folder's `map.json` with its
- * storey pictures, and every file among the assets, sounds and handouts with its sidecar. Hidden
+ * storey pictures, and every file among the assets, sounds, handouts and the DM's own textures with its
+ * sidecar. Hidden
  * files and folders, links and sidecars are left out; so is a map folder's content.
  */
 export async function listLibrary(library: string): Promise<LibraryEntry[]> {
@@ -68,6 +69,17 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
       return !dirents.some((d) => d.isFile() && (d.name === CREATURE_MAIN || d.name === CHARACTER_MAIN));
     });
   }
+  // The DM's own textures (DC-173): their pictures with their sidecars.
+  await walk(library, inLibrary(LIBRARY_DIRS.textures), 0, async (rel, dirents) => {
+    for (const d of dirents) {
+      if (!d.isFile() || !TEXTURE_FILE.test(d.name)) continue;
+      const name = `${rel}/${d.name}`;
+      const st = await fs.promises.lstat(path.join(library, name)).catch(() => null);
+      if (!st?.isFile()) continue;
+      out.push({ name, size: st.size, mtimeMs: st.mtimeMs, ...(await sidecarOf(library, name)) });
+    }
+    return true;
+  });
   for (const dir of CONTENT_DIRS) {
     await walk(library, inLibrary(dir), 0, async (rel, dirents) => {
       // An asset package (DC-172): its `asset.json` with its text and its files; nothing inside it on its own.
@@ -84,20 +96,25 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
         const st = await fs.promises.lstat(path.join(library, name)).catch(() => null);
         // Gone meanwhile (a sync client): one file, not the whole list.
         if (!st?.isFile()) continue;
-        let sidecar: string | null = null;
-        let sidecarMtimeMs: number | undefined;
-        try {
-          sidecar = await fs.promises.readFile(path.join(library, name + SIDECAR_SUFFIX), 'utf8');
-          sidecarMtimeMs = (await fs.promises.stat(path.join(library, name + SIDECAR_SUFFIX))).mtimeMs;
-        } catch {
-          /* none */
-        }
-        out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar, ...(sidecarMtimeMs === undefined ? {} : { sidecarMtimeMs }) });
+        out.push({ name, size: st.size, mtimeMs: st.mtimeMs, ...(await sidecarOf(library, name)) });
       }
       return true;
     });
   }
   return out;
+}
+
+/** A texture's picture (DC-173). */
+const TEXTURE_FILE = /\.(png|jpe?g|webp)$/i;
+
+/** The text of file `name`'s sidecar and when it was written, if there is one. */
+async function sidecarOf(library: string, name: string): Promise<{ sidecar: string | null; sidecarMtimeMs?: number }> {
+  try {
+    const sidecar = await fs.promises.readFile(path.join(library, name + SIDECAR_SUFFIX), 'utf8');
+    return { sidecar, sidecarMtimeMs: (await fs.promises.stat(path.join(library, name + SIDECAR_SUFFIX))).mtimeMs };
+  } catch {
+    return { sidecar: null };
+  }
 }
 
 /**

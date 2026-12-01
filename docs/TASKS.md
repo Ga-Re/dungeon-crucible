@@ -471,8 +471,12 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   App als den neuen Pfad (`STARTER_MOVED`). Pack-Texturen haben eine Unterart (Ordner unter dem Art-Ordner, oder
   `subkind` in Regel bzw. Datei-Einstellung von `pack.json`); die Werkzeug-Panels Boden, Muster, Wände, Öffnungen und
   Pfade filtern danach. In der App geprüft (Umzug im Testordner, alte Karte zeigt ihren Boden, Filter „Treppen“).
-  Offen: (b) eigene Texturen in `library/textures/` per Id, (c) Packs im Bibliotheksaufbau mit `audio/` und
-  `handouts/`, (d) Pack-Assets anpassen (L-12).
+  (b): Eigene Texturen in `library/textures/<art>/<unterart>/` erscheinen in den Werkzeug-Panels (Art und Unterart
+  aus den Ordnern, im Texturen-Panel „Eigene“, ohne Art-Menü); Karten verweisen per Id auf sie (Bodenslots, Muster,
+  Wände, Öffnungen, Pfade, Gebäude, Lava-Kruste – `{id, path}`, die Id im Sidecar `assetKind: texture`, beim ersten
+  Verweis); fehlt eine, bietet der Zuordnen-Dialog die eigenen Texturen an. In der App geprüft (Wand mit eigener
+  Textur gezeichnet, per Id gespeichert). Offen: (c) Packs im Bibliotheksaufbau mit `audio/` und `handouts/`,
+  (d) Pack-Assets anpassen (L-12).
 - ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
   Archiv; „Als Pack exportieren“.
 

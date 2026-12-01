@@ -5,8 +5,9 @@
  * references into paths when read and back when written. Pure.
  *
  * What refers: a scene to its map (`map`), placed assets (`assetPath`), sounds (`sound`, the
- * ambience's `path`) and a storey's picture lying in another map's folder (`resource`). A map's id is
- * in its `map.json`, a single file's in its sidecar. Built-in (`builtin:`) and pack (`pack:`) references
+ * ambience's `path`), a storey's picture lying in another map's folder (`resource`) and the DM's own
+ * textures (`slots`, `texture`, `style`, `floor`, `wall`, `crust`, DC-173). A map's id is in its
+ * `map.json`, a single file's in its sidecar. Built-in (`builtin:`) and pack (`pack:`) references
  * stay as they are.
  */
 import { isMapFile, MAP_MAIN, mapDataDirOf } from '../platform/map-data';
@@ -17,7 +18,9 @@ export interface LibraryRef {
 }
 
 /** The fields that may hold a reference into the library (`path`: an ambience's sound only). */
-const REF_KEYS = new Set(['map', 'assetPath', 'sound', 'path', 'resource']);
+const REF_KEYS = new Set(['map', 'assetPath', 'sound', 'path', 'resource', 'texture', 'style', 'floor', 'wall', 'crust']);
+/** The fields that hold a list of references: a ground's texture slots. */
+const REF_LIST_KEYS = new Set(['slots']);
 
 /** A path into the library (not built in, not of a pack, not a map's own picture named alone). */
 export const isLibraryPath = (v: unknown): v is string => typeof v === 'string' && v.startsWith('library/');
@@ -38,6 +41,10 @@ function walk(json: unknown, at: (v: unknown) => unknown): unknown {
   // `path` refers only as an ambience's sound (with its volume).
   const isAmbience = 'volume' in json;
   for (const [k, v] of Object.entries(json)) {
+    if (REF_LIST_KEYS.has(k) && Array.isArray(v)) {
+      out[k] = v.map((x) => at(x));
+      continue;
+    }
     const changed = REF_KEYS.has(k) && (k !== 'path' || isAmbience) ? at(v) : v;
     out[k] = changed === v ? walk(v, at) : changed;
   }

@@ -1,18 +1,20 @@
 /**
  * The texture library (E-102, DC-144): the packs – in `library/packs/` and folders the DM added with
- * "Paket hinzufügen" – and their textures by kind. The DM's settings of a pack live in
+ * "Paket hinzufügen" – and the DM's own textures in `library/textures/` (DC-173), by kind and subkind. The DM's settings of a pack live in
  * `library/packs/<name>.pack.json`. The starter set becomes the pack "Grundset" on first start;
  * a newer app only adds the files the pack never had.
  */
 import { readDocument } from '../core/documents';
 import { PackSettingsSchema, packEntries, STARTER_PACK, type PackArt, type PackEntry, type PackSettings, type PackSettingsFile } from '../core/packs';
-import { addTexturePack, installStarterPack, isDesktop, listFiles, listTexturePacks, readText, removeTexturePack, scanTexturePack, trashFile } from '../platform/bridge';
+import { addTexturePack, installStarterPack, isDesktop, listFiles, listLibrary, listTexturePacks, readText, removeTexturePack, scanTexturePack, trashFile } from '../platform/bridge';
 import type { PackAddResult, TexturePack } from '../platform/desktop-api';
 import type { MessageKey } from '../i18n/en';
 import { assetUrlFor } from '../platform/asset-url';
 import { STARTER_FILES, STARTER_MOVED, STARTER_VERSION } from '../textures/builtin';
 import { readDoc, writeDoc } from './campaign';
 import { emit, log, state } from './store';
+import { noteListing } from './libraryIndex';
+import { LIBRARY_DIRS } from '../platform/library-layout';
 
 export interface TextureLibrary {
   packs: TexturePack[];
@@ -57,6 +59,10 @@ export async function refreshTextures(): Promise<void> {
         log('log.packUnreadable', { pack: p.name });
       }
     }
+    // The DM's own textures (DC-173): referred to by their paths – by id in the files (E-107).
+    const listed = await listLibrary();
+    await noteListing(listed);
+    entries.push(...ownTextures(listed.filter((e) => !e.badName).map((e) => `library/${e.name}`)));
     state.textures = { packs, entries, manifests, loading: false };
   } catch {
     state.textures = { ...state.textures, loading: false };
@@ -65,8 +71,19 @@ export async function refreshTextures(): Promise<void> {
   emit();
 }
 
+/**
+ * The DM's own textures among library paths `paths` (`library/textures/<kind>/<subkind>/…`, DC-173):
+ * kind and subkind by their folders; WebP preferred. Pack `''`, the reference their path.
+ */
+export function ownTextures(paths: readonly string[]): PackEntry[] {
+  const own = paths.filter((p) => p.startsWith(`${LIBRARY_DIRS.textures}/`)).map((p) => p.slice('library/'.length));
+  return packEntries('', own, NONE).map((e) => ({ ...e, ref: `library/${e.path}`, path: `library/${e.path}` }));
+}
+
 /** The URL a texture is loaded from. */
 export function textureUrl(entry: Pick<PackEntry, 'pack' | 'path'>): string | null {
+  // The DM's own (DC-173): from the library.
+  if (!entry.pack) return state.root?.root ? assetUrlFor(`${state.root.root}/${entry.path}`) : null;
   const pack = state.textures.packs.find((p) => p.name === entry.pack);
   return pack ? assetUrlFor(`${pack.dir}/${entry.path}`) : null;
 }
@@ -172,6 +189,8 @@ export async function removePack(dir: string): Promise<void> {
 
 /** Sets the kind of one picture of a pack (an asset leaves the texture library); the pack's own rules are kept. */
 export async function setTextureArt(entry: Pick<PackEntry, 'pack' | 'path'>, art: PackArt): Promise<void> {
+  // The DM's own textures (DC-173) have their kind by their folder; no pack settings for them.
+  if (!entry.pack) return;
   try {
     const current: PackSettingsFile = (await settingsOf(entry.pack, state.textures.manifests[entry.pack] ?? null)) ?? { kind: 'pack', schemaVersion: 1, rules: [], files: {} };
     await writeDoc(settingsPath(entry.pack), PackSettingsSchema, { ...current, files: { ...current.files, [entry.path]: { art } } });

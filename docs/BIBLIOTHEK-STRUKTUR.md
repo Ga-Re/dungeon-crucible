@@ -179,6 +179,8 @@ textures/
   blockiert Sicht von unten).
 - Varianten bleiben `name.1.webp`, `name.2.webp`.
 - Hier liegen die **eigenen** Texturen des DM. Das Grundset und fremde Sammlungen bleiben Packs (§4.7).
+- Karten verweisen auf eigene Texturen per Id (§5; die Id im Sidecar der Datei, DC-173), auf Pack-Texturen weiter mit
+  `pack:<Pack>/<Pfad>`.
 
 ### 4.5 Kreaturen – `creatures/`
 

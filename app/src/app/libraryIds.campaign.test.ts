@@ -7,7 +7,7 @@ import { moveLibraryMap, refreshLibraryMaps } from './library';
 import { addVariant, moveVaultItems, refreshVault } from './vault';
 import { fakeLibrary } from '../test/fakeLibrary';
 import { checkpoint, placeAsset, state } from './store';
-import { rescanIndex } from './libraryIndex';
+import { ensureIds, rescanIndex, withRefs } from './libraryIndex';
 
 // No sound here: what plays is the soundboard's state.
 vi.mock('./audio', async (original) => ({ ...(await original<typeof import('./audio')>()), playAmbience: () => undefined, stopAmbience: () => undefined }));
@@ -278,5 +278,15 @@ describe('a sound moved while it plays (E-107)', () => {
     await openCampaign('c');
     await openMapTab(MAP);
     expect(state.scene.map.assets[0]!.assetPath).toBe('library/assets/objects/cellar/fass/fass.png');
+  });
+  it('a texture of the DM\'s own (DC-173) gets its id in a sidecar of its own at its first reference', async () => {
+    const T = 'library/textures/walls/stone/quader.webp';
+    files.set(T, '');
+    Object.assign(window.dc!, { listLibrary: fakeLibrary(files).listLibrary });
+    await rescanIndex();
+    await ensureIds([T]);
+    const side = JSON.parse(files.get(`${T}.dm.json`)!);
+    expect(side).toMatchObject({ kind: 'asset', assetKind: 'texture', id: expect.stringMatching(/^l-/) });
+    expect(withRefs({ walls: [{ style: T }] })).toEqual({ walls: [{ style: { id: side.id, path: T } }] });
   });
 });

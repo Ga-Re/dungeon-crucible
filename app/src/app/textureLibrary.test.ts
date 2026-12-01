@@ -3,7 +3,7 @@ import type { DcApi, TexturePack } from '../platform/desktop-api';
 import { STARTER_FILES } from '../textures/builtin';
 import { state } from './store';
 import { STARTER_PACK } from '../core/packs';
-import { addPack, ensureStarterPack, refreshTextures, setTextureArt, textureUrl } from './textureLibrary';
+import { addPack, ensureStarterPack, ownTextures, refreshTextures, setTextureArt, textureUrl } from './textureLibrary';
 
 /** The texture library (E-102, DC-144), files and packs kept in memory. */
 let files: Map<string, string>;
@@ -133,5 +133,16 @@ describe('the packs', () => {
     window.dc!.addTexturePack = async () => 'containsRoot';
     await addPack();
     expect(state.log[0]).toMatchObject({ key: 'log.packRefusedRoot' });
+  });
+});
+
+describe('the DM\'s own textures (DC-173)', () => {
+  it('by kind and subkind from their folders, referred to by their paths, loaded from the library', async () => {
+    const own = ownTextures(['library/textures/walls/stone/quader.webp', 'library/textures/walls/stone/quader.png', 'library/assets/objects/x.png', 'library/textures/odd/y.webp']);
+    expect(own).toEqual([{ ref: 'library/textures/walls/stone/quader.webp', pack: '', path: 'library/textures/walls/stone/quader.webp', name: 'quader', art: 'walls', subkind: 'stone' }]);
+    expect(textureUrl(own[0]!)).toMatch(/^dc-asset:\/\/file\/.*%2Froot%2Flibrary%2Ftextures%2Fwalls%2Fstone%2Fquader\.webp$/);
+    Object.assign(window.dc!, { listLibrary: async () => [{ name: 'textures/paths/cliffs/rand.webp', size: 1, mtimeMs: 1, sidecar: null }] });
+    await refreshTextures();
+    expect(state.textures.entries.find((e) => !e.pack)).toMatchObject({ ref: 'library/textures/paths/cliffs/rand.webp', art: 'paths', subkind: 'cliffs' });
   });
 });

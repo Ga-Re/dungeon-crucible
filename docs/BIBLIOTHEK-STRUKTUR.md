@@ -219,7 +219,8 @@ players/
 - Packs werden nur gelesen. **Ein Pack-Asset anpassen** (einer Fackel aus einem fremden Pack Licht geben): Das Bild
   bleibt im Pack; die Einstellungen liegen als `asset.json` in der eigenen Bibliothek und verweisen auf das
   Pack-Bild (`"main": "pack:<Pack>/<Pfad>"`). Kein Duplikat, Pack-Updates bleiben möglich; fehlt das Pack auf einem
-  Gerät, zeigt das Asset den Platzhalter. Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in
+  Gerät, zeigt das Asset den Platzhalter. (Umgesetzt mit DC-173: „Anpassen …“ im Vault; Varianten eines Pakets dürfen Pack-Bilder sein,
+  `"file": "pack:<Pack>/<Pfad>"`.) Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in
   E-102.
 - Das **Grundset** bleibt ein Pack, bekommt aber den neuen Aufbau (`packs/Grundset/textures/terrain/…`).
 - **Eigenes weitergeben:** „Als Pack exportieren“ kopiert die gewählten Dinge mit ihren Ordnern in ein neues Pack.

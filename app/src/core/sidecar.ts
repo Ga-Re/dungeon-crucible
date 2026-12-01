@@ -394,6 +394,10 @@ export type VariantField = (typeof VARIANT_FIELDS)[number];
 
 /** A file of a package's folder, by its name alone. */
 const packageFile = z.string().min(1).regex(/^[^/\\]+$/).refine((n) => n !== '.' && n !== '..');
+/** A pack's picture (`pack:<Pack>/<path>`, L-12): an asset of the library adjusting one of a pack. */
+const packPicture = z.string().regex(/^pack:[^/\\]+(\/[^/\\]+)+$/).refine((r) => !r.split('/').some((p) => p === '.' || p === '..'));
+/** A variant's file: one of the package's folder, or a pack's picture. */
+const variantFile = z.union([packageFile, packPicture]);
 
 const S = AssetSidecarSchema.shape;
 
@@ -405,11 +409,11 @@ const S = AssetSidecarSchema.shape;
  */
 export const AssetPackageSchema = AssetSidecarSchema.omit({ group: true }).extend({
   /** The variant shown and placed by default. */
-  main: packageFile,
+  main: variantFile,
   variants: z
     .array(
       z.object({
-        file: packageFile,
+        file: variantFile,
         name: z.string().min(1),
         /** The variant's fixed id (E-107): placements refer to it. */
         id: id.optional(),

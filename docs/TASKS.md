@@ -457,7 +457,7 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   Ordnerfeld weist ihn ab); die letzte Variante eines Pakets mit eigenem Klang bleibt darin. Offen: Pakete im
   Kampagnen-Export (mit DC-174); eine herausgenommene Variante, die den eigenen Klang des Pakets nutzte, verweist
   weiter per Pfad darauf; Prüfung durch den DM.
-- ◐ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
+- ✓ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
   Werkzeug-Panels; Grundset und eigene Packs im Aufbau der Bibliothek, Regeln fremder Packs mit Unterart; Pack-Assets
   über Einstellungen in der Bibliothek anpassen; `audio/` und `handouts/` als eigene Ebenen.
   DM 2026-12-01: Das **Grundset zieht um** in `packs/Grundset/textures/<art>/<unterart>/`; Kartenverweise auf den alten
@@ -483,7 +483,13 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   (nur lesen: Ändern und Verschieben weist er mit Hinweis ab); das Asset-Panel der Kartenschmiede wählt ein Pack, die
   Klangauswahl gruppiert Pack-Klänge je Pack. Platzierungen und Klänge verweisen mit `pack:<Pack>/<Pfad>`. In der App
   geprüft (Testpack mit Asset, Klang, Handout; Asset auf der Karte platziert und gespeichert, Klang lädt).
-  Offen: (d) Pack-Assets anpassen (L-12).
+  (d) L-12: „Anpassen …“ an einem Pack-Asset (Requisite, Effekt) legt ein Paket in `assets/<unterart>/` an, dessen
+  Variante das Pack-Bild ist (`"main": "pack:<Pack>/<Pfad>"`, nichts wird kopiert); seine Einstellungen (Licht, Klang,
+  Maske …) gelten für alle Platzierungen des Pack-Bilds. Es erscheint als Asset der Bibliothek (nicht doppelt unter
+  dem Pack), weitere Varianten – eigene oder Pack-Bilder – kommen wie sonst dazu; Herausnehmen der letzten entfernt
+  die Anpassung. Pakete halten ihre Varianten dafür mit vollem Pfad. In der App geprüft (Truhe angepasst, Kerzenlicht
+  im Paket, die platzierte Truhe hat es). Offen: Pack-Klänge im Soundboard selbst (heute über die Klangauswahl), das
+  Grundset als Pack mit Assets und Klängen, Prüfung durch den DM.
 - ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
   Archiv; „Als Pack exportieren“.
 

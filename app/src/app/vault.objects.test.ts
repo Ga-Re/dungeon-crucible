@@ -3,7 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { fakeLibrary } from '../test/fakeLibrary';
 import { state } from './store';
 import { idOf } from './libraryIndex';
-import { addOwnSound, addVariant, moveVaultItems, objectOf, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
+import { addOwnSound, addVariant, adjustPackAsset, moveVaultItems, objectOf, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
 import { ASSET_VERSION } from '../core/sidecar';
 
 /** Assets with variants in the Vault as packages (E-31, DC-112, DC-172), on a library kept in memory. */
@@ -199,6 +199,30 @@ describe('asset packages (DC-172)', () => {
     expect(await updateSelectedAssets((a) => ({ ...a, tags: ['x'] }))).toBe(false);
     expect(state.log[0]!.key).toBe('log.packReadOnly');
     expect(await moveVaultItems(['pack:Forest/assets/objects/oak.webp'], `${O}/x`)).toEqual([]);
+    state.textures = { ...state.textures, content: [] };
+  });
+
+  it('a pack\'s asset adjusted (L-12): a package of the library refers to the pack\'s picture; its settings are written there; taken out, the pack\'s asset is as it was', async () => {
+    const REF = 'pack:Forest/assets/objects/oak.webp';
+    state.textures = { ...state.textures, content: [{ ref: REF, pack: 'Forest', path: 'assets/objects/oak.webp', name: 'oak', kind: 'prop', subkind: 'objects' }] };
+    await refreshVault();
+    const made = await adjustPackAsset(REF);
+    expect(made).toBe(`${O}/oak/asset.json`);
+    expect(json(made!)).toMatchObject({ kind: 'asset', name: 'oak', main: REF, variants: [{ file: REF, name: 'oak' }] });
+    expect(json(made!).variants[0].id).toBeUndefined();
+    // Shown as the library's own; changes are written into the package.
+    state.vault.filter = {};
+    expect(shownEntries().find((e) => e.key === made)!.variants[0].relPath).toBe(REF);
+    state.vault.selected = [REF];
+    expect(await updateSelectedAssets((a) => ({ ...a, light: { x: 0.5, y: 0.5, brightFt: 10, dimFt: 20, color: '#ffaa00' } }))).toBe(true);
+    expect(json(made!).light).toMatchObject({ brightFt: 10 });
+    expect(state.assetInfo[REF]!.light).toMatchObject({ brightFt: 10 });
+    // Not shown twice under its pack.
+    state.vault.filter = { pack: 'Forest' };
+    expect(shownEntries()).toEqual([]);
+    expect(await removeVariant(REF)).toBe(true);
+    expect(files.has(made!)).toBe(false);
+    expect(shownEntries().map((e) => e.key)).toEqual([REF]);
     state.textures = { ...state.textures, content: [] };
   });
 

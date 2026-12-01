@@ -2394,8 +2394,8 @@ function rollNext(): void {
  * click; an object starts with a random variant, a single asset as it is.
  */
 export function startPlacing(path: string, name: string): void {
-  const o = state.vault.objects.find((x) => x.doc.variants.some((v) => `library/${v.file}` === path));
-  const variants = o ? o.doc.variants.map((v) => `library/${v.file}`).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
+  const o = state.vault.objects.find((x) => x.doc.variants.some((v) => v.file === path));
+  const variants = o ? o.doc.variants.map((v) => v.file).filter((v) => state.vault.items.some((i) => i.relPath === v)) : [path];
   state.areaCommand = null;
   state.wallCommand = null;
   state.placing = { path, name, variants, random: randomChoices(path, state.vault.items, state.vault.objects), variant: variants.length > 1 ? 'random' : path, next: { path, rotation: 0, scale: 1, flip: false }, at: null };

@@ -4,7 +4,7 @@
  * become sound sources (E-37); the built-in ones are offered too, so it works without files.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { filterAssets, packOf } from '../core/assets';
+import { filterAssets } from '../core/assets';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
 import type { AssetKind } from '../core/sidecar';
 import type { MessageKey } from '../i18n/en';
@@ -13,7 +13,7 @@ import { Icon } from '../ui/Icon';
 import { placeAsset, recentAssets, startPlacing, useStore } from '../app/store';
 import { mapCommands } from './MapView';
 import { thumbnailUrl } from '../app/thumbs';
-import { importVaultAssets, refreshVault, type VaultItem } from '../app/vault';
+import { importVaultAssets, refreshVault, shownUnder, type VaultItem } from '../app/vault';
 import { ASSET_DRAG, KIND_ICONS } from './VaultPanels';
 import { PlacingPanel } from './PlacingPanel';
 import { useSoundName } from './SoundPanels';
@@ -40,10 +40,10 @@ export function AssetPicker() {
   // Each object once (E-31): found by any of its variants, placed as its main variant.
   const entries = useMemo(() => catalogEntries(placeable, objects), [placeable, objects]);
   const shown = useMemo(() => {
-    const match = new Set(filterAssets(placeable, { query, kinds: kind ? [kind] : [], ...(pack ? { pack } : {}) }));
+    const match = new Set(filterAssets(placeable, { query, kinds: kind ? [kind] : [], ...(pack ? { pack } : {}) }, undefined, shownUnder));
     return entries.filter((e) => e.variants.some((v) => match.has(v)));
   }, [entries, placeable, query, kind, pack]);
-  const packs = useMemo(() => [...new Set(placeable.map((i) => packOf(i.relPath)).filter((p): p is string => !!p))].sort(), [placeable]);
+  const packs = useMemo(() => [...new Set(placeable.map((i) => shownUnder(i.relPath)).filter((p): p is string => !!p))].sort(), [placeable]);
   const soundName = useSoundName();
   // The built-in sounds, found by their name like the library's.
   const q = query.trim().toLowerCase();

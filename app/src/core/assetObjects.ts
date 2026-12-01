@@ -8,7 +8,10 @@
 import { keepUnknown, readDocument, type ReadResult } from './documents';
 import { AssetPackageSchema, AssetSidecarSchema, VARIANT_FIELDS, type AssetPackage, type AssetSidecar, type PackageVariant } from './sidecar';
 
-/** An asset with variants as the app holds it: its name, shared fields, main variant and variants by library path (`assets/…`). */
+/**
+ * An asset with variants as the app holds it: its name, shared fields, main variant and variants by
+ * their full paths (`library/assets/…`, or `pack:<Pack>/…` for a pack's picture, L-12).
+ */
 export interface AssetObject extends SharedFields {
   /** The package's own id (E-107). */
   id?: string;
@@ -121,21 +124,29 @@ export function packageVariants(relPath: string, doc: AssetPackage): Item[] {
       if (v[k] === null) delete asset[k];
       else asset[k] = v[k];
     }
-    return { relPath: `${dir}/${v.file}`, asset: AssetSidecarSchema.parse(asset) };
+    return { relPath: variantPath(dir, v.file), asset: AssetSidecarSchema.parse(asset) };
   });
 }
 
 /** The package as the app holds it: name, shared fields, main variant and variants by library path. */
 export function packageObject(relPath: string, doc: AssetPackage): AssetObject {
-  const dir = dirOf(relPath).replace(/^library\//, '');
+  const dir = dirOf(relPath);
   return {
     ...(doc.id ? { id: doc.id } : {}),
     name: doc.name,
     ...sharedOf(doc),
-    main: `${dir}/${doc.main}`,
-    variants: doc.variants.map((v) => ({ file: `${dir}/${v.file}`, name: v.name })),
+    main: variantPath(dir, doc.main),
+    variants: doc.variants.map((v) => ({ file: variantPath(dir, v.file), name: v.name })),
   };
 }
+
+/** A variant's full path: a file of the package's folder `dir`, or a pack's picture (`pack:…`, L-12) as it is. */
+export function variantPath(dir: string, file: string): string {
+  return file.startsWith('pack:') ? file : `${dir}/${file}`;
+}
+
+/** A variant's name in the package's file: its file's name in the folder, or a pack's picture as it is. */
+const variantFile = (relPath: string) => (relPath.startsWith('pack:') ? relPath : baseOf(relPath));
 
 /**
  * A package from its variants `members` (full assets, each with its id; in their order): the main
@@ -144,12 +155,12 @@ export function packageObject(relPath: string, doc: AssetPackage): AssetObject {
  * variant is `object`'s, even when its file is missing (it is among `members` as its file said).
  */
 export function packageOf(object: AssetObject, members: readonly Item[]): AssetPackage {
-  const main = members.find((m) => m.relPath === `library/${object.main}`) ?? members[0];
+  const main = members.find((m) => m.relPath === object.main) ?? members[0];
   if (!main) throw new Error('A package needs a variant');
   const { kind: _k, schemaVersion: _s, id: _i, name: _n, group: _g, subkind: _sk, sizeCells: _sc, ...values } = main.asset;
   const top = { ...values, ...sharedOf(object) } as Record<string, unknown>;
   const variants: PackageVariant[] = members.map((m) => {
-    const v: Record<string, unknown> = { file: baseOf(m.relPath), name: m.asset.name, ...(m.asset.id ? { id: m.asset.id } : {}) };
+    const v: Record<string, unknown> = { file: variantFile(m.relPath), name: m.asset.name, ...(m.asset.id ? { id: m.asset.id } : {}) };
     if (m !== main) {
       for (const k of VARIANT_FIELDS) {
         const mine = (m.asset as Record<string, unknown>)[k];
@@ -160,7 +171,7 @@ export function packageOf(object: AssetObject, members: readonly Item[]): AssetP
   });
   return AssetPackageSchema.parse({
     kind: 'asset', schemaVersion: main.asset.schemaVersion, ...(object.id ? { id: object.id } : {}), name: object.name,
-    ...top, main: baseOf(main.relPath), variants,
+    ...top, main: variantFile(main.relPath), variants,
   });
 }
 
@@ -191,7 +202,7 @@ export function groupsOf(items: readonly Item[]): { name: string; members: strin
 /** The items with their packages' shared fields. */
 export function applyObjects<T extends Item>(items: readonly T[], objects: readonly ObjectFile[]): T[] {
   const of = new Map<string, AssetObject>();
-  for (const o of objects) for (const v of o.doc.variants) of.set(`library/${v.file}`, o.doc);
+  for (const o of objects) for (const v of o.doc.variants) of.set(v.file, o.doc);
   return items.map((it) => {
     const o = of.get(it.relPath);
     return o ? { ...it, asset: { ...it.asset, ...sharedOf(o), ...(o.subkind ? {} : { subkind: undefined }), ...(o.sizeCells ? {} : { sizeCells: undefined }) } } : it;
@@ -214,9 +225,9 @@ export function catalogEntries<T extends Item>(items: readonly T[], objects: rea
   const inObject = new Set<string>();
   const out: CatalogEntry<T>[] = [];
   for (const o of objects) {
-    const variants = o.doc.variants.map((v) => byPath.get(`library/${v.file}`)).filter((v): v is T => !!v);
+    const variants = o.doc.variants.map((v) => byPath.get(v.file)).filter((v): v is T => !!v);
     for (const v of variants) inObject.add(v.relPath);
-    const main = variants.findIndex((v) => v.relPath === `library/${o.doc.main}`);
+    const main = variants.findIndex((v) => v.relPath === o.doc.main);
     if (main > 0) variants.unshift(...variants.splice(main, 1));
     const [first, ...others] = variants;
     if (!first) continue;
@@ -231,9 +242,9 @@ export function catalogEntries<T extends Item>(items: readonly T[], objects: rea
  * belongs to that are no house's inside; an asset in no package is the only one.
  */
 export function randomChoices(relPath: string, items: readonly Item[], objects: readonly ObjectFile[]): string[] {
-  const o = objects.find((x) => x.doc.variants.some((v) => `library/${v.file}` === relPath));
+  const o = objects.find((x) => x.doc.variants.some((v) => v.file === relPath));
   if (!o) return [relPath];
-  const paths = o.doc.variants.map((v) => `library/${v.file}`);
+  const paths = o.doc.variants.map((v) => v.file);
   const mine = items.filter((i) => paths.includes(i.relPath));
   const insides = new Set(mine.flatMap((i) => (i.asset.interior ? [i.asset.interior.asset] : [])));
   const choice = mine.map((i) => i.relPath).filter((p) => !insides.has(p));

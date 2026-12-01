@@ -33,7 +33,7 @@ describe('an asset package (DC-172)', () => {
     expect(off!.asset).toMatchObject({ name: 'Out', id: 'v-off', tags: ['wall'] });
     expect(off!.asset.light).toBeUndefined();
     expect(off!.asset.sound).toBeUndefined();
-    expect(packageObject(FILE, r.value)).toMatchObject({ id: 'a-torch', name: 'Torch', main: 'assets/objects/lighting/torch/torch.webp', variants: [{ file: 'assets/objects/lighting/torch/torch.webp', name: 'Burning' }, { file: 'assets/objects/lighting/torch/torch-off.webp', name: 'Out' }] });
+    expect(packageObject(FILE, r.value)).toMatchObject({ id: 'a-torch', name: 'Torch', main: `${DIR}/torch.webp`, variants: [{ file: `${DIR}/torch.webp`, name: 'Burning' }, { file: `${DIR}/torch-off.webp`, name: 'Out' }] });
   });
 
   it('a file without variants, with a variant in another folder or of another kind is no package', () => {
@@ -64,7 +64,7 @@ describe('an asset package (DC-172)', () => {
     if (!r.ok) throw new Error(r.reason);
     const members = packageVariants(FILE, r.value);
     const o = packageObject(FILE, r.value);
-    const doc = packageOf({ ...o, main: 'assets/objects/lighting/torch/torch-off.webp' }, members);
+    const doc = packageOf({ ...o, main: `${DIR}/torch-off.webp` }, members);
     expect(doc.main).toBe('torch-off.webp');
     expect(doc.light).toBeUndefined();
     expect(doc.variants[0]).toMatchObject({ file: 'torch.webp', light: { brightFt: 20 } });
@@ -92,7 +92,7 @@ describe('the catalog', () => {
   const rock = item('rock.png', asset('rock'));
   const obj = {
     relPath: 'library/hut/asset.json',
-    doc: { name: 'Simple hut', assetKind: 'prop' as const, subkind: 'building', environments: ['village'], collections: [], favorite: true, sizeCells: { w: 3, h: 3 }, main: 'hut_roof.png', variants: [{ file: 'hut_roof.png', name: 'Roof' }, { file: 'hut_burnt.png', name: 'Burnt' }] },
+    doc: { name: 'Simple hut', assetKind: 'prop' as const, subkind: 'building', environments: ['village'], collections: [], favorite: true, sizeCells: { w: 3, h: 3 }, main: 'library/hut_roof.png', variants: [{ file: 'library/hut_roof.png', name: 'Roof' }, { file: 'library/hut_burnt.png', name: 'Burnt' }] },
   };
 
   it('variants take the shared fields of their object; their own tags stay', () => {
@@ -118,7 +118,7 @@ describe('the catalog', () => {
 
 describe('a random variant (E-31, DC-115)', () => {
   const barrels = [item('barrel_a.png', asset('a')), item('barrel_b.png', asset('b')), item('barrel_c.png', asset('c'))];
-  const obj = { relPath: 'library/barrel/asset.json', doc: { name: 'Barrel', assetKind: 'prop' as const, environments: [], collections: [], favorite: false, main: 'barrel_a.png', variants: barrels.map((b) => ({ file: b.relPath.slice(8), name: b.asset.name })) } };
+  const obj = { relPath: 'library/barrel/asset.json', doc: { name: 'Barrel', assetKind: 'prop' as const, environments: [], collections: [], favorite: false, main: 'library/barrel_a.png', variants: barrels.map((b) => ({ file: b.relPath, name: b.asset.name })) } };
 
   it('chooses among the variants of the object; an asset in no object is the only one', () => {
     expect(randomChoices('library/barrel_a.png', barrels, [obj])).toEqual(['library/barrel_a.png', 'library/barrel_b.png', 'library/barrel_c.png']);
@@ -127,7 +127,7 @@ describe('a random variant (E-31, DC-115)', () => {
 
   it('never the inside of a house', () => {
     const house = [item('hut_roof.png', asset('roof', { interior: { asset: 'library/hut_in.png', walls: [], trigger: { mode: 'enter', nearFt: 10, confirm: false, leaveOff: true } } })), item('hut_in.png', asset('in'))];
-    const hut = { relPath: 'library/hut/asset.json', doc: { ...obj.doc, name: 'Hut', main: 'hut_roof.png', variants: [{ file: 'hut_roof.png', name: 'roof' }, { file: 'hut_in.png', name: 'in' }] } };
+    const hut = { relPath: 'library/hut/asset.json', doc: { ...obj.doc, name: 'Hut', main: 'library/hut_roof.png', variants: [{ file: 'library/hut_roof.png', name: 'roof' }, { file: 'library/hut_in.png', name: 'in' }] } };
     expect(randomChoices('library/hut_roof.png', house, [hut])).toEqual(['library/hut_roof.png']);
   });
 });

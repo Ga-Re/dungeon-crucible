@@ -92,6 +92,7 @@ export async function refreshVault(): Promise<void> {
   const listed = await listLibrary();
   // The index of ids follows every listing (E-107).
   await noteListing(listed);
+  const inPacks = new Set(state.textures.content.map((c) => c.ref));
   for (const e of listed) {
     const relPath = `library/${e.name}`;
     if (!isContentFile(relPath)) continue;
@@ -107,8 +108,12 @@ export async function refreshVault(): Promise<void> {
       const dir = relPath.slice(0, -ASSET_MAIN.length - 1);
       const there = e.pictures ?? {};
       objects.push({ relPath, doc: packageObject(relPath, r.value), pkg: r.value, raw: r.raw, files: Object.keys(there).map((n) => `${dir}/${n}`) });
-      // Its variants whose files are there.
+      // Its variants whose files are there – a pack's picture while its pack is (L-12).
       for (const v of packageVariants(relPath, r.value)) {
+        if (packOf(v.relPath)) {
+          if (inPacks.has(v.relPath)) items.push({ ...v, size: 0, mtimeMs: 0, raw: null });
+          continue;
+        }
         const f = there[v.relPath.slice(dir.length + 1)];
         if (f) items.push({ ...v, size: f.size, mtimeMs: f.mtimeMs, raw: null });
       }
@@ -127,7 +132,9 @@ export async function refreshVault(): Promise<void> {
     else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
   }
   if (older) log('log.olderAssets', { n: older });
-  items.push(...packItems());
+  // A pack's picture the library adjusts (L-12) is shown as the library's asset only.
+  const adjusted = new Set(objects.flatMap((o) => o.doc.variants.map((v) => v.file)));
+  items.push(...packItems().filter((i) => !adjusted.has(i.relPath)));
   state.vault.objects = objects;
   state.vault.items = applyObjects(items, objects).sort((a, b) => a.asset.name.localeCompare(b.asset.name) || a.relPath.localeCompare(b.relPath));
   const known = new Set(items.map((i) => i.relPath));
@@ -154,8 +161,11 @@ function packItems(): VaultItem[] {
   }));
 }
 
-/** Whether an asset is a pack's, shown live (DC-173): read only. */
-export const isPackItem = (relPath: string) => packOf(relPath) !== null;
+/** The pack an asset is shown under: none for the library's, also for a pack's picture the library adjusts (L-12). */
+export const shownUnder = (relPath: string): string | null => (isPackItem(relPath) ? packOf(relPath) : null);
+
+/** Whether an asset is a pack's, shown live (DC-173): read only – unless the library adjusts it (L-12). */
+export const isPackItem = (relPath: string) => packOf(relPath) !== null && !objectOf(relPath);
 
 /** The `kind` a sidecar says it is (asset, map …), if readable. */
 function sidecarKind(text: string): unknown {
@@ -171,7 +181,7 @@ const inLib = (p: string) => p.replace(/^library\//, '');
 
 /** A package's variants as the Vault holds them, in the package's order. */
 function membersOf(o: ObjectFile, items: readonly VaultItem[] = state.vault.items): VaultItem[] {
-  return o.doc.variants.map((v) => items.find((i) => i.relPath === `library/${v.file}`)).filter((i): i is VaultItem => !!i);
+  return o.doc.variants.map((v) => items.find((i) => i.relPath === v.file)).filter((i): i is VaultItem => !!i);
 }
 
 /**
@@ -181,7 +191,7 @@ function membersOf(o: ObjectFile, items: readonly VaultItem[] = state.vault.item
 function allMembersOf(o: VaultObject): VaultItem[] {
   const fromFile = new Map(packageVariants(o.relPath, o.pkg).map((v) => [v.relPath, v]));
   return o.doc.variants.flatMap((v) => {
-    const p = `library/${v.file}`;
+    const p = v.file;
     const there = state.vault.items.find((i) => i.relPath === p);
     if (there) return [there];
     const f = fromFile.get(p);
@@ -201,7 +211,8 @@ function inPackage(folder: string): boolean {
  */
 async function writePackage(o: VaultObject, doc: AssetObject, members: readonly VaultItem[]): Promise<VaultObject | null> {
   try {
-    const ids = members.map((m) => ({ ...m, asset: { ...m.asset, id: m.asset.id ?? idOf(m.relPath) ?? newLibraryId(m.relPath) } }));
+    // A pack's picture is found by its reference (packs never move): no id.
+    const ids = members.map((m) => (packOf(m.relPath) ? m : { ...m, asset: { ...m.asset, id: m.asset.id ?? idOf(m.relPath) ?? newLibraryId(m.relPath) } }));
     const object = { ...doc, id: doc.id ?? o.pkg.id ?? idOf(o.relPath) ?? newLibraryId(o.relPath) };
     const pkg = packageOf(object, ids);
     const raw = withUnknown(pkg, o.raw);
@@ -234,16 +245,15 @@ let labelsInUse: Labels | undefined;
 export function shownEntries(labels: Labels | undefined = labelsInUse): CatalogEntry<VaultItem>[] {
   labelsInUse = labels;
   const f = state.vault.filter;
-  const match = new Set(filterAssets(state.vault.items, f, labels));
+  const match = new Set(filterAssets(state.vault.items, f, labels, shownUnder));
   const q = (f.query ?? '').trim().toLowerCase();
-  const others = q ? new Set(filterAssets(state.vault.items, { ...f, query: undefined }, labels)) : match;
+  const others = q ? new Set(filterAssets(state.vault.items, { ...f, query: undefined }, labels, shownUnder)) : match;
   return catalogEntries(state.vault.items, state.vault.objects).filter((e) => e.variants.some((v) => match.has(v)) || (!!e.object && !!q && e.name.toLowerCase().includes(q) && e.variants.some((v) => others.has(v))));
 }
 
 /** The object an item is a variant of, if any. */
 export function objectOf(relPath: string): VaultObject | null {
-  const file = relPath.replace(/^library\//, '');
-  return state.vault.objects.find((o) => o.doc.variants.some((v) => v.file === file)) ?? null;
+  return state.vault.objects.find((o) => o.doc.variants.some((v) => v.file === relPath)) ?? null;
 }
 
 /** Picks an entry of the catalog: an object takes all its variants into the selection. */
@@ -357,7 +367,8 @@ export async function moveVaultItems(paths: readonly string[], folder: string): 
       continue;
     }
     for (const m of members) {
-      const now = to + m.slice(from.length);
+      // A pack's picture stays in its pack (L-12).
+      const now = packOf(m) ? m : to + m.slice(from.length);
       out.push(now);
       await followMove(m, now);
     }
@@ -381,10 +392,11 @@ async function makePackage(paths: readonly string[], name: string, refresh = tru
   const moved: VaultItem[] = [];
   let folder: string;
   try {
-    folder = await createThingFolder(dirOf(items[0].relPath), name);
+    folder = await createThingFolder(packOf(items[0].relPath) ? adjustFolderOf(items[0]) : dirOf(items[0].relPath), name);
     for (const it of items as VaultItem[]) {
       const id = it.asset.id ?? idOf(it.relPath);
-      const to = await moveInLibrary(it.relPath, folder);
+      // A pack's picture stays in its pack; the package refers to it (L-12).
+      const to = packOf(it.relPath) ? it.relPath : await moveInLibrary(it.relPath, folder);
       await followMove(it.relPath, to);
       const { group: _g, ...asset } = it.asset;
       moved.push({ ...it, relPath: to, asset: id ? { ...asset, id } : asset });
@@ -397,14 +409,39 @@ async function makePackage(paths: readonly string[], name: string, refresh = tru
   // A house's inside that came along is found in the package.
   const members = retarget(moved, new Map(paths.map((p, k) => [p, moved[k]!.relPath])));
   const first = members[0]!;
-  const doc: AssetObject = { name, ...sharedOf(first.asset), main: inLib(first.relPath), variants: members.map((m) => ({ file: inLib(m.relPath), name: m.asset.name })) };
+  const doc: AssetObject = { name, ...sharedOf(first.asset), main: first.relPath, variants: members.map((m) => ({ file: m.relPath, name: m.asset.name })) };
   const relPath = `${folder}/${ASSET_MAIN}`;
   const blank = { relPath, doc, pkg: { variants: [] } as unknown as AssetPackage, raw: {}, files: members.map((m) => m.relPath) };
   const saved = await writePackage(blank, doc, members);
   // The sidecars that came along: their values are in the package now.
-  if (saved) for (const m of moved) if (m.raw) await trashFile(`${m.relPath}.dm.json`, false).catch(() => undefined);
+  if (saved) for (const m of moved) if (m.raw && !packOf(m.relPath)) await trashFile(`${m.relPath}.dm.json`, false).catch(() => undefined);
   if (refresh) await refreshVault();
   return saved ? { relPath, paths: members.map((m) => m.relPath) } : null;
+}
+
+/** Where an asset of the library adjusting a pack's (L-12) goes: its subkind's folder of the assets, or by its kind. */
+function adjustFolderOf(item: VaultItem): string {
+  const sub = item.asset.subkind && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(item.asset.subkind) ? item.asset.subkind : item.asset.assetKind === 'effect' ? 'effects' : 'objects';
+  return `library/assets/${sub}`;
+}
+
+/**
+ * "Anpassen …" (L-12, DC-173): an asset of the library for pack asset `ref` – a package in the assets
+ * whose variant is the pack's picture (it stays in its pack, nothing is copied). Its settings (light,
+ * sound, mask …) are the library's; placements of the pack's picture take them. The package's file;
+ * null: it failed.
+ */
+export async function adjustPackAsset(ref: string): Promise<string | null> {
+  const item = state.vault.items.find((i) => i.relPath === ref);
+  if (!item || !isPackItem(ref) || (item.asset.assetKind !== 'prop' && item.asset.assetKind !== 'effect')) return null;
+  const made = await makePackage([ref], item.asset.name);
+  if (!made) return null;
+  log('log.packAdjusted', { name: item.asset.name });
+  state.vault.object = made.relPath;
+  state.vault.selected = made.paths;
+  state.vault.filter = { ...state.vault.filter, pack: undefined };
+  emit();
+  return made.relPath;
 }
 
 /**
@@ -429,7 +466,8 @@ export async function addVariant(target: string, variant: string): Promise<boole
   const id = added.asset.id ?? idOf(variant);
   let to: string;
   try {
-    to = await moveInLibrary(variant, dirOf(existing.relPath));
+    // A pack's picture stays in its pack; the package refers to it (L-12).
+    to = packOf(variant) ? variant : await moveInLibrary(variant, dirOf(existing.relPath));
   } catch (e) {
     log('log.moveFailed', { file: inLib(variant), error: String(e) });
     return false;
@@ -437,12 +475,12 @@ export async function addVariant(target: string, variant: string): Promise<boole
   await followMove(variant, to);
   const { group: _g, ...asset } = added.asset;
   const joined: VaultItem = { ...added, relPath: to, asset: { ...asset, ...sharedOf(existing.doc), ...(id ? { id } : {}) } };
-  const doc = { ...existing.doc, variants: [...existing.doc.variants, { file: inLib(to), name: added.asset.name }] };
+  const doc = { ...existing.doc, variants: [...existing.doc.variants, { file: to, name: added.asset.name }] };
   const saved = await writePackage({ ...existing, files: [...existing.files, to] }, doc, retarget([...allMembersOf(existing), joined], new Map([[variant, to]])));
   if (!saved) {
     // Not in the package: back where it was, with its sidecar, so it is no hidden file there.
-    await moveInLibrary(to, dirOf(variant)).then((back) => followMove(to, back)).catch(() => undefined);
-  } else if (added.raw) await trashFile(`${to}.dm.json`, false).catch(() => undefined);
+    if (to !== variant) await moveInLibrary(to, dirOf(variant)).then((back) => followMove(to, back)).catch(() => undefined);
+  } else if (added.raw && to !== variant) await trashFile(`${to}.dm.json`, false).catch(() => undefined);
   await refreshVault();
   if (saved) state.vault.selected = [...state.vault.selected, to];
   emit();
@@ -462,7 +500,7 @@ export async function removeVariant(relPath: string): Promise<boolean> {
   if (!o || !item) return false;
   const parent = dirOf(dirOf(o.relPath));
   let rest = allMembersOf(o).filter((m) => m.relPath !== relPath);
-  const named = new Set(o.doc.variants.map((v) => `library/${v.file}`));
+  const named = new Set(o.doc.variants.map((v) => v.file));
   const others = o.files.filter((f) => !named.has(f));
   if (!rest.length && others.length) {
     log('log.lastVariant', { file: inLib(relPath) });
@@ -470,13 +508,13 @@ export async function removeVariant(relPath: string): Promise<boolean> {
     return false;
   }
   const dissolve = !rest.length || (rest.length === 1 && others.length === 0 && state.vault.items.some((i) => i.relPath === rest[0]!.relPath));
-  const leaving = dissolve ? [item, ...rest] : [item];
+  // A pack's picture leaving stays in its pack as it is, without the library's settings (L-12).
+  const leaving = (dissolve ? [item, ...rest] : [item]).filter((x) => !packOf(x.relPath));
   try {
     for (const out of leaving) await writeAsset({ ...out, raw: null }, { ...out.asset, ...(out.asset.id ?? idOf(out.relPath) ? { id: out.asset.id ?? idOf(out.relPath) } : {}) });
     if (dissolve) await trashFile(o.relPath, false);
     else {
-      const file = inLib(relPath);
-      const doc = { ...o.doc, variants: o.doc.variants.filter((v) => v.file !== file), main: o.doc.main === file ? inLib(rest[0]!.relPath) : o.doc.main };
+      const doc = { ...o.doc, variants: o.doc.variants.filter((v) => v.file !== relPath), main: o.doc.main === relPath ? rest[0]!.relPath : o.doc.main };
       const saved = await writePackage({ ...o, files: o.files.filter((f) => f !== relPath) }, doc, rest);
       if (!saved) return false;
       Object.assign(o, saved);
@@ -508,7 +546,7 @@ export async function removeVariant(relPath: string): Promise<boolean> {
 /** The variant shown for its package and placed by default: its values become the package's (DC-172). */
 export async function setMainVariant(relPath: string): Promise<boolean> {
   const o = objectOf(relPath);
-  return o ? saveObject(o, { ...o.doc, main: inLib(relPath) }) : false;
+  return o ? saveObject(o, { ...o.doc, main: relPath }) : false;
 }
 
 export async function renameObject(objectPath: string, name: string): Promise<boolean> {
@@ -531,7 +569,7 @@ export async function addOwnSound(relPath: string): Promise<{ asset: string; sou
     const pkg = await makePackage([relPath], item.asset.name);
     o = pkg ? (state.vault.objects.find((x) => x.relPath === pkg.relPath) ?? null) : null;
     if (!o) return null;
-    asset = `library/${o.doc.main}`;
+    asset = o.doc.main;
   }
   let name: string | null = null;
   try {
@@ -566,7 +604,7 @@ export function filedAs(relPath: string): string {
 export function placedPathsOf(paths: readonly string[]): string[] {
   return [...new Set(paths.map((p) => {
     const o = objectOf(p);
-    return o ? `library/${o.doc.main}` : p;
+    return o ? o.doc.main : p;
   }))];
 }
 
@@ -681,7 +719,7 @@ async function updateAssets(paths: readonly string[], change: (a: AssetSidecar) 
 /** Writes package `o` with its variants changed to `changes` (by path): see `updateAssets`. */
 async function updatePackage(o: VaultObject, changes: ReadonlyMap<string, AssetSidecar>): Promise<boolean> {
   let members = allMembersOf(o);
-  const mainPath = `library/${o.doc.main}`;
+  const mainPath = o.doc.main;
   const main = members.find((m) => m.relPath === mainPath);
   const nextMain = changes.get(mainPath);
   // The main variant first: what the others took from it follows.
@@ -689,7 +727,7 @@ async function updatePackage(o: VaultObject, changes: ReadonlyMap<string, AssetS
   members = members.map((m) => (changes.has(m.relPath) ? { ...m, asset: changes.get(m.relPath)! } : m));
   // The shared fields from the first variant changed.
   const first = members.find((m) => changes.has(m.relPath));
-  const doc: AssetObject = first ? { ...o.doc, ...sharedOf(first.asset), variants: o.doc.variants.map((v) => ({ ...v, name: members.find((m) => m.relPath === `library/${v.file}`)?.asset.name ?? v.name })) } : o.doc;
+  const doc: AssetObject = first ? { ...o.doc, ...sharedOf(first.asset), variants: o.doc.variants.map((v) => ({ ...v, name: members.find((m) => m.relPath === v.file)?.asset.name ?? v.name })) } : o.doc;
   if (first && !first.asset.subkind) delete doc.subkind;
   if (first && !first.asset.sizeCells) delete doc.sizeCells;
   const saved = await writePackage(o, doc, members);

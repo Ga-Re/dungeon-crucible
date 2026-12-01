@@ -110,9 +110,10 @@ const AS_IS: Labels = { kind: (k) => k, subkind: (s) => s, env: (e) => e };
 
 /**
  * The items matching every filter given; the query looks at name, tags, kind, subkind,
- * environments, collections and file name – built-in ones also by their labels.
+ * environments, collections and file name – built-in ones also by their labels. `packOfItem`: the pack
+ * an item is shown under (none: the library's; a pack's picture the library adjusts is the library's).
  */
-export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, labels: Labels = AS_IS): CatalogItem[] {
+export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, labels: Labels = AS_IS, packOfItem: (relPath: string) => string | null = packOf): CatalogItem[] {
   const q = (f.query ?? '').trim().toLowerCase();
   return items.filter(({ relPath, asset: a }) => {
     if (f.kinds && f.kinds.length > 0 && !f.kinds.includes(a.assetKind)) return false;
@@ -122,7 +123,7 @@ export function filterAssets(items: readonly CatalogItem[], f: CatalogFilter, la
     if (f.collection && !a.collections.some((c) => same(c, f.collection!))) return false;
     if (f.favorites && !a.favorite) return false;
     if (f.folder && !relPath.startsWith(`library/${f.folder}/`)) return false;
-    if ((f.pack ?? null) !== packOf(relPath)) return false;
+    if ((f.pack ?? null) !== packOfItem(relPath)) return false;
     if (!q) return true;
     const sub = a.subkind ? [a.subkind, labels.subkind(a.subkind)] : [];
     return [a.name, labels.kind(a.assetKind), ...sub, ...a.tags, ...a.environments, ...a.environments.map(labels.env), ...a.collections, baseName(relPath)].some((v) => v.toLowerCase().includes(q));

@@ -1,7 +1,7 @@
 /** Sample creatures entered in the 2024 stat block format. Users enter their own the same way. */
 import type { Creature } from '../core/sidecar';
 
-const base = { kind: 'creature' as const, schemaVersion: 1 as const, vulnerabilities: [], resistances: [], immunities: [], conditionImmunities: [], skills: {}, traits: [], bonusActions: [], reactions: [], legendaryActions: [], weaponMasteries: [] };
+const base = { kind: 'creature' as const, schemaVersion: 2 as const, vulnerabilities: [], resistances: [], immunities: [], conditionImmunities: [], skills: {}, traits: [], bonusActions: [], reactions: [], legendaryActions: [], weaponMasteries: [] };
 
 export const SAMPLE_CREATURES: Creature[] = [
   {

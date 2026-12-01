@@ -253,6 +253,7 @@ function DmMap() {
         sc.tokens.map((k): TokenShape => ({
           id: k.id, name: k.label, x: k.x - (k.size * cell) / 2, y: k.y - (k.size * cell) / 2, width: k.size * cell, height: k.size * cell,
           color: k.ringColor, selected: k.id === state.selectedTokenId, hidden: k.hidden, active: k.id === active,
+          image: k.creatureId ? state.tokenImages[k.creatureId] : undefined,
         })),
       );
       // The DM sees all light, unclipped (the TV gets only what players see, see projection.ts).

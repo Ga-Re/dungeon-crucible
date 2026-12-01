@@ -21,8 +21,8 @@ import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, L
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
 import { trashPaths, writeMapData } from './mapData';
 import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
-import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, scanPack } from './library';
-import { LIBRARY_DIRS } from '../src/platform/library-layout';
+import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, newThingFolder, scanPack, setThingImage } from './library';
+import { LIBRARY_DIRS, THING_IMAGE } from '../src/platform/library-layout';
 import { GROUND_EXTENSIONS } from '../src/platform/map-data';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
 
@@ -134,6 +134,10 @@ export class RootFolder {
     try {
       const real = await fs.promises.realpath(absPath);
       if (!MEDIA.test(real)) return null;
+      // Of creatures and players only their tokens and portraits (E-106, DC-171): their stat blocks never.
+      const lib = path.join(this.root, 'library');
+      const guarded = [path.join(lib, 'creatures'), path.join(lib, 'players')].some((d) => isInside(d, real));
+      if (guarded && !THING_IMAGE.test(path.basename(real))) return null;
       // The library, and pack folders the DM added (read only, E-102).
       return isInside(path.join(this.root, 'library'), real) || this.addedPacks.allows(real) ? real : null;
     } catch {
@@ -283,6 +287,20 @@ export class RootFolder {
     const src = r.filePaths[0];
     if (r.canceled || !src) return null;
     return this.libraryImport(await addFileToLibrary(path.join(root, 'library'), src, sfx));
+  }
+
+  /** A new folder for a creature, character or player in `parent` (DC-171), relative to the root: its path. */
+  async createThingFolder(parent: string, name: string): Promise<string> {
+    return `library/${await newThingFolder(path.join(this.requireRoot(), 'library'), inLibrary(parent), name)}`;
+  }
+
+  /** Picks a picture as the token or portrait of the creature or character in `folder` (DC-171); its file name, or null: cancelled. */
+  async pickThingImage(win: BrowserWindow, folder: string, which: 'token' | 'portrait'): Promise<string | null> {
+    const library = path.join(this.requireRoot(), 'library');
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    const src = r.filePaths[0];
+    if (r.canceled || !src) return null;
+    return setThingImage(library, inLibrary(folder), which, src);
   }
 
   /** Moves a map folder or a file of the library into folder `toDir` of its type (E-107): its new path, relative to the root. */

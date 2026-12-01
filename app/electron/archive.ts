@@ -22,6 +22,7 @@ import yazl from 'yazl';
 import { mkdirInside, SIDECAR_SUFFIX } from './files';
 import { GROUND_FILE, isMapFile, isMapFolderFile, MAP_DATA_MAX_BYTES, MAP_MAIN, MAPS_DIR } from '../src/platform/map-data';
 import { isRef } from '../src/core/refs';
+import { THING_IMAGE, THING_SEGMENT, thingKindOf } from '../src/platform/library-layout';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
 export const CAMPAIGN_FILE_NAME = 'campaign.dm.json';
@@ -62,12 +63,14 @@ function isJunk(rel: string): boolean {
 }
 
 /**
- * A library file an archive may bring (E-106): one of the assets, sounds or handouts at any depth,
- * or a file at the top (creatures) – no hidden part, no pack.
+ * A library file an archive may bring (E-106): one of the assets, sounds or handouts at any depth, a
+ * creature's, character's or player's file, or a file at the top – no hidden part, no pack.
  */
 function libraryFile(rel: string): boolean {
   const parts = rel.split('/');
   if (parts.some((p) => p.startsWith('.'))) return false;
+  // Creatures, characters and players (DC-171): their main files and pictures only.
+  if (parts[0] === 'creatures' || parts[0] === 'players') return thingKindOf(`library/${rel}`) !== null || (THING_IMAGE.test(parts.at(-1)!) && parts.slice(1, -1).every((p) => THING_SEGMENT.test(p)));
   return parts.length === 1 || (['assets', 'audio', 'handouts'].includes(parts[0]!) && parts.length <= 12);
 }
 
@@ -257,7 +260,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
       } else if ((await sha256(src)) === (await sha256(dest))) {
         reused.add(name);
         result.reused++;
-      } else if (MEDIA.test(name)) {
+        // A creature's picture is named by its file in its folder: never renamed, the library's own wins.
+      } else if (MEDIA.test(name) && !/^(creatures|players)\//.test(name)) {
         const dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '';
         const free = freeName(path.dirname(dest), path.basename(name));
         await fs.promises.rename(src, path.join(path.dirname(dest), free));

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fakeLibrary } from '../test/fakeLibrary';
 import { builtinMapFile } from '../core/persistence';
 import type { DcApi } from '../platform/desktop-api';
 import { closeCampaign, closeScene, closeTab, newCampaign, newCreature, newSceneOnMap, openCampaign, putOnTv, saveCampaign, showTab, switchScene } from './campaign';
@@ -11,6 +12,7 @@ let files: Map<string, string>;
 beforeEach(() => {
   files = new Map();
   const api: Partial<DcApi> = {
+    ...fakeLibrary(files),
     readText: async (rel: string) => {
       const t = files.get(rel);
       if (t === undefined) throw new Error('missing');

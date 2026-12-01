@@ -31,7 +31,7 @@ describe('creature ids', () => {
   });
 
   it('a campaign file without players has an empty list', () => {
-    const r = readDocument('campaign', CampaignManifestSchema, JSON.stringify({ kind: 'campaign', schemaVersion: 1, name: 'X', activeScene: null, table: { diagonalInches: 55, widthPx: 3840, heightPx: 2160, inchesPerCell: 1, ppiCorrection: 1, rotation: 0 } }));
+    const r = readDocument('campaign', CampaignManifestSchema, JSON.stringify({ kind: 'campaign', schemaVersion: 2, name: 'X', activeScene: null, table: { diagonalInches: 55, widthPx: 3840, heightPx: 2160, inchesPerCell: 1, ppiCorrection: 1, rotation: 0 } }));
     expect(r.ok && r.value.players).toEqual([]);
   });
 });

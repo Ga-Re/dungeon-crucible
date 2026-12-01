@@ -106,6 +106,8 @@ export const listCampaignFolders = () => dc().listCampaigns();
 export const createCampaignFolder = (name: string) => dc().createCampaign(name);
 export const trashCampaignFolder = (slug: string) => dc().trashCampaign(slug);
 export const importAudio = (sfx: boolean) => dc().importAudio(sfx);
+export const createThingFolder = (parent: string, name: string) => dc().createThingFolder(parent, name);
+export const pickThingImage = (folder: string, which: 'token' | 'portrait') => dc().pickThingImage(folder, which);
 export const moveInLibrary = (rel: string, toDir: string) => dc().moveInLibrary(rel, toDir);
 export const createMapFolder = (category: string, name: string) => dc().createMapFolder(category, name);
 export const importMapGround = (category: string, storey: string) => dc().importMapGround(category, storey);

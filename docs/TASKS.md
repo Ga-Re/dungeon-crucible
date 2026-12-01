@@ -420,8 +420,21 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
     nie über etwas, nie durch eine Verknüpfung hinaus. In der App geprüft (Menü und Feld; Ziehen nur über Tests).
     Offen: Undo-Schritte von vor dem Verschieben behalten den alten Pfad – zurückgenommen zeigen sie den Platzhalter,
     gespeichert verliert der Verweis seine Id (der Fehlend-Dialog ordnet ihn wieder zu).
-- ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
+- ◐ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
   `players/<spieler>/player.json` und `<charakter>/character.json`; die Kampagne verweist auf Spieler und Charakter.
+  DM 2026-12-01: Token- und Porträtbild im Editor setzen, Figuren zeigen ihr Token-Bild auf Karte und TV (Porträt auf
+  den TV später); ein Charakter ohne Spieler liegt in `players/_unassigned/` (in der App „ohne Spieler“) und zieht beim
+  Zuordnen in den Ordner des Spielers; Monster und NSC liegen nach Rolle in `creatures/monsters/` bzw.
+  `creatures/npcs/`, darunter eine Kategorie (verschiebbar). Stand: Werteblock Version 2 (`token.image`,
+  `token.portrait`: Dateien im Ordner), Spielerdatei `player.json` Version 1, Kampagne Version 2 (Spieler per Id, mit
+  Charakter und Anwesenheit; der Name steht in der Bibliothek). Beim Speichern folgt der Ordner Rolle, Spieler und
+  Kategorie (Rollenwechsel benennt die Hauptdatei um); ein Umbenennen behält den Ordner. Eigenschaften der Kreatur:
+  „Bilder und Ordner“ (Token, Porträt, Kategorie, Ordner). Gruppe: „Spieler aus der Bibliothek …“. Der TV bekommt
+  Token-Bilder nur als Adresse des Asset-Protokolls für die Figuren, die er zeigt; das Protokoll liefert aus
+  `creatures/` und `players/` nur `token.*` und `portrait.*`. Kampagnen-Export und -Import nehmen Werteblöcke,
+  Bilder und Spielerdateien mit (beim Import behält die Bibliothek gleichnamige eigene). Alte `*.creature.json` liest
+  die App nicht mehr (E-103). In der App geprüft (Token-Bild im Ring, Werteblock vom Protokoll abgewiesen). Offen:
+  Kategorie beim Anlegen in einem Dialog statt im Editor-Feld; Porträt auf den TV; Prüfung durch den DM.
 - ✗ **DC-172 Asset-Pakete:** `asset.json` Version 6 (das Asset-Sidecar ist seit E-107 Version 5) (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
   Paket oder als Verweis), Einzelbild bleibt einfaches Asset; `overrides` für Licht und Klang je Platzierung mit
   Einstellungen auf der Karte; die sechs Lichtarten im Renderer (DM-Fenster und TV), auch für Lichtquellen der Karte.

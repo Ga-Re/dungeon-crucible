@@ -186,6 +186,10 @@ export interface DcApi {
 
   /** Picks a sound and puts it into `library/audio/` – ambience, or with `sfx` the sound effects (null: cancelled). */
   importAudio(sfx: boolean): Promise<LibraryImport | null>;
+  /** A new folder for a creature, character or player in `parent` (`library/creatures/…`, `library/players/…`, DC-171): its path. */
+  createThingFolder(parent: string, name: string): Promise<string>;
+  /** Picks a picture as the token or portrait of the creature or character in `folder`; its file name there, or null: cancelled. */
+  pickThingImage(folder: string, which: 'token' | 'portrait'): Promise<string | null>;
   /**
    * Moves a map folder (into another category) or an asset, sound or handout with its sidecar (into
    * another folder of its type), under a free name (E-107); paths relative to the root. Its new path.

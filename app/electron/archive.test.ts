@@ -20,6 +20,9 @@ describe('planExtraction', () => {
     const p = planExtraction([f('campaign/campaign.dm.json'), f('campaign/scenes/a.scene.json'), f('library/audio/ambient/wind.ogg'), f('library/assets/objects/fass.webp'), f('library/assets/objects/fass.webp.dm.json'), f('library/ghoul.creature.json'), f('library/packs/P/x.png'), f('library/deep/x.png'), f('library/assets/.hidden/x.png'), f('.DS_Store')]);
     expect([...p.campaign.values()]).toEqual(['campaign.dm.json', 'scenes/a.scene.json']);
     expect([...p.library.values()]).toEqual(['audio/ambient/wind.ogg', 'assets/objects/fass.webp', 'assets/objects/fass.webp.dm.json', 'ghoul.creature.json']);
+    // Creatures, characters and players (DC-171): their main files and pictures only.
+    const things = planExtraction([f('campaign/campaign.dm.json'), f('library/creatures/monsters/ghul/creature.json'), f('library/creatures/monsters/ghul/token.webp'), f('library/creatures/monsters/ghul/notes.txt'), f('library/players/anna/player.json'), f('library/players/anna/lyra/character.json'), f('library/players/anna/lyra/portrait.png'), f('library/players/x.json')]);
+    expect([...things.library.values()]).toEqual(['creatures/monsters/ghul/creature.json', 'creatures/monsters/ghul/token.webp', 'players/anna/player.json', 'players/anna/lyra/character.json', 'players/anna/lyra/portrait.png']);
   });
 
   it('takes a map folder\'s own files (fixed names only, E-106)', () => {

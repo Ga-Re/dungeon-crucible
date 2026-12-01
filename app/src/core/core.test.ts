@@ -279,6 +279,21 @@ describe('player projection (fail-closed)', () => {
     expect(open.pictureCuts).toHaveLength(1);
     expect(parsePlayerFrame(open, 0, 0).ok).toBe(true);
   });
+  it('token pictures (DC-171): only for the tokens the TV shows, only as URLs of the asset protocol', () => {
+    const scene = createSampleScene();
+    const seen = scene.tokens.find((t) => t.kind === 'pc')!;
+    seen.creatureId = 'c-seen';
+    const hidden = scene.tokens.find((t) => t !== seen)!;
+    hidden.creatureId = 'c-hidden';
+    hidden.hidden = true;
+    const tokenImages = { 'c-seen': 'dc-asset://file/seen.webp', 'c-hidden': 'dc-asset://file/hidden.webp' };
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, visiblePolygons(updateVision(scene))), tokenImages });
+    expect(frame.tokens.find((t) => t.id === seen.id)?.image).toBe('dc-asset://file/seen.webp');
+    expect(JSON.stringify(frame)).not.toContain('hidden.webp');
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+    expect(parsePlayerFrame({ ...frame, tokens: [{ ...frame.tokens[0]!, image: 'file:///etc/passwd' }] }, 0, 0).ok).toBe(false);
+  });
+
   it('rejects stale, out-of-order and malformed frames', () => {
     const scene = createSampleScene();
     const frame = buildPlayerFrame(scene, frameOpts(5, 0, visiblePolygons(updateVision(scene))));

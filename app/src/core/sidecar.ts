@@ -10,6 +10,12 @@ import { idSchema } from './documents';
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
 export const SCHEMA_VERSION = 1;
+/** Version 2 (E-106, DC-171): a creature is a folder (`creature.json` / `character.json`), its token picture named in it. */
+export const CREATURE_VERSION = 2;
+/** Version 2 (DC-171): players live in the library; the campaign names them by id, with their character and presence. */
+export const CAMPAIGN_VERSION = 2;
+/** A player of the library (DC-171, L-5): `players/<spieler>/player.json`. */
+export const PLAYER_VERSION = 1;
 
 export function sidecarPathFor(resourcePath: string): string {
   return resourcePath + SIDECAR_SUFFIX;
@@ -400,7 +406,7 @@ const creatureObject = z.object({
   kind: z.literal('creature'),
   /** Fixed id that tokens and players refer to; a rename keeps it (DC-096). */
   id,
-  schemaVersion: z.literal(SCHEMA_VERSION),
+  schemaVersion: z.literal(CREATURE_VERSION),
   role: z.enum(['pc', 'npc', 'monster']),
   name: z.string().min(1),
   size: z.enum(['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan']),
@@ -431,7 +437,8 @@ const creatureObject = z.object({
   bonusActions: z.array(z.object({ name: z.string(), text: z.string() })).default([]),
   reactions: z.array(z.object({ name: z.string(), text: z.string() })).default([]),
   legendaryActions: z.array(z.object({ name: z.string(), text: z.string() })).default([]),
-  token: z.object({ image: z.string().optional(), ringColor: color, lightFt: z.number().int().min(0).default(0) }),
+  /** `image`: its token picture in its folder (`token.webp`, DC-171); none: the ring with initials. `portrait`: likewise. */
+  token: z.object({ image: z.string().optional(), portrait: z.string().optional(), ringColor: color, lightFt: z.number().int().min(0).default(0) }),
 });
 
 /**
@@ -571,12 +578,22 @@ export const PlayerSchema = z.object({
 });
 export type Player = z.infer<typeof PlayerSchema>;
 
+/** A player of the library (DC-171): who they are, wherever the campaigns they play in are. */
+export const PlayerFileSchema = z.object({
+  kind: z.literal('player'),
+  schemaVersion: z.literal(PLAYER_VERSION),
+  id,
+  name: z.string(),
+});
+export type PlayerFile = z.infer<typeof PlayerFileSchema>;
+
 export const CampaignManifestSchema = z.object({
   kind: z.literal('campaign'),
-  schemaVersion: z.literal(SCHEMA_VERSION),
+  schemaVersion: z.literal(CAMPAIGN_VERSION),
   name: z.string().min(1),
   activeScene: z.string().nullable(),
-  players: z.array(PlayerSchema).default([]),
+  /** Who plays in it (DC-171): the player by id (their name is in the library), their character, at the table today. */
+  players: z.array(PlayerSchema.omit({ name: true })).default([]),
   table: z.object({
     diagonalInches: z.number().positive(),
     widthPx: z.number().int().positive(),

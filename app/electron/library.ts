@@ -14,7 +14,7 @@ import type { LibraryEntry } from '../src/platform/desktop-api';
 import { freeName, sha256 } from './archive';
 import { isInside, mkdirInside, SIDECAR_SUFFIX, toRel } from './files';
 import { GROUND_EXTENSIONS, GROUND_FILE, groundFileOf, isMapFile, MAP_MAIN, MAPS_DIR, RENDER_FILE } from '../src/platform/map-data';
-import { CONTENT_DIRS, importDirFor } from '../src/platform/library-layout';
+import { CHARACTER_MAIN, CONTENT_DIRS, CREATURE_MAIN, importDirFor, LIBRARY_DIRS, PLAYER_MAIN, THING_IMAGE, THING_SEGMENT, thingKindOf, UNASSIGNED_PLAYER } from '../src/platform/library-layout';
 
 export const ASSET_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'webm', 'mp4', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 
@@ -49,6 +49,24 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
     // A map folder is one thing: nothing inside it is listed on its own.
     return false;
   });
+  // Creatures, characters and players (DC-171): each main file with its text and its pictures.
+  for (const dir of [LIBRARY_DIRS.creatures, LIBRARY_DIRS.players]) {
+    await walk(library, inLibrary(dir), 0, async (rel, dirents) => {
+      for (const main of [CREATURE_MAIN, CHARACTER_MAIN, PLAYER_MAIN]) {
+        if (!dirents.some((d) => d.isFile() && d.name === main)) continue;
+        const file = `${rel}/${main}`;
+        if (!thingKindOf(`library/${file}`)) {
+          out.push({ name: file, size: 0, mtimeMs: 0, sidecar: null, badName: true });
+          continue;
+        }
+        const st = await fs.promises.lstat(path.join(library, file)).catch(() => null);
+        const text = st?.isFile() ? await fs.promises.readFile(path.join(library, file), 'utf8').catch(() => null) : null;
+        if (st && text !== null) out.push({ name: file, size: st.size, mtimeMs: st.mtimeMs, sidecar: text, pictures: await thingPictures(path.join(library, rel), dirents) });
+      }
+      // A creature's or character's folder is one thing; a player's holds characters.
+      return !dirents.some((d) => d.isFile() && (d.name === CREATURE_MAIN || d.name === CHARACTER_MAIN));
+    });
+  }
   for (const dir of CONTENT_DIRS) {
     await walk(library, inLibrary(dir), 0, async (rel, dirents) => {
       for (const d of dirents) {
@@ -93,6 +111,17 @@ async function storeyPictures(dir: string, dirents: readonly fs.Dirent[]): Promi
   const out: NonNullable<LibraryEntry['pictures']> = {};
   for (const d of dirents) {
     if (!d.isFile() || !(RENDER_FILE.test(d.name) || GROUND_FILE.test(d.name))) continue;
+    const st = await fs.promises.lstat(path.join(dir, d.name)).catch(() => null);
+    if (st?.isFile()) out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
+  }
+  return out;
+}
+
+/** A creature's or character's pictures: its token and portrait, regular files, not links. */
+async function thingPictures(dir: string, dirents: readonly fs.Dirent[]): Promise<NonNullable<LibraryEntry['pictures']>> {
+  const out: NonNullable<LibraryEntry['pictures']> = {};
+  for (const d of dirents) {
+    if (!d.isFile() || !THING_IMAGE.test(d.name)) continue;
     const st = await fs.promises.lstat(path.join(dir, d.name)).catch(() => null);
     if (st?.isFile()) out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
   }
@@ -168,9 +197,9 @@ export async function addBytesToLibrary(library: string, fileName: string, bytes
  * A name as a folder name of a map's path: lower case, plain letters and digits, dashes; never the
  * sample map's `builtin-…` (`core/persistence.ts`).
  */
-function folderSlug(name: string): string {
+function folderSlug(name: string, fallback = 'map'): string {
   const s = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-  return /^[a-z0-9]/.test(s) && !s.startsWith('builtin-') ? s : `map-${s}`.replace(/-+$/, '');
+  return /^[a-z0-9]/.test(s) && !s.startsWith('builtin-') ? s : `${fallback}-${s}`.replace(/-+$/, '');
 }
 
 /**
@@ -246,7 +275,18 @@ export async function moveInLibrary(library: string, from: string, toDir: string
   const st = await fs.promises.lstat(source);
   if (st.isSymbolicLink() || toRel(realLibrary, await fs.promises.realpath(source)) !== from) throw new Error(`Not in the library: ${from}`);
   const map = st.isDirectory() && isMapFile(`library/${from}/${MAP_MAIN}`) && fs.existsSync(path.join(source, MAP_MAIN));
-  if (map) {
+  const creature = st.isDirectory() && !map && [CREATURE_MAIN, CHARACTER_MAIN].some((m) => thingKindOf(`library/${from}/${m}`) && fs.existsSync(path.join(source, m)));
+  if (creature) {
+    // A creature or character into another folder of creatures, a player's folder or `_unassigned` (DC-171).
+    const parts = toDir.split('/');
+    const ok = (parts[0] === 'creatures' && (parts[1] === 'monsters' || parts[1] === 'npcs') && parts.length <= 9) || (parts[0] === 'players' && parts.length === 2);
+    if (!ok || parts.slice(1).some((p) => !THING_SEGMENT.test(p))) throw new Error(`Not a folder for creatures: ${toDir}`);
+    for (let i = 2; i <= parts.length; i++) {
+      const at = path.join(realLibrary, ...parts.slice(0, i));
+      if (fs.existsSync(path.join(at, CREATURE_MAIN)) || fs.existsSync(path.join(at, CHARACTER_MAIN))) throw new Error(`A creature, not a folder: ${toDir}`);
+    }
+    if (parts[0] === 'players' && parts[1] !== UNASSIGNED_PLAYER && !fs.existsSync(path.join(realLibrary, ...parts, PLAYER_MAIN))) throw new Error(`Not a player: ${toDir}`);
+  } else if (map) {
     // Into a category: a folder of maps, never a map, never the map itself.
     const parts = toDir.split('/');
     if (!isMapFile(`library/${toDir}/x/${MAP_MAIN}`) && toDir !== inLibrary(MAPS_DIR)) throw new Error(`Not a map category: ${toDir}`);
@@ -261,12 +301,13 @@ export async function moveInLibrary(library: string, from: string, toDir: string
   const dir = await mkdirInside(library, toDir);
   const base = path.basename(source);
   // A free name: the file's and its sidecar's both free.
-  const name = freeName(dir, base, (n) => fs.existsSync(path.join(dir, n)) || (!map && fs.existsSync(path.join(dir, n + SIDECAR_SUFFIX))));
+  const folder = map || creature;
+  const name = freeName(dir, base, (n) => fs.existsSync(path.join(dir, n)) || (!folder && fs.existsSync(path.join(dir, n + SIDECAR_SUFFIX))));
   const dest = path.join(dir, name);
   // Already there: nothing moves.
   if (path.dirname(source) === dir) return from;
   await fs.promises.rename(source, dest);
-  if (!map && fs.existsSync(source + SIDECAR_SUFFIX)) {
+  if (!folder && fs.existsSync(source + SIDECAR_SUFFIX)) {
     try {
       await fs.promises.rename(source + SIDECAR_SUFFIX, dest + SIDECAR_SUFFIX);
     } catch (e) {
@@ -276,6 +317,59 @@ export async function moveInLibrary(library: string, from: string, toDir: string
     }
   }
   return `${toDir}/${name}`;
+}
+
+/**
+ * A new, empty folder for a creature or character (DC-171) in `parent` (relative to the library: a
+ * folder of `creatures/monsters`, `creatures/npcs`, or a player's folder or `players/_unassigned`), or
+ * for a player (`parent` `players`): named after `name`, free, made at once. Never inside a creature's
+ * or character's folder, never through a link out of the library. Its path relative to the library.
+ */
+export async function newThingFolder(library: string, parent: string, name: string): Promise<string> {
+  const parts = parent.split('/');
+  const okParent =
+    (parts[0] === 'creatures' && (parts[1] === 'monsters' || parts[1] === 'npcs') && parts.length <= 9) ||
+    (parts[0] === 'players' && parts.length <= 2);
+  if (!okParent || parts.slice(1).some((p) => !THING_SEGMENT.test(p))) throw new Error(`Not a folder for creatures or players: ${parent}`);
+  for (let i = 2; i <= parts.length; i++) {
+    const at = path.join(library, ...parts.slice(0, i));
+    if (fs.existsSync(path.join(at, CREATURE_MAIN)) || fs.existsSync(path.join(at, CHARACTER_MAIN))) throw new Error(`A creature, not a folder: ${parent}`);
+  }
+  const dir = await mkdirInside(library, parent);
+  const slug = folderSlug(name, parts[0] === 'players' ? 'player' : 'creature');
+  for (let i = 1; ; i++) {
+    const folder = i === 1 ? slug : `${slug}-${i}`;
+    try {
+      await fs.promises.mkdir(path.join(dir, folder));
+      return `${parent}/${folder}`;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    }
+  }
+}
+
+/**
+ * A creature's or character's token or portrait (DC-171): into its folder (relative to the library) as
+ * `token.<ext>` / `portrait.<ext>`, from a picked file – replacing the one it had. Its file name.
+ */
+export async function setThingImage(library: string, folder: string, which: 'token' | 'portrait', src: string): Promise<string> {
+  const ext = path.extname(src).slice(1).toLowerCase();
+  const name = `${which}.${ext}`;
+  if (!THING_IMAGE.test(name)) throw new Error('Not a picture');
+  const main = fs.existsSync(path.join(library, ...folder.split('/'), CREATURE_MAIN)) ? CREATURE_MAIN : CHARACTER_MAIN;
+  if (!['creature', 'character'].includes(thingKindOf(`library/${folder}/${main}`) ?? '')) throw new Error(`Not a creature folder: ${folder}`);
+  const dir = await fs.promises.realpath(path.join(library, ...folder.split('/')));
+  if (!isInside(await fs.promises.realpath(library), dir)) throw new Error('Creature folder outside the library');
+  const tmp = tempPath(dir);
+  try {
+    await fs.promises.copyFile(src, tmp);
+    // The one it had, of any type, goes; the new one takes its place.
+    for (const d of await fs.promises.readdir(dir)) if (d !== name && d.startsWith(`${which}.`) && THING_IMAGE.test(d)) await fs.promises.rm(path.join(dir, d), { force: true });
+    await fs.promises.rename(tmp, path.join(dir, name));
+  } finally {
+    await fs.promises.rm(tmp, { force: true });
+  }
+  return name;
 }
 
 /** A hidden file name in a library folder for a copy being written (random: imports may run at once). */

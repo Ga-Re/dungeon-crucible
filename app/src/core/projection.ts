@@ -19,7 +19,7 @@ import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 
-export const FRAME_VERSION = 17;
+export const FRAME_VERSION = 18;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -111,6 +111,8 @@ export const PlayerFrameSchema = z.object({
       down: z.boolean(),
       locked: z.boolean(),
       active: z.boolean(),
+      /** Its creature's token picture (DC-171): a URL of the asset protocol, nothing else of the creature. */
+      image: z.string().startsWith('dc-asset://').optional(),
     }),
   ),
   templates: z.array(
@@ -152,6 +154,8 @@ export interface ProjectionOptions {
   lights: readonly LitSource[];
   /** The scene's shown placed assets, as drawn (`assetShapes`). */
   assets?: readonly AssetDraw[];
+  /** Token pictures (DC-171) by creature id: URLs of the asset protocol. */
+  tokenImages?: Readonly<Record<string, string>>;
   /** Their cover masks: figures inside one stay hidden until a character is in there too. */
   covers?: readonly Polygon[];
   /** The TV's last change of picture (DC-105); none: no transition yet. */
@@ -245,6 +249,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       down: t.hp <= 0,
       locked: o.movementLocked && t.kind === 'pc',
       active: t.id === o.activeTokenId,
+      ...(t.creatureId && o.tokenImages?.[t.creatureId] ? { image: o.tokenImages[t.creatureId] } : {}),
     })),
     lighting: playerLighting(scene, o.lights, clearArea(scene.fog, o.visible)),
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),

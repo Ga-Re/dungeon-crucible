@@ -137,6 +137,8 @@ export interface TokenShape {
   readonly hidden?: boolean | undefined;
   /** Its turn in the initiative (T-111c): drawn with a bright ring, on the TV too. */
   readonly active?: boolean | undefined;
+  /** Its creature's token picture (DC-171), drawn round inside its ring instead of the initials. */
+  readonly image?: string | undefined;
   /** Dungeon Crucible: the token's own ring colour (`#rrggbb`); the id's colour if none. */
   readonly color?: string | undefined;
 }
@@ -618,6 +620,19 @@ export async function createRenderer(
   };
   // Labels are rasterised for the current zoom, so initials stay sharp when the DM zooms in.
   let tokenLabelResolution = labelResolution(1, options.resolution ?? 1);
+  // Token pictures (DC-171), apart from the assets' textures (those are dropped once no asset uses them).
+  const tokenTextures = new Map<string, Promise<Texture | null>>();
+  const tokenTexture = (url: string) => {
+    let t = tokenTextures.get(url);
+    if (!t) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = url.split("#")[0]!;
+      t = img.decode().then(() => Texture.from(img), () => null);
+      tokenTextures.set(url, t);
+    }
+    return t;
+  };
   const buildToken = (token: TokenShape) => {
     const radius = Math.min(token.width, token.height) / 2;
     const view = new Container();
@@ -645,7 +660,22 @@ export async function createRenderer(
       );
     const initials = tokenInitials(token.name);
     let label: Text | null = null;
-    if (initials !== "") {
+    if (token.image) {
+      // Its picture, round inside the ring, once loaded (on the dark disc until then).
+      const picture = new Container();
+      view.addChildAt(picture, 1);
+      void tokenTexture(token.image).then((texture) => {
+        if (!texture || picture.destroyed) return;
+        const sprite = new Sprite(texture);
+        sprite.anchor.set(0.5);
+        const r = radius * 0.83;
+        sprite.scale.set((2 * r) / Math.min(texture.width, texture.height));
+        const round = new Graphics().circle(0, 0, r).fill(0xffffff);
+        sprite.mask = round;
+        picture.addChild(round, sprite);
+        requestDraw();
+      });
+    } else if (initials !== "") {
       label = new Text({
         text: initials,
         style: {
@@ -680,6 +710,7 @@ export async function createRenderer(
         token.hidden === true,
         token.active === true,
         token.color,
+        token.image ?? null,
       ]);
       let built = builtTokens.get(token.id);
       // Where it is shown now, mid-glide too: a new glide starts from there.
@@ -1411,6 +1442,8 @@ export async function createRenderer(
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });
       drawTokens([]);
+      for (const t of tokenTextures.values()) void t.then((texture) => texture?.destroy(true));
+      tokenTextures.clear();
       drawAssets([]);
       for (const entry of assetTextures.values()) {
         entry.video?.pause();

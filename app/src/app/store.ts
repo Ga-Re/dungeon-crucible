@@ -200,6 +200,10 @@ export interface AppState {
   frame: PlayerFrame | null;
   frameSeq: number;
   creatures: Creature[];
+  /** The library's players (DC-171): offered when a campaign adds one. */
+  libraryPlayers: { id: string; name: string }[];
+  /** The creatures' token pictures (DC-171) by creature id: URLs, for the map and the TV. */
+  tokenImages: Record<string, string>;
   /** The open campaign's players and their characters (DC-096). */
   players: Player[];
   /** The "Map settings" dialog is open (Map Forge, DC-011). */
@@ -364,6 +368,8 @@ function initial(): AppState {
     frame: null,
     frameSeq: 0,
     creatures: SAMPLE_CREATURES,
+    tokenImages: {},
+    libraryPlayers: [],
     players: [],
     mapSettingsOpen: false,
     settingsOpen: null,
@@ -3267,8 +3273,9 @@ function tableCentre(): Point {
 /* ---------- Players of the campaign (DC-096) ---------- */
 
 /** A new player without a character yet; returns its id. */
-export function addPlayer(name: string): string {
-  const id = newId('player', (x) => state.players.some((p) => p.id === x));
+/** A player into the campaign: a new one, or (`id`) one of the library's (DC-171). */
+export function addPlayer(name: string, id: string = newId('player', (x) => state.players.some((p) => p.id === x) || state.libraryPlayers.some((p) => p.id === x))): string {
+  if (state.players.some((p) => p.id === id)) return id;
   state.players = [...state.players, { id, name, present: true }];
   markDirty();
   emit();
@@ -3468,6 +3475,7 @@ export function produceFrame(now: number): PlayerFrame {
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
     pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
+    tokenImages: state.tokenImages,
   });
   return state.frame;
 }

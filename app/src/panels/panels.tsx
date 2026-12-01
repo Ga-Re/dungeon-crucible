@@ -4,7 +4,9 @@ import { FOG_BIOMES, type TableRotation, type Wall, type WallKind } from '../cor
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
-import type { InteriorTrigger } from '../core/sidecar';
+import type { Creature, InteriorTrigger } from '../core/sidecar';
+import { folderPath } from '../core/assets';
+import { creatureCategory, creatureFolderOf, pickCreatureImage, setCreatureCategory } from '../app/creatureFiles';
 import { useI18n } from '../i18n/i18n';
 import { ShapeProperties } from './ShapeProperties';
 import type { MessageKey } from '../i18n/en';
@@ -675,12 +677,50 @@ export function EncounterPanel() {
   );
 }
 
+/**
+ * Where a creature lies and its pictures (DC-171): its token and portrait picked into its folder, a
+ * monster's or NPC's category (its folder moves there when saved).
+ */
+function CreatureFiling({ c }: { c: Creature }) {
+  const { t } = useI18n();
+  useStore((s) => s.creatures);
+  const folder = creatureFolderOf(c.id);
+  const [category, setCategory] = useState(creatureCategory(c.id));
+  useEffect(() => setCategory(creatureCategory(c.id)), [c.id, folder]);
+  const commit = () => {
+    const next = folderPath(category);
+    setCategory(next);
+    if (next !== creatureCategory(c.id)) setCreatureCategory(c.id, next);
+  };
+  return (
+    <>
+      <div className="sec">{t('creature.filing')}</div>
+      <div className="row">
+        <label>{t('creature.token')}</label>
+        <button className="btn sm" onClick={() => void pickCreatureImage(c.id, 'token')}><Icon name="import" />{c.token.image ? t('creature.replaceImage') : t('creature.pickImage')}</button>
+      </div>
+      <div className="row">
+        <label>{t('creature.portrait')}</label>
+        <button className="btn sm" onClick={() => void pickCreatureImage(c.id, 'portrait')}><Icon name="import" />{c.token.portrait ? t('creature.replaceImage') : t('creature.pickImage')}</button>
+      </div>
+      {c.role !== 'pc' && (
+        <div className="row">
+          <label htmlFor="cr-category">{t('mapCatalog.category')}</label>
+          <input id="cr-category" value={category} placeholder={t('mapCatalog.noCategoryShort')} onChange={(e) => setCategory(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+        </div>
+      )}
+      {folder && <div className="row"><label>{t('vault.folder')}</label><span className="mono hint" title={folder}>{folder.replace(/^library\//, '')}</span></div>}
+    </>
+  );
+}
+
 /* ---------- Creature stat block (2024) ---------- */
 
 export function CreaturePanel() {
   const { t } = useI18n();
   const idx = useStore((s) => s.selectedCreatureIdx);
   const c = useStore((s) => s.creatures[idx]);
+  const tokenUrl = useStore((s) => (c ? s.tokenImages[c.id] : undefined));
   if (!c) return null;
   const level = c.classes?.reduce((s, x) => s + x.level, 0) ?? 1;
   const pb = c.role === 'pc' ? proficiencyBonusForLevel(Math.max(1, Math.min(20, level))) : proficiencyBonusForCr(c.cr ?? '0');
@@ -689,8 +729,8 @@ export function CreaturePanel() {
     <div className="panel-body">
       <div className="sheet">
         <div className="top">
-          <div style={{ width: 64, height: 64, borderRadius: '50%', border: `4px solid ${c.token.ringColor}`, display: 'grid', placeItems: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: 22, color: c.token.ringColor }}>
-            {c.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
+          <div style={{ width: 64, height: 64, borderRadius: '50%', border: `4px solid ${c.token.ringColor}`, display: 'grid', placeItems: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: 22, color: c.token.ringColor, overflow: 'hidden' }}>
+            {tokenUrl ? <img src={tokenUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : c.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
           </div>
           <div style={{ flex: 1 }}>
             <input className="name" aria-label={t('props.name')} value={c.name} onChange={(e) => set(() => (c.name = e.target.value))} />
@@ -737,6 +777,7 @@ export function CreaturePanel() {
           </p>
         ))}
         <button className="btn pri" style={{ marginBottom: 8 }} onClick={() => addCreatureToken(idx)}><Icon name="plus" />{t('creature.addToMap')}</button>
+        <CreatureFiling c={c} />
         <p className="hint">{t('creature.manual')}</p>
       </div>
     </div>

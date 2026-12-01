@@ -67,20 +67,20 @@ describe('pack folders added on this device', () => {
 describe('the starter set', () => {
   it('writes the files the pack does not have, never over one that is there', async () => {
     const pack = path.join(tmp, 'library/packs/Grundset');
-    touch('library/packs/Grundset/walls/brick.webp', 'mine');
+    touch('library/packs/Grundset/textures/walls/brick/brick.webp', 'mine');
     const data = new Uint8Array([1, 2, 3]);
-    const written = await installStarterFiles(pack, [{ path: 'walls/brick.webp', data }, { path: 'terrain/temperate-grass.1.webp', data }]);
-    expect(written).toEqual(['terrain/temperate-grass.1.webp']);
-    expect(fs.readFileSync(path.join(pack, 'walls/brick.webp'), 'utf8')).toBe('mine');
-    expect([...fs.readFileSync(path.join(pack, 'terrain/temperate-grass.1.webp'))]).toEqual([1, 2, 3]);
+    const written = await installStarterFiles(pack, [{ path: 'textures/walls/brick/brick.webp', data }, { path: 'textures/terrain/temperate/temperate-grass.1.webp', data }]);
+    expect(written).toEqual(['textures/terrain/temperate/temperate-grass.1.webp']);
+    expect(fs.readFileSync(path.join(pack, 'textures/walls/brick/brick.webp'), 'utf8')).toBe('mine');
+    expect([...fs.readFileSync(path.join(pack, 'textures/terrain/temperate/temperate-grass.1.webp'))]).toEqual([1, 2, 3]);
     // Written aside and linked in: no temporary file is left.
-    expect(fs.readdirSync(path.join(pack, 'terrain'))).toEqual(['temperate-grass.1.webp']);
+    expect(fs.readdirSync(path.join(pack, 'textures/terrain/temperate'))).toEqual(['temperate-grass.1.webp']);
   });
 
-  it('refuses anything but a starter file’s path', async () => {
+  it('refuses anything but a starter file’s path (by kind and subkind, DC-173)', async () => {
     const pack = path.join(tmp, 'library/packs/Grundset');
     const data = new Uint8Array([1]);
-    for (const p of ['../evil.webp', 'walls/../../evil.webp', '/abs.webp', 'walls/x.png', 'other/x.webp', 'walls/X.webp']) {
+    for (const p of ['../evil.webp', 'textures/walls/../../evil.webp', 'textures/walls/x/../../../evil.webp', '/abs.webp', 'textures/walls/x/a.png', 'textures/other/x/a.webp', 'textures/walls/X/a.webp', 'walls/brick.webp']) {
       await expect(installStarterFiles(pack, [{ path: p, data }])).rejects.toThrow();
     }
     expect(fs.existsSync(path.join(tmp, 'library/evil.webp'))).toBe(false);

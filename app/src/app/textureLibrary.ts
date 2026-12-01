@@ -6,11 +6,11 @@
  */
 import { readDocument } from '../core/documents';
 import { PackSettingsSchema, packEntries, STARTER_PACK, type PackArt, type PackEntry, type PackSettings, type PackSettingsFile } from '../core/packs';
-import { addTexturePack, installStarterPack, isDesktop, listTexturePacks, readText, removeTexturePack, scanTexturePack } from '../platform/bridge';
+import { addTexturePack, installStarterPack, isDesktop, listFiles, listTexturePacks, readText, removeTexturePack, scanTexturePack, trashFile } from '../platform/bridge';
 import type { PackAddResult, TexturePack } from '../platform/desktop-api';
 import type { MessageKey } from '../i18n/en';
 import { assetUrlFor } from '../platform/asset-url';
-import { STARTER_FILES, STARTER_VERSION } from '../textures/builtin';
+import { STARTER_FILES, STARTER_MOVED, STARTER_VERSION } from '../textures/builtin';
 import { readDoc, writeDoc } from './campaign';
 import { emit, log, state } from './store';
 
@@ -24,6 +24,7 @@ export interface TextureLibrary {
 
 
 const settingsPath = (pack: string) => `library/packs/${pack}.pack.json`;
+const packDir = `library/packs/${STARTER_PACK}`;
 
 /** The DM's settings of a pack, else what the pack brings, else none. */
 async function settingsOf(pack: string, manifest: string | null): Promise<PackSettingsFile | null> {
@@ -80,8 +81,21 @@ export async function ensureStarterPack(): Promise<void> {
   // Settings there but unreadable (broken, newer app): nothing is put there, the DM's deletions would come back.
   if (!settings && (await exists(settingsPath(STARTER_PACK)))) return;
   const installed = new Set(settings?.installed ?? []);
+  // The first set's files (by kind only) move to the new layout (DC-173): put there anew, the old one
+  // to the trash; one the DM had deleted stays away.
+  const old = [...installed].filter((p) => STARTER_MOVED.has(p));
+  const there = new Set<string>();
+  for (const dir of new Set(old.map((p) => p.slice(0, p.lastIndexOf('/'))))) {
+    for (const f of await listFiles(`${packDir}/${dir}`).catch(() => [] as string[])) there.add(f.slice(packDir.length + 1));
+  }
+  const leaving: string[] = [];
+  for (const p of old) {
+    installed.delete(p);
+    if (there.has(p)) leaving.push(p);
+    else installed.add(STARTER_MOVED.get(p)!);
+  }
   const missing = STARTER_FILES.filter((f) => !installed.has(f.path));
-  if (!missing.length) return;
+  if (!missing.length && !old.length) return;
   try {
     for (let i = 0; i < missing.length; i += 25) {
       const batch = await Promise.all(
@@ -93,12 +107,16 @@ export async function ensureStarterPack(): Promise<void> {
       );
       await installStarterPack(batch);
     }
+    const base = settings ?? { kind: 'pack' as const, schemaVersion: 1 as const, rules: [], files: {} };
     const next: PackSettingsFile = {
-      ...(settings ?? { kind: 'pack', schemaVersion: 1, rules: [], files: {} }),
+      ...base,
+      // The DM's kind for a single file follows it to its new place.
+      files: Object.fromEntries(Object.entries(base.files).map(([p, v]) => [STARTER_MOVED.get(p) ?? p, v])),
       origin: { source: 'Dungeon Crucible', version: STARTER_VERSION },
       installed: [...installed, ...missing.map((f) => f.path)].sort(),
     };
     await writeDoc(settingsPath(STARTER_PACK), PackSettingsSchema, next);
+    for (const p of leaving) await trashFile(`${packDir}/${p}`, false).catch(() => undefined);
   } catch {
     log('log.starterPackFailed');
   }

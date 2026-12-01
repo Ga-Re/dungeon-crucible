@@ -134,7 +134,7 @@ export class PackRegistry {
 }
 
 /** A starter-set file: `<kind>/<name>[.<n>].webp` as the app ships it. */
-const STARTER_PATH = /^(terrain|patterns|walls|openings|paths|materials)\/[a-z0-9-]+(\.\d+)?\.webp$/;
+const STARTER_PATH = /^textures\/(terrain|patterns|walls|openings|paths|materials)\/[a-z0-9-]+\/[a-z0-9-]+(\.\d+)?\.webp$/;
 const MAX_STARTER_BYTES = 8 * 1024 * 1024;
 
 /**

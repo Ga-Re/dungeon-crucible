@@ -5,6 +5,8 @@
  * id when something first refers to it; an id two things carry (copied in the Finder) is resolved.
  */
 import { newId } from '../core/documents';
+import { STARTER_PACK, withMovedPackRefs } from '../core/packs';
+import { STARTER_MOVED } from '../textures/builtin';
 import { buildIndex, holderOf, libraryPathsIn, pathsToRefs, refOf, refsToPaths, resolveRef, type Identified, type LibraryIndex } from '../core/refs';
 import { isMapFile } from '../platform/map-data';
 import { ASSET_MAIN, isAssetPackageFile } from '../platform/library-layout';
@@ -243,10 +245,13 @@ export function mapIdFor(mapFile: string, held?: string): string {
   return id;
 }
 
-/** A file's text with its references as paths now (not JSON: as it is). */
+/**
+ * A file's text with its references as paths now (not JSON: as it is) – the starter set's textures
+ * where they lie since its new layout too (DC-173).
+ */
 export function pathsText(text: string): string {
   try {
-    return JSON.stringify(refsToPaths(JSON.parse(text), (r) => resolveRef(r, currentIndex())));
+    return JSON.stringify(withMovedPackRefs(refsToPaths(JSON.parse(text), (r) => resolveRef(r, currentIndex())), STARTER_PACK, STARTER_MOVED));
   } catch {
     return text;
   }

@@ -77,6 +77,24 @@ describe('the starter set (pack "Grundset")', () => {
     await ensureStarterPack();
     expect(installed.flat().map((f) => f.path)).toEqual([all[0]]);
   });
+
+  it('the first set (by kind only) moves to the new layout: put there anew, the old file to the trash; one the DM deleted stays away', async () => {
+    const trashed: string[] = [];
+    Object.assign(window.dc!, {
+      listFiles: async (dir: string) => (dir === 'library/packs/Grundset/walls' ? ['library/packs/Grundset/walls/brick.webp'] : []),
+      trash: async (rel: string) => void trashed.push(rel),
+    });
+    const all = STARTER_FILES.map((f) => f.path);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: [...all.filter((p) => !/\/(brick|wood)(\.\d)?\.webp$/.test(p) || !p.includes('/walls/')), 'walls/brick.webp', 'walls/wood.webp'], files: { 'walls/brick.webp': { art: 'patterns' } } }));
+    await ensureStarterPack();
+    const sent = installed.flat().map((f) => f.path);
+    // brick was there: put anew where it belongs now; wood was deleted: not again. Their variants are new files.
+    expect(sent).toContain('textures/walls/brick/brick.webp');
+    expect(sent).not.toContain('textures/walls/wood/wood.webp');
+    expect(trashed).toEqual(['library/packs/Grundset/walls/brick.webp']);
+    expect(settings().installed).not.toContain('walls/brick.webp');
+    expect(settings().files).toEqual({ 'textures/walls/brick/brick.webp': { art: 'patterns' } });
+  });
 });
 
 describe('the packs', () => {

@@ -457,9 +457,22 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   Ordnerfeld weist ihn ab); die letzte Variante eines Pakets mit eigenem Klang bleibt darin. Offen: Pakete im
   Kampagnen-Export (mit DC-174); eine herausgenommene Variante, die den eigenen Klang des Pakets nutzte, verweist
   weiter per Pfad darauf; Prüfung durch den DM.
-- ✗ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
+- ◐ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
   Werkzeug-Panels; Grundset und eigene Packs im Aufbau der Bibliothek, Regeln fremder Packs mit Unterart; Pack-Assets
   über Einstellungen in der Bibliothek anpassen; `audio/` und `handouts/` als eigene Ebenen.
+  DM 2026-12-01: Das **Grundset zieht um** in `packs/Grundset/textures/<art>/<unterart>/`; Kartenverweise auf den alten
+  Aufbau (`pack:Grundset/<art>/<datei>`) bildet die App beim Lesen still auf die neuen ab (feste Tabelle, bewusste
+  Ausnahme von E-103). **Eigene Texturen** in `library/textures/…` werden **per Id** verwiesen wie Assets (E-107).
+  **Pack-Assets anpassen** (L-12) kommt mit DC-173. **Packs** im neuen Aufbau dürfen auch `audio/` und `handouts/`
+  haben; die App zeigt deren Klänge und Handouts.
+  Stand (a): Das Grundset liegt als `packs/Grundset/textures/<art>/<unterart>/` (Unterarten wie §4.4; Boden nach
+  Biom); ein schon installiertes Grundset zieht beim Start um (neu hingelegt, alte Datei in den Papierkorb, vom DM
+  gelöschte bleiben weg, Einstellungen je Datei folgen); `pack:Grundset/<art>/<datei>` in Karten und Szenen liest die
+  App als den neuen Pfad (`STARTER_MOVED`). Pack-Texturen haben eine Unterart (Ordner unter dem Art-Ordner, oder
+  `subkind` in Regel bzw. Datei-Einstellung von `pack.json`); die Werkzeug-Panels Boden, Muster, Wände, Öffnungen und
+  Pfade filtern danach. In der App geprüft (Umzug im Testordner, alte Karte zeigt ihren Boden, Filter „Treppen“).
+  Offen: (b) eigene Texturen in `library/textures/` per Id, (c) Packs im Bibliotheksaufbau mit `audio/` und
+  `handouts/`, (d) Pack-Assets anpassen (L-12).
 - ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
   Archiv; „Als Pack exportieren“.
 

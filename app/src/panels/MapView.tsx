@@ -390,6 +390,7 @@ function DmMap() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') altChanged(true);
       if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
       // The map catalog covers the map (E-32), the settings dialog everything (E-101): their keys do not reach the map behind.
       if ((state.ws === 'forge' && state.forgeCatalog) || state.settingsOpen) return;
@@ -481,6 +482,7 @@ function DmMap() {
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) toggleDmFog();
     };
     const up = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') altChanged(false);
       if (e.code === 'Space') space.current = false;
     };
     window.addEventListener('keydown', down);
@@ -992,8 +994,35 @@ function DmMap() {
     }
   };
 
+  /**
+   * Alt pressed or let go – also while a shape, stroke or brush is held, which then switches at once
+   * between drawing and cutting or erasing (DM 2026-12-01): a shape or pattern stroke is applied on
+   * release as it is then; a ground or scatter brush ends its stroke and goes on with a new one.
+   */
+  const altChanged = (alt: boolean) => {
+    if (altHeld.current === alt) return;
+    altHeld.current = alt;
+    const d = drag.current;
+    if (d?.kind === 'pattern-drag') d.cut = alt;
+    else if (d?.kind === 'pattern-brush') {
+      d.cut = alt;
+      // Shown again as what it makes now.
+      d.previewOf = -1;
+    } else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
+    else if (d?.kind === 'ground' && d.stroke.erase !== alt) {
+      // No eraser without a picture map: the stroke goes on as it was.
+      const stroke = beginGroundStroke(alt);
+      if (!stroke) return;
+      endGroundStroke(d.stroke);
+      drag.current = { ...d, stroke, time: performance.now() };
+    } else if (d?.kind === 'scatter') {
+      endScatter();
+      if (!beginScatter(mouse.current, alt)) drag.current = null;
+    }
+  };
+
   const onPointerMove = (e: React.PointerEvent) => {
-    altHeld.current = e.altKey;
+    altChanged(e.altKey);
     const p = toWorld(e);
     mouse.current = p;
     const d = drag.current;

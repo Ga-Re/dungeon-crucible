@@ -50,7 +50,7 @@ import { isInside } from '../core/poly/fog';
 import { difference, intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import { allPlacements, elementsFromSidecar, resetElement, sceneChanges, sceneIssues, withoutOrphans, type ElementChange } from '../core/persistence';
-import { commitStart, layerOf, mapSidecarFromScene, mapSidecarPath, sceneFromDocuments, sceneOverrideFromScene, startOf, type ViewLayer } from '../core/persistence';
+import { builtinMapFile, commitStart, layerOf, mapSidecarFromScene, sceneFromDocuments, sceneOverrideFromScene, startOf, type ViewLayer } from '../core/persistence';
 import type { MapSidecar, SceneOverride } from '../core/sidecar';
 import type { CampaignInfo, RootInfo } from '../platform/bridge';
 import type { RecentCampaign } from './recent';
@@ -239,6 +239,8 @@ export interface AppState {
   forgeCatalog: boolean;
   /** The map picked in the catalog, by resource. */
   mapSelected: string | null;
+  /** A question the map catalog asks when it shows (E-106): where a map picture to load goes. */
+  mapCatalogAsk: 'import' | null;
   mapFilter: MapFilter;
   /** The scenes of the open campaign by the map sidecar they use. */
   mapScenes: MapScenes;
@@ -365,7 +367,7 @@ function initial(): AppState {
     selectedCreatureIdx: 0,
     mapFileName: 'builtin: crypt-of-vhal-durn',
     mapResource: 'builtin:crypt',
-    mapFile: mapSidecarPath('builtin:crypt'),
+    mapFile: builtinMapFile('builtin:crypt'),
     campaign: null,
     scenePath: null,
     sceneName: 'Session 3',
@@ -382,6 +384,7 @@ function initial(): AppState {
     textures: { packs: [], entries: [], manifests: {}, loading: false },
     forgeCatalog: false,
     mapSelected: null,
+    mapCatalogAsk: null,
     mapFilter: {},
     mapScenes: {},
     mapDoc: null,
@@ -418,7 +421,7 @@ function initial(): AppState {
   scene.fog = rememberSeen(scene.fog, s.visible);
   // The sample (browser mode) is a map and a scene on it, like a campaign's.
   s.mapDoc = mapSidecarFromScene(scene, 'builtin:crypt', 'map');
-  s.sceneDoc = sceneOverrideFromScene(scene, s.sceneName, mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, s.mapDoc);
+  s.sceneDoc = sceneOverrideFromScene(scene, s.sceneName, builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, s.mapDoc);
   return s;
 }
 
@@ -617,7 +620,7 @@ export function freshId(prefix: string): string {
  */
 export function replaceScene(scene: Scene, opts: { resource: string; fileName: string; scenePath: string | null; sceneName: string; round?: number; turn?: number; docs?: { map: MapSidecar | null; scene: SceneOverride | null }; mapTab?: boolean; mapFile?: string }): void {
   // The map's own file (E-32): given, else the scene's, else its picture's sidecar.
-  const mapFile = opts.mapFile ?? opts.docs?.scene?.mapSidecar ?? (opts.resource ? mapSidecarPath(opts.resource) : '');
+  const mapFile = opts.mapFile ?? opts.docs?.scene?.map ?? (opts.resource?.startsWith('builtin:') ? builtinMapFile(opts.resource) : '');
   // The document shown so far stays open in its tab (E-30).
   const tabId = opts.scenePath ?? (opts.mapTab ? mapTabId(mapFile) : null);
   if (state.activeTab && state.activeTab !== tabId) stashSession();
@@ -3482,7 +3485,7 @@ function tvView(): TvView | null {
     const map = pending ? tvMap! : mapSidecarFromScene(state.scene, state.mapResource, state.layer, state.mapDoc);
     let ov = state.layer === 'scene' ? docsFromView().ov : state.sceneDoc;
     if (ov && state.layer === 'start') {
-      const fromView = sceneOverrideFromScene(state.scene, state.sceneName, ov.mapSidecar, { round: state.round, turn: state.turn }, map, layerOf(ov));
+      const fromView = sceneOverrideFromScene(state.scene, state.sceneName, ov.map, { round: state.round, turn: state.turn }, map, layerOf(ov));
       ov = { ...ov, overrides: fromView.overrides, added: fromView.added };
     }
     const scene = sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');

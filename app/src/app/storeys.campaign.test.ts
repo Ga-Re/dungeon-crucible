@@ -8,12 +8,12 @@ import { addLight, setWorkspace, sightWalls, state } from './store';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
-const MAP = 'library/turm.map.json';
+const MAP = 'library/maps/turm/map.json';
 const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 22, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 23, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -75,7 +75,7 @@ describe('a scene with storeys', () => {
   it('playing on the first storey keeps the other storey’s fog and figures', async () => {
     await newCampaign('C', false);
     files.set(SCENE, JSON.stringify({
-      kind: 'scene', schemaVersion: 16, name: 'Turm', mapSidecar: MAP,
+      kind: 'scene', schemaVersion: 17, name: 'Turm', map: MAP,
       fogs: { eg: fog(70), og: fog(140) },
       tokens: [{ id: 't9', name: 'Wache', label: 'W', kind: 'npc', x: 1, y: 1, size: 1, ringColor: '#ffffff', visionFt: 0, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'og' }],
     }));

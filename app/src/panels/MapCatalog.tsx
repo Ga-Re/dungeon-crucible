@@ -12,11 +12,12 @@ import { Icon } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { newSceneOnMap, switchScene } from '../app/campaign';
 import {
-  importDroppedMaps, importLibraryMap, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, updateLibraryMap, type LibraryMap, type MapUsage,
+  mapCategories, mapIsOpen, mapUsage, openLibraryMap, refreshLibraryMaps, selectCatalogMap, setMapFilter, trashBlocked, updateLibraryMap, type LibraryMap, type MapUsage,
 } from '../app/library';
 import { mapThumbnailUrl } from '../app/thumbs';
 import { useMapLabels } from './mapLabels';
-import { DuplicateMapDialog, NewBuiltMapDialog, TrashMapDialog } from './MapCatalogDialogs';
+import { DuplicateMapDialog, LoadMapDialog, NewBuiltMapDialog, TrashMapDialog, useCategoryLabel } from './MapCatalogDialogs';
+import { emit, state } from '../app/store';
 import { showPanel } from '../app/panelRequests';
 
 /** Picks a map in the catalog and shows its details (the Properties panel, opened if it is not). */
@@ -34,10 +35,10 @@ function useShownMaps(): LibraryMap[] {
 }
 
 /** Whether any filter but the text is set. */
-const filtered = (f: MapFilter) => !!(f.types?.length || f.subtype || f.biome || f.tags?.length || f.region || f.used);
+const filtered = (f: MapFilter) => !!(f.category || f.types?.length || f.subtype || f.biome || f.tags?.length || f.region || f.used);
 
-/** A dialog of the catalog open: duplicating (`source` null: from a map yet to pick) or trashing. */
-type CatalogDialog = { kind: 'built' } | { kind: 'duplicate'; source: string | null } | { kind: 'trash'; mapFile: string } | null;
+/** A dialog of the catalog open: a new map, loading pictures (`files` null: picked in the system dialog), duplicating (`source` null: from a map yet to pick) or trashing. */
+type CatalogDialog = { kind: 'built' } | { kind: 'load'; files: File[] | null } | { kind: 'duplicate'; source: string | null } | { kind: 'trash'; mapFile: string } | null;
 
 /** The catalog in the middle: a click picks a map, a double click (or the menu's "Open") opens it. */
 export function MapCatalogView() {
@@ -51,6 +52,14 @@ export function MapCatalogView() {
   const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<CatalogDialog>(null);
   const [dropping, setDropping] = useState(false);
+  // "Karte importieren" elsewhere (E-106) asks here where the picture goes.
+  const ask = useStore((s) => s.mapCatalogAsk);
+  useEffect(() => {
+    if (ask !== 'import') return;
+    state.mapCatalogAsk = null;
+    emit();
+    setDialog({ kind: 'load', files: null });
+  }, [ask]);
   useEffect(() => {
     void refreshLibraryMaps();
   }, []);
@@ -71,7 +80,8 @@ export function MapCatalogView() {
         setDropping(false);
         if (!e.dataTransfer.files.length) return;
         e.preventDefault();
-        void importDroppedMaps([...e.dataTransfer.files]);
+        // Where they go is asked first (E-106).
+        setDialog({ kind: 'load', files: [...e.dataTransfer.files] });
       }}
     >
       {dropping && <div className="catalog-drop" aria-hidden="true">{t('mapCatalog.dropHint')}</div>}
@@ -101,7 +111,7 @@ export function MapCatalogView() {
       )}
       {newMenu && (
         <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
-          <button role="menuitem" onClick={() => { setNewMenu(null); void importLibraryMap().then((file) => (file ? openLibraryMap(file) : undefined)); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
+          <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'load', files: null }); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'duplicate', source: null }); }}><Icon name="copy" /><span>{t('mapCatalog.newFromMap')}</span></button>
         </CatalogMenu>
       )}
@@ -114,6 +124,7 @@ export function MapCatalogView() {
         </CatalogMenu>
       )}
       {dialog?.kind === 'built' && <NewBuiltMapDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'load' && <LoadMapDialog files={dialog.files} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'duplicate' && <DuplicateMapDialog source={dialog.source} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'trash' && <TrashMapDialog mapFile={dialog.mapFile} onClose={() => setDialog(null)} />}
     </div>
@@ -212,8 +223,14 @@ function FilterBar() {
   const chosenTags = filter.tags ?? [];
   const hasTag = (tag: string) => chosenTags.some((x) => x.toLowerCase() === tag.toLowerCase());
   const toggleTag = (tag: string) => setMapFilter({ tags: chosenTags.includes(tag) ? chosenTags.filter((x) => x !== tag) : [...chosenTags, tag] });
+  const categoryLabel = useCategoryLabel();
+  const categories = useMemo(() => mapCategories([]), [maps]);
   return (
     <div className="map-filter-bar" role="group" aria-label={t('mapCatalog.filters')}>
+      <select aria-label={t('mapCatalog.category')} value={filter.category ?? ''} disabled={!categories.length} onChange={(e) => setMapFilter({ category: e.target.value || undefined })}>
+        <option value="">{t('mapCatalog.allCategories')}</option>
+        {categories.map((c) => <option key={c} value={c}>{c.split('/').map(categoryLabel).join(' / ')}</option>)}
+      </select>
       <select aria-label={t('mapSettings.type')} value={types.length === 1 ? types[0] : types.length ? 'several' : ''} onChange={(e) => setMapFilter({ types: e.target.value ? [e.target.value as MapType] : [], subtype: undefined })}>
         <option value="">{t('mapCatalog.allTypes')}</option>
         {types.length > 1 && <option value="several" disabled>{t('mapCatalog.severalTypes')}</option>}
@@ -231,7 +248,7 @@ function FilterBar() {
         const r = e.currentTarget.getBoundingClientRect();
         setTagMenu(tagMenu ? null : { x: r.left, y: r.bottom + 4 });
       }}><Icon name="tag" />{chosenTags.length ? t('mapCatalog.tagsChosen', { n: chosenTags.length }) : t('props.tags')}<Icon name="chev" /></button>
-      {filtered(filter) && <button className="btn sm" onClick={() => setMapFilter({ types: [], subtype: undefined, biome: undefined, tags: [], region: undefined, used: undefined })}><Icon name="close" />{t('mapCatalog.clearFilters')}</button>}
+      {filtered(filter) && <button className="btn sm" onClick={() => setMapFilter({ category: undefined, types: [], subtype: undefined, biome: undefined, tags: [], region: undefined, used: undefined })}><Icon name="close" />{t('mapCatalog.clearFilters')}</button>}
       {tagMenu && (
         <CatalogMenu x={tagMenu.x} y={tagMenu.y} onClose={() => setTagMenu(null)}>
           {tags.map((g) => (

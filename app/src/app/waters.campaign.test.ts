@@ -11,11 +11,11 @@ import { beginShapeEdit, deleteSelectedShape, moveSelectedShape, pickWater, sele
 
 /** The water tool (DC-157, E-104): outlines with their own look, drawn into the storey shown. */
 let files: Map<string, string>;
-const MAP = 'library/see.map.json';
+const MAP = 'library/maps/see/map.json';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 22, name: 'See', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID, mapBiome: 'swamp',
+    kind: 'map', schemaVersion: 23, name: 'See', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID, mapBiome: 'swamp',
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {
@@ -55,7 +55,7 @@ describe('drawing water', () => {
     drawWaterPart(rectPolygon(140, 140, 420, 420), false);
     await saveCampaign(true);
     const file = MapFileSchema.parse(JSON.parse(files.get(MAP)!));
-    expect(file.schemaVersion).toBe(22);
+    expect(file.schemaVersion).toBe(23);
     expect(file.storeys[0]!.waters).toHaveLength(1);
   });
 

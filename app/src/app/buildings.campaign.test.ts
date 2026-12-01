@@ -14,14 +14,14 @@ import {
 
 /** The building tool (E-102, DC-154): an outline with a floor and centred walls, drawn into the storey shown. */
 let files: Map<string, string>;
-const MAP = 'library/halle.map.json';
+const MAP = 'library/maps/halle/map.json';
 const STONE = 'pack:Grundset/patterns/floor-stone.webp';
 const WOOD = 'pack:Grundset/patterns/floor-wood.webp';
 const BRICK = 'pack:Grundset/walls/brick.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 22, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 23, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {

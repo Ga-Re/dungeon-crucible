@@ -20,7 +20,7 @@ const map: MapSidecar = {
 };
 
 function sceneDoc(extra: Partial<SceneOverride> = {}): SceneOverride {
-  return SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/hall.dm.json', fog: { revealed: [], remembered: [] }, ...extra });
+  return SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', map: 'library/hall.dm.json', fog: { revealed: [], remembered: [] }, ...extra });
 }
 
 describe('hidden elements in a view', () => {

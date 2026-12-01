@@ -1,50 +1,44 @@
 /**
- * Files of a map that do not belong in its JSON (E-102, DC-146): `<map file without .json>.data/`
- * next to the map file in the library – the ground's weights per storey, later its render picture
- * (DC-152). The only binary write from a page, kept narrow: a map file directly in the library that
- * exists, fixed names, a size limit, the folder really inside the library, written atomically.
+ * Files of a map that do not belong in its JSON (E-102, DC-146, E-106): beside `map.json` in the
+ * map's folder – the ground's weights per storey and the picture made on saving (DC-152). The only
+ * binary write from a page, kept narrow: a map file of the library that exists, fixed names, a size
+ * limit, the folder really inside the library, written atomically.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isMapDataFile, MAP_DATA_MAX_BYTES, mapDataDirOf } from '../src/platform/map-data';
+import { isMapDataFile, isMapFile, MAP_DATA_MAX_BYTES, mapDataDirOf } from '../src/platform/map-data';
 import { isInside, safeJoin, SIDECAR_SUFFIX, writeAtomic } from './files';
 
 export { MAP_DATA_MAX_BYTES };
 
-/** A map file directly in the library (the library is flat). */
-const MAP_FILE = /^library\/[^/\\]+\.json$/;
-
 /**
- * What moves to the trash with `rel` (E-102): the file, its sidecar unless told not to, and – for
- * map files of the library – their data folder: a map's painted ground goes and comes back with it.
+ * What moves to the trash with `rel`: a file and its sidecar (unless told not to), a folder as a
+ * whole – a map folder takes its picture, painted ground and storey pictures along (E-106); a map
+ * file alone (`map.json`, replaced when it is of an earlier version) has no sidecar.
  */
 export function trashPaths(rel: string, withSidecar: boolean): string[] {
-  const files = withSidecar ? [rel, `${rel}${SIDECAR_SUFFIX}`] : [rel];
-  const dataOf = (f: string) => (MAP_FILE.test(f) ? mapDataDirOf(f) : null);
-  return files.flatMap((f) => [f, dataOf(f)].filter((x): x is string => x !== null));
+  return withSidecar && !isMapFile(rel) ? [rel, `${rel}${SIDECAR_SUFFIX}`] : [rel];
 }
 
 /** The data file's path relative to the root; anything else is an error. */
 export function mapDataRel(mapFile: string, name: string): string {
-  if (!MAP_FILE.test(mapFile) || mapFile.split('/')[1]!.startsWith('.')) throw new Error(`Not a map file: ${mapFile}`);
+  if (!isMapFile(mapFile)) throw new Error(`Not a map file: ${mapFile}`);
   if (!isMapDataFile(name)) throw new Error(`Not a map data name: ${name}`);
-  return `${mapFile.slice(0, -'.json'.length)}.data/${name}`;
+  return `${mapDataDirOf(mapFile)!}/${name}`;
 }
 
-/** Writes `data` as `name` into the data folder of `mapFile` (relative to `root`). */
+/** Writes `data` as `name` into the folder of `mapFile` (relative to `root`). */
 export async function writeMapData(root: string, mapFile: string, name: string, data: Uint8Array): Promise<void> {
   if (data.byteLength > MAP_DATA_MAX_BYTES) throw new Error('Map data too large');
   const rel = mapDataRel(mapFile, name);
   const realRoot = await fs.promises.realpath(root);
   const library = path.join(realRoot, 'library');
-  // The map file must be there – a regular file in the library, not a link out of it.
+  // The library itself must be no link: nothing is written outside the root.
+  if ((await fs.promises.realpath(library)) !== library) throw new Error('Library folder is a link');
+  // The map file must be there – a regular file, its folder really in the library (no link out of it).
   const map = await fs.promises.lstat(safeJoin(realRoot, mapFile));
   if (!map.isFile()) throw new Error(`Not a map file: ${mapFile}`);
-  // The library itself must be no link: nothing is created outside the root, not even a folder.
-  if ((await fs.promises.realpath(library)) !== library) throw new Error('Library folder is a link');
   const file = safeJoin(realRoot, rel);
-  const dir = path.dirname(file);
-  await fs.promises.mkdir(dir, { recursive: true });
-  if (!isInside(library, await fs.promises.realpath(dir))) throw new Error('Map data folder outside the library');
+  if (!isInside(library, await fs.promises.realpath(path.dirname(file)))) throw new Error('Map folder outside the library');
   await writeAtomic(file, data);
 }

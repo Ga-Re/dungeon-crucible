@@ -10,13 +10,13 @@ import {
 
 /** The pattern tool (E-102, DC-147): drawn into the storey shown, every change one undo step, saved in the map file. */
 let files: Map<string, string>;
-const MAP = 'library/halle.map.json';
+const MAP = 'library/maps/halle/map.json';
 const STONE = 'pack:Grundset/patterns/floor-stone.webp';
 const WOOD = 'pack:Grundset/patterns/floor-wood.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 22, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 23, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {

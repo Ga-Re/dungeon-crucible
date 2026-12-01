@@ -18,12 +18,12 @@ import { clearTerrain } from './terrainState';
 /** The ground brush (E-102, DC-146): slots in the map file, weights as PNG beside it, undo per stroke. */
 let files: Map<string, string>;
 let data: Map<string, Uint8Array>;
-const MAP = 'library/wiese.png.dm.json';
-const DATA = 'library/wiese.png.dm.data';
+const MAP = 'library/maps/wiese/map.json';
+const DATA = 'library/maps/wiese';
 
 const mapFile = (slots: string[] = []) => ({
-  kind: 'map', schemaVersion: 22, name: 'Wiese', widthPx: 700, heightPx: 350, grid: DEFAULT_GRID,
-  storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { media: { resource: 'library/wiese.png', isVideo: false }, slots, blend: 'organic' } }],
+  kind: 'map', schemaVersion: 23, name: 'Wiese', widthPx: 700, heightPx: 350, grid: DEFAULT_GRID,
+  storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { media: { resource: 'eg.ground.png', isVideo: false }, slots, blend: 'organic' } }],
 });
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ beforeEach(() => {
     listFiles: async (dir: string) => [...files.keys(), ...data.keys()].filter((k) => k.startsWith(`${dir}/`)),
     createCampaign: async (name: string) => name.toLowerCase(),
     absolutePath: async (rel: string) => `/root/${rel}`,
-    writeMapData: async (map: string, name: string, bytes: Uint8Array) => void data.set(`${map.slice(0, -5)}.data/${name}`, bytes),
+    writeMapData: async (map: string, name: string, bytes: Uint8Array) => void data.set(`${map.slice(0, -"/map.json".length)}/${name}`, bytes),
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   // The asset protocol: files written before are there, others refused.
@@ -80,7 +80,7 @@ describe('slots', () => {
     expect(shownGround().slots).toEqual(['temperate-grass', 'temperate-ground', 'temperate-earth', 'temperate-rock'].map(starterTerrainRef));
     stroke({ x: 350, y: 175 }, 0.2);
     await saveCampaign(true);
-    expect(savedMap().storeys[0].ground).toMatchObject({ slots: shownGround().slots, media: { resource: 'library/wiese.png' } });
+    expect(savedMap().storeys[0].ground).toMatchObject({ slots: shownGround().slots, media: { resource: 'eg.ground.png' } });
   });
 
   it('a biome sets the first four slots, more slots take its other textures; a texture changes one slot; each undoable', async () => {
@@ -232,7 +232,7 @@ describe('the files', () => {
   });
 
   it('another map shown: its own ground, not the one painted before', async () => {
-    const OTHER = 'library/burg.map.json';
+    const OTHER = 'library/maps/burg/map.json';
     files.set(OTHER, JSON.stringify({ ...mapFile(), name: 'Burg', widthPx: 1400 }));
     await openMap();
     fillGround(1);
@@ -243,7 +243,7 @@ describe('the files', () => {
   });
 
   it('a map built without a picture (DC-163) opens with its first slot everywhere; nothing written until painted', async () => {
-    const BUILT = 'library/wachturm.map.json';
+    const BUILT = 'library/maps/wachturm/map.json';
     files.set(BUILT, JSON.stringify(mapToFile(builtMap('Wachturm', 10, 5, ['a', 'b', 'c', 'd']))));
     await newCampaign('C', false);
     await openMapTab(BUILT);

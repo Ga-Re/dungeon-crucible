@@ -79,7 +79,7 @@ describe('triggers', () => {
 
 describe('scene state', () => {
   const map: MapSidecar = MapSidecarSchema.parse({ kind: 'map', schemaVersion: MAP_VERSION, name: 'Village', resource: 'v.png', widthPx: 1000, heightPx: 1000, grid, assets: [house] });
-  const doc = (extra = {}) => SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'm', fog: { revealed: [], remembered: [] }, ...extra });
+  const doc = (extra = {}) => SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', map: 'm', fog: { revealed: [], remembered: [] }, ...extra });
 
   it('which houses show their interior is saved with the scene; the start keeps its own; reset takes it', () => {
     const s = sceneFromDocuments(map, doc({ interiors: { h1: true } }), null);

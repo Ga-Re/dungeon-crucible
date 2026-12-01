@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { builtinMapFile } from '../core/persistence';
 import type { DcApi } from '../platform/desktop-api';
-import { closeCampaign, closeScene, closeTab, newCampaign, newCreature, newSceneOnMap, openCampaign, pictureOf, putOnTv, saveCampaign, showTab, switchScene } from './campaign';
+import { closeCampaign, closeScene, closeTab, newCampaign, newCreature, newSceneOnMap, openCampaign, putOnTv, saveCampaign, showTab, switchScene } from './campaign';
 import { showMapCatalog } from './library';
 import { activateSession, applyMapSettings, checkpoint, currentMapSettings, latestMap, moveToken, openCreatureTab, setNextTransition, setWorkspace, state } from './store';
 
@@ -34,7 +35,7 @@ describe('scene tabs and the campaign files', () => {
   it('a tab put away with changes is saved – also when it is closed in the background', async () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     expect(state.tabs.map((t) => t.id)).toEqual([a, b]);
     // A change in B, then A shown before any save (as switching the workspace does).
@@ -51,7 +52,7 @@ describe('scene tabs and the campaign files', () => {
   it('a map whose tabs are all closed is read from its file again, never from what its tabs held', async () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     const mapFile = state.mapFile;
     activateSession(a);
@@ -66,7 +67,7 @@ describe('scene tabs and the campaign files', () => {
   it('closing the tab shown keeps the edits of its map when another tab on that map stays open', async () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const mapFile = state.mapFile;
     activateSession(a);
     setWorkspace('forge');
@@ -80,7 +81,7 @@ describe('scene tabs and the campaign files', () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
     expect(state.tvScenePath).toBeNull();
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     await putOnTv(b);
     expect(state.tvScenePath).toBe(b);
@@ -105,7 +106,7 @@ describe('scene tabs and the campaign files', () => {
     await putOnTv(a);
     // The first scene on the TV fades in.
     expect(state.tvCut.play).toBe('in');
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     await putOnTv(b);
     expect(state.tvCut).toMatchObject({ play: 'fade', ms: 1000 });
@@ -123,7 +124,7 @@ describe('scene tabs and the campaign files', () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
     await putOnTv(a);
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     state.scene.map.transition = { kind: 'cut', seconds: 2 };
     await putOnTv(b);
@@ -139,7 +140,7 @@ describe('scene tabs and the campaign files', () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
     await putOnTv(a);
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     // B's own ambience (B is not on the TV: the soundboard does not touch it).
     state.sceneDoc!.ambience = [{ path: 'library/wind.ogg', volume: 0.5 }];
@@ -187,7 +188,7 @@ describe('scene tabs and the campaign files', () => {
   it('closing a creature tab elsewhere than in Creatures changes nothing else', async () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap(builtinMapFile('builtin:crypt'));
     const b = state.scenePath!;
     await switchScene(a);
     openCreatureTab(state.creatures[0]!.id);
@@ -210,10 +211,5 @@ describe('scene tabs and the campaign files', () => {
     await switchScene(a);
     expect(state.forgeCatalog).toBe(false);
     expect(state.activeTab).toBe(a);
-  });
-
-  it('a map not opened yet is opened by its picture, never by its sidecar path', () => {
-    expect(pictureOf('library/plain.png.dm.json')).toBe('library/plain.png');
-    expect(pictureOf('library/plain.png')).toBe('library/plain.png');
   });
 });

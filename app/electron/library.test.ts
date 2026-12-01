@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack, ThumbCache } from './library';
+import { addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, newMapFolder, scanPack, ThumbCache } from './library';
 
 /** Library files and the thumbnail cache (DC-040), in a temporary folder. */
 let tmp = '';
@@ -18,37 +18,44 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 describe('listLibrary', () => {
-  it('lists the files with size, time and sidecar text; no sidecars or hidden files', async () => {
-    fs.writeFileSync(path.join(library, 'oak.png'), PNG);
-    fs.writeFileSync(path.join(library, 'oak.png.dm.json'), '{"kind":"asset"}');
-    fs.writeFileSync(path.join(library, 'wind.ogg'), 'ogg');
-    fs.writeFileSync(path.join(library, '.DS_Store'), 'x');
-    fs.mkdirSync(path.join(library, 'sub'));
+  const put = (rel: string, data: Buffer | string) => {
+    fs.mkdirSync(path.dirname(path.join(library, rel)), { recursive: true });
+    fs.writeFileSync(path.join(library, rel), data);
+  };
+
+  it('lists the assets, sounds and handouts at any depth with size, time and sidecar text; no sidecars, hidden files or other folders', async () => {
+    put('assets/objects/furniture/oak.png', PNG);
+    put('assets/objects/furniture/oak.png.dm.json', '{"kind":"asset"}');
+    put('audio/ambient/wind.ogg', 'ogg');
+    put('handouts/letter.png', PNG);
+    put('assets/.DS_Store', 'x');
+    put('assets/.hidden/x.png', PNG);
+    // Neither at the top nor among the packs or creatures: not listed (E-106).
+    put('old.png', PNG);
+    put('packs/P/x.png', PNG);
     const list = (await listLibrary(library)).sort((a, b) => a.name.localeCompare(b.name));
     expect(list.map((e) => [e.name, e.size, e.sidecar])).toEqual([
-      ['oak.png', PNG.length, '{"kind":"asset"}'],
-      ['wind.ogg', 3, null],
+      ['assets/objects/furniture/oak.png', PNG.length, '{"kind":"asset"}'],
+      ['audio/ambient/wind.ogg', 3, null],
+      ['handouts/letter.png', PNG.length, null],
     ]);
     expect(list[0]!.mtimeMs).toBeGreaterThan(0);
   });
 
-  it('a map\u2019s storey pictures with size and time (DC-152): regular files of the fixed name only', async () => {
-    fs.writeFileSync(path.join(library, 'hall.png'), PNG);
-    fs.writeFileSync(path.join(library, 'hall.png.dm.json'), '{"kind":"map"}');
-    fs.mkdirSync(path.join(library, 'hall.png.dm.data'));
-    fs.writeFileSync(path.join(library, 'hall.png.dm.data', 'eg.render.webp'), 'webp');
-    fs.writeFileSync(path.join(library, 'hall.png.dm.data', 'eg.weights.png'), PNG);
+  it('a map folder: its map.json with its text and its pictures (grounds, storey pictures, DC-152), regular files of the fixed names only; nothing inside it on its own', async () => {
+    put('maps/dungeons/hall/map.json', '{"kind":"map"}');
+    put('maps/dungeons/hall/eg.ground.png', PNG);
+    put('maps/dungeons/hall/eg.render.webp', 'webp');
+    put('maps/dungeons/hall/eg.weights.png', PNG);
+    put('maps/dungeons/hall/notes/inner/map.json', '{}');
     fs.writeFileSync(path.join(tmp, 'outside.webp'), 'out');
-    fs.symlinkSync(path.join(tmp, 'outside.webp'), path.join(library, 'hall.png.dm.data', 'og.render.webp'));
-    fs.writeFileSync(path.join(library, 'tower.map.json'), '{"kind":"map"}');
-    fs.mkdirSync(path.join(library, 'tower.map.data'));
-    fs.writeFileSync(path.join(library, 'tower.map.data', 'eg.render.webp'), 'tower');
-    const list = await listLibrary(library);
-    const hall = list.find((e) => e.name === 'hall.png')!;
-    expect(hall.sidecarMtimeMs).toBeGreaterThan(0);
-    expect(Object.keys(hall.pictures!)).toEqual(['eg.render.webp']);
-    expect(hall.pictures!['eg.render.webp']!.size).toBe(4);
-    expect(Object.keys(list.find((e) => e.name === 'tower.map.json')!.pictures!)).toEqual(['eg.render.webp']);
+    fs.symlinkSync(path.join(tmp, 'outside.webp'), path.join(library, 'maps/dungeons/hall/og.render.webp'));
+    put('maps/tower/map.json', '{"kind":"map","name":"T"}');
+    put('maps/Bad Name/map.json', '{}');
+    const list = (await listLibrary(library)).sort((a, b) => a.name.localeCompare(b.name));
+    expect(list.map((e) => [e.name, e.sidecar])).toEqual([['maps/dungeons/hall/map.json', '{"kind":"map"}'], ['maps/tower/map.json', '{"kind":"map","name":"T"}']]);
+    expect(Object.keys(list[0]!.pictures!).sort()).toEqual(['eg.ground.png', 'eg.render.webp']);
+    expect(list[0]!.pictures!['eg.render.webp']!.size).toBe(4);
   });
 
   it('is empty without a library folder', async () => {
@@ -57,23 +64,55 @@ describe('listLibrary', () => {
 });
 
 describe('adding files', () => {
-  it('copies a file; the same content again is not copied; a taken name gets a free one', async () => {
+  it('copies a file where its type belongs; the same content again is not copied; a taken name gets a free one', async () => {
     const src = path.join(tmp, 'tree.png');
     fs.writeFileSync(src, PNG);
-    expect(await addFileToLibrary(library, src)).toEqual({ name: 'tree.png', reused: false });
-    expect(await addFileToLibrary(library, src)).toEqual({ name: 'tree.png', reused: true });
+    expect(await addFileToLibrary(library, src)).toEqual({ name: 'assets/objects/tree.png', reused: false });
+    expect(await addFileToLibrary(library, src)).toEqual({ name: 'assets/objects/tree.png', reused: true });
     const other = path.join(tmp, 'other', 'tree.png');
     fs.mkdirSync(path.dirname(other));
     fs.writeFileSync(other, Buffer.concat([PNG, Buffer.from([9])]));
-    expect(await addFileToLibrary(library, other)).toEqual({ name: 'tree-2.png', reused: false });
+    expect(await addFileToLibrary(library, other)).toEqual({ name: 'assets/objects/tree-2.png', reused: false });
+    // A sound among the ambience, or the sound effects.
+    const ogg = path.join(tmp, 'door.ogg');
+    fs.writeFileSync(ogg, 'ogg');
+    expect(await addFileToLibrary(library, ogg, true)).toEqual({ name: 'audio/sfx/door.ogg', reused: false });
+  });
+
+  it('finds the same content anywhere among its type, also moved into a subfolder', async () => {
+    fs.mkdirSync(path.join(library, 'assets/objects/trees'), { recursive: true });
+    fs.writeFileSync(path.join(library, 'assets/objects/trees/oak.png'), PNG);
+    expect(await addBytesToLibrary(library, 'oak-again.png', new Uint8Array(PNG))).toEqual({ name: 'assets/objects/trees/oak.png', reused: true });
   });
 
   it('adds dropped bytes under their own name only, for supported types', async () => {
-    expect(await addBytesToLibrary(library, 'rock.webp', new Uint8Array(PNG))).toEqual({ name: 'rock.webp', reused: false });
-    expect(await addBytesToLibrary(library, 'rock-copy.webp', new Uint8Array(PNG))).toEqual({ name: 'rock.webp', reused: true });
+    expect(await addBytesToLibrary(library, 'rock.webp', new Uint8Array(PNG))).toEqual({ name: 'assets/objects/rock.webp', reused: false });
+    expect(await addBytesToLibrary(library, 'rock-copy.webp', new Uint8Array(PNG))).toEqual({ name: 'assets/objects/rock.webp', reused: true });
+    expect(await addBytesToLibrary(library, 'portal.webm', new Uint8Array([1, 2]))).toEqual({ name: 'assets/effects/portal.webm', reused: false });
     await expect(addBytesToLibrary(library, '../evil.png', new Uint8Array(PNG))).rejects.toThrow();
     await expect(addBytesToLibrary(library, 'notes.exe', new Uint8Array(PNG))).rejects.toThrow();
     await expect(addBytesToLibrary(library, 'x.dm.json', new Uint8Array(PNG))).rejects.toThrow();
+  });
+});
+
+describe('a new map (E-106)', () => {
+  it('gets a free folder of its name in its category, made at once', async () => {
+    expect(await newMapFolder(library, 'dungeons', 'Krypta von Vhal')).toBe('maps/dungeons/krypta-von-vhal');
+    expect(await newMapFolder(library, 'dungeons', 'Krypta von Vhal')).toBe('maps/dungeons/krypta-von-vhal-2');
+    expect(await newMapFolder(library, '', '***')).toMatch(/^maps\/map/);
+    await expect(newMapFolder(library, '../x', 'a')).rejects.toThrow();
+    await expect(newMapFolder(library, 'Big Caves', 'a')).rejects.toThrow();
+  });
+
+  it('its own picture goes in as the storey\'s ground, never over one there', async () => {
+    const folder = await newMapFolder(library, '', 'Hall');
+    const src = path.join(tmp, 'Hall Map.PNG');
+    fs.writeFileSync(src, PNG);
+    expect(await addMapGround(library, folder, 'eg', { src })).toBe('maps/hall/eg.ground.png');
+    await expect(addMapGround(library, folder, 'eg', { fileName: 'x.png', bytes: new Uint8Array(PNG) })).rejects.toThrow();
+    expect(fs.readdirSync(path.join(library, folder))).toEqual(['eg.ground.png']);
+    await expect(addMapGround(library, folder, 'og', { fileName: 'x.txt', bytes: new Uint8Array(1) })).rejects.toThrow();
+    await expect(addMapGround(library, 'assets/objects', 'eg', { fileName: 'x.png', bytes: new Uint8Array(1) })).rejects.toThrow();
   });
 });
 
@@ -130,20 +169,20 @@ describe('pack import (DC-040b)', () => {
     const progress: number[] = [];
     const out = (await importPack(pack, library, ['Rocks', 'Trees/Oak'], { onProgress: (done) => progress.push(done), cancelled: () => false })).files;
     expect(out.map((f) => [f.packPath, f.name, f.reused])).toEqual([
-      ['Rocks/rock-copy.png', 'rock-copy.png', false],
-      ['Rocks/rock.png', 'rock-copy.png', true],
-      ['Trees/Oak/oak_01.png', 'oak_01.png', false],
-      ['Trees/Oak/oak_02.png', 'oak_02.png', false],
+      ['Rocks/rock-copy.png', 'assets/objects/rock-copy.png', false],
+      ['Rocks/rock.png', 'assets/objects/rock-copy.png', true],
+      ['Trees/Oak/oak_01.png', 'assets/objects/oak_01.png', false],
+      ['Trees/Oak/oak_02.png', 'assets/objects/oak_02.png', false],
     ]);
     expect(progress).toEqual([1, 2, 3, 4]);
-    expect(fs.readdirSync(library).sort()).toEqual(['oak_01.png', 'oak_02.png', 'rock-copy.png']);
+    expect(fs.readdirSync(path.join(library, 'assets/objects')).sort()).toEqual(['oak_01.png', 'oak_02.png', 'rock-copy.png']);
   });
 
   it('stops when cancelled, leaving only whole files', async () => {
     let n = 0;
     const out = (await importPack(pack, library, ['', 'Rocks', 'Trees/Oak'], { onProgress: () => n++, cancelled: () => n >= 2 })).files;
     expect(out).toHaveLength(2);
-    expect(fs.readdirSync(library).filter((f) => f.includes('tmp'))).toEqual([]);
+    expect(fs.readdirSync(path.join(library, 'assets/objects')).filter((f) => f.includes('tmp'))).toEqual([]);
   });
 
   it('refuses folders that were not in the scan', async () => {
@@ -158,9 +197,9 @@ describe('volumes without hard links (exFAT, FAT, network shares)', () => {
     try {
       const src = path.join(tmp, 'tree.png');
       fs.writeFileSync(src, PNG);
-      expect(await addFileToLibrary(library, src)).toEqual({ name: 'tree.png', reused: false });
-      expect(await addBytesToLibrary(library, 'rock.webp', new Uint8Array([...PNG, 7]))).toEqual({ name: 'rock.webp', reused: false });
-      expect(fs.readdirSync(library).sort()).toEqual(['rock.webp', 'tree.png']);
+      expect(await addFileToLibrary(library, src)).toEqual({ name: 'assets/objects/tree.png', reused: false });
+      expect(await addBytesToLibrary(library, 'rock.webp', new Uint8Array([...PNG, 7]))).toEqual({ name: 'assets/objects/rock.webp', reused: false });
+      expect(fs.readdirSync(path.join(library, 'assets/objects')).sort()).toEqual(['rock.webp', 'tree.png']);
     } finally {
       spy.mockRestore();
     }
@@ -180,9 +219,9 @@ describe('a pack import that fails part-way', () => {
     });
     try {
       const r = await importPack(pack, library, [''], { onProgress: () => undefined, cancelled: () => false });
-      expect(r.files.map((f) => f.name)).toEqual(['a.png']);
+      expect(r.files.map((f) => f.name)).toEqual(['assets/objects/a.png']);
       expect(r.failed).toBe('b.png');
-      expect(fs.readdirSync(library)).toEqual(['a.png']);
+      expect(fs.readdirSync(path.join(library, 'assets/objects'))).toEqual(['a.png']);
     } finally {
       spy.mockRestore();
     }

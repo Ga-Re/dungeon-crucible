@@ -8,26 +8,26 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 ```
 <Wurzelordner>/
   library/
-    testkarte.png                     Bild einer Bildkarte (unverändert)
-    testkarte.png.dm.json             Kartendatei, Version 22 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude; 22: Wasser)
-    testkarte.png.dm.data/            neu: Dateien der Karte, die nicht ins JSON gehören
-      eg.weights.png                    Untergrund-Gewichte von Stockwerk „eg“ (Slots 1–4)
+    maps/<kategorie …>/testkarte/     eine Karte ist ein Ordner (E-106, DC-169; `docs/BIBLIOTHEK-STRUKTUR.md`)
+      map.json                          Kartendatei, Version 23 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude;
+                                        22: Wasser; 23: die Karte als Ordner)
+      eg.ground.webp                    Bild oder Video von Stockwerk „eg“ (nur bei Bildkarten)
+      eg.weights.png                    Untergrund-Gewichte von „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
       eg.render.webp                    beim Speichern gerendertes Bild von „eg“ (140 px je Feld)
-    wachturm.map.json                 eine gebaute Karte ohne Bild
-    wachturm.map.data/                …ihre Dateien wie oben
+    maps/wachturm/                    eine gebaute Karte ohne Bild: dieselben Dateien ohne Bild
     packs/                            neu: Packs (E-102), jeder in seiner eigenen Ordnung
       Mein-Pack/
         pack.json                       optional: Name, Herkunft, Regeln (siehe 4.)
         terrain/ patterns/ walls/ openings/ paths/ materials/   Art-Ordner (eigene Packs)
         objects/ …                      alles andere: Assets (Vault)
       Forgotten-Adventures/             fremde Ordnung, Zuordnung über Regeln in pack.json
-  campaigns/<kampagne>/scenes/*.scene.json   Szenendateien, ab jetzt Version 16
+  campaigns/<kampagne>/scenes/*.scene.json   Szenendateien, Version 17 (`map`: die `map.json` der Karte)
 ```
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
 
-## 2. Kartendatei, Version 22
+## 2. Kartendatei, Version 23
 
 Was für die ganze Karte gilt, bleibt oben: Name, Typ, Untertyp, Biom, Tags, Nebel-Art, Umgebungslicht, Übergang,
 Kartenklang, **Größe und Raster** (alle Stockwerke teilen Fläche und Raster, wie die Levels in Dungeondraft). Alles,
@@ -71,12 +71,14 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 }
 ```
 
-- **ground:** `media` ist das Bild oder Video einer Bildkarte (fehlt bei gebauten Karten); `slots` sind die 0–8
-  Untergrund-Texturen, ihre Gewichte liegen als PNG in `<karte>.data/<stockwerk>.weights.png` (RGBA = Slot 1–4,
+- **ground:** `media` ist das Bild oder Video einer Bildkarte (fehlt bei gebauten Karten): im eigenen Kartenordner
+  nur mit seinem Namen (`eg.ground.webp`, so darf der Ordner wandern), das Bild einer anderen Karte (mehrere Karten
+  auf einem Bild, E-32) mit seinem Pfad ab dem Wurzelordner (Version 23); `slots` sind die 0–8
+  Untergrund-Texturen, ihre Gewichte liegen als PNG im Kartenordner als `<stockwerk>.weights.png` (RGBA = Slot 1–4,
   `weights2.png` = Slot 5–8, nur geschrieben, sobald einer davon bemalt ist). Die Kanäle sind unabhängige Gewichte
   0–255 (nicht vormultipliert), 8 Texel je Feld, über die ganze Karte gestreckt (DC-146). Eine Gewichte-Datei, die
   sich nicht lesen lässt, wird nie überschrieben. Papierkorb, „Duplizieren mit allem“ und der Kampagnen-Export
-  nehmen den `.data`-Ordner mit (im Archiv `library/<karte>.data/<stockwerk>.weights(2).png`).
+  nehmen den ganzen Kartenordner mit (im Archiv `library/maps/<…>/<karte>/…`).
 - **walls:** Linienzüge statt einzelner Strecken; `bend` an einem Punkt biegt die Strecke **ab diesem Punkt** bis zum
   nächsten (Shift beim Zeichnen): so viele Pixel weicht ihre Mitte von der Geraden ab, **positiv nach links** in
   Zeichenrichtung (y nach unten); `thickness` in Pixeln (fehlt sie: ein Viertel Feld); `style: null` ist eine **unsichtbare Sichtwand** (so werden alle Wände bisheriger Bildkarten);

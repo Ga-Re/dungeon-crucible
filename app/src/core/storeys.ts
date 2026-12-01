@@ -158,8 +158,16 @@ export function mapFromFile(file: MapFile, storeyId?: string): MapSidecar {
   };
 }
 
-/** A flat map back as its file: the shown storey from the flat form, everything else as it was read. */
-export function mapToFile(map: MapSidecar): MapFile {
+/** Every storey's ground picture passed through `to` (E-106: stored in the map's folder by name alone). */
+function withMedia(file: MapFile, to: (resource: string) => string): MapFile {
+  return { ...file, storeys: file.storeys.map((s) => (s.ground.media ? { ...s, ground: { ...s.ground, media: { ...s.ground.media, resource: to(s.ground.media.resource) } } } : s)) };
+}
+
+/**
+ * A flat map back as its file: the shown storey from the flat form, everything else as it was read;
+ * `store` gives each ground picture as the file keeps it (E-106; none: as it is).
+ */
+export function mapToFile(map: MapSidecar, store?: (resource: string) => string): MapFile {
   const { resource, isVideo, walls, zones, pois, lights, sounds, assets, startFog, aside, ...top } = map;
   const shownId = aside?.storey ?? FIRST_STOREY.id;
   const { startFog: _before, ...base } = aside?.storeys.find((s) => s.id === shownId) ?? emptyStorey();
@@ -180,7 +188,8 @@ export function mapToFile(map: MapSidecar): MapFile {
   };
   const storeys = aside?.storeys.some((s) => s.id === shownId) ? aside.storeys.map((s) => (s.id === shownId ? shown : s)) : [shown];
   // Written always as the current version, whatever the flat form carries.
-  return { ...top, schemaVersion: MAP_VERSION, storeys };
+  const file: MapFile = { ...top, schemaVersion: MAP_VERSION, storeys };
+  return store ? withMedia(file, store) : file;
 }
 
 type Token = SceneOverride['tokens'][number];
@@ -252,10 +261,13 @@ export function sceneToFile(ov: SceneOverride): SceneFile {
   };
 }
 
-/** Reads a map file of the current version into the flat form (E-103: an older one is not read). */
-export function readMapFile(json: string): ReadResult<MapSidecar> {
+/**
+ * Reads a map file of the current version into the flat form (E-103: an older one is not read);
+ * `resolve` gives each stored ground picture its path from the root folder (E-106).
+ */
+export function readMapFile(json: string, resolve?: (stored: string) => string): ReadResult<MapSidecar> {
   const r = readDocument('map', MapFileSchema, json);
-  return r.ok ? { ...r, value: mapFromFile(r.value) } : r;
+  return r.ok ? { ...r, value: mapFromFile(resolve ? withMedia(r.value, resolve) : r.value) } : r;
 }
 
 /** Reads a scene file of the current version into the flat form (E-103: an older one is not read). */

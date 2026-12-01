@@ -1,11 +1,14 @@
 /**
- * Dialogs of the map catalog (E-32, E-100, E-102): a new empty map, duplicating a map – from its menu, its details or
- * "Neue Karte → aus bestehender Karte", then with a choice of map – and moving one to the trash.
+ * Dialogs of the map catalog (E-32, E-100, E-102, E-106): a new empty map, loading pictures as maps,
+ * duplicating a map – from its menu, its details or "Neue Karte → aus bestehender Karte", then with a
+ * choice of map – each into a category, and moving one to the trash.
  */
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { log, useStore } from '../app/store';
-import { createBuiltMap, duplicateLibraryMap, mapIsOpen, openLibraryMap, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
+import { categoryFolder, createBuiltMap, duplicateLibraryMap, importDroppedMaps, importLibraryMap, mapCategories, mapIsOpen, openLibraryMap, mapUsage, trashBlocked, trashLibraryMap, type MapUsage } from '../app/library';
+import { SUBKIND_DIRS } from '../platform/library-layout';
+import { mapCategoryOf } from '../platform/map-data';
 import { BUILT_MAP_CELLS } from '../core/mapCopy';
 import { TERRAIN_BIOME_IDS, type TerrainBiome } from '../core/terrain';
 import type { MessageKey } from '../i18n/en';
@@ -21,6 +24,77 @@ function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void): voi
   }, [ref, onClose]);
 }
 
+/** A category as the catalog shows it: the app's own translated (E-106, L-8), the DM's as typed. */
+export function useCategoryLabel(): (category: string) => string {
+  const { t } = useI18n();
+  return (category) => ((SUBKIND_DIRS.maps as readonly string[]).includes(category) ? t(`mapCategory.${category}` as MessageKey) : category);
+}
+
+/**
+ * Where a new map goes (E-106): a category of the catalog or a new one, typed – its folder below
+ * `library/maps/` shown as it will be named.
+ */
+function CategoryField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useI18n();
+  const id = useId();
+  const label = useCategoryLabel();
+  // The categories come from the maps listed: offered anew when the list changes.
+  useStore((s) => s.libraryMaps);
+  const folder = categoryFolder(value);
+  return (
+    <label className="start-field">
+      <span>{t('mapCatalog.category')}</span>
+      <input value={value} list={id} placeholder={t('mapCatalog.noCategory')} onChange={(e) => onChange(e.target.value)} />
+      <datalist id={id}>
+        {mapCategories(SUBKIND_DIRS.maps).map((c) => <option key={c} value={c}>{label(c)}</option>)}
+      </datalist>
+      <span className="hint mono">{`library/maps/${folder ? `${folder}/` : ''}…`}</span>
+    </label>
+  );
+}
+
+/**
+ * "Kartendatei laden" and pictures dropped on the catalog (E-100, E-106): the category the new maps
+ * go into first; then the system dialog picks the picture (`files` none) or the dropped files go in.
+ * One map loaded opens.
+ */
+export function LoadMapDialog({ files, onClose }: { files: readonly File[] | null; onClose: () => void }) {
+  const { t } = useI18n();
+  const shownCategory = useStore((s) => s.mapFilter.category);
+  const [category, setCategory] = useState(shownCategory ?? '');
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(ref, onClose);
+  return (
+    <div ref={ref} className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form
+        className="start-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="load-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          const folder = categoryFolder(category);
+          void (files ? importDroppedMaps(files, folder) : importLibraryMap(folder)).then((file) => {
+            onClose();
+            if (file && (!files || files.length === 1)) void openLibraryMap(file);
+          });
+        }}
+      >
+        <h2 id="load-title">{t('mapCatalog.loadTitle')}</h2>
+        <p className="start-lead">{files ? t('mapCatalog.loadDropped', { n: files.length }) : t('mapCatalog.loadLead')}</p>
+        <CategoryField value={category} onChange={setCategory} />
+        <div className="start-buttons">
+          <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
+          <button type="submit" className="btn pri" autoFocus disabled={busy}>{t(files ? 'mapCatalog.loadDroppedOk' : 'mapCatalog.loadPick')}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 /**
  * "Neue Karte" (DC-163), as Dungeondraft's new map: a name, the size in cells and the
  * biome whose first texture fills the ground; the map is built with the tools, no picture needed.
@@ -32,6 +106,8 @@ export function NewBuiltMapDialog({ onClose }: { onClose: () => void }) {
   const [cols, setCols] = useState<number>(BUILT_MAP_CELLS.width);
   const [rows, setRows] = useState<number>(BUILT_MAP_CELLS.height);
   const [biome, setBiome] = useState<TerrainBiome>('temperate');
+  const shownCategory = useStore((s) => s.mapFilter.category);
+  const [category, setCategory] = useState(shownCategory ?? '');
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEscape(ref, onClose);
@@ -49,7 +125,7 @@ export function NewBuiltMapDialog({ onClose }: { onClose: () => void }) {
           if (!ok) return;
           setBusy(true);
           // A new map opens at once (DM 2026-11-30).
-          createBuiltMap(name, cols, rows, biome).then((file) => {
+          createBuiltMap(name, cols, rows, biome, categoryFolder(category)).then((file) => {
             onClose();
             if (file) void openLibraryMap(file);
           }, (err: unknown) => {
@@ -81,6 +157,7 @@ export function NewBuiltMapDialog({ onClose }: { onClose: () => void }) {
             {TERRAIN_BIOME_IDS.map((b) => <option key={b} value={b}>{t(`terrainBiome.${b}` as MessageKey)}</option>)}
           </select>
         </label>
+        <CategoryField value={category} onChange={setCategory} />
         <p className="hint">{t('mapCatalog.builtHint', { min: BUILT_MAP_CELLS.min, max: BUILT_MAP_CELLS.max })}</p>
         <div className="start-buttons">
           <button type="button" className="btn" onClick={onClose}>{t('start.cancel')}</button>
@@ -102,6 +179,8 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
   const map = maps.find((m) => m.mapFile === from);
   const [name, setName] = useState(map ? t('mapCatalog.copyName', { name: map.name }) : '');
   const [withAll, setWithAll] = useState(false);
+  // The copy goes where its map lies, unless the DM chooses another category.
+  const [category, setCategory] = useState(from ? mapCategoryOf(from) : '');
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEscape(ref, onClose);
@@ -111,6 +190,7 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
   });
   const pick = (file: string) => {
     setFrom(file);
+    setCategory(mapCategoryOf(file));
     const m = maps.find((x) => x.mapFile === file);
     if (m) setName(t('mapCatalog.copyName', { name: m.name }));
   };
@@ -126,7 +206,7 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
           if (!from || busy) return;
           setBusy(true);
           // "Neue Karte → aus bestehender Karte" opens the new map at once (DM 2026-11-30); a duplicate stays picked.
-          void duplicateLibraryMap(from, name, withAll).then((file) => {
+          void duplicateLibraryMap(from, name, withAll, categoryFolder(category)).then((file) => {
             onClose();
             if (file && !source) void openLibraryMap(file);
           });
@@ -147,6 +227,7 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
           <span>{t('props.name')}</span>
           <input value={name} required autoFocus onChange={(e) => setName(e.target.value)} />
         </label>
+        <CategoryField value={category} onChange={setCategory} />
         <label className="cmd-check"><input type="radio" name="dup-what" checked={!withAll} onChange={() => setWithAll(false)} />{t('mapCatalog.onlyMap')}</label>
         <label className="cmd-check"><input type="radio" name="dup-what" checked={withAll} onChange={() => setWithAll(true)} />{t('mapCatalog.withAll')}</label>
         <p className="hint">{t('mapCatalog.copyHint')}</p>

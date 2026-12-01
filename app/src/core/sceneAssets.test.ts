@@ -13,7 +13,7 @@ const map: MapSidecar = {
 const campfire = { id: 'fire', assetPath: 'library/campfire.webm', x: 500, y: 500, rotation: 0, scale: 1 };
 
 function doc(extra: Partial<SceneOverride> = {}): SceneOverride {
-  return SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/hall.png.dm.json', fog: { revealed: [], remembered: [] }, ...extra });
+  return SceneOverrideSchema.parse({ kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', map: 'library/hall.png.dm.json', fog: { revealed: [], remembered: [] }, ...extra });
 }
 
 describe('own assets in a view', () => {

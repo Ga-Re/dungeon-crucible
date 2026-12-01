@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 22, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 23, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -165,7 +165,7 @@ const token = (id: string, extra = {}) => ({ id, name: id, kind: 'pc', label: id
 describe('scene files', () => {
   it('the flat form holds the storey’s fog, start fog, figures and own elements; written back unchanged', () => {
     const file = {
-      kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/testkarte.png.dm.json',
+      kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', map: 'library/testkarte.png.dm.json',
       fogs: { eg: fog(10) }, tokens: [token('t1', { storey: 'eg' })],
       added: { eg: { walls: [{ id: 'aw', kind: 'wall', x1: 0, y1: 0, x2: 1, y2: 1, foo: 'kept' }], bar: 'kept too' } },
       start: { fogs: { eg: fog(5) }, tokens: [token('t1', { storey: 'eg' })] },
@@ -182,7 +182,7 @@ describe('scene files', () => {
 
   it('a scene with two storeys: the TV storey shown, the other kept as it was', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 16, name: 'S', mapSidecar: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 17, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });
@@ -200,7 +200,7 @@ describe('scene files', () => {
 describe('the scene follows the storey the map shows', () => {
   it('a scene file read for another storey is shown with the map’s storey', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 16, name: 'S', mapSidecar: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 17, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });
@@ -219,7 +219,7 @@ describe('states of what a scene does not show', () => {
     });
     const map = mapFromFile(file);
     const read = sceneFromFile(SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'm', fogs: { eg: fog(1) },
+      kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', map: 'm', fogs: { eg: fog(1) },
       // o1, o2: openings aside; l9 and kiste: on the other storey; zz: gone; l1: hidden here.
       doors: { o2: true, o1: true, zz: true, 'kiste:door': true },
       lights: { l9: false, l1: false, zz: false },

@@ -1,7 +1,8 @@
 /**
- * Library files for the Asset Vault (E-27, DC-040), run in the main process: listing the library
- * in one go, adding files (a file the library already has, by content, is not copied again; a
- * taken name gets a free one), and the thumbnail cache in the app's data folder.
+ * Library files for the Asset Vault and the Map Forge (E-27, DC-040, E-106), run in the main
+ * process: listing the library's folders in one go, adding files where their type belongs (a file
+ * the library already has there, by content, is not copied again; a taken name gets a free one),
+ * a map's own picture into its folder, and the thumbnail cache in the app's data folder.
  *
  * Dropped files arrive as bytes, not as paths: the DM window never makes the main process read a
  * path outside the root folder.
@@ -12,72 +13,110 @@ import path from 'node:path';
 import type { LibraryEntry } from '../src/platform/desktop-api';
 import { freeName, sha256 } from './archive';
 import { SIDECAR_SUFFIX } from './files';
-import { mapDataDirOf, RENDER_FILE } from '../src/platform/map-data';
+import { GROUND_EXTENSIONS, GROUND_FILE, groundFileOf, isMapFile, MAP_MAIN, MAPS_DIR, RENDER_FILE } from '../src/platform/map-data';
+import { CONTENT_DIRS, importDirFor } from '../src/platform/library-layout';
 
 export const ASSET_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'webm', 'mp4', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 
 /** A dropped file may be at most this large. */
 const MAX_DROP_BYTES = 1024 * 1024 * 1024;
 
+/** How deep the library's folders are listed: deeper ones are left out. */
+const MAX_DEPTH = 10;
 
-/** The library's files (not sidecars, not hidden ones) with their sidecars. */
+/** `library/…` relative to the root → the part after `library/`. */
+const inLibrary = (rel: string) => rel.slice('library/'.length);
+
+/**
+ * The library's maps, assets, sounds and handouts (E-106): each map folder's `map.json` with its
+ * storey pictures, and every file among the assets, sounds and handouts with its sidecar. Hidden
+ * files and folders, links and sidecars are left out; so is a map folder's content.
+ */
 export async function listLibrary(library: string): Promise<LibraryEntry[]> {
-  let names: string[];
-  try {
-    names = await fs.promises.readdir(library);
-  } catch {
-    return [];
-  }
   const out: LibraryEntry[] = [];
-  for (const name of names) {
-    if (name.startsWith('.') || name.endsWith(SIDECAR_SUFFIX)) continue;
-    let st: fs.Stats;
-    try {
-      st = await fs.promises.stat(path.join(library, name));
-    } catch {
-      // Gone meanwhile (a sync client) or a broken link: one file, not the whole list.
-      continue;
-    }
-    if (!st.isFile()) continue;
-    let sidecar: string | null = null;
-    let sidecarMtimeMs: number | undefined;
-    try {
-      sidecar = await fs.promises.readFile(path.join(library, name + SIDECAR_SUFFIX), 'utf8');
-      sidecarMtimeMs = (await fs.promises.stat(path.join(library, name + SIDECAR_SUFFIX))).mtimeMs;
-    } catch {
-      /* none */
-    }
-    const mapFile = name.endsWith('.map.json') ? name : name + SIDECAR_SUFFIX;
-    const pictures = await storeyPictures(path.join(library, mapDataDirOf(mapFile)!));
-    out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar, ...(sidecarMtimeMs === undefined ? {} : { sidecarMtimeMs }), pictures });
+  await walk(library, inLibrary(MAPS_DIR), 0, async (rel, dirents) => {
+    if (!dirents.some((d) => d.isFile() && d.name === MAP_MAIN)) return true;
+    const mapFile = `${rel}/${MAP_MAIN}`;
+    if (!isMapFile(`library/${mapFile}`)) return false;
+    const st = await fs.promises.lstat(path.join(library, mapFile)).catch(() => null);
+    // Its text comes along: the catalog needs no read per map.
+    const text = st?.isFile() ? await fs.promises.readFile(path.join(library, mapFile), 'utf8').catch(() => null) : null;
+    if (st && text !== null) out.push({ name: mapFile, size: st.size, mtimeMs: st.mtimeMs, sidecar: text, pictures: await storeyPictures(path.join(library, rel), dirents) });
+    // A map folder is one thing: nothing inside it is listed on its own.
+    return false;
+  });
+  for (const dir of CONTENT_DIRS) {
+    await walk(library, inLibrary(dir), 0, async (rel, dirents) => {
+      for (const d of dirents) {
+        if (!d.isFile() || d.name.endsWith(SIDECAR_SUFFIX) || d.name.endsWith(TEMP_SUFFIX)) continue;
+        const name = `${rel}/${d.name}`;
+        const st = await fs.promises.lstat(path.join(library, name)).catch(() => null);
+        // Gone meanwhile (a sync client): one file, not the whole list.
+        if (!st?.isFile()) continue;
+        let sidecar: string | null = null;
+        let sidecarMtimeMs: number | undefined;
+        try {
+          sidecar = await fs.promises.readFile(path.join(library, name + SIDECAR_SUFFIX), 'utf8');
+          sidecarMtimeMs = (await fs.promises.stat(path.join(library, name + SIDECAR_SUFFIX))).mtimeMs;
+        } catch {
+          /* none */
+        }
+        out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar, ...(sidecarMtimeMs === undefined ? {} : { sidecarMtimeMs }) });
+      }
+      return true;
+    });
   }
   return out;
 }
 
-/** The storey pictures (DC-152) in a map's data folder: regular files of the fixed name, not links. */
-async function storeyPictures(dir: string): Promise<NonNullable<LibraryEntry['pictures']>> {
-  const out: NonNullable<LibraryEntry['pictures']> = {};
+/**
+ * Visits folder `rel` (inside `library`) and, while `visit` says so, its subfolders – never a hidden
+ * one, never through a link, at most `MAX_DEPTH` deep. A folder that is not there is none.
+ */
+async function walk(library: string, rel: string, depth: number, visit: (rel: string, dirents: fs.Dirent[]) => Promise<boolean>): Promise<void> {
+  let dirents: fs.Dirent[];
   try {
-    if (!(await fs.promises.lstat(dir)).isDirectory()) return out;
-    for (const d of await fs.promises.readdir(dir, { withFileTypes: true })) {
-      if (!d.isFile() || !RENDER_FILE.test(d.name)) continue;
-      const st = await fs.promises.lstat(path.join(dir, d.name));
-      out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
-    }
+    dirents = (await fs.promises.readdir(path.join(library, rel), { withFileTypes: true })).filter((d) => !d.name.startsWith('.'));
   } catch {
-    /* none */
+    return;
+  }
+  if (!(await visit(rel, dirents)) || depth >= MAX_DEPTH) return;
+  for (const d of dirents.filter((x) => x.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) await walk(library, `${rel}/${d.name}`, depth + 1, visit);
+}
+
+/** A map folder's pictures: its grounds and storey pictures (DC-152), regular files of the fixed names, not links. */
+async function storeyPictures(dir: string, dirents: readonly fs.Dirent[]): Promise<NonNullable<LibraryEntry['pictures']>> {
+  const out: NonNullable<LibraryEntry['pictures']> = {};
+  for (const d of dirents) {
+    if (!d.isFile() || !(RENDER_FILE.test(d.name) || GROUND_FILE.test(d.name))) continue;
+    const st = await fs.promises.lstat(path.join(dir, d.name)).catch(() => null);
+    if (st?.isFile()) out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
   }
   return out;
 }
 
-/** A library file with the same content (same size first, then the hash), if any. */
-async function sameContent(library: string, size: number, hash: () => Promise<string>): Promise<string | null> {
-  for (const name of await fs.promises.readdir(library)) {
-    if (name.endsWith(SIDECAR_SUFFIX) || name.startsWith('.')) continue;
-    const candidate = path.join(library, name);
-    const st = await fs.promises.stat(candidate).catch(() => null);
-    if (!st?.isFile() || st.size !== size) continue;
-    if ((await sha256(candidate)) === (await hash())) return name;
+/** Every file (not sidecar) under folder `rel` of the library, at any depth, relative to the library. */
+async function filesUnder(library: string, rel: string): Promise<{ name: string; size: number }[]> {
+  const out: { name: string; size: number }[] = [];
+  await walk(library, rel, 0, async (here, dirents) => {
+    for (const d of dirents) {
+      if (!d.isFile() || d.name.endsWith(SIDECAR_SUFFIX) || d.name.endsWith(TEMP_SUFFIX)) continue;
+      const st = await fs.promises.lstat(path.join(library, here, d.name)).catch(() => null);
+      if (st?.isFile()) out.push({ name: `${here}/${d.name}`, size: st.size });
+    }
+    return true;
+  });
+  return out;
+}
+
+/** The type folder a destination lies in (`assets/objects` → `assets`). */
+const typeDirOf = (dest: string) => dest.split('/')[0]!;
+
+/** A file of the same type with the same content (same size first, then the hash), if any. */
+async function sameContent(library: string, dest: string, size: number, hash: () => Promise<string>): Promise<string | null> {
+  for (const f of await filesUnder(library, typeDirOf(dest))) {
+    if (f.size !== size) continue;
+    if ((await sha256(path.join(library, f.name))) === (await hash())) return f.name;
   }
   return null;
 }
@@ -87,31 +126,102 @@ function once<T>(fn: () => Promise<T>): () => Promise<T> {
   return () => (p ??= fn());
 }
 
-/** Copies a file (picked in the native dialog) into the library. */
-export async function addFileToLibrary(library: string, src: string): Promise<{ name: string; reused: boolean }> {
-  await fs.promises.mkdir(library, { recursive: true });
+/** Where a file of this name goes in the library (relative to it); an error for one the library does not take. */
+function destinationOf(fileName: string, sfx: boolean): string {
+  const dir = importDirFor(fileName, sfx);
+  if (!dir) throw new Error('Not an asset file');
+  return inLibrary(dir);
+}
+
+/**
+ * Copies a file (picked in the native dialog) into the library, where its type belongs (`sfx`: a
+ * sound among the sound effects). Its name relative to the library.
+ */
+export async function addFileToLibrary(library: string, src: string, sfx = false): Promise<{ name: string; reused: boolean }> {
+  const dest = destinationOf(path.basename(src), sfx);
   const size = (await fs.promises.stat(src)).size;
-  const existing = await sameContent(library, size, once(() => sha256(src)));
+  const existing = await sameContent(library, dest, size, once(() => sha256(src)));
   if (existing) return { name: existing, reused: true };
-  return { name: await copyIn(library, src, path.basename(src)), reused: false };
+  const dir = path.join(library, dest);
+  await fs.promises.mkdir(dir, { recursive: true });
+  return { name: `${dest}/${await copyIn(dir, src, path.basename(src))}`, reused: false };
 }
 
 /** Writes a dropped file's bytes into the library under its own (base) name, for supported types only. */
-export async function addBytesToLibrary(library: string, fileName: string, bytes: Uint8Array): Promise<{ name: string; reused: boolean }> {
+export async function addBytesToLibrary(library: string, fileName: string, bytes: Uint8Array, sfx = false): Promise<{ name: string; reused: boolean }> {
   const ext = path.extname(fileName).slice(1).toLowerCase();
   if (fileName !== path.basename(fileName) || fileName.startsWith('.') || !ASSET_EXTENSIONS.includes(ext)) throw new Error('Not an asset file');
   if (bytes.byteLength > MAX_DROP_BYTES) throw new Error('File too large');
-  await fs.promises.mkdir(library, { recursive: true });
-  const existing = await sameContent(library, bytes.byteLength, once(async () => crypto.createHash('sha256').update(bytes).digest('hex')));
+  const dest = destinationOf(fileName, sfx);
+  const existing = await sameContent(library, dest, bytes.byteLength, once(async () => crypto.createHash('sha256').update(bytes).digest('hex')));
   if (existing) return { name: existing, reused: true };
-  const tmp = tempPath(library);
+  const dir = path.join(library, dest);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const tmp = tempPath(dir);
   await fs.promises.writeFile(tmp, bytes);
-  return { name: await settle(library, tmp, fileName), reused: false };
+  return { name: `${dest}/${await settle(dir, tmp, fileName)}`, reused: false };
 }
 
-/** A hidden file name in the library for a copy being written (random: imports may run at once). */
-function tempPath(library: string): string {
-  return path.join(library, `.dc-import-${crypto.randomUUID()}${TEMP_SUFFIX}`);
+/** A name as a folder name of a map's path: lower case, plain letters and digits, dashes. */
+function folderSlug(name: string): string {
+  const s = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return /^[a-z0-9]/.test(s) ? s : `map-${s}`.replace(/-+$/, '');
+}
+
+/**
+ * A new, empty map folder (E-106) for `name` in category `category` (relative to the maps folder,
+ * '' for none): a free name, made at once so no other map takes it. Its path relative to the library.
+ */
+export async function newMapFolder(library: string, category: string, name: string): Promise<string> {
+  const base = category ? `${inLibrary(MAPS_DIR)}/${category}` : inLibrary(MAPS_DIR);
+  const slug = folderSlug(name);
+  if (!isMapFile(`library/${base}/${slug}/${MAP_MAIN}`)) throw new Error(`Not a map category: ${category}`);
+  const parent = path.join(library, ...base.split('/'));
+  await fs.promises.mkdir(parent, { recursive: true });
+  // Still inside the library: no folder on the way is a link out of it.
+  if (path.relative(await fs.promises.realpath(library), await fs.promises.realpath(parent)).startsWith('..')) throw new Error('Map folder outside the library');
+  for (let i = 1; ; i++) {
+    const folder = i === 1 ? slug : `${slug}-${i}`;
+    try {
+      await fs.promises.mkdir(path.join(parent, folder));
+      return `${base}/${folder}`;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    }
+  }
+}
+
+/**
+ * A map's own picture or video (E-106): into map folder `folder` (relative to the library) as
+ * `<storey>.ground.<ext>`, from a picked file or dropped bytes – never over a file there. Its name
+ * relative to the library.
+ */
+export async function addMapGround(library: string, folder: string, storey: string, from: { src: string } | { fileName: string; bytes: Uint8Array }): Promise<string> {
+  const fileName = 'src' in from ? path.basename(from.src) : from.fileName;
+  const ext = path.extname(fileName).slice(1).toLowerCase();
+  if (!(GROUND_EXTENSIONS as readonly string[]).includes(ext) || fileName !== path.basename(fileName)) throw new Error('Not a map picture');
+  if (!isMapFile(`library/${folder}/${MAP_MAIN}`)) throw new Error(`Not a map folder: ${folder}`);
+  if ('bytes' in from && from.bytes.byteLength > MAX_DROP_BYTES) throw new Error('File too large');
+  const dir = path.join(library, ...folder.split('/'));
+  // The folder must be there already (`newMapFolder`), really inside the library.
+  if (path.relative(await fs.promises.realpath(library), await fs.promises.realpath(dir)).startsWith('..')) throw new Error('Map folder outside the library');
+  const name = groundFileOf(storey, ext);
+  const tmp = tempPath(dir);
+  try {
+    if ('src' in from) await fs.promises.copyFile(from.src, tmp);
+    else await fs.promises.writeFile(tmp, from.bytes);
+  } catch (e) {
+    await fs.promises.rm(tmp, { force: true });
+    throw e;
+  }
+  // A picture there is never replaced.
+  await place(tmp, path.join(dir, name));
+  return `${folder}/${name}`;
+}
+
+/** A hidden file name in a library folder for a copy being written (random: imports may run at once). */
+function tempPath(dir: string): string {
+  return path.join(dir, `.dc-import-${crypto.randomUUID()}${TEMP_SUFFIX}`);
 }
 
 const TEMP_SUFFIX = '.tmp';
@@ -121,9 +231,14 @@ const TEMP_SUFFIX = '.tmp';
  * no hard links (exFAT, FAT, many network shares) – renamed after checking the name is free.
  * The copy is never left half in the library, and the temporary file goes in either case.
  */
-async function settle(library: string, tmp: string, fileName: string): Promise<string> {
-  const name = freeName(library, fileName);
-  const dest = path.join(library, name);
+async function settle(dir: string, tmp: string, fileName: string): Promise<string> {
+  const name = freeName(dir, fileName);
+  await place(tmp, path.join(dir, name));
+  return name;
+}
+
+/** Puts finished copy `tmp` at `dest`, never over a file there; the temporary file goes in either case. */
+async function place(tmp: string, dest: string): Promise<void> {
   try {
     await fs.promises.link(tmp, dest);
   } catch (e) {
@@ -137,16 +252,15 @@ async function settle(library: string, tmp: string, fileName: string): Promise<s
       throw new Error('The name was taken meanwhile');
     }
     await fs.promises.rename(tmp, dest);
-    return name;
+    return;
   }
   await fs.promises.rm(tmp, { force: true });
-  return name;
 }
 
-/** Temporary files a crashed import left in the library (hidden, so they never showed). */
-export async function sweepTemporary(library: string): Promise<void> {
-  const names = await fs.promises.readdir(library).catch(() => [] as string[]);
-  await Promise.all(names.filter((n) => n.startsWith('.dc-import-') && n.endsWith(TEMP_SUFFIX)).map((n) => fs.promises.rm(path.join(library, n), { force: true })));
+/** Temporary files a crashed import left in folder `dir` (hidden, so they never showed). */
+export async function sweepTemporary(dir: string): Promise<void> {
+  const names = await fs.promises.readdir(dir).catch(() => [] as string[]);
+  await Promise.all(names.filter((n) => n.startsWith('.dc-import-') && n.endsWith(TEMP_SUFFIX)).map((n) => fs.promises.rm(path.join(dir, n), { force: true })));
 }
 
 const KEY = /^[a-f0-9]{16,64}$/;
@@ -248,7 +362,7 @@ export async function scanPack(dir: string): Promise<PackScan> {
   return { name: path.basename(dir), folders: (await walkPack(dir)).folders };
 }
 
-/** The library's files by size, with their hashes once needed: finds equal files fast in large imports. */
+/** The library's files of the asset and sound folders by size, with their hashes once needed: finds equal files fast in large imports. */
 class LibraryIndex {
   private bySize = new Map<number, string[]>();
   private hashes = new Map<string, string>();
@@ -257,7 +371,7 @@ class LibraryIndex {
 
   static async load(library: string): Promise<LibraryIndex> {
     const index = new LibraryIndex(library);
-    for (const e of await listLibrary(library)) index.note(e.name, e.size);
+    for (const dir of CONTENT_DIRS) for (const f of await filesUnder(library, inLibrary(dir))) index.note(f.name, f.size);
     return index;
   }
 
@@ -279,22 +393,22 @@ class LibraryIndex {
   }
 }
 
-/** Copies a file in under a free name: aside first, then linked, so a crash or cancel leaves no half file. */
-async function copyIn(library: string, src: string, fileName: string): Promise<string> {
-  const tmp = tempPath(library);
+/** Copies a file into folder `dir` under a free name: aside first, then linked, so a crash or cancel leaves no half file. */
+async function copyIn(dir: string, src: string, fileName: string): Promise<string> {
+  const tmp = tempPath(dir);
   try {
     await fs.promises.copyFile(src, tmp);
   } catch (e) {
     await fs.promises.rm(tmp, { force: true });
     throw e;
   }
-  return settle(library, tmp, fileName);
+  return settle(dir, tmp, fileName);
 }
 
 export interface PackFile {
   /** Path inside the pack. */
   packPath: string;
-  /** File name in the library. */
+  /** Path relative to the library. */
   name: string;
   reused: boolean;
 }
@@ -306,12 +420,10 @@ export interface PackRun {
 }
 
 /**
- * Copies the asset files of the chosen folders (only folders the scan found) into the flat
- * library, one by one: an equal file is reused, a taken name gets a free one.
- */
-/**
- * Copies the asset files of the chosen folders; on an error it stops and says which file failed –
- * the files copied before it are returned (they are in the library).
+ * Copies the asset files of the chosen folders (only folders the scan found) into the library,
+ * one by one, each where its type belongs: an equal file is reused, a taken name gets a free one.
+ * On an error it stops and says which file failed – the files copied before it are returned (they
+ * are in the library).
  */
 export async function importPack(dir: string, library: string, chosen: readonly string[], run: PackRun): Promise<{ files: PackFile[]; failed: string | null }> {
   const { folders, files } = await walkPack(dir);
@@ -319,9 +431,8 @@ export async function importPack(dir: string, library: string, chosen: readonly 
   for (const f of chosen) if (!known.has(f)) throw new Error('Not a folder of the pack');
   const wanted = new Set(chosen);
   const todo = files.filter((f) => wanted.has(f.folder)).sort((a, b) => (a.packPath < b.packPath ? -1 : 1));
-  await fs.promises.mkdir(library, { recursive: true });
-  await sweepTemporary(library);
   const index = await LibraryIndex.load(library);
+  const swept = new Set<string>();
   const out: PackFile[] = [];
   for (const f of todo) {
     if (run.cancelled()) break;
@@ -331,7 +442,14 @@ export async function importPack(dir: string, library: string, chosen: readonly 
       const existing = await index.find(f.size, hash);
       if (existing) out.push({ packPath: f.packPath, name: existing, reused: true });
       else {
-        const name = await copyIn(library, f.abs, path.basename(f.abs));
+        const dest = destinationOf(path.basename(f.abs), false);
+        const dir = path.join(library, dest);
+        if (!swept.has(dest)) {
+          await fs.promises.mkdir(dir, { recursive: true });
+          await sweepTemporary(dir);
+          swept.add(dest);
+        }
+        const name = `${dest}/${await copyIn(dir, f.abs, path.basename(f.abs))}`;
         // Hashed only when an equal size made it necessary: no second read of every new file.
         index.note(name, f.size, hashed ?? undefined);
         out.push({ packPath: f.packPath, name, reused: false });

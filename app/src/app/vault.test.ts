@@ -12,22 +12,22 @@ let picked: string[];
 
 function entries(): LibraryEntry[] {
   return [...files.keys()]
-    .filter((k) => k.startsWith('library/') && !k.endsWith('.dm.json'))
+    .filter((k) => /^library\/(assets|audio|handouts)\//.test(k) && !k.endsWith('.dm.json'))
     .map((k) => ({ name: k.slice('library/'.length), size: 1, mtimeMs: 1, sidecar: files.get(`${k}.dm.json`) ?? null }));
 }
 
 beforeEach(() => {
   files = new Map([
-    ['library/oak.png', ''],
-    ['library/oak.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Oak', assetKind: 'prop', collections: ['Forest'], plugin: { x: 1 } })],
-    ['library/crypt.png', ''],
-    ['library/crypt.png.dm.json', JSON.stringify({ kind: 'map', schemaVersion: 3, name: 'Crypt' })],
-    ['library/plain.png', ''],
-    ['library/wind.ogg', ''],
-    ['library/door.ogg', ''],
-    ['library/door.ogg.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'door', assetKind: 'sound', subkind: 'sfx' })],
-    ['library/broken.png', ''],
-    ['library/broken.png.dm.json', '{ not json'],
+    ['library/assets/objects/oak.png', ''],
+    ['library/assets/objects/oak.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Oak', assetKind: 'prop', collections: ['Forest'], plugin: { x: 1 } })],
+    ['library/assets/objects/crypt.png', ''],
+    ['library/assets/objects/crypt.png.dm.json', JSON.stringify({ kind: 'map', schemaVersion: 3, name: 'Crypt' })],
+    ['library/assets/objects/plain.png', ''],
+    ['library/audio/ambient/wind.ogg', ''],
+    ['library/audio/sfx/door.ogg', ''],
+    ['library/audio/sfx/door.ogg.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'door', assetKind: 'sound', subkind: 'sfx' })],
+    ['library/assets/objects/broken.png', ''],
+    ['library/assets/objects/broken.png.dm.json', '{ not json'],
   ]);
   picked = [];
   const api: Partial<DcApi> = {
@@ -44,9 +44,10 @@ beforeEach(() => {
     importAssets: async () =>
       picked.map((name) => {
         // A file the library has already is reused (same content), not copied.
-        const reused = files.has(`library/${name}`);
-        files.set(`library/${name}`, '');
-        return { relPath: `library/${name}`, absPath: `/root/library/${name}`, reused };
+        const rel = `library/${name.endsWith('.ogg') ? 'audio/ambient' : name.endsWith('.webm') ? 'assets/effects' : 'assets/objects'}/${name}`;
+        const reused = files.has(rel);
+        files.set(rel, '');
+        return { relPath: rel, absPath: `/root/${rel}`, reused };
       }),
   };
   window.dc = api as DcApi;
@@ -60,55 +61,67 @@ const names = () => state.vault.items.map((i) => i.asset.name).sort();
 
 describe('the Asset Vault', () => {
   it('an asset file of an earlier development version is not shown and said so once (E-103); a map file is no asset', async () => {
-    files.set('library/old.png', '');
-    files.set('library/old.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION - 1, name: 'Old', assetKind: 'prop' }));
+    files.set('library/assets/objects/old.png', '');
+    files.set('library/assets/objects/old.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION - 1, name: 'Old', assetKind: 'prop' }));
     await refreshVault();
-    expect(state.vault.items.some((i) => i.relPath === 'library/old.png')).toBe(false);
+    expect(state.vault.items.some((i) => i.relPath === 'library/assets/objects/old.png')).toBe(false);
     expect(state.log.filter((l) => l.key === 'log.olderAssets')).toEqual([expect.objectContaining({ params: { n: 1 } })]);
   });
 
-  it('shows assets and sounds; maps, images without a sidecar and unreadable files stay out', async () => {
+  it('shows every file of the assets and sounds (E-106), with a sidecar or none yet; unreadable ones stay out', async () => {
     await refreshVault();
-    expect(names()).toEqual(['Oak', 'door', 'wind']);
+    expect(names()).toEqual(['Oak', 'door', 'plain', 'wind']);
     expect(state.vault.items.find((i) => i.asset.name === 'door')!.asset).toMatchObject({ assetKind: 'sound', subkind: 'sfx' });
   });
 
-  it('the Map Forge lists no assets as maps', async () => {
+  it('the Map Forge lists no assets as maps: maps are folders of their own (E-106)', async () => {
     await refreshLibraryMaps();
-    expect(state.libraryMaps.map((m) => m.resource).sort()).toEqual(['library/broken.png', 'library/crypt.png', 'library/plain.png']);
+    expect(state.libraryMaps).toEqual([]);
+  });
+
+  it('a file\'s folder gives its kind: effects, map pieces, handouts, sound effects (E-106)', async () => {
+    files.set('library/assets/effects/glow.png', '');
+    files.set('library/assets/buildings/hut.png', '');
+    files.set('library/handouts/letter.png', '');
+    await refreshVault();
+    const kind = (p: string) => state.vault.items.find((i) => i.relPath === p)!.asset;
+    expect(kind('library/assets/effects/glow.png').assetKind).toBe('effect');
+    expect(kind('library/assets/buildings/hut.png').assetKind).toBe('tile');
+    expect(kind('library/handouts/letter.png').assetKind).toBe('handout');
+    expect(kind('library/audio/ambient/wind.ogg')).toMatchObject({ assetKind: 'sound', subkind: 'ambience' });
   });
 
   it('imports files with their defaults and selects them', async () => {
     picked = ['rock_2x2.png', 'portal.webm'];
     await importVaultAssets();
-    expect(JSON.parse(files.get('library/rock_2x2.png.dm.json')!)).toMatchObject({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'rock', assetKind: 'prop', sizeCells: { w: 2, h: 2 } });
-    expect(JSON.parse(files.get('library/portal.webm.dm.json')!)).toMatchObject({ assetKind: 'effect' });
-    expect(state.vault.selected).toEqual(['library/rock_2x2.png', 'library/portal.webm']);
+    expect(JSON.parse(files.get('library/assets/objects/rock_2x2.png.dm.json')!)).toMatchObject({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'rock', assetKind: 'prop', sizeCells: { w: 2, h: 2 } });
+    expect(JSON.parse(files.get('library/assets/effects/portal.webm.dm.json')!)).toMatchObject({ assetKind: 'effect' });
+    expect(state.vault.selected).toEqual(['library/assets/objects/rock_2x2.png', 'library/assets/effects/portal.webm']);
   });
 
-  it('a file the library has as a map, unreadable or without a sidecar is left alone on import', async () => {
+  it('a file the library has with a sidecar it cannot read is left alone on import; one without a sidecar gets its defaults', async () => {
     const before = new Map(files);
     picked = ['crypt.png', 'broken.png', 'plain.png'];
     await importVaultAssets();
-    for (const f of ['library/crypt.png.dm.json', 'library/broken.png.dm.json']) expect(files.get(f)).toBe(before.get(f));
-    expect(files.has('library/plain.png.dm.json')).toBe(false);
-    expect(state.vault.selected).toEqual([]);
-    expect(state.log[0]).toMatchObject({ key: 'log.assetsNotAssets', params: { n: 3 } });
+    for (const f of ['library/assets/objects/crypt.png.dm.json', 'library/assets/objects/broken.png.dm.json']) expect(files.get(f)).toBe(before.get(f));
+    expect(JSON.parse(files.get('library/assets/objects/plain.png.dm.json')!)).toMatchObject({ kind: 'asset', name: 'plain' });
+    expect(state.vault.selected).toEqual(['library/assets/objects/plain.png']);
+    expect(state.log.find((l) => l.key === 'log.assetsNotAssets')).toMatchObject({ params: { n: 2 } });
   });
 
   it('renaming a collection writes only the assets in it', async () => {
     await refreshVault();
     await renameCollectionEverywhere('Forest', 'Old forest');
     // The sound without a sidecar is not in the collection: no file for it.
-    expect(files.has('library/wind.ogg.dm.json')).toBe(false);
+    expect(files.has('library/audio/ambient/wind.ogg.dm.json')).toBe(false);
   });
 
   it('a change shows at once: the catalog list is a new one', async () => {
     await refreshVault();
     const list = state.vault.items;
-    await toggleFavorite('library/oak.png');
+    await toggleFavorite('library/assets/objects/oak.png');
     expect(state.vault.items).not.toBe(list);
-    expect(state.vault.items.find((i) => i.relPath === 'library/oak.png')!.asset.favorite).toBe(true);
+    expect(state.vault.items.find((i) => i.relPath === 'library/assets/objects/oak.png')!.asset.favorite).toBe(true);
   });
 
   it('a failed write is reported, not swallowed', async () => {
@@ -116,30 +129,30 @@ describe('the Asset Vault', () => {
     window.dc!.writeText = async () => {
       throw new Error('disk full');
     };
-    await toggleFavorite('library/oak.png');
+    await toggleFavorite('library/assets/objects/oak.png');
     expect(state.log[0]).toMatchObject({ key: 'log.assetWriteFailed' });
-    expect(state.vault.items.find((i) => i.relPath === 'library/oak.png')!.asset.favorite).toBe(false);
+    expect(state.vault.items.find((i) => i.relPath === 'library/assets/objects/oak.png')!.asset.favorite).toBe(false);
   });
 
   it('edits the selection in the files; unknown fields survive', async () => {
     await refreshVault();
-    selectAsset('library/oak.png', 'single');
-    selectAsset('library/wind.ogg', 'toggle');
+    selectAsset('library/assets/objects/oak.png', 'single');
+    selectAsset('library/audio/ambient/wind.ogg', 'toggle');
     await updateSelectedAssets((a) => ({ ...a, environments: ['forest'] }));
-    const oak = JSON.parse(files.get('library/oak.png.dm.json')!);
+    const oak = JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!);
     expect(oak).toMatchObject({ environments: ['forest'], plugin: { x: 1 } });
     // The sound had no sidecar: it gets one now.
-    expect(JSON.parse(files.get('library/wind.ogg.dm.json')!)).toMatchObject({ assetKind: 'sound', environments: ['forest'] });
+    expect(JSON.parse(files.get('library/audio/ambient/wind.ogg.dm.json')!)).toMatchObject({ assetKind: 'sound', environments: ['forest'] });
   });
 
   it('stars a favourite; renames and deletes a collection everywhere', async () => {
     await refreshVault();
-    await toggleFavorite('library/oak.png');
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).favorite).toBe(true);
+    await toggleFavorite('library/assets/objects/oak.png');
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).favorite).toBe(true);
     await renameCollectionEverywhere('Forest', 'Old forest');
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).collections).toEqual(['Old forest']);
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).collections).toEqual(['Old forest']);
     await deleteCollectionEverywhere('Old forest');
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).collections).toEqual([]);
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).collections).toEqual([]);
   });
 
   it('selects one, toggles more, and a range', async () => {
@@ -156,13 +169,13 @@ describe('the Asset Vault', () => {
 describe('importing audio in the soundboard', () => {
   it('never writes over a sidecar it cannot read', async () => {
     const { importAudio } = await import('./soundboard');
-    files.set('library/hum.ogg', '');
-    files.set('library/hum.ogg.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: 99, name: 'Hum' }));
-    window.dc!.importToLibrary = async () => ({ relPath: 'library/hum.ogg', absPath: '/root/library/hum.ogg', reused: true });
+    files.set('library/audio/ambient/hum.ogg', '');
+    files.set('library/audio/ambient/hum.ogg.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: 99, name: 'Hum' }));
+    window.dc!.importAudio = async () => ({ relPath: 'library/audio/ambient/hum.ogg', absPath: '/root/library/audio/ambient/hum.ogg', reused: true });
     window.dc!.listFiles = async () => [];
     state.campaign = { slug: 'c', name: 'C' };
     await importAudio(true);
-    expect(JSON.parse(files.get('library/hum.ogg.dm.json')!)).toEqual({ kind: 'asset', schemaVersion: 99, name: 'Hum' });
+    expect(JSON.parse(files.get('library/audio/ambient/hum.ogg.dm.json')!)).toEqual({ kind: 'asset', schemaVersion: 99, name: 'Hum' });
     state.campaign = null;
   });
 });
@@ -181,16 +194,16 @@ describe('pack import (DC-040b)', () => {
     };
     window.dc!.importPack = async (_token, folders) => {
       asked = folders;
-      files.set('library/oak_01.png', '');
-      files.set('library/oak_02.png', '');
+      files.set('library/assets/objects/oak_01.png', '');
+      files.set('library/assets/objects/oak_02.png', '');
       progress.forEach((cb) => cb({ token: 't1', done: 2, total: 2, file: 'Trees/oak_02.png' }));
       return {
         files: [
-          { packPath: 'Trees/oak_01.png', relPath: 'library/oak_01.png', reused: false },
-          { packPath: 'Trees/oak_02.png', relPath: 'library/oak_02.png', reused: false },
-          { packPath: 'Trees/oak.png', relPath: 'library/oak.png', reused: true },
+          { packPath: 'Trees/oak_01.png', relPath: 'library/assets/objects/oak_01.png', reused: false },
+          { packPath: 'Trees/oak_02.png', relPath: 'library/assets/objects/oak_02.png', reused: false },
+          { packPath: 'Trees/oak.png', relPath: 'library/assets/objects/oak.png', reused: true },
           // The same picture twice in the pack: the second is the first one, copied just now.
-          { packPath: 'Trees/oak_01 copy.png', relPath: 'library/oak_01.png', reused: true },
+          { packPath: 'Trees/oak_01 copy.png', relPath: 'library/assets/objects/oak_01.png', reused: true },
         ],
         failed: null,
       };
@@ -203,14 +216,14 @@ describe('pack import (DC-040b)', () => {
     togglePackFolder('Sounds');
     await runPackImport();
     expect(asked).toEqual(['Trees']);
-    expect(JSON.parse(files.get('library/oak_01.png.dm.json')!)).toMatchObject({ name: 'oak 01', tags: ['Trees', 'pack: Forest Pack'] });
+    expect(JSON.parse(files.get('library/assets/objects/oak_01.png.dm.json')!)).toMatchObject({ name: 'oak 01', tags: ['Trees', 'pack: Forest Pack'] });
     // The variant group became an object (E-31): its files share it, the group field is gone.
-    const obj = JSON.parse(files.get('library/forest-pack-oak.object.json')!);
+    const obj = JSON.parse(files.get('library/assets/objects/forest-pack-oak.object.json')!);
     expect(obj).toMatchObject({ kind: 'object', name: 'Forest Pack: oak' });
-    expect(obj.variants.map((v: { file: string }) => v.file)).toContain('oak_01.png');
-    expect(JSON.parse(files.get('library/oak_01.png.dm.json')!).group).toBeUndefined();
+    expect(obj.variants.map((v: { file: string }) => v.file)).toContain('assets/objects/oak_01.png');
+    expect(JSON.parse(files.get('library/assets/objects/oak_01.png.dm.json')!).group).toBeUndefined();
     // A file the library had is left as it is.
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).tags).toBeUndefined();
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).tags).toBeUndefined();
     expect(state.vault.pack).toMatchObject({ phase: 'done', result: { imported: 2, reused: 2, skipped: 0, cancelled: false } });
     closePackImport();
     expect(state.vault.pack).toBeNull();
@@ -220,27 +233,27 @@ describe('pack import (DC-040b)', () => {
 describe('the asset editor (DC-109)', () => {
   it('edits a draft – size, cover, light – and saves it on OK; unknown fields survive', async () => {
     await refreshVault();
-    openAssetEditor('library/oak.png');
-    expect(state.vault.editor).toMatchObject({ relPath: 'library/oak.png', tool: 'select' });
+    openAssetEditor('library/assets/objects/oak.png');
+    expect(state.vault.editor).toMatchObject({ relPath: 'library/assets/objects/oak.png', tool: 'select' });
     updateEditorDraft((a) => ({ ...a, sizeCells: { w: 2, h: 2 }, cover: { shape: 'circle', x: 1, y: 1, r: 0.5 } }));
     // Nothing is written before OK.
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).cover).toBeUndefined();
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).cover).toBeUndefined();
     await saveAssetEditor();
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!)).toMatchObject({ sizeCells: { w: 2, h: 2 }, cover: { shape: 'circle', x: 1, y: 1, r: 0.5 }, plugin: { x: 1 } });
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!)).toMatchObject({ sizeCells: { w: 2, h: 2 }, cover: { shape: 'circle', x: 1, y: 1, r: 0.5 }, plugin: { x: 1 } });
     expect(state.vault.editor).toBeNull();
   });
 
   it('a light source starts with a light in its middle, an effect with a loop; Cancel discards', async () => {
-    files.set('library/torch.png', '');
-    files.set('library/torch.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Torch', assetKind: 'light', sizeCells: { w: 1, h: 2 } }));
-    files.set('library/portal.webm', '');
-    files.set('library/portal.webm.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Portal', assetKind: 'effect' }));
+    files.set('library/assets/objects/torch.png', '');
+    files.set('library/assets/objects/torch.png.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Torch', assetKind: 'light', sizeCells: { w: 1, h: 2 } }));
+    files.set('library/assets/effects/portal.webm', '');
+    files.set('library/assets/effects/portal.webm.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: ASSET_VERSION, name: 'Portal', assetKind: 'effect' }));
     await refreshVault();
-    openAssetEditor('library/torch.png');
+    openAssetEditor('library/assets/objects/torch.png');
     expect(state.vault.editor!.draft.light).toMatchObject({ x: 0.5, y: 1, brightFt: 20, dimFt: 40 });
     closeAssetEditor();
-    expect(JSON.parse(files.get('library/torch.png.dm.json')!).light).toBeUndefined();
-    openAssetEditor('library/portal.webm');
+    expect(JSON.parse(files.get('library/assets/objects/torch.png.dm.json')!).light).toBeUndefined();
+    openAssetEditor('library/assets/effects/portal.webm');
     expect(state.vault.editor!.draft.effect).toEqual({ loop: true, trigger: false });
   });
 });
@@ -251,61 +264,61 @@ describe('asset tabs', () => {
     await importVaultAssets();
     await refreshVault();
     state.tabs = [];
-    openAssetEditor('library/oak.png');
+    openAssetEditor('library/assets/objects/oak.png');
     expect(state.ws).toBe('vault');
     expect(state.tabs.map((t) => [t.kind, t.name])).toEqual([['asset', 'Oak']]);
     updateEditorDraft((a) => ({ ...a, sizeCells: { w: 3, h: 3 } }));
     backToCatalog();
     expect(state.vault.editor).toBeNull();
     expect(state.assetTab).toBeNull();
-    expect(draftChanged(state.vault.drafts['library/oak.png']!)).toBe(true);
-    openAssetEditor('library/wind.ogg');
+    expect(draftChanged(state.vault.drafts['library/assets/objects/oak.png']!)).toBe(true);
+    openAssetEditor('library/audio/ambient/wind.ogg');
     expect(state.tabs).toHaveLength(2);
     // Back to the oak: its draft as it was left; not saved yet.
-    openAssetEditor('library/oak.png');
+    openAssetEditor('library/assets/objects/oak.png');
     expect(state.vault.editor!.draft.sizeCells).toEqual({ w: 3, h: 3 });
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).sizeCells).toBeUndefined();
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).sizeCells).toBeUndefined();
     await saveAssetEditor();
-    expect(JSON.parse(files.get('library/oak.png.dm.json')!).sizeCells).toEqual({ w: 3, h: 3 });
+    expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).sizeCells).toEqual({ w: 3, h: 3 });
     // Saved: the tab stays, without a draft.
     expect(state.tabs).toHaveLength(2);
-    expect(state.vault.drafts['library/oak.png']).toBeUndefined();
+    expect(state.vault.drafts['library/assets/objects/oak.png']).toBeUndefined();
     // Cancel drops the draft and closes the tab.
-    openAssetEditor('library/wind.ogg');
+    openAssetEditor('library/audio/ambient/wind.ogg');
     closeAssetEditor();
-    expect(state.tabs.map((t) => t.id)).toEqual(['asset:library/oak.png']);
-    closeAssetTab('library/oak.png');
+    expect(state.tabs.map((t) => t.id)).toEqual(['asset:library/assets/objects/oak.png']);
+    closeAssetTab('library/assets/objects/oak.png');
     expect(state.tabs).toEqual([]);
   });
 
   it('a click on the asset already in the editor keeps its draft; OK keeps edits made meanwhile in the Properties', async () => {
     await refreshVault();
     state.tabs = [];
-    openAssetEditor('library/oak.png');
+    openAssetEditor('library/assets/objects/oak.png');
     updateEditorDraft((a) => ({ ...a, sizeCells: { w: 4, h: 4 } }));
-    openAssetEditor('library/oak.png');
+    openAssetEditor('library/assets/objects/oak.png');
     expect(state.vault.editor!.draft.sizeCells).toEqual({ w: 4, h: 4 });
     // Back to the catalog; the oak renamed in the Properties while its draft waits.
     backToCatalog();
-    state.vault.selected = ['library/oak.png'];
+    state.vault.selected = ['library/assets/objects/oak.png'];
     await updateSelectedAssets((a) => ({ ...a, name: 'Old Oak' }));
-    openAssetEditor('library/oak.png');
+    openAssetEditor('library/assets/objects/oak.png');
     await saveAssetEditor();
-    const saved = JSON.parse(files.get('library/oak.png.dm.json')!);
+    const saved = JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!);
     expect(saved).toMatchObject({ name: 'Old Oak', sizeCells: { w: 4, h: 4 } });
-    closeAssetTab('library/oak.png');
+    closeAssetTab('library/assets/objects/oak.png');
   });
 
   it('OK for an asset gone from the catalog keeps the editor open and says so', async () => {
     await refreshVault();
     state.tabs = [];
-    openAssetEditor('library/oak.png');
+    openAssetEditor('library/assets/objects/oak.png');
     updateEditorDraft((a) => ({ ...a, sizeCells: { w: 2, h: 2 } }));
-    state.vault.items = state.vault.items.filter((i) => i.relPath !== 'library/oak.png');
+    state.vault.items = state.vault.items.filter((i) => i.relPath !== 'library/assets/objects/oak.png');
     const logged = state.log.length;
     await saveAssetEditor();
-    expect(state.vault.editor?.relPath).toBe('library/oak.png');
+    expect(state.vault.editor?.relPath).toBe('library/assets/objects/oak.png');
     expect(state.log.length).toBe(logged + 1);
-    closeAssetTab('library/oak.png');
+    closeAssetTab('library/assets/objects/oak.png');
   });
 });

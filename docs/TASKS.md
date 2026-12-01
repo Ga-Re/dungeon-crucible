@@ -651,9 +651,11 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   zählt, was schon steht (erneutes Übermalen fügt nichts hinzu), Objekte halten Abstand; Alt entfernt die gewählten
   Assets unter dem Pinsel; ein Zug ist ein Rückgängig-Schritt. Werkzeug und Panel „Klänge“: eingebaute und
   Bibliotheks-Klänge (ohne Einmal-Effekte), Suche, Probehören, Radius, Lautstärke, „Zum Rand leiser“; ein Klick setzt
-  die Quelle (rastet ein, Alt frei). Assets, Licht und Bereiche haben ihre Panels schon. Offen: Prüfung durch den DM;
-  Abstand nach der Größe der Objekte in der Fläche (heute nach Dichte); Licht-Optionen wie Dungeondraft (Stärke,
-  Schatten) erst mit Licht-Blockern.
+  die Quelle (rastet ein, Alt frei). Assets, Licht und Bereiche haben ihre Panels schon. In der Fläche halten Objekte
+  jetzt auch Abstand nach ihrer Größe (größtes gewähltes bei mittlerer Größe, × 0,8) oder nach dem eingestellten
+  Abstand, der in beiden Arten im Panel steht (in der App geprüft: 2×2-Fässer bei Dichte 3 liegen ~2 Felder
+  auseinander). Offen: Prüfung durch den DM; Licht-Optionen wie Dungeondraft (Stärke, Schatten) erst mit
+  Licht-Blockern.
 - ◐ **DC-152 Kartenbild beim Speichern** (E-102): je Stockwerk 140 px je Feld neben der Kartendatei; TV und Katalog nutzen es.
   Entscheidungen (DM 2026-11-30): Türen und Fenster zeichnet der TV live mit ihrem Zustand (nicht im Bild), eine
   Geheimtür ist im Bild Wand und erscheint auf dem TV erst offen; große Karten bekommen weniger px je Feld (höchstens

@@ -53,7 +53,7 @@ export function ScatterToolPanel() {
           <output htmlFor="sc-size">{t('ground.cells', { n: o.sizeCells })}</output>
         </span>
       </div>
-      {area ? (
+      {area && (
         <div className="row">
           <label htmlFor="sc-density">{t('scatter.density')}</label>
           <span className="range-value">
@@ -61,15 +61,15 @@ export function ScatterToolPanel() {
             <output htmlFor="sc-density">{t('scatter.perCell', { n: o.density })}</output>
           </span>
         </div>
-      ) : (
-        <div className="row">
-          <label htmlFor="sc-spacing">{t('scatter.spacing')}</label>
-          <span className="range-value">
-            <input id="sc-spacing" type="range" min={0} max={6} step={0.25} value={o.spacingCells} onChange={(e) => setScatterOption({ spacingCells: Number(e.target.value) })} />
-            <output htmlFor="sc-spacing">{o.spacingCells ? t('ground.cells', { n: o.spacingCells }) : t('scatter.spacingAuto')}</output>
-          </span>
-        </div>
       )}
+      {/* The spacing in both (DC-151): along the stroke, and the least distance in the area – 0: by the objects' size. */}
+      <div className="row">
+        <label htmlFor="sc-spacing">{t('scatter.spacing')}</label>
+        <span className="range-value">
+          <input id="sc-spacing" type="range" min={0} max={6} step={0.25} value={o.spacingCells} onChange={(e) => setScatterOption({ spacingCells: Number(e.target.value) })} />
+          <output htmlFor="sc-spacing">{o.spacingCells ? t('ground.cells', { n: o.spacingCells }) : t('scatter.spacingAuto')}</output>
+        </span>
+      </div>
       <Range id="sc-rot" label={t('scatter.rotation')} min={-180} max={180} step={15} value={o.rotation} unit="°" onChange={(rotation) => setScatterOption({ rotation })} />
       <Range id="sc-scale" label={t('scatter.scale')} min={0.1} max={4} step={0.05} value={o.scale} unit="×" onChange={(scale) => setScatterOption({ scale })} />
       <label className="cmd-check"><input type="checkbox" checked={o.randomFlip} onChange={(e) => setScatterOption({ randomFlip: e.target.checked })} />{t('scatter.flip')}</label>

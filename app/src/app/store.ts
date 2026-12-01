@@ -68,6 +68,10 @@ import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrain
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
+/** The kinds of things the select tool chooses in the Map Forge (DC-150). */
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds'] as const;
+export type SelectKind = (typeof SELECT_KINDS)[number];
+
 export type ToolId =
   | 'select' | 'pan' | 'measure' | 'ping' | 'calibrate'
   | 'area' | 'wall' | 'hide'
@@ -180,6 +184,8 @@ export interface AppState {
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
    */
   openingOptions: { kind: 'door' | 'window' | 'secret-door' | 'hole'; look: string | null; width: number; flipped: boolean; open: boolean; freestanding: boolean };
+  /** What a click of the select tool may choose in the Map Forge (DC-150, as Dungeondraft's selection filter); off: passed over. */
+  selectKinds: Record<SelectKind, boolean>;
   /** Its point clicked last: Delete removes that point; none, Delete removes the whole element. A wall's points are ring 0 of part 0. */
   shapePoint: { part: number; ring: number; index: number } | null;
   /** "Auswahl" (E-96): how the next area is drawn; the area selected on the map shown (map px). */
@@ -352,6 +358,7 @@ function initial(): AppState {
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
+    selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
     shapePoint: null,
@@ -1166,6 +1173,17 @@ export function setWorkspace(ws: WorkspaceId): void {
   if (ws === 'forge' && !state.activeTab) state.forgeCatalog = true;
   showLayer(layerFor(ws));
   emit();
+}
+
+/** Switches whether the select tool may choose `kind` in the Map Forge (DC-150). */
+export function toggleSelectKind(kind: SelectKind): void {
+  state.selectKinds = { ...state.selectKinds, [kind]: !state.selectKinds[kind] };
+  emit();
+}
+
+/** Whether a click of the select tool may choose `kind`: always outside the Map Forge. */
+export function selectable(kind: SelectKind): boolean {
+  return state.ws !== 'forge' || state.selectKinds[kind] !== false;
 }
 
 export function setTool(tool: ToolId): void {

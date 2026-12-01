@@ -67,7 +67,7 @@ import {
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
-  clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey,
+  clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
@@ -836,7 +836,7 @@ function DmMap() {
           }
         }
         // In a scene a light or an asset under the pointer is switched first (a torch with its sound).
-        const sound = state.ws === 'play' && (lightAt(p) || anyAssetAt(p)) ? null : soundAt(p);
+        const sound = !selectable('sounds') || (state.ws === 'play' && (lightAt(p) || anyAssetAt(p))) ? null : soundAt(p);
         if (sound) {
           selectSound(sound);
           // A switched-off source is only selected; a playing one can be dragged.
@@ -844,7 +844,7 @@ function DmMap() {
           if (x) drag.current = { kind: 'sound-move', id: sound, ox: x.x - p.x, oy: x.y - p.y, moved: false };
           return;
         }
-        const light = lightAt(p);
+        const light = selectable('lights') ? lightAt(p) : null;
         if (light) {
           if (state.ws === 'play') toggleLight(light);
           else selectLight(light);
@@ -881,13 +881,13 @@ function DmMap() {
           const tol = HANDLE_PX / view.current.zoom;
           // Ctrl (DM 2026-11-30): a wall drawn as a line, a simple wall's chain, a pattern, a building or an area dragged whole.
           if (e.ctrlKey || e.metaKey) {
-            const simple = pickWallLine(p, tol) ? null : wallAt(state.scene.walls, p, tol);
+            const simple = !selectable('walls') || pickWallLine(p, tol) ? null : wallAt(state.scene.walls, p, tol);
             if (simple) {
               selectWallChain(simple);
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if (selectedWallLine() || pickBuilding(p, tol, true) || pickPathLine(p, tol) || pickWater(p) || pickPattern(p) || pickZone(p) || pickBuilding(p, tol, false)) {
+            if (selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -903,7 +903,7 @@ function DmMap() {
             return;
           }
           // An opening (DC-149): over its wall – chosen, and dragged along it (before the chosen wall's edges).
-          if (pickOpening(p, tol)) {
+          if (selectable('openings') && pickOpening(p, tol)) {
             selectWall(null);
             selectPlacedAsset(null);
             drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -919,7 +919,7 @@ function DmMap() {
           // A simple wall's point (DC-150) is grabbed with every wall joined there – its chain chosen,
           // the point chosen; Shift takes only the selected walls' ends.
           const walls = state.scene.walls;
-          const ends = endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined);
+          const ends = selectable('walls') ? endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined) : [];
           const end = ends[0];
           if (end) {
             if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWallChain(end.id);
@@ -937,8 +937,8 @@ function DmMap() {
           }
           // Walls before assets: a floor tile under walls must not hide them from a click. A click
           // chooses the whole chain, as a wall drawn as a line; Shift adds or takes single walls.
-          const wall = wallAt(walls, p, tol);
-          if (wall || e.shiftKey) {
+          const wall = selectable('walls') ? wallAt(walls, p, tol) : null;
+          if (wall || (e.shiftKey && selectable('walls'))) {
             if (wall && !e.shiftKey) selectWallChain(wall);
             else selectWall(wall, e.shiftKey);
             selectZone(null);
@@ -948,20 +948,20 @@ function DmMap() {
           }
           selectWall(null);
           // A wall drawn as a line (DC-150): chosen – it moves whole only with Ctrl (DM 2026-11-30).
-          if (pickWallLine(p, tol)) {
+          if (selectable('walls') && pickWallLine(p, tol)) {
             selectZone(null);
             selectPlacedAsset(null);
             return;
           }
           // A building's walls (DC-154), as walls drawn as lines: chosen – it moves whole only with Ctrl.
-          if (pickBuilding(p, tol, true)) {
+          if (selectable('buildings') && pickBuilding(p, tol, true)) {
             selectZone(null);
             selectPlacedAsset(null);
             return;
           }
-          if (startTurn(p)) return;
+          if (selectable('assets') && startTurn(p)) return;
           // A placed asset: select it and drag it (DC-041).
-          const asset = placedAssetAt(p);
+          const asset = selectable('assets') ? placedAssetAt(p) : null;
           if (asset) {
             clearShapeSelection();
             selectPlacedAsset(asset);
@@ -971,29 +971,29 @@ function DmMap() {
           }
           selectPlacedAsset(null);
           // A path (DC-156): over the patterns, under the assets – chosen; it moves whole with Ctrl.
-          if (pickPathLine(p, tol)) {
+          if (selectable('paths') && pickPathLine(p, tol)) {
             selectZone(null);
             return;
           }
           // Water (DC-157): over the patterns, under the paths – chosen; it moves whole only with Ctrl.
-          if (pickWater(p)) {
+          if (selectable('water') && pickWater(p)) {
             selectZone(null);
             return;
           }
           // A pattern (DC-150): under the assets and walls, over the areas – chosen, and dragged whole.
-          if (pickPattern(p)) {
+          if (selectable('patterns') && pickPattern(p)) {
             selectZone(null);
             drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
             return;
           }
           // An area: chosen, its points show (it moves whole only with Ctrl – a room is easily dragged by mistake).
-          if (pickZone(p)) return;
+          if (selectable('areas') && pickZone(p)) return;
           // A building's floor (DC-154), where no area is: chosen – it moves whole only with Ctrl. Inside an
           // area the area wins (rooms lie in buildings); the building is chosen on its walls then.
-          if (pickBuilding(p, tol, false)) return;
+          if (selectable('buildings') && pickBuilding(p, tol, false)) return;
           clearShapeSelection();
         }
-        selectZone(zoneAt(p));
+        selectZone(selectable('areas') ? zoneAt(p) : null);
         return;
       }
       case 'light':

@@ -491,8 +491,14 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   im Paket, die platzierte Truhe hat es). Offen: Pack-Klänge im Soundboard selbst (heute über die Klangauswahl), das
   Grundset als Pack mit Assets und Klängen, Vorschaubilder von Pack-Assets nach einem Pack-Update neu erzeugen (sie
   tragen keine Größe und Zeit), Prüfung durch den DM.
-- ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
-  Archiv; „Als Pack exportieren“.
+- ✗ **DC-174 Export je Ding** (zurückgestellt, DM 2026-12-01: „Export vorerst verwerfen, kommt später“): Karte (mit
+  benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als Archiv; „Als Pack exportieren“. Schon
+  entschieden (Interview 2026-12-01): Import über „Archiv importieren“ und Ziehen auf Katalog/Vault; ins Archiv kommt
+  nur Eigenes, benutzte Packs stehen als Liste darin (fehlende → Platzhalter); „Als Pack exportieren“ macht aus einer
+  Auswahl eine `.zip` im Pack-Aufbau; ist ein Ding schon da (gleiche Id), fragt der Import je Ding „Ersetzen“ (alte
+  Version in den Papierkorb) oder „Beide behalten“; Pack-Archive kommen nach `library/packs/<Name>/`; auslösen im
+  Menü der Karte (Katalog), im Vault, bei Kreaturen/Charakteren und in einem zentralen Export-Dialog. Offen: Umfang
+  einer Karte, Kampagnen-Export mit Assets/Texturen, Felder des Pack-Dialogs.
 
 ### Pausiert bis nach DC-170: Neuer Karteneditor (E-102)
 
@@ -591,7 +597,7 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Aussehens werden als eine Fläche gezeichnet (nahtlose Ecken und Kreuzungen), „Nur Sicht“-Wände zeigt die Kartenschmiede
   als Linie; jede Wand blockiert Sicht und Licht entlang ihrer Mitte (auch auf dem TV). Offen: Prüfung durch den DM;
   Öffnungen in Wänden (DC-149); Bearbeiten über die Auswahl (DC-150); die Wände auf dem TV als Bild (DC-152).
-- ◐ **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
+- ✓ **DC-150 vorgezogen** (DM 2026-11-30): direkt nach DC-148. **Das Auswahlwerkzeug ersetzt „Punkte bearbeiten“** in
   den Werkzeugen: ein ausgewähltes Element (Muster, Wand, Bereich …) zeigt seine Punkte – ziehen, Klick auf eine Kante
   fügt einen hinzu, Entf löscht den gewählten Punkt bzw. das ganze Element; die Zeichenwerkzeuge zeichnen nur noch
   („Punkte bearbeiten“ im Muster-Panel fällt dann weg). Stand: „Auswählen“ wählt in der Kartenschmiede auch Muster
@@ -611,7 +617,10 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Entf löscht den gewählten Punkt (zwei Wände dort werden eine gerade, ein freies Ende nimmt seine Wand mit), Strg +
   Ziehen verschiebt die Kette. Der Doppelklick auf der Karte fällt weg (Bereich bearbeiten bleibt in den
   Eigenschaften und im Browser). Mehrfachauswahl, Drehen/Skalieren und Kopieren/Einfügen für Muster und Wandlinien
-  sind vorerst nicht nötig (DM 2026-11-30). Offen: Filter nach Art.
+  sind vorerst nicht nötig (DM 2026-11-30). **Filter nach Art** (wie Dungeondrafts Auswahlfilter): das Panel
+  „Auswählen“ (jetzt auch für das Werkzeug „Auswählen“) zeigt unter „Wählbar“ Assets, Wände, Öffnungen, Gebäude,
+  Pfade, Wasser, Muster, Bereiche, Licht und Klänge; was aus ist, trifft ein Klick in der Kartenschmiede nicht (in
+  der Szene wählt Auswählen weiter alles). In der App geprüft (Wände aus: Klick auf die Wand wählt nichts).
 - ◐ **DC-149 Öffnungen** (E-102): Art (Tür, Fenster, Geheimtür, Loch) und Aussehen getrennt, in Wand oder frei, Breite,
   umdrehen, Startzustand. Stand: Panel „Öffnungen“ (Ribbon DESIGN) wie Dungeondrafts Portale – Art, Aussehen (Bilder der
   Bibliothek oder „Ohne Bild“; eine Art bringt ihr passendes mit), Breite, Umdrehen, „Startet offen“, frei stehend

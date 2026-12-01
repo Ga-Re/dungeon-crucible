@@ -315,11 +315,12 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
 
 /**
  * The Map Forge's panel for a tool (E-102), the only tool panel shown while it is chosen (DM
- * 2026-12-01): the one its ribbon button opens; pasting, calibrating and the fog tools have theirs too.
- * Null: the tool has none (the map's own select, pan, measure …).
+ * 2026-12-01): the one its ribbon button opens; selecting (its filter, DC-150), pasting, calibrating and the
+ * fog tools have theirs too. Null: the tool has none (the map's own pan, measure …).
  */
 export function forgeToolPanel(tool: ToolId): PanelId | null {
-  if (tool === 'paste') return 'toolSelect';
+  // Selecting has its filter there (DC-150, as Dungeondraft's select tool), pasting its ghost.
+  if (tool === 'paste' || tool === 'select') return 'toolSelect';
   if (tool === 'calibrate') return 'toolCalibrate';
   if (tool.startsWith('fog-') || tool === 'reveal-room') return 'fog';
   for (const tab of WORKSPACES.forge.tabs) {

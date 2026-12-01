@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
-import { canPaste, copySelection, cutSelection, setTool, startCalibration, startPasteCommand, startSelectionCommand, useStore } from '../app/store';
+import { canPaste, copySelection, cutSelection, SELECT_KINDS, setTool, startCalibration, startPasteCommand, startSelectionCommand, toggleSelectKind, useStore } from '../app/store';
 import { AreaCommandPanel } from './AreaCommandPanel';
 import { CalibrationPanel } from './CalibrationPanel';
 import { PasteCommandPanel } from './PasteCommandPanel';
@@ -54,7 +54,26 @@ export function SelectToolPanel() {
         <button className="btn" disabled={!pasteable} onClick={() => startPasteCommand()}><Icon name="paste" />{t('tool.paste')}</button>
       </div>
       <p className="hint">{t('toolHint.select')}</p>
+      <SelectFilter />
     </div>
+  );
+}
+
+/** What a click of "Auswählen" may choose in the Map Forge (DC-150), as Dungeondraft's selection filter. */
+function SelectFilter() {
+  const { t } = useI18n();
+  const kinds = useStore((s) => s.selectKinds);
+  const ws = useStore((s) => s.ws);
+  if (ws !== 'forge') return null;
+  return (
+    <>
+      <div className="sec">{t('select.filter')}</div>
+      <div className="chips select-kinds" role="group" aria-label={t('select.filter')}>
+        {SELECT_KINDS.map((k) => (
+          <button key={k} type="button" className={`chip ${kinds[k] ? 'on' : ''}`} aria-pressed={kinds[k]} onClick={() => toggleSelectKind(k)}>{t(`select.kind.${k}` as MessageKey)}</button>
+        ))}
+      </div>
+    </>
   );
 }
 

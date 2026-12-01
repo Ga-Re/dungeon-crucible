@@ -508,6 +508,8 @@ fieldset.plain:disabled { opacity: 0.55; }
 .picker-kinds .chip { cursor: pointer; color: var(--fg); }
 .picker-kinds .chip .ic { width: 12px; height: 12px; }
 .picker-kinds .chip.on { border-color: var(--sel); background: var(--sel-soft); }
+.select-kinds .chip { cursor: pointer; color: var(--fg-dim); }
+.select-kinds .chip.on { color: var(--fg); border-color: var(--sel); background: var(--sel-soft); }
 .picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
 .picker-tile { display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); cursor: grab; }
 .picker-tile:hover, .picker-tile:focus-visible { border-color: var(--sel); outline: none; }

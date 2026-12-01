@@ -18,7 +18,7 @@ import {
   openAssetEditor, cancelPackImport, closePackImport, runPackImport, setAllPackFolders, setPackName, togglePackFolder,
   addAssetsToCollection, createCollection, deleteCollectionEverywhere, importDroppedFiles, refreshVault, renameCollectionEverywhere, setThumbSize, setVaultFilter,
   shownEntries, toggleFavorite, updateSelectedAssets, type VaultItem,
-  addVariant, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
+  addVariant, filedAs, objectOf, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
 } from '../app/vault';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
 
@@ -311,7 +311,7 @@ export function VaultBrowser() {
     void addAssetsToCollection(paths, name);
   };
   // The library's folders of assets, sounds and handouts (E-106): a click shows one, a card dropped moves into it.
-  const folders = useMemo(() => foldersOf(items.map((i) => i.relPath)), [items]);
+  const folders = useMemo(() => foldersOf(items.map((i) => filedAs(i.relPath))), [items]);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   return (
     <div className="panel-body vault-browser">
@@ -491,7 +491,7 @@ export function AssetPropertiesPanel() {
   const union = (pick: (a: AssetSidecar) => string[]) => [...new Set(assets.flatMap(pick))];
   const edit = (change: (a: AssetSidecar) => AssetSidecar) => void updateSelectedAssets(change);
   const subkindKeys = kind === 'mixed' ? [] : SUBKINDS[kind];
-  const folderSet = new Set(chosen.map((i) => i.relPath.replace(/^library\//, '').split('/').slice(0, -1).join('/')));
+  const folderSet = new Set(chosen.map((i) => filedAs(i.relPath).replace(/^library\//, '').split('/').slice(0, -1).join('/')));
   const folder = folderSet.size === 1 ? [...folderSet][0]! : 'mixed';
   // Moved within their type only: all of the selection of one.
   const tops = new Set(chosen.map((i) => i.relPath.split('/')[1]!));
@@ -499,7 +499,7 @@ export function AssetPropertiesPanel() {
   return (
     <div className="panel-body vault-props">
       {object && <ObjectSection object={object} selected={selected} />}
-      <div className="sec">{one ? t(object ? 'vault.variant' : 'panel.asset') : object ? t('vault.object') : t('vault.selected', { n: chosen.length })}</div>
+      <div className="sec">{one ? t(object ? 'vault.variant' : 'panel.asset') : object ? t('vault.wholeObject') : t('vault.selected', { n: chosen.length })}</div>
       {one && (
         <>
           <TextRow label={t('props.name')} value={one.asset.name} onCommit={(v) => v.trim() && edit((a) => ({ ...a, name: v.trim() }))} />
@@ -561,7 +561,7 @@ export function AssetPropertiesPanel() {
           label={t('vault.folder')}
           value={folder === 'mixed' ? '' : folder}
           placeholder={folder === 'mixed' ? t('vault.mixed') : ''}
-          suggestions={foldersOf(items.map((i) => i.relPath)).filter((f) => f.split('/')[0] === top)}
+          suggestions={foldersOf(items.map((i) => filedAs(i.relPath))).filter((f) => f.split('/')[0] === top)}
           onCommit={(v) => {
             const to = folderPath(v);
             if (to && to !== folder) void moveVaultItems(chosen.map((i) => i.relPath), `library/${to.startsWith(`${top}/`) || to === top ? to : `${top}/${to}`}`);
@@ -682,8 +682,9 @@ function GridPreview({ item }: { item: VaultItem }) {
 }
 
 /**
- * The object picked (E-31, DC-112): its name, file and variants – each with its picture; a click
- * picks one (its own tags, its editor), the star makes it the main variant, ✕ takes it out.
+ * The asset package picked (E-31, DC-112, DC-172): its name, file and variants – each with its
+ * picture; a click picks one (its own tags, its editor), the star makes it the main variant (the
+ * others inherit from it), ✕ takes it out of the package.
  */
 function ObjectSection({ object, selected }: { object: NonNullable<ReturnType<typeof objectOf>>; selected: readonly string[] }) {
   const { t } = useI18n();
@@ -699,6 +700,7 @@ function ObjectSection({ object, selected }: { object: NonNullable<ReturnType<ty
       <div className="row"><label>{t('vault.variants')}</label>
         <button className="btn sm" disabled={!one} onClick={() => first && selectEntry({ key: object.relPath, name: object.doc.name, object, variants: [first, ...others] }, 'single')}>{t('vault.wholeObject')}</button>
       </div>
+      <p className="hint">{t('vault.inheritHint')}</p>
       <ul className="vault-variant-list" aria-label={t('vault.variants')}>
         {variants.map((v) => (
           <VariantTile key={v.relPath} item={v} main={`library/${object.doc.main}` === v.relPath} on={one === v.relPath} />
@@ -724,7 +726,7 @@ function VariantTile({ item, main, on }: { item: VaultItem; main: boolean; on: b
   );
 }
 
-/** "Add a variant": a single asset of the library joins the object (or, for a single asset, makes one with it). */
+/** "Add a variant": a single asset of the library joins the package (or, for a single asset, makes one with it). */
 function AddVariant({ target }: { target: string }) {
   const { t } = useI18n();
   const items = useStore((s) => s.vault.items);
@@ -733,8 +735,9 @@ function AddVariant({ target }: { target: string }) {
   // Variants are of one kind: a sound never joins a prop.
   const o = objects.find((x) => x.relPath === target);
   const kind = (o ? o.doc.assetKind : items.find((i) => i.relPath === target)?.asset.assetKind) ?? null;
-  const free = items.filter((i) => !inObject.has(i.relPath) && i.relPath !== target && i.asset.assetKind === kind);
-  if (!free.length) return null;
+  const free = items.filter((i) => !inObject.has(i.relPath) && i.relPath !== target && i.asset.assetKind === kind && i.relPath.startsWith('library/assets/'));
+  // Packages are assets' (DC-172): sounds and handouts stay single files.
+  if (!free.length || !target.startsWith('library/assets/')) return null;
   return (
     <div className="row">
       <label htmlFor="as-addvar">{t('vault.addVariant')}</label>

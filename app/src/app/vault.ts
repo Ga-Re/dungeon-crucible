@@ -3,19 +3,21 @@
  * and selection, imports, and edits written straight into the sidecars (unknown fields survive).
  *
  * What counts as an asset: every file in `library/assets/`, `audio/` and `handouts/` (E-106) – with
- * an asset sidecar, or none yet (its folder and type give its defaults). Maps are folders of their
- * own and stay in the Map Forge.
+ * an asset sidecar, or none yet (its folder and type give its defaults) – and each variant of an
+ * asset package (a folder with `asset.json`, DC-172): adding a variant to an asset makes it a package,
+ * its files moved into the package's folder; taking all but one out makes it a single file again.
+ * Maps are folders of their own and stay in the Map Forge.
  */
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
-import { applyObjects, catalogEntries, objectFileFor, objectsFromGroups, parseAssetObject, sharedOf, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
+import { applyObjects, catalogEntries, followMain, groupsOf, packageFileJson, withUnknown, packageObject, packageOf, packageVariants, parseAssetPackage, sharedOf, type AssetObject, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown } from '../core/documents';
-import { ASSET_VERSION, AssetObjectSchema, AssetSidecarSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from '../core/sidecar';
-import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, readText, trashFile, writeText, type LibraryImport } from '../platform/bridge';
+import { ASSET_VERSION, AssetSidecarSchema, type AssetPackage, type AssetSidecar } from '../core/sidecar';
+import { absolutePath, assetUrl, cancelPack, createThingFolder, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, pickPackageSound, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
-import { isContentFile } from '../platform/library-layout';
+import { ASSET_MAIN, isAssetPackageFile, isContentFile } from '../platform/library-layout';
 import { renameAmbience } from './soundboard';
-import { ensureIds, idOf, libraryPathsIn, noteListing, pathsText, withRefs } from './libraryIndex';
+import { ensureIds, idOf, libraryPathsIn, newLibraryId, noteListing, pathsText, withRefs } from './libraryIndex';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -24,19 +26,21 @@ export interface VaultItem extends CatalogItem {
   raw: Record<string, unknown> | null;
 }
 
-/** An object file of the library (E-31) with what was read (unknown fields survive writing). */
+/** An asset package of the library (E-31, DC-172) with what was read (unknown fields survive writing). */
 export interface VaultObject extends ObjectFile {
+  /** Its file as read: references as paths, its own files as library paths. */
+  pkg: AssetPackage;
   raw: Record<string, unknown>;
+  /** Every picture, video and sound in its folder (library paths): a sound of its own is one of them. */
+  files: string[];
 }
 
 export interface VaultState {
   items: VaultItem[];
-  /** Objects bundling items as variants (E-31, DC-112). */
+  /** Asset packages bundling items as variants (E-31, DC-112, DC-172). */
   objects: VaultObject[];
-  /** The object picked in the catalog (its variants are `selected`, or one of them). */
+  /** The package picked in the catalog (its variants are `selected`, or one of them). */
   object: string | null;
-  /** Every object file listed, read or not: a new one never takes their names (E-31). */
-  objectFiles: string[];
   filter: CatalogFilter;
   /** Selected assets by path, in the order chosen. */
   selected: string[];
@@ -82,8 +86,6 @@ export async function refreshVault(): Promise<void> {
   if (!isDesktop() || !state.root?.root) return;
   const items: VaultItem[] = [];
   const objects: VaultObject[] = [];
-  const objectFiles: string[] = [];
-  let unread = false;
   // Sidecars of an earlier development version (E-103) are not read: counted, said once.
   let older = 0;
   const listed = await listLibrary();
@@ -94,11 +96,21 @@ export async function refreshVault(): Promise<void> {
     if (!isContentFile(relPath)) continue;
     // Prefab files (E-96) stay in the library untouched until prefabs come again (E-99).
     if (e.name.endsWith('.prefab.json')) continue;
-    if (e.name.endsWith(OBJECT_SUFFIX)) {
-      objectFiles.push(relPath);
-      const o = await readObject(relPath);
-      if (o) objects.push(o);
-      else unread = true;
+    if (isAssetPackageFile(relPath)) {
+      const r = parseAssetPackage(relPath, pathsText(e.sidecar ?? ''));
+      if (!r.ok) {
+        if (r.reason === 'older') older++;
+        else log('log.objectUnreadable', { file: e.name });
+        continue;
+      }
+      const dir = relPath.slice(0, -ASSET_MAIN.length - 1);
+      const there = e.pictures ?? {};
+      objects.push({ relPath, doc: packageObject(relPath, r.value), pkg: r.value, raw: r.raw, files: Object.keys(there).map((n) => `${dir}/${n}`) });
+      // Its variants whose files are there.
+      for (const v of packageVariants(relPath, r.value)) {
+        const f = there[v.relPath.slice(dir.length + 1)];
+        if (f) items.push({ ...v, size: f.size, mtimeMs: f.mtimeMs, raw: null });
+      }
       continue;
     }
     if (!kindFromFile(relPath)) continue;
@@ -113,40 +125,15 @@ export async function refreshVault(): Promise<void> {
     if (r.ok) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: r.raw, asset: r.value });
     else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
   }
-  // Variant groups (from a pack import) become objects (E-31) – never while an object file cannot be
-  // read (it may be that group's, or from a newer app), and never under a listed file's name. Once
-  // made, the files' group is cleared, so this happens once.
-  const taken = new Set(objectFiles);
-  const made: VaultObject[] = [];
-  if (!unread) {
-    for (const doc of objectsFromGroups(items, objects)) {
-      const relPath = objectFileFor(doc.name, `library/${doc.main}`, taken);
-      taken.add(relPath);
-      const o = await writeObject({ relPath, doc, raw: {} });
-      if (o) {
-        objects.push(o);
-        objectFiles.push(relPath);
-        made.push(o);
-      }
-    }
-  }
   if (older) log('log.olderAssets', { n: older });
   state.vault.objects = objects;
-  state.vault.objectFiles = objectFiles;
   state.vault.items = applyObjects(items, objects).sort((a, b) => a.asset.name.localeCompare(b.asset.name) || a.relPath.localeCompare(b.relPath));
   const known = new Set(items.map((i) => i.relPath));
   state.vault.selected = state.vault.selected.filter((p) => known.has(p));
   if (state.vault.object && !objects.some((o) => o.relPath === state.vault.object)) state.vault.object = null;
-  if (made.length) {
-    // The size and kind of the first file now apply to all variants: the DM learns of it.
-    log('log.objectsMade', { n: made.length });
-    for (const o of made) for (const v of o.doc.variants) await clearGroup(`library/${v.file}`);
-  }
   updateAssetInfo();
   emit();
 }
-
-const OBJECT_SUFFIX = '.object.json';
 
 /** The `kind` a sidecar says it is (asset, map …), if readable. */
 function sidecarKind(text: string): unknown {
@@ -157,29 +144,62 @@ function sidecarKind(text: string): unknown {
   }
 }
 
-/** An object file; one that cannot be read (or is from a newer app) is left out, and said so. */
-async function readObject(relPath: string): Promise<VaultObject | null> {
-  try {
-    const r = parseAssetObject(await readText(relPath));
-    if (r.ok) return { relPath, doc: r.value, raw: r.raw };
-  } catch {
-    /* reported below */
-  }
-  log('log.objectUnreadable', { file: relPath.replace(/^library\//, '') });
-  return null;
+const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/'));
+const inLib = (p: string) => p.replace(/^library\//, '');
+
+/** A package's variants as the Vault holds them, in the package's order. */
+function membersOf(o: ObjectFile, items: readonly VaultItem[] = state.vault.items): VaultItem[] {
+  return o.doc.variants.map((v) => items.find((i) => i.relPath === `library/${v.file}`)).filter((i): i is VaultItem => !!i);
 }
 
-/** Writes an object file (unknown fields survive); a failed write is reported. */
-async function writeObject(o: VaultObject): Promise<VaultObject | null> {
+/**
+ * All variants package `o` names, in its order: those in the Vault, and those whose files are missing
+ * (a sync not done yet) as its file says – so they are written relative to the package's values anew.
+ */
+function allMembersOf(o: VaultObject): VaultItem[] {
+  const fromFile = new Map(packageVariants(o.relPath, o.pkg).map((v) => [v.relPath, v]));
+  return o.doc.variants.flatMap((v) => {
+    const p = `library/${v.file}`;
+    const there = state.vault.items.find((i) => i.relPath === p);
+    if (there) return [there];
+    const f = fromFile.get(p);
+    return f ? [{ ...f, size: 0, mtimeMs: 0, raw: null }] : [];
+  });
+}
+
+/** Whether `folder` is a package's folder or lies inside one. */
+function inPackage(folder: string): boolean {
+  return state.vault.objects.some((o) => folder === dirOf(o.relPath) || folder.startsWith(`${dirOf(o.relPath)}/`));
+}
+
+/**
+ * Writes package `o` as `doc` with its variants `members` (full assets, those with missing files too,
+ * see `allMembersOf`): every variant and the package get an id if they have none (E-107); unknown
+ * fields survive. The package as now saved; null: the write failed (said in the log).
+ */
+async function writePackage(o: VaultObject, doc: AssetObject, members: readonly VaultItem[]): Promise<VaultObject | null> {
   try {
-    const doc = AssetObjectSchema.parse(o.doc);
-    const merged = keepUnknown(AssetObjectSchema, o.raw, doc) as Record<string, unknown>;
-    await writeText(o.relPath, JSON.stringify(merged, null, 2));
-    return { relPath: o.relPath, doc, raw: merged };
+    const ids = members.map((m) => ({ ...m, asset: { ...m.asset, id: m.asset.id ?? idOf(m.relPath) ?? newLibraryId(m.relPath) } }));
+    const object = { ...doc, id: doc.id ?? o.pkg.id ?? idOf(o.relPath) ?? newLibraryId(o.relPath) };
+    const pkg = packageOf(object, ids);
+    const raw = withUnknown(pkg, o.raw);
+    const json = packageFileJson(o.relPath, raw);
+    // Its sound from the sound library by id (E-107).
+    await ensureIds(libraryPathsIn(json), o.relPath);
+    await writeText(o.relPath, JSON.stringify(withRefs(json), null, 2));
+    return { ...o, doc: object, pkg, raw };
   } catch {
     log('log.assetWriteFailed');
     return null;
   }
+}
+
+/** Puts a written package and its variants into the Vault's state. */
+function putPackage(saved: VaultObject, members: readonly VaultItem[]): void {
+  const exists = state.vault.objects.some((x) => x.relPath === saved.relPath);
+  state.vault.objects = exists ? state.vault.objects.map((x) => (x.relPath === saved.relPath ? saved : x)) : [...state.vault.objects, saved];
+  const byPath = new Map(members.map((m) => [m.relPath, m]));
+  state.vault.items = applyObjects(state.vault.items.map((i) => byPath.get(i.relPath) ?? i), state.vault.objects);
 }
 
 /** How the catalog shows built-in keys: set by the view that shows it (translated). */
@@ -233,153 +253,285 @@ export function selectVariant(relPath: string): void {
   emit();
 }
 
-/** After variants changed: their objects take the shared fields and names, every variant shows them. */
-async function syncObjects(changed: readonly VaultItem[]): Promise<void> {
-  const objects = [...state.vault.objects];
-  for (let k = 0; k < objects.length; k++) {
-    const o = objects[k]!;
-    const mine = changed.filter((c) => o.doc.variants.some((v) => `library/${v.file}` === c.relPath));
-    const first = mine[0];
-    if (!first) continue;
-    const variants = o.doc.variants.map((v) => ({ ...v, name: mine.find((c) => c.relPath === `library/${v.file}`)?.asset.name ?? v.name }));
-    const doc: AssetObject = { ...o.doc, ...sharedOf(first.asset), variants };
-    if (!first.asset.subkind) delete doc.subkind;
-    if (!first.asset.sizeCells) delete doc.sizeCells;
-    if (JSON.stringify(doc) === JSON.stringify(o.doc)) continue;
-    objects[k] = (await writeObject({ ...o, doc })) ?? o;
-  }
-  state.vault.objects = objects;
-  state.vault.items = applyObjects(state.vault.items, objects);
-}
-
+/** Package `o` written as `doc` (its variants as they are): renamed, its main variant changed. */
 async function saveObject(o: VaultObject, doc: AssetObject): Promise<boolean> {
-  const saved = await writeObject({ ...o, doc });
+  const members = allMembersOf(o);
+  const saved = await writePackage(o, doc, members);
   if (!saved) return false;
-  const exists = state.vault.objects.some((x) => x.relPath === o.relPath);
-  state.vault.objects = exists ? state.vault.objects.map((x) => (x.relPath === o.relPath ? saved : x)) : [...state.vault.objects, saved];
-  state.vault.items = applyObjects(state.vault.items, state.vault.objects);
+  putPackage(saved, members);
   updateAssetInfo();
   emit();
   return true;
 }
 
+/** An open asset editor tab follows its asset's file to `to` (moved into or out of a package). */
+function followAssetTab(from: string, to: string): void {
+  if (from === to) return;
+  const id = assetTabId(from);
+  state.tabs = state.tabs.map((t) => (t.id === id ? { ...t, id: assetTabId(to) } : t));
+  if (state.assetTab === id) state.assetTab = assetTabId(to);
+  if (state.vault.editor?.relPath === from) state.vault.editor = { ...state.vault.editor, relPath: to };
+  const d = state.vault.drafts[from];
+  if (d) {
+    const { [from]: _d, ...rest } = state.vault.drafts;
+    state.vault.drafts = { ...rest, [to]: { ...d, relPath: to } };
+  }
+}
+
+/** Assets `items` with a house's inside at `from` pointing to `to` now (the inside moved into or out of a package). */
+function retarget<T extends VaultItem>(items: readonly T[], moves: ReadonlyMap<string, string>): T[] {
+  return items.map((i) => {
+    const to = i.asset.interior && moves.get(i.asset.interior.asset);
+    return to ? { ...i, asset: { ...i.asset, interior: { ...i.asset.interior!, asset: to } } } : i;
+  });
+}
+
+/** A thing moved from `from` to `to`: the open maps and scenes, the soundboard and an open editor tab follow. */
+async function followMove(from: string, to: string): Promise<void> {
+  if (from === to) return;
+  renameInOpenDocs(from, to);
+  await renameAmbience(from, to);
+  followAssetTab(from, to);
+}
+
 /**
  * Moves assets, sounds or handouts (with their sidecars) into folder `folder` of their type (E-107,
- * DC-170 c), under free names: the open maps and scenes, objects naming them as variants and the
- * selection follow. Not an asset open in its editor tab: said in the log. The paths now, in order.
+ * DC-170 c), under free names – a package's variant moves its whole package (DC-172): the open maps
+ * and scenes and the selection follow. Not an asset open in its editor tab: said in the log. The paths
+ * now, in order.
  */
 export async function moveVaultItems(paths: readonly string[], folder: string): Promise<string[]> {
   if (!isDesktop()) return [];
+  // Into a package only as a variant ("Variante hinzufügen"): a file lying in it otherwise is no part of it.
+  if (inPackage(folder)) {
+    log('log.moveIntoPackage', { folder: inLib(folder) });
+    emit();
+    return [];
+  }
   const out: string[] = [];
-  for (const from of paths) {
-    if (state.tabs.some((t) => t.id === assetTabId(from))) {
-      log('log.moveOpenAsset', { file: from.replace(/^library\//, '') });
+  const done = new Set<string>();
+  for (const path of paths) {
+    const o = objectOf(path);
+    const from = o ? dirOf(o.relPath) : path;
+    if (done.has(from)) continue;
+    done.add(from);
+    const members = o ? membersOf(o).map((m) => m.relPath) : [path];
+    const open = members.find((m) => state.tabs.some((t) => t.id === assetTabId(m)));
+    if (open) {
+      log('log.moveOpenAsset', { file: inLib(open) });
       continue;
     }
     let to: string;
     try {
       to = await moveInLibrary(from, folder);
     } catch (e) {
-      log('log.moveFailed', { file: from.replace(/^library\//, ''), error: String(e) });
+      log('log.moveFailed', { file: inLib(from), error: String(e) });
       continue;
     }
-    out.push(to);
-    if (to === from) continue;
-    renameInOpenDocs(from, to);
-    await renameAmbience(from, to);
-    // Objects name their variants by path (E-31; by id once they are assets of their own, DC-172).
-    const file = (p: string) => p.replace(/^library\//, '');
-    for (const o of state.vault.objects.filter((x) => x.doc.main === file(from) || x.doc.variants.some((v) => v.file === file(from)))) {
-      await saveObject(o, { ...o.doc, main: o.doc.main === file(from) ? file(to) : o.doc.main, variants: o.doc.variants.map((v) => (v.file === file(from) ? { ...v, file: file(to) } : v)) });
+    for (const m of members) {
+      const now = to + m.slice(from.length);
+      out.push(now);
+      await followMove(m, now);
     }
   }
-  if (out.length) log('log.assetsMoved', { n: out.length, folder: folder.replace(/^library\//, '') });
+  if (out.length) log('log.assetsMoved', { n: out.length, folder: inLib(folder) });
   await refreshVault();
   state.vault.selected = out;
   emit();
   return out;
 }
 
-/** The asset's group is cleared in its sidecar (so it does not form an object again by itself). */
-async function clearGroup(relPath: string): Promise<void> {
-  await updateAssets([relPath], (a) => {
-    const { group: _g, ...rest } = a;
-    return rest;
-  });
+/**
+ * Makes a package (DC-172) named `name` of single assets `paths` (the first its main variant): a new
+ * folder beside the first, the files moved into it, their sidecars' values and ids into its
+ * `asset.json`. The package's file and its variants' paths; null: it failed (said in the log; what was moved stays a single
+ * asset in that folder).
+ */
+async function makePackage(paths: readonly string[], name: string, refresh = true): Promise<{ relPath: string; paths: string[] } | null> {
+  const items = paths.map((p) => state.vault.items.find((i) => i.relPath === p));
+  if (items.some((i) => !i || objectOf(i.relPath)) || !items[0]) return null;
+  const moved: VaultItem[] = [];
+  let folder: string;
+  try {
+    folder = await createThingFolder(dirOf(items[0].relPath), name);
+    for (const it of items as VaultItem[]) {
+      const id = it.asset.id ?? idOf(it.relPath);
+      const to = await moveInLibrary(it.relPath, folder);
+      await followMove(it.relPath, to);
+      const { group: _g, ...asset } = it.asset;
+      moved.push({ ...it, relPath: to, asset: id ? { ...asset, id } : asset });
+    }
+  } catch (e) {
+    log('log.moveFailed', { file: inLib(items[moved.length]?.relPath ?? paths[0]!), error: String(e) });
+    await refreshVault();
+    return null;
+  }
+  // A house's inside that came along is found in the package.
+  const members = retarget(moved, new Map(paths.map((p, k) => [p, moved[k]!.relPath])));
+  const first = members[0]!;
+  const doc: AssetObject = { name, ...sharedOf(first.asset), main: inLib(first.relPath), variants: members.map((m) => ({ file: inLib(m.relPath), name: m.asset.name })) };
+  const relPath = `${folder}/${ASSET_MAIN}`;
+  const blank = { relPath, doc, pkg: { variants: [] } as unknown as AssetPackage, raw: {}, files: members.map((m) => m.relPath) };
+  const saved = await writePackage(blank, doc, members);
+  // The sidecars that came along: their values are in the package now.
+  if (saved) for (const m of moved) if (m.raw) await trashFile(`${m.relPath}.dm.json`, false).catch(() => undefined);
+  if (refresh) await refreshVault();
+  return saved ? { relPath, paths: members.map((m) => m.relPath) } : null;
 }
 
 /**
- * Adds asset `variant` to `target`: the object picked, or – for a single asset – a new object named
- * after it with both as variants (E-31). The added variant takes the object's shared fields.
+ * Adds single asset `variant` to `target` (E-31, DC-172): to the package picked – its file moved into
+ * the package's folder – or, for a single asset, to a new package named after it with both.
  */
 export async function addVariant(target: string, variant: string): Promise<boolean> {
   if (objectOf(variant)) return false;
-  const file = (p: string) => p.replace(/^library\//, '');
-  const item = (p: string) => state.vault.items.find((i) => i.relPath === p);
-  const added = item(variant);
+  const added = state.vault.items.find((i) => i.relPath === variant);
   if (!added) return false;
   const existing = state.vault.objects.find((o) => o.relPath === target);
-  if (existing) {
-    const ok = await saveObject(existing, { ...existing.doc, variants: [...existing.doc.variants, { file: file(variant), name: added.asset.name }] });
-    if (ok) state.vault.selected = [...state.vault.selected, variant];
-    return ok;
-  }
-  const first = item(target);
-  if (!first) return false;
-  const relPath = objectFileFor(first.asset.name, target, new Set([...state.vault.objectFiles, ...state.vault.objects.map((o) => o.relPath)]));
-  const doc: AssetObject = {
-    kind: 'object', schemaVersion: OBJECT_VERSION, name: first.asset.name, ...sharedOf(first.asset), main: file(target),
-    variants: [{ file: file(target), name: first.asset.name }, { file: file(variant), name: added.asset.name }],
-  };
-  const ok = await saveObject({ relPath, doc, raw: {} }, doc);
-  if (ok) {
-    state.vault.objectFiles = [...state.vault.objectFiles, relPath];
-    state.vault.object = relPath;
-    state.vault.selected = [target, variant];
-    emit();
-  }
-  return ok;
-}
-
-/** Takes a variant out of its object (it stays in the library as a single asset); an object left with one variant is dissolved. */
-export async function removeVariant(relPath: string): Promise<boolean> {
-  const o = objectOf(relPath);
-  if (!o) return false;
-  const file = relPath.replace(/^library\//, '');
-  const variants = o.doc.variants.filter((v) => v.file !== file);
-  await clearGroup(relPath);
-  if (variants.length < 2) {
-    try {
-      await trashFile(o.relPath, false);
-    } catch {
-      log('log.assetWriteFailed');
-      return false;
-    }
-    for (const v of variants) await clearGroup(`library/${v.file}`);
-    state.vault.objects = state.vault.objects.filter((x) => x.relPath !== o.relPath);
-    state.vault.objectFiles = state.vault.objectFiles.filter((x) => x !== o.relPath);
-    if (state.vault.object === o.relPath) state.vault.object = null;
-    state.vault.selected = state.vault.selected.filter((p) => p !== relPath);
-    // Variant cycling (V) and the like follow at once.
-    updateAssetInfo();
+  if (!existing) {
+    const first = state.vault.items.find((i) => i.relPath === target);
+    if (!first || objectOf(target)) return false;
+    const made = await makePackage([target, variant], first.asset.name);
+    if (!made) return false;
+    state.vault.object = made.relPath;
+    state.vault.selected = made.paths;
     emit();
     return true;
   }
-  const ok = await saveObject(o, { ...o.doc, variants, main: o.doc.main === file ? variants[0]!.file : o.doc.main });
-  if (ok) state.vault.selected = state.vault.selected.filter((p) => p !== relPath);
-  return ok;
+  const id = added.asset.id ?? idOf(variant);
+  let to: string;
+  try {
+    to = await moveInLibrary(variant, dirOf(existing.relPath));
+  } catch (e) {
+    log('log.moveFailed', { file: inLib(variant), error: String(e) });
+    return false;
+  }
+  await followMove(variant, to);
+  const { group: _g, ...asset } = added.asset;
+  const joined: VaultItem = { ...added, relPath: to, asset: { ...asset, ...sharedOf(existing.doc), ...(id ? { id } : {}) } };
+  const doc = { ...existing.doc, variants: [...existing.doc.variants, { file: inLib(to), name: added.asset.name }] };
+  const saved = await writePackage({ ...existing, files: [...existing.files, to] }, doc, retarget([...allMembersOf(existing), joined], new Map([[variant, to]])));
+  if (!saved) {
+    // Not in the package: back where it was, with its sidecar, so it is no hidden file there.
+    await moveInLibrary(to, dirOf(variant)).then((back) => followMove(to, back)).catch(() => undefined);
+  } else if (added.raw) await trashFile(`${to}.dm.json`, false).catch(() => undefined);
+  await refreshVault();
+  if (saved) state.vault.selected = [...state.vault.selected, to];
+  emit();
+  return !!saved;
 }
 
-/** The variant shown for its object and placed by default. */
+/**
+ * Takes a variant out of its package (DC-172): its file moves beside the package's folder, a single
+ * asset again with everything it had in its own sidecar. A package left with one variant and no other
+ * file becomes a single file again; its only variant goes out only when the package has no file of
+ * its own. Its sidecar is written first and the package after, then the file moves (its sidecar
+ * along): an interruption never leaves a variant named twice.
+ */
+export async function removeVariant(relPath: string): Promise<boolean> {
+  const o = objectOf(relPath);
+  const item = state.vault.items.find((i) => i.relPath === relPath);
+  if (!o || !item) return false;
+  const parent = dirOf(dirOf(o.relPath));
+  let rest = allMembersOf(o).filter((m) => m.relPath !== relPath);
+  const named = new Set(o.doc.variants.map((v) => `library/${v.file}`));
+  const others = o.files.filter((f) => !named.has(f));
+  if (!rest.length && others.length) {
+    log('log.lastVariant', { file: inLib(relPath) });
+    emit();
+    return false;
+  }
+  const dissolve = !rest.length || (rest.length === 1 && others.length === 0 && state.vault.items.some((i) => i.relPath === rest[0]!.relPath));
+  const leaving = dissolve ? [item, ...rest] : [item];
+  try {
+    for (const out of leaving) await writeAsset({ ...out, raw: null }, { ...out.asset, ...(out.asset.id ?? idOf(out.relPath) ? { id: out.asset.id ?? idOf(out.relPath) } : {}) });
+    if (dissolve) await trashFile(o.relPath, false);
+    else {
+      const file = inLib(relPath);
+      const doc = { ...o.doc, variants: o.doc.variants.filter((v) => v.file !== file), main: o.doc.main === file ? inLib(rest[0]!.relPath) : o.doc.main };
+      const saved = await writePackage({ ...o, files: o.files.filter((f) => f !== relPath) }, doc, rest);
+      if (!saved) return false;
+      Object.assign(o, saved);
+    }
+    const moves = new Map<string, string>();
+    for (const out of leaving) moves.set(out.relPath, await moveInLibrary(out.relPath, parent));
+    for (const [from, to] of moves) await followMove(from, to);
+    // A house's inside taken out is found where it lies now.
+    for (const out of leaving) {
+      const [moved] = retarget([out], moves);
+      if (moved !== out) await writeAsset({ ...moved!, relPath: moves.get(out.relPath)!, raw: null }, moved!.asset);
+    }
+    const now = retarget(rest, moves);
+    if (!dissolve && now.some((m, k) => m !== rest[k])) await writePackage(o, o.doc, now);
+    rest = now;
+    if (dissolve) await trashFile(dirOf(o.relPath), false);
+  } catch (e) {
+    log('log.moveFailed', { file: inLib(relPath), error: String(e) });
+    await refreshVault();
+    return false;
+  }
+  if (dissolve && state.vault.object === o.relPath) state.vault.object = null;
+  await refreshVault();
+  state.vault.selected = state.vault.selected.filter((p) => p !== relPath);
+  emit();
+  return true;
+}
+
+/** The variant shown for its package and placed by default: its values become the package's (DC-172). */
 export async function setMainVariant(relPath: string): Promise<boolean> {
   const o = objectOf(relPath);
-  return o ? saveObject(o, { ...o.doc, main: relPath.replace(/^library\//, '') }) : false;
+  return o ? saveObject(o, { ...o.doc, main: inLib(relPath) }) : false;
 }
 
 export async function renameObject(objectPath: string, name: string): Promise<boolean> {
   const o = state.vault.objects.find((x) => x.relPath === objectPath);
   const n = name.trim();
   return o && n ? saveObject(o, { ...o.doc, name: n }) : false;
+}
+
+/**
+ * "Klangdatei …" (DC-172): a picked sound becomes one of asset `relPath`'s own files – a single asset
+ * becomes a package for it. The sound's library path (for the editor's draft); null: cancelled or failed.
+ */
+export async function addOwnSound(relPath: string): Promise<{ asset: string; sound: string } | null> {
+  let asset = relPath;
+  let o = objectOf(asset);
+  const made = !o;
+  if (!o) {
+    const item = state.vault.items.find((i) => i.relPath === relPath);
+    if (!item) return null;
+    const pkg = await makePackage([relPath], item.asset.name);
+    o = pkg ? (state.vault.objects.find((x) => x.relPath === pkg.relPath) ?? null) : null;
+    if (!o) return null;
+    asset = `library/${o.doc.main}`;
+  }
+  let name: string | null = null;
+  try {
+    name = await pickPackageSound(dirOf(o.relPath));
+  } catch {
+    log('log.assetsImportFailed');
+    emit();
+  }
+  if (!name) {
+    // Cancelled: a package made only for the sound is a single file again.
+    if (made) await removeVariant(asset);
+    return null;
+  }
+  const sound = `${dirOf(o.relPath)}/${name}`;
+  state.vault.objects = state.vault.objects.map((x) => (x.relPath === o.relPath ? { ...x, files: [...x.files, sound] } : x));
+  emit();
+  return { asset, sound };
+}
+
+/** A package's own sounds (DC-172): offered for its variants beside the sound library. */
+export function ownSoundsOf(relPath: string): string[] {
+  return objectOf(relPath)?.files.filter((f) => /\.(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i.test(f)) ?? [];
+}
+
+/** Where an asset is filed: a package's variant by its package's folder, else the file itself. */
+export function filedAs(relPath: string): string {
+  const o = objectOf(relPath);
+  return o ? dirOf(o.relPath) : relPath;
 }
 
 /** What dragging `paths` places: each object once, as its main variant; other assets as they are. */
@@ -455,43 +607,62 @@ async function writeAsset(item: VaultItem, next: AssetSidecar): Promise<VaultIte
 
 /**
  * Changes the given assets (each through `change`) and saves them; the catalog gets a new list,
- * so every view updates. A failed write is reported; what was saved before it stays.
+ * so every view updates. A package's variants are written together into its `asset.json` (DC-172):
+ * a change to its main variant reaches the others where they keep its value, a shared field (kind,
+ * subkind, size, environments, collections, favourite) all of them. A failed write is reported; what
+ * was saved before it stays.
  */
 async function updateAssets(paths: readonly string[], change: (a: AssetSidecar) => AssetSidecar): Promise<boolean> {
   const wanted = new Set(paths);
-  const items = [...state.vault.items];
   // An asset no longer in the catalog (removed, or from a newer app) cannot be written: said so.
-  if (paths.some((p) => !items.some((i) => i.relPath === p))) {
+  if (paths.some((p) => !state.vault.items.some((i) => i.relPath === p))) {
     log('log.assetWriteFailed');
     emit();
     return false;
   }
   let ok = true;
-  const written: VaultItem[] = [];
+  const packages = new Map<VaultObject, Map<string, AssetSidecar>>();
   try {
-    for (let k = 0; k < items.length; k++) {
-      const item = items[k]!;
+    for (const item of state.vault.items) {
       if (!wanted.has(item.relPath)) continue;
       const next = change(item.asset);
-      if (next !== item.asset || item.raw === null) {
+      const o = objectOf(item.relPath);
+      if (o) packages.set(o, (packages.get(o) ?? new Map()).set(item.relPath, next));
+      else if (next !== item.asset || item.raw === null) {
         const saved = await writeAsset(item, next);
-        items[k] = saved;
-        written.push(saved);
+        state.vault.items = state.vault.items.map((i) => (i.relPath === saved.relPath ? saved : i));
       }
     }
+    for (const [o, changes] of packages) if (!(await updatePackage(o, changes))) ok = false;
   } catch {
     ok = false;
     log('log.assetWriteFailed');
   } finally {
-    state.vault.items = items;
-    // Shared fields changed on a variant go to its object and from there to the other variants
-    // (from a variant actually saved: one whose write failed keeps the object as it was).
-    await syncObjects(written);
-    // Placed assets follow (size, mask, light, group).
+    // Placed assets follow (size, mask, light, package).
     updateAssetInfo();
     emit();
   }
   return ok;
+}
+
+/** Writes package `o` with its variants changed to `changes` (by path): see `updateAssets`. */
+async function updatePackage(o: VaultObject, changes: ReadonlyMap<string, AssetSidecar>): Promise<boolean> {
+  let members = allMembersOf(o);
+  const mainPath = `library/${o.doc.main}`;
+  const main = members.find((m) => m.relPath === mainPath);
+  const nextMain = changes.get(mainPath);
+  // The main variant first: what the others took from it follows.
+  if (main && nextMain) members = members.map((m) => (m === main ? m : followMain([m], main.asset, nextMain)[0]!));
+  members = members.map((m) => (changes.has(m.relPath) ? { ...m, asset: changes.get(m.relPath)! } : m));
+  // The shared fields from the first variant changed.
+  const first = members.find((m) => changes.has(m.relPath));
+  const doc: AssetObject = first ? { ...o.doc, ...sharedOf(first.asset), variants: o.doc.variants.map((v) => ({ ...v, name: members.find((m) => m.relPath === `library/${v.file}`)?.asset.name ?? v.name })) } : o.doc;
+  if (first && !first.asset.subkind) delete doc.subkind;
+  if (first && !first.asset.sizeCells) delete doc.sizeCells;
+  const saved = await writePackage(o, doc, members);
+  if (!saved) return false;
+  putPackage(saved, members);
+  return true;
 }
 
 /** Edits every selected asset (Properties panel; a multi-selection gets the same change). */
@@ -809,8 +980,20 @@ export async function runPackImport(): Promise<void> {
     files.map((f) => ({ relPath: f.relPath, absPath: '', reused: f.reused })),
     (relPath) => defaults.get(byRel.get(relPath) ?? '') ?? {},
   );
-  const fresh = new Set(files.filter((f) => !f.reused).map((f) => f.relPath));
-  const reused = files.filter((f) => f.reused && paths.includes(f.relPath)).length;
+  // Numbered siblings of the pack (oak_01, oak_02 …) become packages (E-31, DC-172).
+  const madeOf = new Map<string, string>();
+  const groups = groupsOf(state.vault.items.filter((i) => paths.includes(i.relPath) && !objectOf(i.relPath)));
+  for (const g of groups) {
+    const made = await makePackage(g.members, g.name, false);
+    if (made) g.members.forEach((m, k) => madeOf.set(m, made.paths[k]!));
+  }
+  if (groups.length) {
+    log('log.objectsMade', { n: groups.length });
+    await refreshVault();
+  }
+  for (let k = 0; k < paths.length; k++) paths[k] = madeOf.get(paths[k]!) ?? paths[k]!;
+  const fresh = new Set(files.filter((f) => !f.reused).map((f) => madeOf.get(f.relPath) ?? f.relPath));
+  const reused = files.filter((f) => f.reused && paths.includes(madeOf.get(f.relPath) ?? f.relPath)).length;
   const result = { imported: paths.filter((p) => fresh.has(p)).length, reused, skipped, cancelled: files.length < total };
   log('log.packImported', { pack: name, n: result.imported, reused });
   state.vault.pack = state.vault.pack && { ...state.vault.pack, phase: 'done', result };

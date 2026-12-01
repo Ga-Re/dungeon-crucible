@@ -38,6 +38,7 @@ const api: DcApi = {
   importAudio: (sfx) => ipcRenderer.invoke('library:importAudio', sfx),
   createThingFolder: (parent, name) => ipcRenderer.invoke('library:createThingFolder', parent, name),
   pickThingImage: (folder, which) => ipcRenderer.invoke('library:pickThingImage', folder, which),
+  pickPackageSound: (folder) => ipcRenderer.invoke('library:pickPackageSound', folder),
   moveInLibrary: (rel, toDir) => ipcRenderer.invoke('library:move', rel, toDir),
   createMapFolder: (category, name) => ipcRenderer.invoke('library:createMapFolder', category, name),
   importMapGround: (category, storey) => ipcRenderer.invoke('library:importMapGround', category, storey),

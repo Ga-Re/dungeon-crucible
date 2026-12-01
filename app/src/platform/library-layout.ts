@@ -1,7 +1,8 @@
 /**
  * The library's folders (E-106, DC-169): one folder per type, its second level the kind within it
  * (suggested here, the DM may add own ones), anything deeper only sorts. Maps are folders of their
- * own (`map-data.ts`); assets, sounds and handouts single files with an optional `<file>.dm.json`.
+ * own (`map-data.ts`); assets, sounds and handouts single files with an optional `<file>.dm.json` – an
+ * asset with variants or a sound of its own a package (a folder with `asset.json`, DC-172).
  * Shared by the page and the main process; no imports.
  */
 
@@ -46,6 +47,15 @@ export function importDirFor(fileName: string, sfx = false): string | null {
 export function subkindDirOf(rel: string): string {
   const parts = rel.split('/');
   return parts.length > 3 ? parts[2]! : '';
+}
+
+/** An asset package's main file (DC-172): a folder of `assets/` holding one is that asset, with its files. */
+export const ASSET_MAIN = 'asset.json';
+
+/** Whether `rel` is a package's main file: `library/assets/…/<asset>/asset.json`. */
+export function isAssetPackageFile(rel: string): boolean {
+  const parts = rel.split('/');
+  return parts[0] === 'library' && parts[1] === 'assets' && parts.length >= 4 && parts.at(-1) === ASSET_MAIN;
 }
 
 /** Whether `rel` lies among the assets, sounds or handouts. */

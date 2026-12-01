@@ -18,7 +18,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { absolutePath, assetUrl } from '../platform/bridge';
 import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
-import { backToCatalog, closeAssetEditor, saveAssetEditor, setEditorTool, updateEditorDraft, type EditorTool } from '../app/vault';
+import { addOwnSound, backToCatalog, closeAssetEditor, ownSoundsOf, saveAssetEditor, setEditorTool, updateEditorDraft, type EditorTool } from '../app/vault';
 
 type Pt = [number, number];
 type Cover = NonNullable<AssetSidecar['cover']>;
@@ -582,8 +582,17 @@ function setField<K extends 'sound' | 'tint'>(key: K, value: AssetSidecar[K] | u
 function SmartFields() {
   const { t } = useI18n();
   const draft = useStore((s) => s.vault.editor!.draft);
+  const relPath = useStore((s) => s.vault.editor!.relPath);
+  // A package's own sounds (DC-172), read again when its files change.
+  useStore((s) => s.vault.objects);
+  const own = ownSoundsOf(relPath);
   const snd = draft.sound;
   const tint = draft.tint;
+  // A sound file of the asset's own: copied into its folder, then chosen.
+  const pickOwn = async () => {
+    const r = await addOwnSound(relPath);
+    if (r) updateEditorDraft((a) => ({ ...a, sound: { ...(a.sound ?? { radiusFt: 30, volume: 0.7, fade: true }), sound: r.sound } }));
+  };
   return (
     <>
       <div className="cmd-sec">{t('editor.smart')}</div>
@@ -595,8 +604,11 @@ function SmartFields() {
         <>
           <label className="cmd-field">
             <span>{t('sound.sound')}</span>
-            <SoundSelect value={snd.sound} onChange={(sound) => setField('sound', { ...snd, sound })} />
+            <SoundSelect value={snd.sound} own={own} onChange={(sound) => setField('sound', { ...snd, sound })} />
           </label>
+          <div className="cmd-row">
+            <button type="button" className="btn sm" title={t('asset.ownSoundHint')} onClick={() => void pickOwn()}><Icon name="plus" />{t('asset.ownSound')}</button>
+          </div>
           <div className="cmd-two">
             <label className="cmd-field">
               <span>{t('sound.radius')}</span>

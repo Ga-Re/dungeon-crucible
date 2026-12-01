@@ -1,14 +1,24 @@
 /**
- * Asset objects with variants (E-31, DC-112): an object file bundles library files as variants of
- * one thing (a hut: roof, inside, burnt …) and holds what they share. Variants take the object's
- * shared fields; the catalog shows an object once. Variant groups (from a pack import) become
- * objects. Pure: no I/O.
+ * Assets with variants (E-31, DC-112) as packages (E-106, DC-172): a folder `<asset>/` with
+ * `asset.json` and the variants' files (and a sound of its own). The file holds the main variant's
+ * values; every other variant only what it sets otherwise (`null`: it has none), so a change to the
+ * main variant reaches the others where they keep its value. The catalog shows a package once.
+ * Here a package is read into its variants (each a full asset) and written from them again. Pure.
  */
-import { readDocument, slugId, type ReadResult } from './documents';
-import { AssetObjectSchema, OBJECT_VERSION, type AssetObject, type AssetSidecar } from './sidecar';
+import { keepUnknown, readDocument, type ReadResult } from './documents';
+import { AssetPackageSchema, AssetSidecarSchema, VARIANT_FIELDS, type AssetPackage, type AssetSidecar, type PackageVariant } from './sidecar';
+
+/** An asset with variants as the app holds it: its name, shared fields, main variant and variants by library path (`assets/…`). */
+export interface AssetObject extends SharedFields {
+  /** The package's own id (E-107). */
+  id?: string;
+  name: string;
+  main: string;
+  variants: { file: string; name: string }[];
+}
 
 export interface ObjectFile {
-  /** The object file, e.g. `library/assets/buildings/simple-hut.object.json`. */
+  /** The package's `asset.json`, e.g. `library/assets/objects/lighting/torch/asset.json`. */
   relPath: string;
   doc: AssetObject;
 }
@@ -18,12 +28,8 @@ interface Item {
   asset: AssetSidecar;
 }
 
-/** The fields an object's variants share (E-31). */
-export type SharedFields = Pick<AssetObject, 'assetKind' | 'subkind' | 'environments' | 'sizeCells' | 'collections' | 'favorite'>;
-
-export function parseAssetObject(json: string): ReadResult<AssetObject> {
-  return readDocument('object', AssetObjectSchema, json);
-}
+/** The fields all variants of a package share (E-31). */
+export type SharedFields = Pick<AssetSidecar, 'assetKind' | 'subkind' | 'environments' | 'sizeCells' | 'collections' | 'favorite'>;
 
 export function sharedOf(o: SharedFields): SharedFields {
   return {
@@ -36,47 +42,153 @@ export function sharedOf(o: SharedFields): SharedFields {
   };
 }
 
-const fileOf = (relPath: string) => relPath.replace(/^library\//, '');
+const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/'));
+const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** A file's name in a package's folder: no folder, no `.` or `..`. */
+const isOwnName = (n: string) => n !== '' && n !== '.' && n !== '..' && !/[/\\]/.test(n);
 
-/** A free object file for `name` beside its main variant `main` (a library path, E-106). */
-export function objectFileFor(name: string, main: string, taken: ReadonlySet<string>): string {
-  const dir = main.slice(0, main.lastIndexOf('/'));
-  const base = slugId(name, 'object');
-  let p = `${dir}/${base}.object.json`;
-  for (let i = 2; taken.has(p); i++) p = `${dir}/${base}-${i}.object.json`;
-  return p;
+/**
+ * Its own files' names (a sound's `file`, an inside's name) as library paths in its folder `dir` – or,
+ * with `toFile`, back to names: what lies in the folder is named by its name alone.
+ */
+function convertOwnFiles(json: unknown, dir: string, toFile: boolean): unknown {
+  if (!isRecord(json)) return json;
+  const one = (x: Record<string, unknown>): Record<string, unknown> => {
+    const out = { ...x };
+    const snd = out['sound'];
+    if (isRecord(snd)) {
+      if (!toFile && typeof snd['file'] === 'string' && isOwnName(snd['file'])) {
+        const { file, ...rest } = snd;
+        out['sound'] = { ...rest, sound: `${dir}/${file}` };
+      } else if (toFile && typeof snd['sound'] === 'string' && dirOf(snd['sound']) === dir) {
+        const { sound, ...rest } = snd;
+        out['sound'] = { ...rest, file: baseOf(sound as string) };
+      }
+    }
+    const inner = out['interior'];
+    if (isRecord(inner) && typeof inner['asset'] === 'string') {
+      const a = inner['asset'];
+      if (!toFile && isOwnName(a)) out['interior'] = { ...inner, asset: `${dir}/${a}` };
+      else if (toFile && dirOf(a) === dir) out['interior'] = { ...inner, asset: baseOf(a) };
+    }
+    return out;
+  };
+  const top = one(json);
+  if (Array.isArray(top['variants'])) top['variants'] = top['variants'].map((v) => (isRecord(v) ? one(v) : v));
+  return top;
+}
+
+/** `asset.json` at `relPath` (its references already paths): its own files as library paths, then checked by the file rules. */
+export function parseAssetPackage(relPath: string, json: string): ReadResult<AssetPackage> {
+  let text = json;
+  try {
+    text = JSON.stringify(convertOwnFiles(JSON.parse(json), dirOf(relPath), false));
+  } catch {
+    /* not JSON: said by the reader */
+  }
+  return readDocument('asset', AssetPackageSchema, text);
+}
+
+/** Package `doc` with the unknown fields of what was read (`raw`) kept: what the app holds after writing it. */
+export function withUnknown(doc: AssetPackage, raw: Record<string, unknown>): Record<string, unknown> {
+  // A variant read without an id (written by hand) is found by its file: its unknown fields survive too.
+  const ids = new Map(doc.variants.map((v) => [v.file, v.id]));
+  const rawVariants = Array.isArray(raw['variants']) ? raw['variants'].map((v) => (isRecord(v) && !v['id'] && typeof v['file'] === 'string' && ids.get(v['file']) ? { ...v, id: ids.get(v['file']) } : v)) : raw['variants'];
+  return keepUnknown(AssetPackageSchema, { ...raw, variants: rawVariants }, AssetPackageSchema.parse(doc)) as Record<string, unknown>;
+}
+
+/** The package's file as written from `merged` (see `withUnknown`): its own files named by their names. */
+export function packageFileJson(relPath: string, merged: Record<string, unknown>): Record<string, unknown> {
+  return convertOwnFiles(merged, dirOf(relPath), true) as Record<string, unknown>;
+}
+
+/** The package's values every variant starts from: the file without its name, id, main and variants. */
+function packageBase(doc: AssetPackage): Record<string, unknown> {
+  const { name: _n, id: _i, main: _m, variants: _v, ...base } = doc;
+  return base;
+}
+
+/** Each variant of package `relPath` as a full asset: the package's values, its own name and id and what it sets. */
+export function packageVariants(relPath: string, doc: AssetPackage): Item[] {
+  const dir = dirOf(relPath);
+  const base = packageBase(doc);
+  return doc.variants.map((v) => {
+    const asset: Record<string, unknown> = { ...base, name: v.name, ...(v.id ? { id: v.id } : {}) };
+    for (const k of VARIANT_FIELDS) {
+      if (!(k in v) || v[k] === undefined) continue;
+      if (v[k] === null) delete asset[k];
+      else asset[k] = v[k];
+    }
+    return { relPath: `${dir}/${v.file}`, asset: AssetSidecarSchema.parse(asset) };
+  });
+}
+
+/** The package as the app holds it: name, shared fields, main variant and variants by library path. */
+export function packageObject(relPath: string, doc: AssetPackage): AssetObject {
+  const dir = dirOf(relPath).replace(/^library\//, '');
+  return {
+    ...(doc.id ? { id: doc.id } : {}),
+    name: doc.name,
+    ...sharedOf(doc),
+    main: `${dir}/${doc.main}`,
+    variants: doc.variants.map((v) => ({ file: `${dir}/${v.file}`, name: v.name })),
+  };
 }
 
 /**
- * Objects for groups of two or more files that no object covers yet: named after the group, the
- * first file (by path) the main variant and the giver of the shared fields; variants named after
- * their assets.
+ * A package from its variants `members` (full assets, each with its id; in their order): the main
+ * variant's values are the package's, every other variant keeps only what differs (`null`: it has
+ * none). The package's name and shared fields are `object`'s, a variant's name its own. The main
+ * variant is `object`'s, even when its file is missing (it is among `members` as its file said).
  */
-export function objectsFromGroups(items: readonly Item[], objects: readonly ObjectFile[]): AssetObject[] {
-  const covered = new Set(objects.flatMap((o) => o.doc.variants.map((v) => `library/${v.file}`)));
-  const groups = new Map<string, Item[]>();
-  for (const it of items) {
-    const g = it.asset.group;
-    if (!g || covered.has(it.relPath)) continue;
-    groups.set(g, [...(groups.get(g) ?? []), it]);
-  }
-  const out: AssetObject[] = [];
-  for (const [name, members] of groups) {
-    if (members.length < 2) continue;
-    const sorted = [...members].sort((a, b) => a.relPath.localeCompare(b.relPath));
-    const main = sorted[0]!;
-    const first = main.asset;
-    out.push({
-      kind: 'object', schemaVersion: OBJECT_VERSION, name,
-      ...sharedOf(first),
-      main: fileOf(main.relPath),
-      variants: sorted.map((m) => ({ file: fileOf(m.relPath), name: m.asset.name })),
-    });
-  }
-  return out;
+export function packageOf(object: AssetObject, members: readonly Item[]): AssetPackage {
+  const main = members.find((m) => m.relPath === `library/${object.main}`) ?? members[0];
+  if (!main) throw new Error('A package needs a variant');
+  const { kind: _k, schemaVersion: _s, id: _i, name: _n, group: _g, subkind: _sk, sizeCells: _sc, ...values } = main.asset;
+  const top = { ...values, ...sharedOf(object) } as Record<string, unknown>;
+  const variants: PackageVariant[] = members.map((m) => {
+    const v: Record<string, unknown> = { file: baseOf(m.relPath), name: m.asset.name, ...(m.asset.id ? { id: m.asset.id } : {}) };
+    if (m !== main) {
+      for (const k of VARIANT_FIELDS) {
+        const mine = (m.asset as Record<string, unknown>)[k];
+        if (!same(mine, top[k])) v[k] = mine === undefined ? null : mine;
+      }
+    }
+    return v as PackageVariant;
+  });
+  return AssetPackageSchema.parse({
+    kind: 'asset', schemaVersion: main.asset.schemaVersion, ...(object.id ? { id: object.id } : {}), name: object.name,
+    ...top, main: baseOf(main.relPath), variants,
+  });
 }
 
-/** The items with their objects' shared fields (membership itself comes from the object files only). */
+/**
+ * The other variants once the main variant changed from `before` to `after`: what they took from it
+ * (the same value) follows; what they set themselves stays.
+ */
+export function followMain<T extends Item>(others: readonly T[], before: AssetSidecar, after: AssetSidecar): T[] {
+  return others.map((o) => {
+    const asset: Record<string, unknown> = { ...o.asset };
+    for (const k of VARIANT_FIELDS) {
+      if (!same(asset[k], (before as Record<string, unknown>)[k])) continue;
+      const v = (after as Record<string, unknown>)[k];
+      if (v === undefined) delete asset[k];
+      else asset[k] = v;
+    }
+    return { ...o, asset: asset as AssetSidecar };
+  });
+}
+
+/** Groups of two or more single assets (`group`, from a pack import) that become packages: name and members by path. */
+export function groupsOf(items: readonly Item[]): { name: string; members: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const it of items) if (it.asset.group) groups.set(it.asset.group, [...(groups.get(it.asset.group) ?? []), it.relPath]);
+  return [...groups].filter(([, m]) => m.length > 1).map(([name, m]) => ({ name, members: [...m].sort((a, b) => a.localeCompare(b)) }));
+}
+
+/** The items with their packages' shared fields. */
 export function applyObjects<T extends Item>(items: readonly T[], objects: readonly ObjectFile[]): T[] {
   const of = new Map<string, AssetObject>();
   for (const o of objects) for (const v of o.doc.variants) of.set(`library/${v.file}`, o.doc);
@@ -86,9 +198,9 @@ export function applyObjects<T extends Item>(items: readonly T[], objects: reado
   });
 }
 
-/** One entry of the catalog: an object with its variants (main first), or a single asset. */
+/** One entry of the catalog: a package with its variants (main first), or a single asset. */
 export interface CatalogEntry<T extends Item> {
-  /** The object file, or the single asset's file. */
+  /** The package's `asset.json`, or the single asset's file. */
   key: string;
   name: string;
   object: ObjectFile | null;
@@ -96,7 +208,7 @@ export interface CatalogEntry<T extends Item> {
   variants: [T, ...T[]];
 }
 
-/** The catalog: each object once (with the variants whose files exist), each other asset by itself; by name. */
+/** The catalog: each package once (with the variants whose files exist), each other asset by itself; by name. */
 export function catalogEntries<T extends Item>(items: readonly T[], objects: readonly ObjectFile[]): CatalogEntry<T>[] {
   const byPath = new Map(items.map((i) => [i.relPath, i]));
   const inObject = new Set<string>();
@@ -115,8 +227,8 @@ export function catalogEntries<T extends Item>(items: readonly T[], objects: rea
 }
 
 /**
- * The variants a random placement chooses from (E-31, DC-115): those of the object `relPath`
- * belongs to that are no house's inside; an asset in no object is the only one.
+ * The variants a random placement chooses from (E-31, DC-115): those of the package `relPath`
+ * belongs to that are no house's inside; an asset in no package is the only one.
  */
 export function randomChoices(relPath: string, items: readonly Item[], objects: readonly ObjectFile[]): string[] {
   const o = objects.find((x) => x.doc.variants.some((v) => `library/${v.file}` === relPath));

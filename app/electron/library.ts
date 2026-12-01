@@ -14,9 +14,10 @@ import type { LibraryEntry } from '../src/platform/desktop-api';
 import { freeName, sha256 } from './archive';
 import { isInside, mkdirInside, SIDECAR_SUFFIX, toRel } from './files';
 import { GROUND_EXTENSIONS, GROUND_FILE, groundFileOf, isMapFile, MAP_MAIN, MAPS_DIR, RENDER_FILE } from '../src/platform/map-data';
-import { CHARACTER_MAIN, CONTENT_DIRS, CREATURE_MAIN, importDirFor, LIBRARY_DIRS, PLAYER_MAIN, THING_IMAGE, THING_SEGMENT, thingKindOf, UNASSIGNED_PLAYER } from '../src/platform/library-layout';
+import { ASSET_MAIN, CHARACTER_MAIN, CONTENT_DIRS, CREATURE_MAIN, importDirFor, LIBRARY_DIRS, PLAYER_MAIN, THING_IMAGE, THING_SEGMENT, thingKindOf, UNASSIGNED_PLAYER } from '../src/platform/library-layout';
 
 export const ASSET_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'webm', 'mp4', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
+export const AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 
 /** A dropped file may be at most this large. */
 const MAX_DROP_BYTES = 1024 * 1024 * 1024;
@@ -69,6 +70,14 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
   }
   for (const dir of CONTENT_DIRS) {
     await walk(library, inLibrary(dir), 0, async (rel, dirents) => {
+      // An asset package (DC-172): its `asset.json` with its text and its files; nothing inside it on its own.
+      if (dir === LIBRARY_DIRS.assets && rel !== inLibrary(dir) && dirents.some((d) => d.isFile() && d.name === ASSET_MAIN)) {
+        const file = `${rel}/${ASSET_MAIN}`;
+        const st = await fs.promises.lstat(path.join(library, file)).catch(() => null);
+        const text = st?.isFile() ? await fs.promises.readFile(path.join(library, file), 'utf8').catch(() => null) : null;
+        if (st && text !== null) out.push({ name: file, size: st.size, mtimeMs: st.mtimeMs, sidecar: text, pictures: await packageFiles(path.join(library, rel), dirents) });
+        return false;
+      }
       for (const d of dirents) {
         if (!d.isFile() || d.name.endsWith(SIDECAR_SUFFIX) || d.name.endsWith(TEMP_SUFFIX)) continue;
         const name = `${rel}/${d.name}`;
@@ -111,6 +120,17 @@ async function storeyPictures(dir: string, dirents: readonly fs.Dirent[]): Promi
   const out: NonNullable<LibraryEntry['pictures']> = {};
   for (const d of dirents) {
     if (!d.isFile() || !(RENDER_FILE.test(d.name) || GROUND_FILE.test(d.name))) continue;
+    const st = await fs.promises.lstat(path.join(dir, d.name)).catch(() => null);
+    if (st?.isFile()) out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
+  }
+  return out;
+}
+
+/** A package's files (DC-172): its pictures, videos and sounds, regular files, not links. */
+async function packageFiles(dir: string, dirents: readonly fs.Dirent[]): Promise<NonNullable<LibraryEntry['pictures']>> {
+  const out: NonNullable<LibraryEntry['pictures']> = {};
+  for (const d of dirents) {
+    if (!d.isFile() || !ASSET_EXTENSIONS.includes(path.extname(d.name).slice(1).toLowerCase())) continue;
     const st = await fs.promises.lstat(path.join(dir, d.name)).catch(() => null);
     if (st?.isFile()) out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
   }
@@ -263,9 +283,10 @@ const CONTENT_SEGMENT = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 
 /**
  * Moves a thing of the library into another folder of its type (E-107, DC-170 c): a map folder
- * (`maps/…/<map>`) into another category, or an asset, sound or handout (with its sidecar) into
- * another folder of its type – under a free name, never over anything, never through a link out of the
- * library. Its new path relative to the library.
+ * (`maps/…/<map>`) into another category, or an asset, sound or handout (with its sidecar) or an asset
+ * package (DC-172) into another folder of its type; a file also into or out of a package – under a free
+ * name, never over anything, never through a link out of the library. Its new path relative to the
+ * library.
  */
 export async function moveInLibrary(library: string, from: string, toDir: string): Promise<string> {
   const realLibrary = await fs.promises.realpath(library);
@@ -276,6 +297,7 @@ export async function moveInLibrary(library: string, from: string, toDir: string
   if (st.isSymbolicLink() || toRel(realLibrary, await fs.promises.realpath(source)) !== from) throw new Error(`Not in the library: ${from}`);
   const map = st.isDirectory() && isMapFile(`library/${from}/${MAP_MAIN}`) && fs.existsSync(path.join(source, MAP_MAIN));
   const creature = st.isDirectory() && !map && [CREATURE_MAIN, CHARACTER_MAIN].some((m) => thingKindOf(`library/${from}/${m}`) && fs.existsSync(path.join(source, m)));
+  const pkg = st.isDirectory() && from.startsWith('assets/') && fs.existsSync(path.join(source, ASSET_MAIN));
   if (creature) {
     // A creature or character into another folder of creatures, a player's folder or `_unassigned` (DC-171).
     const parts = toDir.split('/');
@@ -294,14 +316,20 @@ export async function moveInLibrary(library: string, from: string, toDir: string
     for (let i = 2; i <= parts.length; i++) if (fs.existsSync(path.join(library, ...parts.slice(0, i), MAP_MAIN))) throw new Error(`A map, not a category: ${toDir}`);
   } else {
     const top = from.split('/')[0]!;
-    if (!st.isFile() || !CONTENT_DIRS.some((d) => d === `library/${top}`) || from.endsWith(SIDECAR_SUFFIX)) throw new Error(`Not a file to move: ${from}`);
+    if (!(st.isFile() || pkg) || !CONTENT_DIRS.some((d) => d === `library/${top}`) || from.endsWith(SIDECAR_SUFFIX) || from.endsWith(`/${ASSET_MAIN}`)) throw new Error(`Not a file to move: ${from}`);
     const parts = toDir.split('/');
     if (parts[0] !== top || parts.slice(1).some((p) => !CONTENT_SEGMENT.test(p)) || parts.length > 10) throw new Error(`Not a folder of its type: ${toDir}`);
+    if (pkg && (toDir === from || toDir.startsWith(`${from}/`))) throw new Error('A package cannot go into itself');
+    // Into a package (DC-172) only a file, and only into the package itself – never below it.
+    for (let i = 2; i <= parts.length; i++) {
+      if (!fs.existsSync(path.join(realLibrary, ...parts.slice(0, i), ASSET_MAIN))) continue;
+      if (pkg || i < parts.length) throw new Error(`A package, not a folder: ${toDir}`);
+    }
   }
   const dir = await mkdirInside(library, toDir);
   const base = path.basename(source);
   // A free name: the file's and its sidecar's both free.
-  const folder = map || creature;
+  const folder = map || creature || pkg;
   const name = freeName(dir, base, (n) => fs.existsSync(path.join(dir, n)) || (!folder && fs.existsSync(path.join(dir, n + SIDECAR_SUFFIX))));
   const dest = path.join(dir, name);
   // Already there: nothing moves.
@@ -321,12 +349,14 @@ export async function moveInLibrary(library: string, from: string, toDir: string
 
 /**
  * A new, empty folder for a creature or character (DC-171) in `parent` (relative to the library: a
- * folder of `creatures/monsters`, `creatures/npcs`, or a player's folder or `players/_unassigned`), or
- * for a player (`parent` `players`): named after `name`, free, made at once. Never inside a creature's
- * or character's folder, never through a link out of the library. Its path relative to the library.
+ * folder of `creatures/monsters`, `creatures/npcs`, or a player's folder or `players/_unassigned`), for
+ * a player (`parent` `players`), or for an asset package (a folder of `assets/`, DC-172): named after
+ * `name`, free, made at once. Never inside a creature's or character's folder or a package, never
+ * through a link out of the library. Its path relative to the library.
  */
 export async function newThingFolder(library: string, parent: string, name: string): Promise<string> {
   const parts = parent.split('/');
+  if (parts[0] === 'assets') return newPackageFolder(library, parts, name);
   const okParent =
     (parts[0] === 'creatures' && (parts[1] === 'monsters' || parts[1] === 'npcs') && parts.length <= 9) ||
     (parts[0] === 'players' && parts.length <= 2);
@@ -335,8 +365,19 @@ export async function newThingFolder(library: string, parent: string, name: stri
     const at = path.join(library, ...parts.slice(0, i));
     if (fs.existsSync(path.join(at, CREATURE_MAIN)) || fs.existsSync(path.join(at, CHARACTER_MAIN))) throw new Error(`A creature, not a folder: ${parent}`);
   }
+  return freeFolder(library, parent, folderSlug(name, parts[0] === 'players' ? 'player' : 'creature'));
+}
+
+/** A new folder for an asset package (DC-172) in folder `parts` of the assets: never inside a package. */
+async function newPackageFolder(library: string, parts: readonly string[], name: string): Promise<string> {
+  if (parts.length > 9 || parts.slice(1).some((p) => !CONTENT_SEGMENT.test(p))) throw new Error(`Not a folder for assets: ${parts.join('/')}`);
+  for (let i = 2; i <= parts.length; i++) if (fs.existsSync(path.join(library, ...parts.slice(0, i), ASSET_MAIN))) throw new Error(`A package, not a folder: ${parts.join('/')}`);
+  return freeFolder(library, parts.join('/'), folderSlug(name, 'asset'));
+}
+
+/** A new folder `<slug>` (or `<slug>-2` …) in `parent`, made at once; never through a link out of the library. */
+async function freeFolder(library: string, parent: string, slug: string): Promise<string> {
   const dir = await mkdirInside(library, parent);
-  const slug = folderSlug(name, parts[0] === 'players' ? 'player' : 'creature');
   for (let i = 1; ; i++) {
     const folder = i === 1 ? slug : `${slug}-${i}`;
     try {
@@ -370,6 +411,26 @@ export async function setThingImage(library: string, folder: string, which: 'tok
     await fs.promises.rm(tmp, { force: true });
   }
   return name;
+}
+
+/**
+ * A sound of an asset package's own (DC-172): copied from a picked file into the package's folder
+ * (relative to the library) under a free name. Its file name.
+ */
+export async function addPackageSound(library: string, folder: string, src: string): Promise<string> {
+  const parts = folder.split('/');
+  if (parts[0] !== 'assets' || parts.length < 2 || parts.slice(1).some((p) => !CONTENT_SEGMENT.test(p))) throw new Error(`Not a package: ${folder}`);
+  const ext = path.extname(src).slice(1).toLowerCase();
+  if (!AUDIO_EXTENSIONS.includes(ext)) throw new Error('Not a sound');
+  const dir = await fs.promises.realpath(path.join(library, ...parts));
+  if (!isInside(await fs.promises.realpath(library), dir) || !(await fs.promises.lstat(path.join(dir, ASSET_MAIN))).isFile()) throw new Error(`Not a package: ${folder}`);
+  const tmp = tempPath(dir);
+  try {
+    await fs.promises.copyFile(src, tmp);
+    return await settle(dir, tmp, path.basename(src));
+  } finally {
+    await fs.promises.rm(tmp, { force: true });
+  }
 }
 
 /** A hidden file name in a library folder for a copy being written (random: imports may run at once). */

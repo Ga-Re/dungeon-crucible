@@ -24,8 +24,8 @@ export function useSoundName(): (sound: string) => string {
   };
 }
 
-/** A choice of sound: the built-in ones and the library's audio files; optionally none. */
-export function SoundSelect({ id, value, onChange, none }: { id?: string; value: string; onChange: (sound: string) => void; none?: boolean }) {
+/** A choice of sound: the built-in ones and the library's audio files; optionally none; `own`: an asset package's own sounds (DC-172), offered first. */
+export function SoundSelect({ id, value, onChange, none, own = [] }: { id?: string; value: string; onChange: (sound: string) => void; none?: boolean; own?: readonly string[] }) {
   const { t } = useI18n();
   const items = useStore((s) => s.vault.items);
   const root = useStore((s) => s.root?.root);
@@ -35,10 +35,15 @@ export function SoundSelect({ id, value, onChange, none }: { id?: string; value:
   }, [root]);
   const files = items.filter((i) => AUDIO_FILE.test(i.relPath)).map((i) => i.relPath);
   // A file no longer in the library still shows as chosen.
-  if (value && !value.startsWith(BUILTIN_SOUND) && !files.includes(value)) files.push(value);
+  if (value && !value.startsWith(BUILTIN_SOUND) && !files.includes(value) && !own.includes(value)) files.push(value);
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       {none && <option value="">{t('sound.none')}</option>}
+      {own.length > 0 && (
+        <optgroup label={t('sound.inAsset')}>
+          {own.map((f) => <option key={f} value={f}>{f.slice(f.lastIndexOf('/') + 1)}</option>)}
+        </optgroup>
+      )}
       <optgroup label={t('sound.builtin')}>
         {BUILTIN_SOUNDS.map((k) => <option key={k} value={`${BUILTIN_SOUND}${k}`}>{name(`${BUILTIN_SOUND}${k}`)}</option>)}
       </optgroup>

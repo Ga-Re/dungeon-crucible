@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DcApi, LibraryEntry } from '../platform/desktop-api';
+import type { DcApi } from '../platform/desktop-api';
 import { refreshLibraryMaps } from './library';
+import { fakeLibrary } from '../test/fakeLibrary';
 import { state } from './store';
 import { ASSET_VERSION } from '../core/sidecar';
 import { backToCatalog, closeAssetTab, draftChanged, closeAssetEditor, openAssetEditor, saveAssetEditor, updateEditorDraft, closePackImport, runPackImport, startPackImport, togglePackFolder, deleteCollectionEverywhere, importVaultAssets, refreshVault, renameCollectionEverywhere, selectEntry, shownEntries, toggleFavorite, updateSelectedAssets } from './vault';
@@ -9,12 +10,6 @@ import { backToCatalog, closeAssetTab, draftChanged, closeAssetEditor, openAsset
 const selectAsset = (relPath: string, mode: 'single' | 'toggle' | 'range') => selectEntry(shownEntries().find((e) => e.key === relPath)!, mode);
 let files: Map<string, string>;
 let picked: string[];
-
-function entries(): LibraryEntry[] {
-  return [...files.keys()]
-    .filter((k) => /^library\/(assets|audio|handouts)\//.test(k) && !k.endsWith('.dm.json'))
-    .map((k) => ({ name: k.slice('library/'.length), size: 1, mtimeMs: 1, sidecar: files.get(`${k}.dm.json`) ?? null }));
-}
 
 beforeEach(() => {
   files = new Map([
@@ -31,7 +26,10 @@ beforeEach(() => {
   ]);
   picked = [];
   const api: Partial<DcApi> = {
-    listLibrary: async () => entries(),
+    ...fakeLibrary(files),
+    trash: async (rel: string) => {
+      for (const k of [...files.keys()]) if (k === rel || k.startsWith(`${rel}/`)) files.delete(k);
+    },
     listFiles: async (dir: string) => [...files.keys()].filter((k) => k.startsWith(`${dir}/`) && !k.endsWith('.dm.json')),
     readText: async (rel: string) => {
       const t = files.get(rel);
@@ -216,12 +214,12 @@ describe('pack import (DC-040b)', () => {
     togglePackFolder('Sounds');
     await runPackImport();
     expect(asked).toEqual(['Trees']);
-    expect(JSON.parse(files.get('library/assets/objects/oak_01.png.dm.json')!)).toMatchObject({ name: 'oak 01', tags: ['Trees', 'pack: Forest Pack'] });
-    // The variant group became an object (E-31): its files share it, the group field is gone.
-    const obj = JSON.parse(files.get('library/assets/objects/forest-pack-oak.object.json')!);
-    expect(obj).toMatchObject({ kind: 'object', name: 'Forest Pack: oak' });
-    expect(obj.variants.map((v: { file: string }) => v.file)).toContain('assets/objects/oak_01.png');
-    expect(JSON.parse(files.get('library/assets/objects/oak_01.png.dm.json')!).group).toBeUndefined();
+    // The variant group became a package (E-31, DC-172): a folder with its files, their values in asset.json, no group.
+    const pkg = JSON.parse(files.get('library/assets/objects/forest-pack-oak/asset.json')!);
+    expect(pkg).toMatchObject({ kind: 'asset', name: 'Forest Pack: oak', main: 'oak_01.png', tags: ['Trees', 'pack: Forest Pack'] });
+    expect(pkg.group).toBeUndefined();
+    expect(pkg.variants.map((v: { file: string; name: string }) => [v.file, v.name])).toEqual([['oak_01.png', 'oak 01'], ['oak_02.png', 'oak 02']]);
+    expect([...files.keys()].filter((k) => k.includes('oak_0')).sort()).toEqual(['library/assets/objects/forest-pack-oak/oak_01.png', 'library/assets/objects/forest-pack-oak/oak_02.png']);
     // A file the library had is left as it is.
     expect(JSON.parse(files.get('library/assets/objects/oak.png.dm.json')!).tags).toBeUndefined();
     expect(state.vault.pack).toMatchObject({ phase: 'done', result: { imported: 2, reused: 2, skipped: 0, cancelled: false } });

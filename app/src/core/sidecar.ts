@@ -323,7 +323,7 @@ export interface MapAside {
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107); version 6: a light's animation instead of its flicker (DC-172). */
+/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107); version 6: a light's animation instead of its flicker, and packages (`asset.json`, DC-172). */
 export const ASSET_VERSION = 6;
 
 /**
@@ -388,29 +388,46 @@ export const AssetSidecarSchema = z.object({
 });
 export type AssetSidecar = z.infer<typeof AssetSidecarSchema>;
 
-export const OBJECT_VERSION = 1;
+/** What a variant of an asset package may set for itself (DC-172); everything else is the package's. */
+export const VARIANT_FIELDS = ['tags', 'cover', 'light', 'anchor', 'door', 'interior', 'effect', 'sound', 'tint'] as const;
+export type VariantField = (typeof VARIANT_FIELDS)[number];
+
+/** A file of a package's folder, by its name alone. */
+const packageFile = z.string().min(1).regex(/^[^/\\]+$/).refine((n) => n !== '.' && n !== '..');
+
+const S = AssetSidecarSchema.shape;
 
 /**
- * An asset object with variants (E-31, DC-112): its own file next to the variants' files
- * (`<name>.object.json` beside its main variant, E-106). It names its variants (by their path in the library) and
- * its main variant, and holds what all of them share; each variant keeps its own tags, mask,
- * light, anchor, door and interior in its sidecar.
+ * An asset package (E-106, DC-172): a folder `<asset>/` with `asset.json` and its files. The file holds
+ * what an asset's sidecar holds (its main variant's values) plus its variants – each a file of the
+ * folder with its name and id and only what it sets otherwise (`null`: it has none). Read here with
+ * its own files as library paths; in the file a sound of the folder is `file`, an inside its name.
  */
-export const AssetObjectSchema = z.object({
-  kind: z.literal('object'),
-  schemaVersion: z.literal(OBJECT_VERSION),
-  name: z.string().min(1),
-  assetKind: z.enum(ASSET_KINDS),
-  subkind: z.string().min(1).optional(),
-  environments: z.array(z.string()).default([]),
-  sizeCells: z.object({ w: z.number().positive(), h: z.number().positive() }).optional(),
-  collections: z.array(z.string()).default([]),
-  favorite: z.boolean().default(false),
-  /** The variant shown for the object and placed by default (a file name of `variants`). */
-  main: z.string().min(1),
-  variants: z.array(z.object({ file: z.string().min(1), name: z.string().min(1) })).min(1),
+export const AssetPackageSchema = AssetSidecarSchema.omit({ group: true }).extend({
+  /** The variant shown and placed by default. */
+  main: packageFile,
+  variants: z
+    .array(
+      z.object({
+        file: packageFile,
+        name: z.string().min(1),
+        /** The variant's fixed id (E-107): placements refer to it. */
+        id: id.optional(),
+        tags: z.array(z.string()).nullable().optional(),
+        cover: S.cover.unwrap().nullable().optional(),
+        light: S.light.unwrap().nullable().optional(),
+        anchor: S.anchor.unwrap().nullable().optional(),
+        door: S.door.unwrap().nullable().optional(),
+        interior: S.interior.unwrap().nullable().optional(),
+        effect: S.effect.unwrap().nullable().optional(),
+        sound: S.sound.unwrap().nullable().optional(),
+        tint: S.tint.unwrap().nullable().optional(),
+      }),
+    )
+    .min(1),
 });
-export type AssetObject = z.infer<typeof AssetObjectSchema>;
+export type AssetPackage = z.infer<typeof AssetPackageSchema>;
+export type PackageVariant = AssetPackage['variants'][number];
 
 const scores = z.object({ str: z.number().int().min(1).max(30), dex: z.number().int().min(1).max(30), con: z.number().int().min(1).max(30), int: z.number().int().min(1).max(30), wis: z.number().int().min(1).max(30), cha: z.number().int().min(1).max(30) });
 

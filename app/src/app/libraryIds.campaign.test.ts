@@ -4,7 +4,8 @@ import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, newSceneOnMap, openCampaign, openMapTab, reassignSceneMap, saveCampaign } from './campaign';
 import { assignMissing, closeMissing } from './missing';
 import { moveLibraryMap, refreshLibraryMaps } from './library';
-import { moveVaultItems, refreshVault } from './vault';
+import { addVariant, moveVaultItems, refreshVault } from './vault';
+import { fakeLibrary } from '../test/fakeLibrary';
 import { checkpoint, placeAsset, state } from './store';
 import { rescanIndex } from './libraryIndex';
 
@@ -253,5 +254,29 @@ describe('a sound moved while it plays (E-107)', () => {
     checkpoint();
     await saveCampaign(true);
     expect(sceneFile().ambience[0].path).toEqual({ id, path: 'library/audio/ambient/outside/wind.ogg' });
+  });
+  it('a placed asset made a package\'s variant (DC-172) keeps its id: the map follows at once and finds it again by its id', async () => {
+    const fake = fakeLibrary(files);
+    Object.assign(window.dc!, { listLibrary: fake.listLibrary, createThingFolder: fake.createThingFolder });
+    files.set('library/assets/objects/fass_2.png', '');
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    placeAsset(FASS, { x: 70, y: 70 });
+    checkpoint();
+    await saveCampaign(true);
+    const id = JSON.parse(files.get(`${FASS}.dm.json`)!).id;
+    await refreshVault();
+    expect(await addVariant(FASS, 'library/assets/objects/fass_2.png')).toBe(true);
+    const now = 'library/assets/objects/fass/fass.png';
+    expect(JSON.parse(files.get('library/assets/objects/fass/asset.json')!).variants[0]).toMatchObject({ file: 'fass.png', id });
+    expect(state.scene.map.assets[0]!.assetPath).toBe(now);
+    await saveCampaign(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[0].assets[0].assetPath).toEqual({ id, path: now });
+    // Moved back by hand in the Finder: found by its id in the package.
+    await closeCampaign();
+    move('library/assets/objects/fass', 'library/assets/objects/cellar/fass');
+    await openCampaign('c');
+    await openMapTab(MAP);
+    expect(state.scene.map.assets[0]!.assetPath).toBe('library/assets/objects/cellar/fass/fass.png');
   });
 });

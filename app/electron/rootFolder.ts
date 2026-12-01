@@ -21,12 +21,11 @@ import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, L
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
 import { trashPaths, writeMapData } from './mapData';
 import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
-import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, newThingFolder, scanPack, setThingImage } from './library';
+import { ASSET_EXTENSIONS, AUDIO_EXTENSIONS, addBytesToLibrary, addPackageSound, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, newThingFolder, scanPack, setThingImage } from './library';
 import { LIBRARY_DIRS, THING_IMAGE } from '../src/platform/library-layout';
 import { GROUND_EXTENSIONS } from '../src/platform/map-data';
 import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
 
-const AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 const SETTINGS_FILE = 'settings.json';
 
 export class RootFolder {
@@ -289,7 +288,7 @@ export class RootFolder {
     return this.libraryImport(await addFileToLibrary(path.join(root, 'library'), src, sfx));
   }
 
-  /** A new folder for a creature, character or player in `parent` (DC-171), relative to the root: its path. */
+  /** A new folder for a creature, character, player (DC-171) or asset package (DC-172) in `parent`, relative to the root: its path. */
   async createThingFolder(parent: string, name: string): Promise<string> {
     return `library/${await newThingFolder(path.join(this.requireRoot(), 'library'), inLibrary(parent), name)}`;
   }
@@ -301,6 +300,15 @@ export class RootFolder {
     const src = r.filePaths[0];
     if (r.canceled || !src) return null;
     return setThingImage(library, inLibrary(folder), which, src);
+  }
+
+  /** Picks a sound as one of the asset package's own in `folder` (DC-172), relative to the root; its file name, or null: cancelled. */
+  async pickPackageSound(win: BrowserWindow, folder: string): Promise<string | null> {
+    const library = path.join(this.requireRoot(), 'library');
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }] });
+    const src = r.filePaths[0];
+    if (r.canceled || !src) return null;
+    return addPackageSound(library, inLibrary(folder), src);
   }
 
   /** Moves a map folder or a file of the library into folder `toDir` of its type (E-107): its new path, relative to the root. */

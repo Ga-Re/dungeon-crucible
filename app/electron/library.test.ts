@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBytesToLibrary, addFileToLibrary, addMapGround, importPack, listLibrary, moveInLibrary, newMapFolder, scanPack, ThumbCache } from './library';
+import { addBytesToLibrary, addFileToLibrary, addMapGround, addPackageSound, importPack, listLibrary, moveInLibrary, newMapFolder, newThingFolder, scanPack, ThumbCache } from './library';
 
 /** Library files and the thumbnail cache (DC-040), in a temporary folder. */
 let tmp = '';
@@ -178,6 +178,68 @@ describe('moving in the library (E-107)', () => {
     expect(fs.existsSync(path.join(library, 'maps/krypta/map.json'))).toBe(true);
     // Into its own folder: stays as it is.
     expect(await moveInLibrary(library, 'assets/objects/barrels/fass.png', 'assets/objects/barrels')).toBe('assets/objects/barrels/fass.png');
+  });
+});
+
+describe('asset packages (DC-172)', () => {
+  const put = (rel: string, data: Buffer | string) => {
+    fs.mkdirSync(path.dirname(path.join(library, rel)), { recursive: true });
+    fs.writeFileSync(path.join(library, rel), data);
+  };
+
+  it('a folder with asset.json is listed as one thing with its files; nothing inside it on its own', async () => {
+    put('assets/objects/torch/asset.json', '{"kind":"asset"}');
+    put('assets/objects/torch/torch.webp', PNG);
+    put('assets/objects/torch/crackle.ogg', 'ogg');
+    put('assets/objects/torch/notes.txt', 'x');
+    put('assets/objects/torch/torch.webp.dm.json', '{}');
+    put('assets/objects/torch/deeper/x.png', PNG);
+    put('assets/objects/fass.png', PNG);
+    const list = (await listLibrary(library)).sort((a, b) => a.name.localeCompare(b.name));
+    expect(list.map((e) => e.name)).toEqual(['assets/objects/fass.png', 'assets/objects/torch/asset.json']);
+    expect(list[1]!.sidecar).toBe('{"kind":"asset"}');
+    expect(Object.keys(list[1]!.pictures!).sort()).toEqual(['crackle.ogg', 'torch.webp']);
+  });
+
+  it('a new package folder beside its asset, free, never inside a package', async () => {
+    put('assets/objects/torch/asset.json', '{}');
+    fs.mkdirSync(path.join(library, 'assets/objects/fass'), { recursive: true });
+    expect(await newThingFolder(library, 'assets/objects', 'Fass')).toBe('assets/objects/fass-2');
+    await expect(newThingFolder(library, 'assets/objects/torch', 'X')).rejects.toThrow('A package');
+    await expect(newThingFolder(library, 'assets/Big Folder', 'X')).rejects.toThrow();
+    await expect(newThingFolder(library, 'assets/../maps', 'X')).rejects.toThrow();
+  });
+
+  it('a package moves whole; a file moves into a package and out of it, never deeper or a package into one', async () => {
+    put('assets/objects/torch/asset.json', '{}');
+    put('assets/objects/torch/torch.webp', PNG);
+    put('assets/objects/fass.png', PNG);
+    put('assets/objects/fass.png.dm.json', '{"id":"l-1"}');
+    expect(await moveInLibrary(library, 'assets/objects/fass.png', 'assets/objects/torch')).toBe('assets/objects/torch/fass.png');
+    expect(fs.existsSync(path.join(library, 'assets/objects/torch/fass.png.dm.json'))).toBe(true);
+    expect(await moveInLibrary(library, 'assets/objects/torch/fass.png', 'assets/objects')).toBe('assets/objects/fass.png');
+    await expect(moveInLibrary(library, 'assets/objects/fass.png', 'assets/objects/torch/deeper')).rejects.toThrow('A package');
+    expect(await moveInLibrary(library, 'assets/objects/torch', 'assets/objects/lighting')).toBe('assets/objects/lighting/torch');
+    expect(fs.readdirSync(path.join(library, 'assets/objects/lighting/torch')).sort()).toEqual(['asset.json', 'torch.webp']);
+    put('assets/objects/hut/asset.json', '{}');
+    await expect(moveInLibrary(library, 'assets/objects/lighting/torch', 'assets/objects/hut')).rejects.toThrow('A package');
+    await expect(moveInLibrary(library, 'assets/objects/lighting/torch', 'assets/objects/lighting/torch/x')).rejects.toThrow();
+    await expect(moveInLibrary(library, 'assets/objects/lighting/torch/asset.json', 'assets/objects')).rejects.toThrow();
+    await expect(moveInLibrary(library, 'assets/objects/lighting/torch', 'audio/sfx')).rejects.toThrow();
+  });
+
+  it('a sound of its own is copied into the package under a free name; only sounds, only into packages', async () => {
+    put('assets/objects/torch/asset.json', '{}');
+    put('assets/objects/torch/crackle.ogg', 'old');
+    fs.writeFileSync(path.join(tmp, 'crackle.ogg'), 'new');
+    expect(await addPackageSound(library, 'assets/objects/torch', path.join(tmp, 'crackle.ogg'))).toBe('crackle-2.ogg');
+    expect(fs.readFileSync(path.join(library, 'assets/objects/torch/crackle-2.ogg'), 'utf8')).toBe('new');
+    expect(fs.readdirSync(path.join(library, 'assets/objects/torch')).filter((n) => n.startsWith('.'))).toEqual([]);
+    fs.writeFileSync(path.join(tmp, 'x.png'), PNG);
+    await expect(addPackageSound(library, 'assets/objects/torch', path.join(tmp, 'x.png'))).rejects.toThrow('Not a sound');
+    fs.mkdirSync(path.join(library, 'assets/objects/plain'), { recursive: true });
+    await expect(addPackageSound(library, 'assets/objects/plain', path.join(tmp, 'crackle.ogg'))).rejects.toThrow();
+    await expect(addPackageSound(library, 'maps/x', path.join(tmp, 'crackle.ogg'))).rejects.toThrow('Not a package');
   });
 });
 

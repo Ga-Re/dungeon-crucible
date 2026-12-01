@@ -52,7 +52,10 @@ describe('listLibrary', () => {
     fs.symlinkSync(path.join(tmp, 'outside.webp'), path.join(library, 'maps/dungeons/hall/og.render.webp'));
     put('maps/tower/map.json', '{"kind":"map","name":"T"}');
     put('maps/Bad Name/map.json', '{}');
-    const list = (await listLibrary(library)).sort((a, b) => a.name.localeCompare(b.name));
+    const all = (await listLibrary(library)).sort((a, b) => a.name.localeCompare(b.name));
+    // A folder named otherwise is listed only to be said, never read.
+    expect(all.filter((e) => e.badName).map((e) => [e.name, e.sidecar])).toEqual([['maps/Bad Name/map.json', null]]);
+    const list = all.filter((e) => !e.badName);
     expect(list.map((e) => [e.name, e.sidecar])).toEqual([['maps/dungeons/hall/map.json', '{"kind":"map"}'], ['maps/tower/map.json', '{"kind":"map","name":"T"}']]);
     expect(Object.keys(list[0]!.pictures!).sort()).toEqual(['eg.ground.png', 'eg.render.webp']);
     expect(list[0]!.pictures!['eg.render.webp']!.size).toBe(4);
@@ -102,6 +105,26 @@ describe('a new map (E-106)', () => {
     expect(await newMapFolder(library, '', '***')).toMatch(/^maps\/map/);
     await expect(newMapFolder(library, '../x', 'a')).rejects.toThrow();
     await expect(newMapFolder(library, 'Big Caves', 'a')).rejects.toThrow();
+    // The sample map's folder name is never given to one of the DM's.
+    expect(await newMapFolder(library, '', 'Builtin Crypt')).toBe('maps/map-builtin-crypt');
+  });
+
+  it('a map is no category: no map is made inside another', async () => {
+    const krypta = await newMapFolder(library, 'dungeons', 'Krypta');
+    fs.writeFileSync(path.join(library, krypta, 'map.json'), '{}');
+    await expect(newMapFolder(library, 'dungeons/krypta', 'Keller')).rejects.toThrow('not a category');
+    expect(fs.readdirSync(path.join(library, krypta))).toEqual(['map.json']);
+  });
+
+  it('never makes a folder through a link out of the library', async () => {
+    fs.mkdirSync(path.join(tmp, 'outside'));
+    fs.mkdirSync(path.join(library, 'maps'));
+    fs.symlinkSync(path.join(tmp, 'outside'), path.join(library, 'maps', 'linked'));
+    await expect(newMapFolder(library, 'linked', 'A')).rejects.toThrow('outside the library');
+    fs.mkdirSync(path.join(library, 'assets'));
+    fs.symlinkSync(path.join(tmp, 'outside'), path.join(library, 'assets', 'objects'));
+    await expect(addBytesToLibrary(library, 'rock.webp', new Uint8Array(PNG))).rejects.toThrow('outside the library');
+    expect(fs.readdirSync(path.join(tmp, 'outside'))).toEqual([]);
   });
 
   it('its own picture goes in as the storey\'s ground, never over one there', async () => {
@@ -113,6 +136,11 @@ describe('a new map (E-106)', () => {
     expect(fs.readdirSync(path.join(library, folder))).toEqual(['eg.ground.png']);
     await expect(addMapGround(library, folder, 'og', { fileName: 'x.txt', bytes: new Uint8Array(1) })).rejects.toThrow();
     await expect(addMapGround(library, 'assets/objects', 'eg', { fileName: 'x.png', bytes: new Uint8Array(1) })).rejects.toThrow();
+    // The storey names the file: a plain id only, never a path.
+    for (const storey of ['../../../escaped', 'a/b', 'EG', '']) {
+      await expect(addMapGround(library, folder, storey, { fileName: 'x.png', bytes: new Uint8Array(PNG) })).rejects.toThrow();
+    }
+    expect(fs.readdirSync(tmp).filter((n) => n.includes('escaped'))).toEqual([]);
   });
 });
 

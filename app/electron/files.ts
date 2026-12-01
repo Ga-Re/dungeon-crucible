@@ -35,6 +35,30 @@ export function isInside(root: string, p: string): boolean {
   return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
 }
 
+/**
+ * Folder `rel` (`/`-separated) inside folder `base`, made part by part where missing. A part that is
+ * there must really lie inside `base` – a link out of it is refused before anything is made beyond
+ * it. Returns the folder's real path.
+ */
+export async function mkdirInside(base: string, rel: string): Promise<string> {
+  const realBase = await fs.promises.realpath(base);
+  let cur = realBase;
+  for (const part of rel.split('/')) {
+    if (part === '' || part === '.' || part === '..' || part.includes('\\')) throw new Error(`Path not allowed: ${rel}`);
+    const next = path.join(cur, part);
+    try {
+      await fs.promises.mkdir(next);
+      cur = next;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      const real = await fs.promises.realpath(next);
+      if (!isInside(realBase, real) || !(await fs.promises.stat(real)).isDirectory()) throw new Error(`Folder outside the library: ${rel}`);
+      cur = real;
+    }
+  }
+  return cur;
+}
+
 /** `dir/name`, or `dir/stem-2.ext`, `-3`, … if taken. */
 export function uniquePath(dir: string, name: string, exists: (p: string) => boolean = fs.existsSync): string {
   const candidate = path.join(dir, name);

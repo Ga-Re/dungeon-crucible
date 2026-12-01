@@ -5,7 +5,7 @@
  */
 import { readDocument } from '../core/documents';
 import { CampaignManifestSchema, MapSidecarSchema, SceneOverrideSchema, type MapSidecar } from '../core/sidecar';
-import { readMapFile, readSceneFile } from '../core/storeys';
+import { groundsOf, readMapFile, readSceneFile } from '../core/storeys';
 import { asideIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
@@ -40,6 +40,8 @@ export interface LibraryMap {
   isVideo: boolean;
   /** On the picture of another map (E-32): its picture lies in that map's folder. */
   copy: boolean;
+  /** Every storey's picture, relative to the root folder (a storey may lie on another map's picture). */
+  grounds: string[];
   /** The size and time of its picture, or of its file without one (thumbnails). */
   size: number;
   mtimeMs: number;
@@ -71,7 +73,11 @@ export async function refreshLibraryMaps(): Promise<void> {
   const files = new Map<string, { size: number; mtimeMs: number }>();
   for (const e of entries) for (const [name, st] of Object.entries(e.pictures ?? {})) files.set(`library/${e.name.slice(0, -MAP_MAIN.length)}${name}`, st);
   unreadableMaps = 0;
-  for (const e of entries) {
+  // Folders the app cannot take as maps (capitals, spaces): said once each, never read.
+  const bad = entries.filter((e) => e.badName).map((e) => e.name.slice(0, -MAP_MAIN.length - 1));
+  for (const name of bad.filter((n) => !saidBad.has(n))) log('log.mapFolderName', { folder: name });
+  saidBad = new Set(bad);
+  for (const e of entries.filter((x) => !x.badName)) {
     const mapFile = `library/${e.name}`;
     const r = e.sidecar === null ? null : readMapFile(e.sidecar, (stored) => mediaFromFile(stored, mapFile));
     if (!r?.ok) {
@@ -90,8 +96,10 @@ export async function refreshLibraryMaps(): Promise<void> {
   emit();
 }
 
-/** Maps that could not be read: their pictures are unknown, so no map shares nothing meanwhile. */
+/** Maps that could not be read: their pictures are unknown, so none goes to the trash meanwhile. */
 let unreadableMaps = 0;
+/** Map folders whose names were said already. */
+let saidBad = new Set<string>();
 
 function catalogEntry(mapFile: string, side: MapSidecar, files: ReadonlyMap<string, { size: number; mtimeMs: number }>, own: { size: number; mtimeMs: number }, scenes: MapScenes): LibraryMap {
   const dir = mapDataDirOf(mapFile)!;
@@ -105,6 +113,7 @@ function catalogEntry(mapFile: string, side: MapSidecar, files: ReadonlyMap<stri
     category: mapCategoryOf(mapFile),
     resource: side.resource,
     copy: !!side.resource && !side.resource.startsWith(`${dir}/`),
+    grounds: groundsOf(side),
     name: side.name,
     tags: side.tags,
     region: side.biome,
@@ -130,6 +139,16 @@ export function mapCategories(suggested: readonly string[]): string[] {
     for (let i = 1; i <= parts.length; i++) all.add(parts.slice(0, i).join('/'));
   }
   return [...all].sort((a, b) => a.localeCompare(b));
+}
+
+/** Whether `category` (folder names) is a map's folder or lies inside one: no map goes in there. Said in the log. */
+function inAMap(category: string): boolean {
+  const map = state.libraryMaps.find((m) => {
+    const dir = mapDataDirOf(m.mapFile)!.slice('library/maps/'.length);
+    return category === dir || category.startsWith(`${dir}/`);
+  });
+  if (map) log('log.categoryIsMap', { category, name: map.name });
+  return !!map;
 }
 
 /** A category as typed, as folder names (E-106): each part in lower case, plain letters, digits and dashes; '' none. */
@@ -221,7 +240,7 @@ export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
 export function trashBlocked(m: LibraryMap, usage: readonly MapUsage[]): 'copyUsed' | 'pictureShared' | null {
   if (usage.length > 0) return 'copyUsed';
   const dir = mapDataDirOf(m.mapFile)!;
-  return unreadableMaps > 0 || state.libraryMaps.some((x) => x !== m && x.resource.startsWith(`${dir}/`)) ? 'pictureShared' : null;
+  return unreadableMaps > 0 || state.libraryMaps.some((x) => x !== m && x.grounds.some((g) => g.startsWith(`${dir}/`))) ? 'pictureShared' : null;
 }
 
 /** Moves a library map to the trash: its whole folder (E-106) – only while nothing uses it. */
@@ -246,13 +265,22 @@ async function writePictureMap(resource: string, name?: string): Promise<string>
  * null when nothing was loaded.
  */
 export async function importLibraryMap(category: string): Promise<string | null> {
-  if (!isDesktop()) return null;
-  const f = await importMapGround(category, 'eg');
+  if (!isDesktop() || inAMap(category)) return null;
+  let f: Awaited<ReturnType<typeof importMapGround>>;
+  try {
+    f = await importMapGround(category, 'eg');
+  } catch {
+    log('log.mapImportFailed', { file: category || 'maps' });
+    emit();
+    return null;
+  }
   if (!f) return null;
   let mapFile: string;
   try {
-    mapFile = await writePictureMap(f.relPath);
+    mapFile = await writePictureMap(f.relPath, f.name);
   } catch {
+    // No folder without its map file stays behind.
+    await trashFile(f.relPath.slice(0, f.relPath.lastIndexOf('/')), false).catch(() => undefined);
     log('log.mapUnreadable', { file: f.relPath.replace(/^library\//, '') });
     await refreshLibraryMaps();
     return null;
@@ -270,20 +298,23 @@ export async function importLibraryMap(category: string): Promise<string | null>
  * so. The last map file, or null when none went in.
  */
 export async function importDroppedMaps(files: readonly File[], category: string): Promise<string | null> {
-  if (!isDesktop()) return null;
+  if (!isDesktop() || inAMap(category)) return null;
   let last: string | null = null;
   for (const f of files) {
     if (!GROUND.test(f.name)) {
       log('log.notAMapFile', { file: f.name });
       continue;
     }
+    let folder: string | null = null;
     try {
       const name = f.name.replace(/\.[^.]+$/, '');
-      const folder = await createMapFolder(category, name);
+      folder = await createMapFolder(category, name);
       const r = await importDroppedMapGround(folder, 'eg', f.name, new Uint8Array(await f.arrayBuffer()));
       last = await writePictureMap(r.relPath, name);
       log('log.mapImported', { file: r.relPath });
     } catch {
+      // No folder without its map file stays behind.
+      if (folder) await trashFile(folder, false).catch(() => undefined);
       log('log.mapImportFailed', { file: f.name });
     }
   }
@@ -303,7 +334,7 @@ export const openLibraryMap = openMapTab;
 export async function createBuiltMap(name: string, cols: number, rows: number, biome: TerrainBiome, category = ''): Promise<string | null> {
   if (!isDesktop() || !state.root?.root) return null;
   const title = name.trim();
-  if (!title) return null;
+  if (!title || inAMap(category)) return null;
   await saveCampaign();
   const file = `${await createMapFolder(category, title)}/${MAP_MAIN}`;
   await writeDoc(file, MapSidecarSchema, builtMap(title, cols, rows, biomeSlots(biome)));
@@ -321,6 +352,7 @@ export async function createBuiltMap(name: string, cols: number, rows: number, b
  * copy is picked in the catalog.
  */
 export async function duplicateLibraryMap(mapFile: string, name: string, withContent: boolean, category = mapCategoryOf(mapFile)): Promise<string | null> {
+  if (inAMap(category)) return null;
   await saveCampaign();
   // The storey picture as it is now (DC-152), before its files are copied.
   await pictureIdle();

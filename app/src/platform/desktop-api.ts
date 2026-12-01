@@ -43,6 +43,8 @@ export interface LibraryEntry {
   sidecar: string | null;
   /** When `<name>.dm.json` was last written, if there is one (DC-152: a storey picture older than it is painted again). */
   sidecarMtimeMs?: number;
+  /** A map folder whose name the app does not take (capitals, spaces …): listed only to be said, never read. */
+  badName?: boolean;
   /** A map's storey pictures (DC-152) in its folder, by file name, with size and time; none: none there. */
   pictures?: Record<string, { size: number; mtimeMs: number }>;
 }
@@ -106,6 +108,8 @@ export interface LibraryImport {
   absPath: string;
   /** The library had a file with the same content already; nothing was copied. */
   reused: boolean;
+  /** The picked file's own name without its extension, when the library names it otherwise (a map's ground). */
+  name?: string;
 }
 
 export type Unsubscribe = () => void;

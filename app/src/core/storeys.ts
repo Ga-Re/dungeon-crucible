@@ -163,6 +163,12 @@ function withMedia(file: MapFile, to: (resource: string) => string): MapFile {
   return { ...file, storeys: file.storeys.map((s) => (s.ground.media ? { ...s, ground: { ...s.ground, media: { ...s.ground.media, resource: to(s.ground.media.resource) } } } : s)) };
 }
 
+/** Every storey's ground picture of a flat map: the shown one's and those kept aside (none: none). */
+export function groundsOf(map: MapSidecar): string[] {
+  const all = [map.resource, ...(map.aside?.storeys ?? []).map((s) => s.ground.media?.resource ?? '')];
+  return [...new Set(all.filter(Boolean))];
+}
+
 /**
  * A flat map back as its file: the shown storey from the flat form, everything else as it was read;
  * `store` gives each ground picture as the file keeps it (E-106; none: as it is).

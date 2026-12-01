@@ -299,8 +299,15 @@ export class RootFolder {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Maps', extensions: [...GROUND_EXTENSIONS] }] });
     const src = r.filePaths[0];
     if (r.canceled || !src) return null;
-    const folder = await newMapFolder(library, category, path.basename(src, path.extname(src)));
-    return this.libraryImport({ name: await addMapGround(library, folder, storey, { src }), reused: false });
+    const name = path.basename(src, path.extname(src));
+    const folder = await newMapFolder(library, category, name);
+    try {
+      return { ...this.libraryImport({ name: await addMapGround(library, folder, storey, { src }), reused: false }), name };
+    } catch (e) {
+      // No empty map folder stays behind.
+      await fs.promises.rmdir(path.join(library, ...folder.split('/'))).catch(() => undefined);
+      throw e;
+    }
   }
 
   /** A picture or video dropped on the map catalog as storey `storey`'s ground of map folder `folder` (made by `createMapFolder`), from its bytes. */

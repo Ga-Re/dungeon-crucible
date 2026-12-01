@@ -16,7 +16,7 @@ import { mapDataDirOf, mediaFromFile, mediaInFile } from '../platform/map-data';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { builtinMapFile, manifestFromState, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
 import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
-import { mapToFile, readMapFile, readSceneFile, sceneToFile } from '../core/storeys';
+import { groundsOf, mapToFile, readMapFile, readSceneFile, sceneToFile } from '../core/storeys';
 import { keepUnknown, newId, readDocument, slugId, type DocumentKind, type ReadResult } from '../core/documents';
 import { partyForNewScene } from '../core/party';
 import type { z } from 'zod';
@@ -267,12 +267,11 @@ async function campaignLibraryFiles(): Promise<string[]> {
   for (const p of state.scenes) {
     const ov = await readDoc(campaignPath(p), 'scene', SceneOverrideSchema, { quiet: true });
     if (!ov) continue;
-    // The map's folder; a copy's picture lies in another map's folder (E-32), which comes along too.
+    // The map's folder; a copy's pictures lie in other maps' folders (E-32), which come along too.
     const map = await readDoc(ov.map, 'map', MapSidecarSchema, { quiet: true });
     const folder = mapDataDirOf(ov.map);
     if (folder) out.add(folder);
-    const pictureFolder = map?.resource.startsWith('library/maps/') ? map.resource.slice(0, map.resource.lastIndexOf('/')) : null;
-    if (pictureFolder) out.add(pictureFolder);
+    for (const g of map ? groundsOf(map) : []) if (g.startsWith('library/maps/')) out.add(g.slice(0, g.lastIndexOf('/')));
     for (const a of ov.ambience) if (a.path.startsWith('library/')) out.add(a.path);
     for (const t of ov.tokens) if (t.creatureId && creatureFiles.has(t.creatureId)) out.add(creatureFiles.get(t.creatureId)!);
   }

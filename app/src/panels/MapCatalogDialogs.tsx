@@ -77,9 +77,13 @@ export function LoadMapDialog({ files, onClose }: { files: readonly File[] | nul
           if (busy) return;
           setBusy(true);
           const folder = categoryFolder(category);
-          void (files ? importDroppedMaps(files, folder) : importLibraryMap(folder)).then((file) => {
+          (files ? importDroppedMaps(files, folder) : importLibraryMap(folder)).then((file) => {
             onClose();
             if (file && (!files || files.length === 1)) void openLibraryMap(file);
+          }, (err: unknown) => {
+            // Not loaded: the dialog stays for another try.
+            log('log.mapImportFailed', { file: String(err) });
+            setBusy(false);
           });
         }}
       >
@@ -206,9 +210,13 @@ export function DuplicateMapDialog({ source, onClose }: { source: string | null;
           if (!from || busy) return;
           setBusy(true);
           // "Neue Karte → aus bestehender Karte" opens the new map at once (DM 2026-11-30); a duplicate stays picked.
-          void duplicateLibraryMap(from, name, withAll, categoryFolder(category)).then((file) => {
+          duplicateLibraryMap(from, name, withAll, categoryFolder(category)).then((file) => {
             onClose();
             if (file && !source) void openLibraryMap(file);
+          }, (err: unknown) => {
+            // Not made (no folder could be made there, e.g. a map's folder as the category): another try.
+            log('log.mapBuildFailed', { name: name.trim(), error: String(err) });
+            setBusy(false);
           });
         }}
       >

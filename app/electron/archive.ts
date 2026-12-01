@@ -19,7 +19,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
-import { SIDECAR_SUFFIX } from './files';
+import { mkdirInside, SIDECAR_SUFFIX } from './files';
 import { GROUND_FILE, isMapFile, isMapFolderFile, MAP_DATA_MAX_BYTES, MAP_MAIN, MAPS_DIR } from '../src/platform/map-data';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
@@ -103,6 +103,9 @@ export function planExtraction(entries: readonly ArchiveEntryInfo[]): Extraction
         if (isMapFile(`${dir}/${MAP_MAIN}`) && isMapFolderFile(file) && (file === MAP_MAIN || GROUND_FILE.test(file) || f.size <= MAP_DATA_MAX_BYTES)) mapData.set(f.name, { map: dir.slice('library/'.length), file });
       } else if (f.rel.startsWith('library/') && libraryFile(f.rel.slice('library/'.length))) library.set(f.name, f.rel.slice('library/'.length));
     }
+    // A map inside another map's folder is not ours: it would be lost with that one.
+    const folders = new Set([...mapData.values()].filter((d) => d.file === MAP_MAIN).map((d) => d.map));
+    for (const [name, d] of mapData) if ([...folders].some((f) => d.map.startsWith(`${f}/`))) mapData.delete(name);
     return { campaign, library, mapData, totalBytes };
   }
   // Older archives: the campaign at the top or in one top-level folder.
@@ -243,8 +246,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
     const names = [...plan.library.values()];
     for (const name of names.filter((n) => !n.endsWith(SIDECAR_SUFFIX))) {
       const src = inWork('library', name);
-      const dest = inLibrary(name);
-      await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+      // Its folder made inside the library only, never through a link out of it.
+      const dest = name.includes('/') ? path.join(await mkdirInside(libraryDir, name.slice(0, name.lastIndexOf('/'))), path.basename(name)) : inLibrary(name);
       if (!fs.existsSync(dest)) {
         await fs.promises.rename(src, dest);
         result.added++;
@@ -266,29 +269,36 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
       // A file the library already had keeps its own sidecar.
       if (reused.has(base)) continue;
       const target = renames.has(base) ? `${renames.get(base)!}${SIDECAR_SUFFIX}` : name;
-      const dest = inLibrary(target);
+      const dest = target.includes('/') ? path.join(await mkdirInside(libraryDir, target.slice(0, target.lastIndexOf('/'))), path.basename(target)) : inLibrary(target);
       if (fs.existsSync(dest)) {
         result.kept++;
         continue;
       }
-      await fs.promises.mkdir(path.dirname(dest), { recursive: true });
       await fs.promises.rename(inWork('library', name), dest);
     }
     // Map folders (E-106): where each goes is decided first – the same map is not copied again, one
     // with other content gets a free folder name – then their files follow every rename.
     const folders = [...new Set([...plan.mapData.values()].map((d) => d.map))].filter((f) => fs.existsSync(inWork('maps', `${f}/${MAP_MAIN}`)));
     const target = new Map<string, string | null>();
+    // Folders already given to a map of this archive: taken, though not there yet.
+    const planned = new Set<string>();
+    const taken = (folder: string) => planned.has(folder) || present(inLibrary(folder));
+    // A folder of the archive itself first keeps its name, so `crypt-2` is not given to a renamed `crypt`.
+    const own = new Set(folders.filter((f) => !present(inLibrary(f))));
     for (const folder of folders) {
       const dest = inLibrary(folder);
-      if (!present(dest)) target.set(folder, folder);
-      else if ((await mapContent(inWork('maps', folder))) === (await mapContent(dest))) {
+      if (own.has(folder) && !planned.has(folder)) {
+        target.set(folder, folder);
+        planned.add(folder);
+      } else if (!planned.has(folder) && (await mapContent(inWork('maps', folder))) === (await mapContent(dest))) {
         target.set(folder, null);
         result.reused++;
       } else {
-        const parent = path.dirname(dest);
-        const free = freeName(parent, path.basename(dest));
-        const now = `${folder.slice(0, folder.lastIndexOf('/'))}/${free}`;
+        const parentRel = folder.slice(0, folder.lastIndexOf('/'));
+        const free = freeName(path.dirname(dest), path.basename(dest), (n) => taken(`${parentRel}/${n}`) || own.has(`${parentRel}/${n}`));
+        const now = `${parentRel}/${free}`;
         target.set(folder, now);
+        planned.add(now);
         renames.set(folder, now);
         result.renamed++;
       }
@@ -297,9 +307,9 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
       if (now === null) continue;
       const from = inWork('maps', folder);
       if (renames.size > 0) await rewriteFile(path.join(from, MAP_MAIN), referenceMap(renames));
-      const dest = inLibrary(now);
-      await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-      await fs.promises.rename(from, dest);
+      // Its parent made inside the library only, never through a link out of it.
+      const parent = await mkdirInside(libraryDir, now.slice(0, now.lastIndexOf('/')));
+      await fs.promises.rename(from, path.join(parent, path.basename(now)));
       if (now === folder) result.added++;
     }
 

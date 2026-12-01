@@ -29,6 +29,9 @@ describe('planExtraction', () => {
     // Larger than any weights file may be: left out; a picture may be large.
     expect(planExtraction([f('campaign/campaign.dm.json'), f('library/maps/turm/eg.weights.png', 200 * 1024 ** 2)]).mapData.size).toBe(0);
     expect(planExtraction([f('campaign/campaign.dm.json'), f('library/maps/turm/eg.ground.mp4', 2 * 1024 ** 3)]).mapData.size).toBe(1);
+    // A map inside another map's folder is not taken.
+    const nested = planExtraction([f('campaign/campaign.dm.json'), f('library/maps/a/map.json'), f('library/maps/a/b/map.json')]);
+    expect([...nested.mapData.values()]).toEqual([{ map: 'maps/a', file: 'map.json' }]);
   });
 
   it('reads older archives (campaign at the top or in one folder) as campaign-only', () => {
@@ -141,6 +144,24 @@ describe('writeArchive / importArchive', () => {
     expect(cellar.storeys[0].ground.media.resource).toBe(`${CRYPT}-2/eg.ground.webp`);
     const scene = JSON.parse(fs.readFileSync(path.join(other, 'campaigns', r.slug, 'scenes/cellar.scene.json'), 'utf8'));
     expect(scene.map).toBe(`${CELLAR}-2/map.json`);
+  });
+
+  it('a map and its copy named -2 come in beside a different map of the first name: each gets its own folder', async () => {
+    campaign();
+    const COPY = `${CRYPT}-2`;
+    write(`${COPY}/map.json`, map('Crypt by night', `${CRYPT}/eg.ground.webp`));
+    write('campaigns/ashes/scenes/night.scene.json', JSON.stringify({ kind: 'scene', map: `${COPY}/map.json` }));
+    const zip = path.join(dir, 'ashes.zip');
+    await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), [...USED, 'maps/dungeons/crypt-2'], zip);
+    const other = otherRoot({ [`${CRYPT}/map.json`]: '{"theirs":true}' });
+    const r = await importArchive(zip, other);
+    expect(fs.readFileSync(path.join(other, `${CRYPT}/map.json`), 'utf8')).toBe('{"theirs":true}');
+    // The copy keeps its folder; the first map takes a free one, and the copy follows its picture there.
+    expect(JSON.parse(fs.readFileSync(path.join(other, `${COPY}/map.json`), 'utf8')).storeys[0].ground.media.resource).toBe(`${CRYPT}-3/eg.ground.webp`);
+    expect(fs.readdirSync(path.join(other, `${CRYPT}-3`)).sort()).toEqual(['eg.ground.webp', 'map.json']);
+    const scene = (n: string) => JSON.parse(fs.readFileSync(path.join(other, 'campaigns', r.slug, `scenes/${n}.scene.json`), 'utf8')).map;
+    expect(scene('crypt')).toBe(`${CRYPT}-3/map.json`);
+    expect(scene('night')).toBe(`${COPY}/map.json`);
   });
 
   it('a map\'s painted ground and storey pictures come along with its folder; files not its own stay', async () => {

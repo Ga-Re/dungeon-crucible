@@ -788,6 +788,8 @@ export const en = {
   'log.tabNotRestored': '"{name}" could not be opened again (its file is missing)',
   'log.objectUnreadable': 'The asset object "{file}" could not be read (left out)',
   'log.objectsMade': '{n} groups of variants became objects (their variants now share kind, subkind and size of the first)',
+  'log.categoryIsMap': '“{category}” is the folder of the map “{name}”, not a category: choose another one.',
+  'log.mapFolderName': 'Map folder {folder} is not read: map folders are named in lower case letters, digits and dashes only.',
   'log.mapUnreadable': 'The map file "{file}" could not be read or its picture is missing (left out)',
   'log.mapDuplicated': 'Map "{name}" made as a copy',
   'log.patternFailed': 'The pattern could not be computed ({error}); nothing was changed. Try the shape a little differently.',

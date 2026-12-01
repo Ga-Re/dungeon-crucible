@@ -788,6 +788,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'log.tabNotRestored': '„{name}“ ließ sich nicht wieder öffnen (die Datei fehlt)',
   'log.objectUnreadable': 'Das Asset-Objekt „{file}“ ließ sich nicht lesen (ausgelassen)',
   'log.objectsMade': '{n} Variantengruppen wurden zu Objekten (ihre Varianten teilen jetzt Art, Unterart und Größe der ersten)',
+  'log.categoryIsMap': '„{category}“ ist der Ordner der Karte „{name}“, keine Kategorie: wähle eine andere.',
+  'log.mapFolderName': 'Kartenordner {folder} wird nicht gelesen: Kartenordner heißen nur mit Kleinbuchstaben, Ziffern und Bindestrichen.',
   'log.mapUnreadable': 'Die Kartendatei „{file}“ ließ sich nicht lesen oder ihr Bild fehlt (ausgelassen)',
   'log.mapDuplicated': 'Karte „{name}“ als Kopie angelegt',
   'log.patternFailed': 'Das Muster ließ sich nicht berechnen ({error}); nichts wurde geändert. Versuch die Form etwas anders.',

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { LibraryEntry } from '../src/platform/desktop-api';
 import { freeName, sha256 } from './archive';
-import { SIDECAR_SUFFIX } from './files';
+import { isInside, mkdirInside, SIDECAR_SUFFIX } from './files';
 import { GROUND_EXTENSIONS, GROUND_FILE, groundFileOf, isMapFile, MAP_MAIN, MAPS_DIR, RENDER_FILE } from '../src/platform/map-data';
 import { CONTENT_DIRS, importDirFor } from '../src/platform/library-layout';
 
@@ -37,7 +37,11 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
   await walk(library, inLibrary(MAPS_DIR), 0, async (rel, dirents) => {
     if (!dirents.some((d) => d.isFile() && d.name === MAP_MAIN)) return true;
     const mapFile = `${rel}/${MAP_MAIN}`;
-    if (!isMapFile(`library/${mapFile}`)) return false;
+    // A folder named otherwise (capitals, spaces – made in the Finder) is said, not read.
+    if (!isMapFile(`library/${mapFile}`)) {
+      out.push({ name: mapFile, size: 0, mtimeMs: 0, sidecar: null, badName: true });
+      return false;
+    }
     const st = await fs.promises.lstat(path.join(library, mapFile)).catch(() => null);
     // Its text comes along: the catalog needs no read per map.
     const text = st?.isFile() ? await fs.promises.readFile(path.join(library, mapFile), 'utf8').catch(() => null) : null;
@@ -142,8 +146,7 @@ export async function addFileToLibrary(library: string, src: string, sfx = false
   const size = (await fs.promises.stat(src)).size;
   const existing = await sameContent(library, dest, size, once(() => sha256(src)));
   if (existing) return { name: existing, reused: true };
-  const dir = path.join(library, dest);
-  await fs.promises.mkdir(dir, { recursive: true });
+  const dir = await mkdirInside(library, dest);
   return { name: `${dest}/${await copyIn(dir, src, path.basename(src))}`, reused: false };
 }
 
@@ -155,17 +158,19 @@ export async function addBytesToLibrary(library: string, fileName: string, bytes
   const dest = destinationOf(fileName, sfx);
   const existing = await sameContent(library, dest, bytes.byteLength, once(async () => crypto.createHash('sha256').update(bytes).digest('hex')));
   if (existing) return { name: existing, reused: true };
-  const dir = path.join(library, dest);
-  await fs.promises.mkdir(dir, { recursive: true });
+  const dir = await mkdirInside(library, dest);
   const tmp = tempPath(dir);
   await fs.promises.writeFile(tmp, bytes);
   return { name: `${dest}/${await settle(dir, tmp, fileName)}`, reused: false };
 }
 
-/** A name as a folder name of a map's path: lower case, plain letters and digits, dashes. */
+/**
+ * A name as a folder name of a map's path: lower case, plain letters and digits, dashes; never the
+ * sample map's `builtin-…` (`core/persistence.ts`).
+ */
 function folderSlug(name: string): string {
   const s = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-  return /^[a-z0-9]/.test(s) ? s : `map-${s}`.replace(/-+$/, '');
+  return /^[a-z0-9]/.test(s) && !s.startsWith('builtin-') ? s : `map-${s}`.replace(/-+$/, '');
 }
 
 /**
@@ -176,10 +181,13 @@ export async function newMapFolder(library: string, category: string, name: stri
   const base = category ? `${inLibrary(MAPS_DIR)}/${category}` : inLibrary(MAPS_DIR);
   const slug = folderSlug(name);
   if (!isMapFile(`library/${base}/${slug}/${MAP_MAIN}`)) throw new Error(`Not a map category: ${category}`);
-  const parent = path.join(library, ...base.split('/'));
-  await fs.promises.mkdir(parent, { recursive: true });
-  // Still inside the library: no folder on the way is a link out of it.
-  if (path.relative(await fs.promises.realpath(library), await fs.promises.realpath(parent)).startsWith('..')) throw new Error('Map folder outside the library');
+  // A category is no map: a map inside another would be lost with it.
+  const parts = base.split('/');
+  for (let i = 2; i <= parts.length; i++) {
+    if (fs.existsSync(path.join(library, ...parts.slice(0, i), MAP_MAIN))) throw new Error(`A map, not a category: ${category}`);
+  }
+  // Made part by part, no folder on the way a link out of the library.
+  const parent = await mkdirInside(library, base);
   for (let i = 1; ; i++) {
     const folder = i === 1 ? slug : `${slug}-${i}`;
     try {
@@ -201,11 +209,13 @@ export async function addMapGround(library: string, folder: string, storey: stri
   const ext = path.extname(fileName).slice(1).toLowerCase();
   if (!(GROUND_EXTENSIONS as readonly string[]).includes(ext) || fileName !== path.basename(fileName)) throw new Error('Not a map picture');
   if (!isMapFile(`library/${folder}/${MAP_MAIN}`)) throw new Error(`Not a map folder: ${folder}`);
-  if ('bytes' in from && from.bytes.byteLength > MAX_DROP_BYTES) throw new Error('File too large');
-  const dir = path.join(library, ...folder.split('/'));
-  // The folder must be there already (`newMapFolder`), really inside the library.
-  if (path.relative(await fs.promises.realpath(library), await fs.promises.realpath(dir)).startsWith('..')) throw new Error('Map folder outside the library');
+  // The storey names the file: a plain id only, never a path.
   const name = groundFileOf(storey, ext);
+  if (!GROUND_FILE.test(name)) throw new Error(`Not a storey: ${storey}`);
+  if ('bytes' in from && from.bytes.byteLength > MAX_DROP_BYTES) throw new Error('File too large');
+  // The folder must be there already (`newMapFolder`), really inside the library.
+  const dir = await fs.promises.realpath(path.join(library, ...folder.split('/')));
+  if (!isInside(await fs.promises.realpath(library), dir)) throw new Error('Map folder outside the library');
   const tmp = tempPath(dir);
   try {
     if ('src' in from) await fs.promises.copyFile(from.src, tmp);
@@ -443,9 +453,8 @@ export async function importPack(dir: string, library: string, chosen: readonly 
       if (existing) out.push({ packPath: f.packPath, name: existing, reused: true });
       else {
         const dest = destinationOf(path.basename(f.abs), false);
-        const dir = path.join(library, dest);
+        const dir = await mkdirInside(library, dest);
         if (!swept.has(dest)) {
-          await fs.promises.mkdir(dir, { recursive: true });
           await sweepTemporary(dir);
           swept.add(dest);
         }

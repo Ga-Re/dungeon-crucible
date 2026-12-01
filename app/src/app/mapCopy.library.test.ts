@@ -199,6 +199,9 @@ describe('a new empty map (DC-163)', () => {
     expect(await createBuiltMap('Wachturm', 5, 5, 'dungeon')).toBe('library/maps/wachturm-2/map.json');
     expect(await createBuiltMap('Wachturm', 5, 5, 'dungeon', 'regions/nordmark')).toBe('library/maps/regions/nordmark/wachturm/map.json');
     expect(await createBuiltMap('  ', 5, 5, 'dungeon')).toBeNull();
+    // A map's folder is no category: said, nothing made.
+    expect(await createBuiltMap('Keller', 5, 5, 'dungeon', 'wachturm')).toBeNull();
+    expect(state.log.find((l) => l.key === 'log.categoryIsMap')).toMatchObject({ params: { category: 'wachturm', name: 'Wachturm' } });
   });
 
   it('"with everything" copies the painted ground; "only the map" does not', async () => {

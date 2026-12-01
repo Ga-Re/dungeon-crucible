@@ -224,8 +224,8 @@ export interface DcApi {
   /** Writes starter-set files the pack "Grundset" does not have; the paths written. */
   installStarterPack(files: { path: string; data: Uint8Array }[]): Promise<string[]>;
   /**
-   * Writes a file of a map's data folder (E-102): `<map file without .json>.data/<name>` for a map
-   * file directly in the library; names `<storey>.weights.png`, `<storey>.weights2.png` and `<storey>.render.webp` only.
+   * Writes a file into a map's folder, beside its map file (E-104): names `<storey>.weights.png`,
+   * `<storey>.weights2.png` and `<storey>.render.webp` only.
    */
   writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void>;
   /** The maps of the library (E-104): every folder under `library/maps/` with a map file. */

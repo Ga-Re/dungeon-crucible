@@ -956,7 +956,6 @@ export const de: Partial<Record<MessageKey, string>> = {
   'export.go': 'Datei wählen und exportieren',
   'log.campaignImported': 'Kampagne importiert: {added} neue Bibliotheksdateien, {reused} schon vorhanden, {renamed} umbenannt',
   'log.exportInsideRoot': 'Das Archiv kann nicht im Dungeon-Crucible-Ordner selbst gespeichert werden.',
-  'log.mapReused': 'Karte war schon in der Bibliothek: {file}',
   'mapCatalog.count': '{n} von {total} Karten',
   'mapCatalog.duplicate': 'Duplizieren',
   'mapCatalog.copyName': '{name} (Kopie)',

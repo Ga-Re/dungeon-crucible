@@ -956,7 +956,6 @@ export const en = {
   'export.go': 'Choose file and export',
   'log.campaignImported': 'Campaign imported: {added} new library files, {reused} already there, {renamed} renamed',
   'log.exportInsideRoot': 'The archive cannot be saved inside the Dungeon Crucible folder itself.',
-  'log.mapReused': 'Map was in the library already: {file}',
   'mapCatalog.count': '{n} of {total} maps',
   'mapCatalog.duplicate': 'Duplicate',
   'mapCatalog.copyName': '{name} (copy)',

@@ -44,8 +44,9 @@ export function forgetMaps(): void {
  * Where the picture `resource` of the map in `mapFile` lies, relative to the root folder; null:
  * none, built in, or the map it is taken from is not in the library.
  */
-export async function pictureFile(resource: string, mapFile: string): Promise<string | null> {
+export async function pictureFile(resource: string, mapFile: string, opts: { listed?: boolean } = {}): Promise<string | null> {
   const ref = mediaRef(resource);
-  if (ref.kind === 'other' && !byId.has(ref.map) && isDesktop()) noteMaps(await listMaps());
+  // `listed`: the maps were listed just now – a map not among them is not there.
+  if (ref.kind === 'other' && !byId.has(ref.map) && !opts.listed && isDesktop()) noteMaps(await listMaps());
   return mediaPath(resource, mapFile, mapFileOfId);
 }

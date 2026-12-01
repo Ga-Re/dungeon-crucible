@@ -150,6 +150,7 @@ Dungeon Crucible/                 (Wurzelordner)
   library/
     maps/dungeons/Krypta/         map.json, eg.ground.webp, eg.weights.png, eg.render.webp (E-104, DC-169)
     maps/buildings/Gasthaus/      …
+    maps/builtin/crypt/           (eingebaute Beispielkarte)
     hoehlenwind.ogg               hoehlenwind.ogg.dm.json   (Assets und Klänge noch flach, bis DC-172/DC-173)
     thorin.creature.json          (Kreatur/Spielercharakter, feste id)
   campaigns/

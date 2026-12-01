@@ -27,6 +27,9 @@ describe('map files and folders by name', () => {
   it('a map file is `map.json` in a folder under library/maps, at any depth', () => {
     for (const ok of ['library/maps/Crypt/map.json', 'library/maps/dungeons/Krypta von Vhal/map.json', 'library/maps/a/b/c/Hall/map.json']) expect(isMapFile(ok)).toBe(true);
     for (const no of ['library/maps/map.json', 'library/Crypt/map.json', 'library/maps/Crypt/other.json', 'library/maps/../x/map.json', 'library/maps/.hidden/map.json', 'library/maps/a//map.json', '/library/maps/a/map.json', 'campaigns/maps/a/map.json', 'library/maps/a:b/map.json', 'library/maps/trail. /map.json']) expect(isMapFile(no)).toBe(false);
+    // A folder that sorts maps is no map: a map file there would hide (and trash) every map in it.
+    for (const sorting of ['dungeons', 'buildings', 'regions', 'worlds', 'arenas', 'builtin']) expect(isMapFile(`library/maps/${sorting}/map.json`)).toBe(false);
+    expect(isMapFile('library/maps/builtin/crypt/map.json')).toBe(true);
     expect(mapDirOf('library/maps/dungeons/Crypt/map.json')).toBe('library/maps/dungeons/Crypt');
     expect(mapDirOf('library/crypt.png.dm.json')).toBeNull();
   });

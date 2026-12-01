@@ -134,7 +134,8 @@ describe('persistence', () => {
   it('names files safely', () => {
     expect(slugify("Crypt of Vhal'Durn – Übersicht")).toBe('crypt-of-vhal-durn-ubersicht');
     expect(slugify('***')).toBe('untitled');
-    expect(builtinMapFile('builtin:crypt')).toBe('library/maps/dungeons/crypt/map.json');
+    // In a folder of their own: a map the DM names "crypt" goes into a type folder and is never taken for it.
+    expect(builtinMapFile('builtin:crypt')).toBe('library/maps/builtin/crypt/map.json');
   });
 });
 

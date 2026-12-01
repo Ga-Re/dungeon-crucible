@@ -15,13 +15,13 @@ import { diffElements, resolveElements, type MapElements, type SceneLayer } from
 import { MAP_VERSION, SCENE_VERSION, SCHEMA_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride, type Storey } from './sidecar';
 import { FIRST_STOREY, sceneForStorey } from './storeys';
 import { BUILTIN_PREFIX } from './mapMedia';
-import { MAP_FILE_NAME, MAP_TYPE_FOLDERS, MAPS_DIR } from '../platform/map-data';
+import { BUILTIN_MAPS_FOLDER, MAP_FILE_NAME, MAPS_DIR } from '../platform/map-data';
 
 export { BUILTIN_PREFIX };
 
 /** The map file of built-in map `resource` (`builtin:<key>`): a map of the library like any other, made on first use. */
 export function builtinMapFile(resource: string): string {
-  return `${MAPS_DIR}/${MAP_TYPE_FOLDERS.dungeon}/${resource.slice(BUILTIN_PREFIX.length)}/${MAP_FILE_NAME}`;
+  return `${MAPS_DIR}/${BUILTIN_MAPS_FOLDER}/${resource.slice(BUILTIN_PREFIX.length)}/${MAP_FILE_NAME}`;
 }
 
 export function slugify(name: string): string {

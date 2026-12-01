@@ -381,7 +381,12 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   und -Import nehmen Kartenordner mit (gleicher Inhalt wird nicht doppelt kopiert; gleicher Ordnername mit anderem
   Inhalt bekommt einen freien Namen und, wenn nötig, eine neue Id – Szenen und Karten folgen). Asset-Protokoll nur
   noch für Medien (nie `.json`; aus `creatures/` und `players/` nur Token- und Porträtbilder). Die übrigen
-  Typ-Ordner entstehen mit ihren Stufen (DC-171 – DC-173). Offen: in der gepackten App am echten Wurzelordner
+  Typ-Ordner entstehen mit ihren Stufen (DC-171 – DC-173). Nach der Gegenprüfung: eingebaute Karten liegen in
+  `maps/builtin/` (eine Karte des DM namens „crypt“ wird nie dafür gehalten); ein Typ-Ordner ist nie selbst eine Karte;
+  eine Karte im Papierkorb nennt ihr Bild bei der Karte, die es übernommen hat (wiederhergestellt findet sie es);
+  kann die übernehmende Karte nicht geschrieben werden, wandert das Bild zurück; eine Karte, deren Bild eine für die
+  App nicht lesbare Kartendatei benutzt, bleibt; der Export packt nichts über verlinkte Ordner; der Import schreibt
+  nur Dateien neu, in denen sich etwas ändert. Offen: in der gepackten App am echten Wurzelordner
   ausprobieren (hier nur durch Tests geprüft).
 - ✗ **DC-170 Verweise per Id:** feste Id je Ding (Hauptdatei oder Sidecar), Verweise mit Id und Pfad, Index im
   Datenordner der App, Platzhalter für Fehlendes; Verschieben im Katalog verschiebt den Ordner.

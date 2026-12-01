@@ -77,7 +77,7 @@ const FIGURE_PICTURE = /^(token|portrait)\.(png|jpe?g|webp)$/i;
  * Whether the asset protocol serves file `rel` of the library (E-104, the DM's security decision of
  * 2026-12-01): pictures, videos and sounds only – never a JSON document (stat blocks, map files,
  * sidecars) – and of `creatures/` and `players/` only token and portrait pictures. `rel` is
- * relative to the library (or to a pack folder), `/`-separated.
+ * relative to the library, `/`-separated. (Pack folders the DM added have their own rule, `isPackFile`.)
  */
 export function servesAsset(rel: string): boolean {
   const parts = rel.split('/');

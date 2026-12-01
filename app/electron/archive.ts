@@ -19,7 +19,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
-import { SIDECAR_SUFFIX } from './files';
+import { isInside, SIDECAR_SUFFIX, writeAtomic } from './files';
 import { isMapFile, isMapOwnFile, MAP_FILE_NAME, mapDirOf, mapFileIn, mapFolderName, MAPS_DIR } from '../src/platform/map-data';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
@@ -374,7 +374,7 @@ async function renewMapId(dir: string, taken: (id: string) => boolean): Promise<
   const file = path.join(dir, MAP_FILE_NAME);
   const json = JSON.parse(await fs.promises.readFile(file, 'utf8')) as Record<string, unknown>;
   const id = freshMapId(taken);
-  await fs.promises.writeFile(file, JSON.stringify({ ...json, id }, null, 2));
+  await writeAtomic(file, JSON.stringify({ ...json, id }, null, 2));
   return id;
 }
 
@@ -412,7 +412,8 @@ async function rewriteFile(file: string, map: Map<string, string>, keep?: string
     const json: unknown = JSON.parse(await fs.promises.readFile(file, 'utf8'));
     const out = walk(json);
     if (keep && json && typeof json === 'object' && out && typeof out === 'object' && keep in json) (out as Record<string, unknown>)[keep] = (json as Record<string, unknown>)[keep];
-    await fs.promises.writeFile(file, JSON.stringify(out, null, 2));
+    // A file that names nothing renamed stays as it is, byte for byte.
+    if (JSON.stringify(out) !== JSON.stringify(json)) await writeAtomic(file, JSON.stringify(out, null, 2));
   } catch {
     /* not JSON: leave it */
   }
@@ -471,6 +472,10 @@ export async function writeArchive(campaignDir: string, rootDir: string, library
       if (added.has(mapDir)) continue;
       added.add(mapDir);
       const dir = path.join(rootDir, ...mapDir.split('/'));
+      // Never through a linked folder: only what really lies in the library's maps is packed.
+      const realMaps = await fs.promises.realpath(path.join(rootDir, ...MAPS_DIR.split('/'))).catch(() => null);
+      const realDir = await fs.promises.realpath(dir).catch(() => null);
+      if (!realMaps || !realDir || realMaps !== path.join(await fs.promises.realpath(rootDir), ...MAPS_DIR.split('/')) || !isInside(realMaps, realDir) || realDir === realMaps) continue;
       for (const f of await mapFolderFiles(dir)) {
         zip.addFile(path.join(dir, f), `${mapDir}/${f}`, { compress: compress(f) });
         count++;

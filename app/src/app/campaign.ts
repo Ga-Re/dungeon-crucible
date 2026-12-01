@@ -109,6 +109,17 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
 }
 
 /**
+ * The file `rel` is gone (moved to the trash): what was known of it is known no more – a new file of
+ * that name is a new document, with no fields or id of the old one.
+ */
+export function forgetDoc(rel: string): void {
+  originals.delete(rel);
+  bases.delete(rel);
+  readOnly.delete(rel);
+  older.delete(rel);
+}
+
+/**
  * A map file larger than this is still written, with a note in the log (O-A1, E-83): rasters stay
  * in the map file until a real map outgrows it; then a binary file becomes a new decision.
  */
@@ -121,7 +132,7 @@ export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): 
   // A map gets its id with its first save (E-104): the document keeps it from then on.
   if (schema === MapSidecarSchema) {
     const map = value as MapSidecar;
-    map.id ??= newId('map', (x) => mapFileOfId(x) !== null);
+    map.id ??= (before as { id?: string } | undefined)?.id ?? newId('map', (x) => mapFileOfId(x) !== null);
     noteMap(map.id, rel);
   }
   const out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar)) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);

@@ -191,6 +191,17 @@ describe('writeArchive / importArchive', () => {
     expect(JSON.parse(o.read(`campaigns/${r.slug}/scenes/crypt.scene.json`)).mapSidecar).toBe(`${MOVED}/map.json`);
   });
 
+  it('a map folder reached through a link is not packed', async () => {
+    campaign();
+    const outside = path.join(dir, 'outside');
+    fs.mkdirSync(path.join(outside, 'Secret'), { recursive: true });
+    fs.writeFileSync(path.join(outside, 'Secret', 'map.json'), '{"secret":true}');
+    fs.symlinkSync(outside, path.join(root, 'library/maps/linked'));
+    const zip = path.join(dir, 'ashes.zip');
+    // Only the campaign's two files: nothing of the linked folder.
+    expect(await exportAll(zip, ['library/maps/linked/Secret/map.json'])).toBe(2);
+  });
+
   it('nothing is put through a linked folder out of the root', async () => {
     campaign();
     const zip = path.join(dir, 'ashes.zip');

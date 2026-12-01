@@ -17,6 +17,12 @@ export const MAP_DEPTH_MAX = 8;
 export const MAP_TYPE_FOLDERS = { dungeon: 'dungeons', building: 'buildings', region: 'regions', world: 'worlds', arena: 'arenas' } as const;
 export type MapTypeFolder = (typeof MAP_TYPE_FOLDERS)[keyof typeof MAP_TYPE_FOLDERS];
 
+/**
+ * Where the app's built-in maps get their map files: no map the DM makes or loads goes there (new
+ * maps go into a type folder), so a built-in map never takes a DM's map for itself.
+ */
+export const BUILTIN_MAPS_FOLDER = 'builtin';
+
 export function isMapTypeFolder(name: unknown): name is MapTypeFolder {
   return typeof name === 'string' && (Object.values(MAP_TYPE_FOLDERS) as string[]).includes(name);
 }
@@ -62,6 +68,8 @@ function plainName(part: string): boolean {
 export function isMapFile(rel: string): boolean {
   if (!rel.startsWith(`${MAPS_DIR}/`) || !rel.endsWith(`/${MAP_FILE_NAME}`)) return false;
   const folders = rel.slice(MAPS_DIR.length + 1, -(MAP_FILE_NAME.length + 1)).split('/');
+  // A folder that sorts maps is never a map itself: a map file there would hide every map in it.
+  if (folders.length === 1 && (isMapTypeFolder(folders[0]) || folders[0] === BUILTIN_MAPS_FOLDER)) return false;
   return folders.length >= 1 && folders.length <= MAP_DEPTH_MAX + 1 && folders.every(plainName);
 }
 

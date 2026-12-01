@@ -10,7 +10,7 @@ import { asideIds } from '../core/persistence';
 import type { MapType } from '../core/scene';
 import type { MapFilter } from '../core/mapCatalog';
 import { importDroppedMap, importMap, isDesktop, listCampaignFolders, listFiles, listMaps, moveGroundFile, newMapFolder, readText, trashMap } from '../platform/bridge';
-import { campaignPath, openMapTab, readDoc, saveCampaign, writeDoc, writeImportedMap } from './campaign';
+import { campaignPath, forgetDoc, openMapTab, readDoc, saveCampaign, writeDoc, writeImportedMap } from './campaign';
 import { builtMap, duplicateMap } from '../core/mapCopy';
 import { mediaRef, ownResource, resourceFrom } from '../core/mapMedia';
 import { biomeSlots, type TerrainBiome } from '../core/terrain';
@@ -66,6 +66,22 @@ export interface MapUsage {
 
 /** What each map names as its picture, as in its file (to find the maps that take theirs from another). */
 let pictures = new Map<string, string>();
+/** Ids of maps that a map file this app cannot read (broken, older, newer) takes a picture from: those pictures are not moved or trashed. */
+let unreadableUses = new Set<string>();
+
+/** The ids of other maps a map file names for its pictures, read from its text without the app's schema. */
+function mapsNamedIn(text: string): string[] {
+  try {
+    const storeys: unknown = (JSON.parse(text) as { storeys?: unknown }).storeys;
+    if (!Array.isArray(storeys)) return [];
+    return storeys.flatMap((s: unknown) => {
+      const id = (s as { ground?: { media?: { map?: unknown } } } | null)?.ground?.media?.map;
+      return typeof id === 'string' ? [id] : [];
+    });
+  } catch {
+    return [];
+  }
+}
 
 /** The maps of the library with their catalog data. A map file that cannot be read is said in the log and left out. */
 export async function refreshLibraryMaps(): Promise<void> {
@@ -76,9 +92,11 @@ export async function refreshLibraryMaps(): Promise<void> {
   const byFile = new Map(folders.map((f) => [f.mapFile, f]));
   const maps: LibraryMap[] = [];
   pictures = new Map();
+  unreadableUses = new Set();
   for (const f of folders) {
     const r = readMapFile(f.text);
     if (!r.ok) {
+      for (const id of mapsNamedIn(f.text)) unreadableUses.add(id);
       log(r.reason === 'older' ? 'log.olderFile' : r.reason === 'newer' ? 'log.newerFile' : 'log.mapUnreadable', { file: f.mapFile });
       continue;
     }
@@ -102,7 +120,7 @@ async function catalogEntry(f: MapFolder, side: MapSidecar, byFile: ReadonlyMap<
   try {
     const ref = mediaRef(side.resource);
     copy = ref.kind === 'other';
-    const file = await pictureFile(side.resource, f.mapFile);
+    const file = await pictureFile(side.resource, f.mapFile, { listed: true });
     // Its picture's file as listed: of its own folder, or of the folder of the map it takes it from.
     const owner = file ? byFile.get(mapFileIn(file.slice(0, file.lastIndexOf('/')))) : undefined;
     const st = file && owner ? owner.files[file.slice(file.lastIndexOf('/') + 1)] : undefined;
@@ -226,10 +244,11 @@ function sharers(m: LibraryMap): LibraryMap[] {
 /**
  * Why a map cannot go to the trash: a scene uses it (the scene would lose its map), or a map that
  * takes its picture from it is open (the picture moves to that map first, which must not be
- * written over by its tab).
+ * written over by its tab) or cannot be read by this app (it could not be told where its picture went).
  */
 export function trashBlocked(m: LibraryMap, usage: readonly MapUsage[]): 'copyUsed' | 'pictureShared' | null {
   if (usage.length > 0) return 'copyUsed';
+  if (m.id && unreadableUses.has(m.id)) return 'pictureShared';
   return sharers(m).some((x) => mapIsOpen(x.mapFile)) ? 'pictureShared' : null;
 }
 
@@ -248,17 +267,28 @@ export async function trashLibraryMap(mapFile: string): Promise<void> {
     const from = mediaRef(pictures.get(mapFile) ?? '');
     const heirDoc = await readDoc(heir.mapFile, 'map', MapSidecarSchema);
     // Only the picture that is this map's own goes along; what it takes from elsewhere stays where it is.
-    if (from.kind === 'own' && heirDoc) {
+    const heirId = heirDoc?.id;
+    if (from.kind === 'own' && heirDoc && heirId) {
+      const fromHeir = resourceFrom(ownResource(from.file), heirId);
       await moveGroundFile(mapFile, from.file, heir.mapFile);
-      await writeDoc(heir.mapFile, MapSidecarSchema, { ...heirDoc, resource: ownResource(from.file) });
-      const heirId = (await readDoc(heir.mapFile, 'map', MapSidecarSchema))?.id;
+      try {
+        await writeDoc(heir.mapFile, MapSidecarSchema, { ...heirDoc, resource: ownResource(from.file) });
+      } catch (e) {
+        // The heir does not know of the picture: it goes back, and the map stays.
+        await moveGroundFile(heir.mapFile, from.file, mapFile);
+        throw e;
+      }
       for (const o of others) {
         const doc = await readDoc(o.mapFile, 'map', MapSidecarSchema);
-        if (doc && heirId) await writeDoc(o.mapFile, MapSidecarSchema, { ...doc, resource: resourceFrom(ownResource(from.file), heirId) });
+        if (doc) await writeDoc(o.mapFile, MapSidecarSchema, { ...doc, resource: fromHeir });
       }
+      // The map itself too: restored from the trash, it finds its picture with the heir.
+      const own = await readDoc(mapFile, 'map', MapSidecarSchema);
+      if (own) await writeDoc(mapFile, MapSidecarSchema, { ...own, resource: fromHeir });
     }
   }
   await trashMap(mapFile);
+  forgetDoc(mapFile);
   await refreshLibraryMaps();
 }
 

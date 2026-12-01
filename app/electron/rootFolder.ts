@@ -2,7 +2,8 @@
  * The root folder: one folder (often in a synced location) holding the global library and the
  * campaigns.
  *
- *   <root>/library/          maps, assets (incl. audio), creatures – flat, with sidecars `<file>.dm.json`
+ *   <root>/library/maps/     maps, each a folder with its map file and its own files (E-104, `mapData.ts`)
+ *   <root>/library/          assets (incl. audio), creatures – flat, with sidecars `<file>.dm.json`
  *   <root>/library/packs/    packs in their own order (E-102); packs elsewhere the DM added are only read
  *   <root>/campaigns/<slug>/ one folder per campaign
  *   <root>/.trash/<time>/    deleted files, restorable

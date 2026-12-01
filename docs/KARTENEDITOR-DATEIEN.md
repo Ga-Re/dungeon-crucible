@@ -9,7 +9,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 <Wurzelordner>/
   library/
     testkarte.png                     Bild einer Bildkarte (unverändert)
-    testkarte.png.dm.json             Kartendatei, Version 21 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude)
+    testkarte.png.dm.json             Kartendatei, Version 22 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude; 22: Wasser)
     testkarte.png.dm.data/            neu: Dateien der Karte, die nicht ins JSON gehören
       eg.weights.png                    Untergrund-Gewichte von Stockwerk „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
@@ -27,7 +27,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 
 Gerätedaten (Fenster, Kalibrierung …) bleiben wie bisher im Datenordner der App, nie im Wurzelordner.
 
-## 2. Kartendatei, Version 21
+## 2. Kartendatei, Version 22
 
 Was für die ganze Karte gilt, bleibt oben: Name, Typ, Untertyp, Biom, Tags, Nebel-Art, Umgebungslicht, Übergang,
 Kartenklang, **Größe und Raster** (alle Stockwerke teilen Fläche und Raster, wie die Levels in Dungeondraft). Alles,
@@ -101,7 +101,11 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   `shadow`. Die Wände liegen mittig auf dem Umriss, ein geschlossener Wandzug je Ring (erst die Außenlinie, dann die
   Löcher, über alle Teile durchgezählt); sie heißen `<gebäude-id>~<n>` und werden nicht gespeichert, sondern aus dem
   Umriss berechnet. Eine Öffnung in einer Gebäudewand hat `"wall": "<gebäude-id>~<n>"`.
-- Wasser, Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
+- **waters** (Version 22, DC-157, E-104): Wasserflächen als Umriss (`shape`, Polygone mit Löchern wie bei den
+  Mustern) mit `shallowColor` und `deepColor` (`#rrggbb`), `depth` (Übergangsbreite in px: am Ufer flach, nach
+  `depth` tief), `shore` (`{ "width": px, "color": "#rrggbb" }` oder `null`: keine Uferlinie) und `motion` (0 ruhig
+  bis 1 kräftig). Liegen über den Mustern, unter Pfaden und Wänden; nur Optik.
+- Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

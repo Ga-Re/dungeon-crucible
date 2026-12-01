@@ -120,6 +120,15 @@ export function placeOf(path: string, settings: PackSettings): { art: PackArt; s
   if (own) return { art: own.art, ...(own.subkind ? { subkind: own.subkind } : below(own.art)) };
   const rule = settings.rules.find((r) => globMatches(r.folder, path));
   if (rule) return { art: rule.art, ...(rule.subkind ? { subkind: rule.subkind } : below(rule.art)) };
+  // Laid out as a library (E-106): the kind right below `textures/`; under `assets/`, `audio/` or
+  // `handouts/` no texture. Else a kind folder anywhere (packs of their own order).
+  const top = folders[0];
+  if (top === 'textures') {
+    const kind = TEXTURE_KINDS.find((k) => k === folders[1]);
+    const sub = folders[2];
+    return kind ? { art: kind, ...(sub && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(sub) ? { subkind: sub } : {}) } : { art: 'asset' };
+  }
+  if (top === 'assets' || top === 'audio' || top === 'handouts') return { art: 'asset' };
   const kind = TEXTURE_KINDS.find((k) => folders.includes(k));
   if (kind) return { art: kind, ...below(kind) };
   return { art: folders.some((f) => /_paths$/i.test(f)) ? 'paths' : 'asset' };

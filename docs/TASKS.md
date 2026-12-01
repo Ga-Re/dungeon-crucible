@@ -489,7 +489,8 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   dem Pack), weitere Varianten – eigene oder Pack-Bilder – kommen wie sonst dazu; Herausnehmen der letzten entfernt
   die Anpassung. Pakete halten ihre Varianten dafür mit vollem Pfad. In der App geprüft (Truhe angepasst, Kerzenlicht
   im Paket, die platzierte Truhe hat es). Offen: Pack-Klänge im Soundboard selbst (heute über die Klangauswahl), das
-  Grundset als Pack mit Assets und Klängen, Prüfung durch den DM.
+  Grundset als Pack mit Assets und Klängen, Vorschaubilder von Pack-Assets nach einem Pack-Update neu erzeugen (sie
+  tragen keine Größe und Zeit), Prüfung durch den DM.
 - ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
   Archiv; „Als Pack exportieren“.
 

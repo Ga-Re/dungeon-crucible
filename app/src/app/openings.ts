@@ -19,8 +19,8 @@ export const OPENING_WIDTH = { min: 0.5, max: 4 } as const;
 
 /** The look a kind starts with (Dungeondraft shows a fitting portal first); null: no picture. */
 export const DEFAULT_LOOKS: Record<OpeningOptions['kind'], string | null> = {
-  door: 'pack:Grundset/openings/door-wood.webp',
-  window: 'pack:Grundset/openings/window.webp',
+  door: 'pack:Grundset/textures/openings/doors/door-wood.webp',
+  window: 'pack:Grundset/textures/openings/windows/window.webp',
   'secret-door': null,
   hole: null,
 };

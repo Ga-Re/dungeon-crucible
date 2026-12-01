@@ -58,8 +58,9 @@ export async function refreshTextures(): Promise<void> {
         const scan = await scanTexturePack(p.dir);
         manifests[p.name] = scan.manifest;
         const settings = (await settingsOf(p.name, scan.manifest)) ?? NONE;
-        entries.push(...packEntries(p.name, scan.files, settings));
-        content.push(...packContent(p.name, scan.files, settings));
+        // One by one: a pack may hold more files than a call takes arguments.
+        for (const e of packEntries(p.name, scan.files, settings)) entries.push(e);
+        for (const c of packContent(p.name, scan.files, settings)) content.push(c);
       } catch {
         log('log.packUnreadable', { pack: p.name });
       }
@@ -67,13 +68,15 @@ export async function refreshTextures(): Promise<void> {
     // The DM's own textures (DC-173): referred to by their paths – by id in the files (E-107).
     const listed = await listLibrary();
     await noteListing(listed);
-    entries.push(...ownTextures(listed.filter((e) => !e.badName).map((e) => `library/${e.name}`)));
+    for (const e of ownTextures(listed.filter((x) => !x.badName).map((x) => `library/${x.name}`))) entries.push(e);
     state.textures = { packs, entries, content, manifests, loading: false };
   } catch {
     state.textures = { ...state.textures, loading: false };
     log('log.packsUnreadable');
   }
   emit();
+  // The Vault shows the packs' content and the library's assets adjusting it (DC-173): read again.
+  await (await import('./vault')).refreshVault();
 }
 
 /**
@@ -123,9 +126,15 @@ export async function ensureStarterPack(): Promise<void> {
   // The first set's files (by kind only) move to the new layout (DC-173): put there anew, the old one
   // to the trash; one the DM had deleted stays away.
   const old = [...installed].filter((p) => STARTER_MOVED.has(p));
+  // What lies in the first layout's folders now; not known (unreadable): nothing moves this time.
   const there = new Set<string>();
-  for (const dir of new Set(old.map((p) => p.slice(0, p.lastIndexOf('/'))))) {
-    for (const f of await listFiles(`${packDir}/${dir}`).catch(() => [] as string[])) there.add(f.slice(packDir.length + 1));
+  try {
+    for (const dir of new Set([...STARTER_MOVED.keys()].map((p) => p.slice(0, p.lastIndexOf('/'))))) {
+      for (const f of await listFiles(`${packDir}/${dir}`)) there.add(f.slice(packDir.length + 1));
+    }
+  } catch {
+    log('log.starterPackFailed');
+    return;
   }
   const leaving: string[] = [];
   for (const p of old) {
@@ -133,8 +142,10 @@ export async function ensureStarterPack(): Promise<void> {
     if (there.has(p)) leaving.push(p);
     else installed.add(STARTER_MOVED.get(p)!);
   }
+  // Left behind by a move that stopped before its old files went: they go now.
+  for (const p of there) if (STARTER_MOVED.has(p) && !old.includes(p) && installed.has(STARTER_MOVED.get(p)!)) leaving.push(p);
   const missing = STARTER_FILES.filter((f) => !installed.has(f.path));
-  if (!missing.length && !old.length) return;
+  if (!missing.length && !leaving.length && !old.length) return;
   try {
     for (let i = 0; i < missing.length; i += 25) {
       const batch = await Promise.all(

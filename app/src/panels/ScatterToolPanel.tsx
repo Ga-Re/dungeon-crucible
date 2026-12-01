@@ -11,7 +11,7 @@ import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { setScatterOption, toggleScatterAsset } from '../app/scatter';
-import { refreshVault, type VaultItem } from '../app/vault';
+import { refreshVault, shownUnder, type VaultItem } from '../app/vault';
 import { KIND_ICONS, useThumbnail } from './VaultPanels';
 
 /** What can be scattered: things to see (no sounds, no handouts). */
@@ -31,7 +31,7 @@ export function ScatterToolPanel() {
   const scatterable = useMemo(() => items.filter((i) => SCATTERABLE.includes(i.asset.assetKind)), [items]);
   const entries = useMemo(() => catalogEntries(scatterable, objects), [scatterable, objects]);
   const shown = useMemo(() => {
-    const match = new Set(filterAssets(scatterable, { query, kinds: [] }));
+    const match = new Set(filterAssets(scatterable, { query, kinds: [] }, undefined, shownUnder));
     return entries.filter((e) => e.variants.some((v) => match.has(v)));
   }, [entries, scatterable, query]);
   const area = o.mode === 'area';

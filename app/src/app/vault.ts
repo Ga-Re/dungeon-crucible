@@ -19,6 +19,7 @@ import { ASSET_MAIN, isAssetPackageFile, isContentFile } from '../platform/libra
 import { renameAmbience } from './soundboard';
 import { ensureIds, idOf, libraryPathsIn, newLibraryId, noteListing, pathsText, withRefs } from './libraryIndex';
 import { mediaUrl } from './textureLibrary';
+import type { PackItem } from '../core/packs';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -134,7 +135,8 @@ export async function refreshVault(): Promise<void> {
   if (older) log('log.olderAssets', { n: older });
   // A pack's picture the library adjusts (L-12) is shown as the library's asset only.
   const adjusted = new Set(objects.flatMap((o) => o.doc.variants.map((v) => v.file)));
-  items.push(...packItems().filter((i) => !adjusted.has(i.relPath)));
+  // One by one: a pack may hold more items than a call takes arguments.
+  for (const i of packItems()) if (!adjusted.has(i.relPath)) items.push(i);
   state.vault.objects = objects;
   state.vault.items = applyObjects(items, objects).sort((a, b) => a.asset.name.localeCompare(b.asset.name) || a.relPath.localeCompare(b.relPath));
   const known = new Set(items.map((i) => i.relPath));
@@ -150,19 +152,25 @@ export async function refreshVault(): Promise<void> {
  */
 function packItems(): VaultItem[] {
   const content = state.textures.content;
+  // Read once per scan of the packs (the Vault is read again after every edit).
+  if (packCache?.of === content) return packCache.items;
   const tags = new Map<string, string[]>();
   for (const pack of new Set(content.map((c) => c.pack))) {
     const mine = content.filter((c) => c.pack === pack);
     for (const [path, d] of packDefaults(pack, mine.map((c) => c.path))) tags.set(`${pack}\n${path}`, d.tags ?? []);
   }
-  return content.map((c) => ({
+  const items: VaultItem[] = content.map((c) => ({
     relPath: c.ref, size: 0, mtimeMs: 0, raw: null,
     asset: AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: ASSET_VERSION, name: c.name, assetKind: c.kind, ...(c.subkind ? { subkind: c.subkind } : {}), tags: tags.get(`${c.pack}\n${c.path}`) ?? [] }),
   }));
+  packCache = { of: content, items };
+  return items;
 }
 
 /** The pack an asset is shown under: none for the library's, also for a pack's picture the library adjusts (L-12). */
 export const shownUnder = (relPath: string): string | null => (isPackItem(relPath) ? packOf(relPath) : null);
+
+let packCache: { of: readonly PackItem[]; items: VaultItem[] } | null = null;
 
 /** Whether an asset is a pack's, shown live (DC-173): read only – unless the library adjusts it (L-12). */
 export const isPackItem = (relPath: string) => packOf(relPath) !== null && !objectOf(relPath);
@@ -253,8 +261,17 @@ export function shownEntries(labels: Labels | undefined = labelsInUse): CatalogE
 
 /** The object an item is a variant of, if any. */
 export function objectOf(relPath: string): VaultObject | null {
-  return state.vault.objects.find((o) => o.doc.variants.some((v) => v.file === relPath)) ?? null;
+  // Asked for every item (tens of thousands with big packs): a map, made anew when the packages change.
+  const objects = state.vault.objects;
+  if (byVariant?.of !== objects) {
+    const map = new Map<string, VaultObject>();
+    for (const o of objects) for (const v of o.doc.variants) if (!map.has(v.file)) map.set(v.file, o);
+    byVariant = { of: objects, map };
+  }
+  return byVariant.map.get(relPath) ?? null;
 }
+
+let byVariant: { of: readonly VaultObject[]; map: Map<string, VaultObject> } | null = null;
 
 /** Picks an entry of the catalog: an object takes all its variants into the selection. */
 export function selectEntry(entry: CatalogEntry<VaultItem>, mode: 'single' | 'toggle' | 'range'): void {
@@ -876,7 +893,8 @@ function putEditorAway(): void {
  */
 export function openAssetEditor(relPath: string): void {
   const item = state.vault.items.find((i) => i.relPath === relPath);
-  if (!item) return;
+  // A pack's asset is read only: "Anpassen …" makes one of the library to edit (L-12).
+  if (!item || isPackItem(relPath)) return;
   const shown = state.vault.editor?.relPath === relPath;
   if (!shown) putEditorAway();
   const id = assetTabId(relPath);

@@ -62,7 +62,8 @@ export function VaultPanel() {
   const searchLabels = useMemo(() => ({ kind: (k: string) => t(`assetKind.${k}` as MessageKey), subkind: labels.subkind, env: labels.env }), [t]);
   // Each object once (E-31), each other asset by itself.
   const shown = useMemo(() => shownEntries(searchLabels), [items, objects, filter, searchLabels]);
-  const total = useMemo(() => catalogEntries(items, objects).length, [items, objects]);
+  // Of what is looked at: the library's, or the pack's chosen (DC-173).
+  const total = useMemo(() => catalogEntries(items.filter((i) => shownUnder(i.relPath) === (filter.pack ?? null)), objects).length, [items, objects, filter.pack]);
   const sel = new Set(selected);
   // One editor per asset: its local state (pictures, a polygon being drawn) never carries over.
   if (editing) return <AssetEditorView key={editing} />;

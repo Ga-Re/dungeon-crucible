@@ -78,6 +78,24 @@ describe('the starter set (pack "Grundset")', () => {
     expect(installed.flat().map((f) => f.path)).toEqual([all[0]]);
   });
 
+  it('old files left behind by a move that stopped go to the trash; an unreadable folder moves nothing', async () => {
+    const trashed: string[] = [];
+    const all = STARTER_FILES.map((f) => f.path);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: all }));
+    Object.assign(window.dc!, {
+      listFiles: async (dir: string) => (dir === 'library/packs/Grundset/walls' ? ['library/packs/Grundset/walls/brick.webp'] : []),
+      trash: async (rel: string) => void trashed.push(rel),
+    });
+    await ensureStarterPack();
+    expect(trashed).toEqual(['library/packs/Grundset/walls/brick.webp']);
+    expect(installed).toEqual([]);
+    files.set('library/packs/Grundset.pack.json', JSON.stringify({ kind: 'pack', schemaVersion: 1, installed: ['walls/brick.webp'] }));
+    Object.assign(window.dc!, { listFiles: async () => { throw new Error('denied'); } });
+    await ensureStarterPack();
+    expect(installed).toEqual([]);
+    expect(JSON.parse(files.get('library/packs/Grundset.pack.json')!).installed).toEqual(['walls/brick.webp']);
+  });
+
   it('the first set (by kind only) moves to the new layout: put there anew, the old file to the trash; one the DM deleted stays away', async () => {
     const trashed: string[] = [];
     Object.assign(window.dc!, {

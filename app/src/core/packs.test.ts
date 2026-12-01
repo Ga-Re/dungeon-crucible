@@ -91,3 +91,13 @@ describe('a pack\'s assets, sounds and handouts (DC-173)', () => {
     expect(packRefParts('library/x.webp')).toBeNull();
   });
 });
+
+describe('kinds in a pack laid out as a library (DC-173)', () => {
+  it('the kind right below textures/; never a texture under assets/, audio/ or handouts/', () => {
+    const none = { rules: [], files: {} };
+    expect(placeOf('textures/walls/terrain/x.webp', none)).toEqual({ art: 'walls', subkind: 'terrain' });
+    expect(placeOf('assets/terrain/x.png', none)).toEqual({ art: 'asset' });
+    expect(placeOf('textures/odd/x.webp', none)).toEqual({ art: 'asset' });
+    expect(placeOf('Old/walls/x.webp', none)).toEqual({ art: 'walls' });
+  });
+});

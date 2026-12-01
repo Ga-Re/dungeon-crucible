@@ -156,6 +156,12 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-102 | Neuer Karteneditor | DM 2026-11-30: Der Karteneditor wird **nach dem Vorbild Dungeondraft** gebaut (Bedienung und Funktionsweise, keine Grafiken, kein Code); die heutigen Hindernis-Werkzeuge werden ersetzt. **Bedienung:** Ribbon-Reiter Karte · Design · Terrain · Objekte · Nebel, darunter die Werkzeuge; das **Panel des gewählten Werkzeugs** (Optionen + Musterauswahl) öffnet sich **rechts**; **Eigenschaften** und **Ebenen** sind eigene Panels, ein- und ausblendbar. **Karte:** im Editor live gebaut; beim Speichern entsteht **je Stockwerk ein Bild mit 140 px je Feld** neben der Kartendatei (TV, Katalog); eine Bildkarte ist eine Karte mit Bild als Untergrund. **Stockwerke** wie Dungeondraft: der DM wählt das TV-Stockwerk, **Nebel je Stockwerk**, ein **Dach verschwindet auf dem TV**, sobald eine Spielerfigur das Gebäude betritt; Datenmodell ab Stufe 1, Bedienung mit den Dächern in Stufe 3. **Texturen:** eigene **Texturbibliothek** (keine Assets – Assets sind nur platzierbare Dinge: Gegenstände, Licht, Sound) aus **Packs unter `library/packs/<Pack>/`**, die ihre Originalordnung behalten (Nachtrag DM 2026-11-30); die Art eines Bildes kommt aus `pack.json` (Regeln je Ordner, z. B. fertig für Forgotten Adventures), sonst aus englischen Art-Ordnern (`terrain`, `patterns`, `walls`, `openings`, `paths`, `materials`), sonst ist es ein Asset; je Bild änderbar; WebP vor PNG/JPG; Dungeondraft-Packs werden einmal entpackt (mit Verweis auf das Herkunftspaket); **Grundset** sind die eigenen, abgenommenen Texturen der alten Kartenschmiede (Archiv), gemalte neue kommen später; Nachtrag DM 2026-11-30: die App legt das Grundset beim ersten Start als normales Pack `library/packs/Grundset/` an (verwaltbar wie jedes Pack; neuere App-Versionen ergänzen nur neue Dateien, Geändertes und Gelöschtes bleibt); Nachtrag DM 2026-11-30: Packs dürfen auch **außerhalb des Wurzelordners** liegen – ein Button **„Paket hinzufügen“** wählt den Paketordner (je Gerät gemerkt, nur gelesen, nie beschrieben); Karten verweisen auf Pack-Texturen mit **`pack:<Packname>/<Pfad>`** (fehlt das Pack auf einem Gerät: Platzhalter und Hinweis; der Kampagnen-Export nimmt die benutzten Texturen mit); die Einstellungen eines Packs liegen im Wurzelordner unter `library/packs/<Packname>.pack.json`; Dateien, Format und Migration: `docs/KARTENEDITOR-DATEIEN.md` (vom DM freigegeben); die Vault-Art „Textur“ zieht in die Texturbibliothek. **Spielwirkung:** jede Wand ist Sichtwand (je Wand abschaltbar); **Öffnungen** mit Art (Tür, Fenster, Geheimtür, Loch) und davon getrenntem Aussehen; Klippen sind eine Pfad-Art; Pfade mit „blockiert Licht“ wirken wie Wände. **Stufe 1:** Untergrund (4 Slots bis 8, Biom-Sets, organisch/weich), Muster (Rechteck, Kreis, frei, Pinsel; Löcher mit Alt; weiche Ränder), Wände (wie Dungeondraft, dazu T-/X-Kreuzungen und wählbare Stärke), Öffnungen, ein Auswahlwerkzeug für alles, Objekte (Assets, Streuen, Licht, Bereiche, Soundquellen). **Stufe 2:** Gebäude, Höhle, Pfade, Wasser. **Stufe 3:** Generator (Art, Rand, Komplexität, Dichte, Boden-/Wandstil, dazu Türen/Geheimtüren, Licht, Gangbreite und Einrichtung aus der Bibliothek; beim Anlegen einer Karte und jederzeit in einem gezogenen Bereich), Dächer und Stockwerk-Bedienung, Materialien. | Weicht von **E-6** ab (Werkzeug-Optionen im angedockten Panel statt im schwebenden Befehls-Panel); nimmt aus **E-99** die Entfernung der Stockwerke zurück; ersetzt die ruhenden Pläne aus 3.3 und 3.9 (E-46 – E-77) für den Editor. |
 | E-103 | Keine Altstände bis zur ersten Version | DM 2026-11-30: Solange die App in Entwicklung ist, wird alles so behandelt, **als gäbe es keine alten Stände**: Dateien einer **älteren Version werden nicht gelesen**, Formatwechsel bekommen **keinen Migrationscode** (die Version steigt nur), und es gibt **keine Sonderlogik für frühere Entwicklungsstände** (z. B. Elemente auf Ebenen oder Stockwerken der alten Kartenschmiede). Testkampagnen werden bei Bedarf neu angelegt. Bleiben: Dateien einer **neueren** Version werden nie überschrieben, unbekannte Felder bleiben erhalten. Eine Datei älterer Version, an deren Stelle die App eine neue anlegt (z. B. die Kartendatei eines Bildes), wandert vorher in den Papierkorb des Wurzelordners. | Ändert die Dateiregel in `CLAUDE.md` bis zur ersten Version; hebt den E-99-Nachtrag zu beiseitegelegten Elementen und die Migrationen auf. |
 
+### Nachtrag: Interview 2026-12-01 – Ordnerstruktur der Bibliothek
+
+| Nr. | Thema | Entscheidung | Verhältnis zu Bestehendem |
+|---|---|---|---|
+| E-104 | Bibliothek mit Ordnern je Typ | DM 2026-12-01: Die Bibliothek bekommt **feste Ordner je Typ** – `maps/`, `assets/`, `audio/`, `textures/`, `creatures/`, `players/`, `handouts/`, `packs/` – mit **Unterarten** auf der zweiten Ebene (Vorschlagsliste, von der App angelegt und übersetzt, eigene erlaubt; Ordnernamen englisch und fest); tiefere Ordner werden Tags. **Ein Ordner mit Hauptdatei ist ein Ding** (`map.json`, `asset.json`, `creature.json`, `character.json`), einfache Dinge bleiben **Einzeldateien** mit optionalem Sidecar. **Karten** sind Ordner mit Kartendatei, Bild/Video, Untergrund-Gewichten und Render-Bild (eine Kartenform); weitere Karten auf demselben Bild **verweisen per Id auf die Ursprungskarte**. **Verweise** gehen über eine **feste Id**, der Pfad ist Rückfall (Verschieben im Finder bricht nichts); Pack-Inhalte bleiben bei `pack:<Pack>/<Pfad>`. **Assets als Paket** bringen Varianten, Licht und Klang mit; **Lichtarten** Durchgehend, Flackern, Pulsieren, Kerze, Blitz, Farbwechsel (mit Stärke und Tempo); **je Platzierung** lassen sich Licht und Klang abweichend einstellen. **Kreaturen und Spieler getrennt**; Spieler mit ihren Charakteren global, die Kampagne verweist nur. **Packs** eigener Herkunft und das Grundset haben den Aufbau der Bibliothek, fremde behalten ihre Ordnung; ein Pack-Asset wird über Einstellungen in der eigenen Bibliothek angepasst (das Bild bleibt im Pack). **Asset-Protokoll** (DM-Freigabe Sicherheit): nur Medien, nie `.json`, aus `creatures/` und `players/` nur Token- und Porträtbilder. **Reihenfolge:** erst die Fehler aus der Code-Einschätzung und der Muster-Pinsel, dann die Bibliothek; der Karteneditor pausiert bis nach Stufe 2. Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. | Löst aus **E-1** die flache Bibliothek ab, aus **E-27** das Sidecar je Datei als einzige Form und die Art „Geräusch“/„Handout“ als Asset, aus **E-31** die Objekt-Datei (geht in `asset.json` auf), aus **E-32** die Kartenkopie neben dem Bild, aus **E-102** `library/packs/<Pack>/` in freier Ordnung für eigene Packs und die `.data`-Ordner; die Spieler ziehen aus `campaign.dm.json` (DC-096) in die Bibliothek. |
+
 ---
 
 ## 2. Funktionsabgleich
@@ -332,7 +338,45 @@ Branch `feature/settings-and-layouts`.
   (TV unter 10″ oder über 200″). Dabei behoben: „Felder passen auf den Tisch“ rechnete die Korrektur verkehrt herum
   ein.
 
-### Als Nächstes: Neuer Karteneditor (E-102)
+### Jetzt: Fehler aus der Code-Einschätzung (DM 2026-12-01)
+
+Befunde der Code-Einschätzung vom 2026-12-01, vor dem Umbau der Bibliothek (E-104).
+
+- ✗ **DC-165 Speichern verliert keine Änderung:** Eine Änderung während eines laufenden Speicherns gilt danach nicht
+  mehr als gespeichert (`writeCampaign` setzt `dirty` erst nach den Schreibvorgängen zurück). Ein Änderungszähler
+  beim Start; `dirty` wird nur gelöscht, wenn er unverändert ist – auch für weggelegte Tabs.
+- ✗ **DC-166 Tisch bleibt bei Fehlern schwarz:** Wirft beim Anwenden eines Frames ein Schritt, zeigt der TV Schwarz
+  statt neuer Karte unter altem Nebel (`TableView`: Nebel zuerst, Anwenden abgesichert, `lastSeq` erst nach Erfolg);
+  ein Zeichenfehler des Renderers blendet auch Bildkarten aus. Tests für `src/table/` (ungültiger Frame, Herzschlag
+  fehlt, Fehler beim Anwenden).
+- ✗ **DC-167 „Nächster Zug“ ohne Figuren** wirft nicht mehr; `noUncheckedIndexedAccess` im Typecheck, die
+  gefundenen Stellen behoben.
+- ✗ **DC-168 Muster-Pinsel flüssig:** Während des Malens zeigt die Karte nur den Strich mit der Textur; die genaue
+  Fläche wird einmal beim Loslassen berechnet (heute alle 40 ms aus dem ganzen Strich: 20 ms bei 50 Punkten, 390 ms
+  bei 2000).
+
+### Danach: Bibliothek mit Ordnern je Typ (E-104)
+
+Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nutzbar; keine Migration (E-103).
+
+- ✗ **DC-169 Gerüst und Karten als Ordner:** die obersten Ordner; eine Karte ist `maps/<…>/<karte>/` mit `map.json`
+  (Version 21), Bild/Video, Gewichten und Render-Bild; eine Kartenform statt Sidecar und `.map.json`; weitere Karten
+  auf demselben Bild verweisen auf die Ursprungskarte; Katalog, Duplizieren, Papierkorb, Export und Import mit
+  Ordnern. Asset-Protokoll nur noch für Medien.
+- ✗ **DC-170 Verweise per Id:** feste Id je Ding (Hauptdatei oder Sidecar), Verweise mit Id und Pfad, Index im
+  Datenordner der App, Platzhalter für Fehlendes; Verschieben im Katalog verschiebt den Ordner.
+- ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;
+  `players/<spieler>/player.json` und `<charakter>/character.json`; die Kampagne verweist auf Spieler und Charakter.
+- ✗ **DC-172 Asset-Pakete:** `asset.json` Version 5 (Varianten, gemeinsame Felder, Licht mit Lichtart, Klang im
+  Paket oder als Verweis), Einzelbild bleibt einfaches Asset; `overrides` für Licht und Klang je Platzierung mit
+  Einstellungen auf der Karte; die sechs Lichtarten im Renderer (DM-Fenster und TV), auch für Lichtquellen der Karte.
+- ✗ **DC-173 Texturen und Packs:** eigene Texturen in `textures/<art>/<unterart>/`, Unterarten in den
+  Werkzeug-Panels; Grundset und eigene Packs im Aufbau der Bibliothek, Regeln fremder Packs mit Unterart; Pack-Assets
+  über Einstellungen in der Bibliothek anpassen; `audio/` und `handouts/` als eigene Ebenen.
+- ✗ **DC-174 Export je Ding:** Karte (mit benutzten Assets, Texturen, Klängen), Asset, Kreatur, Charakter als
+  Archiv; „Als Pack exportieren“.
+
+### Pausiert bis nach DC-170: Neuer Karteneditor (E-102)
 
 Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und Migration: `docs/KARTENEDITOR-DATEIEN.md`
 (vom DM an der Testkarte freigegeben, 2026-11-30). Abschnitte 3.3 und 3.9 bleiben ruhend.

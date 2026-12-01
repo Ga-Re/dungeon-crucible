@@ -1,9 +1,9 @@
-# Bibliothek – neue Ordnerstruktur (Vorschlag)
+# Bibliothek – neue Ordnerstruktur (E-104)
 
-Stand: **Vorschlag vom 2026-12-01, vom DM noch nicht entschieden.** Nichts davon ist umgesetzt. Der Vorschlag
-ändert Ordneraufbau und Dateiformate der Bibliothek und löst damit Teile von E-1 („flach“), E-27, E-31 und E-102
-ab; die offenen Entscheidungen stehen in §10. Bis zur ersten Version gibt es keine Migration (E-103):
-Testinhalte werden neu angelegt.
+Stand: **vom DM entschieden am 2026-12-01 (Interview, E-104 in `docs/TASKS.md`); noch nicht umgesetzt.** Ändert
+Ordneraufbau und Dateiformate der Bibliothek und löst damit Teile von E-1 („flach“), E-27, E-31 und E-102 ab; die
+Entscheidungen im Einzelnen stehen in §10, die Tasks in `docs/TASKS.md` (DC-169 ff.). Bis zur ersten Version gibt
+es keine Migration (E-103): Testinhalte werden neu angelegt.
 
 ## 1. Ziele
 
@@ -64,7 +64,11 @@ maps/
 
 - Ersetzt `bild.png` + `bild.png.dm.json` + `bild.png.dm.data/` und `name.map.json` + `name.map.data/`: es gibt nur
   noch **eine** Form von Karte. Eine Bildkarte ist eine Karte, deren Stockwerk ein `ground`-Bild hat.
-- Dasselbe Bild in zwei Karten wird zweimal abgelegt. Dafür ist jede Karte für sich vollständig.
+- **Mehrere Karten auf einem Bild** (Tag/Nacht, andere Wände; bisher E-32): Das Bild liegt im Ordner der Karte,
+  mit der es geladen wurde. „Neue Karte aus diesem Bild“ legt einen eigenen Kartenordner an, dessen Stockwerk per
+  Id auf das Bild der Ursprungskarte verweist (`"media": { "map": "<id>", "file": "eg.ground.webp" }`) – kein
+  Duplikat. Der Export nimmt das Bild mit. Wird die Ursprungskarte gelöscht, wandert das Bild vorher in den Ordner
+  der nächsten Karte, die es benutzt.
 - Duplizieren, Papierkorb und Export sind „den Ordner kopieren/verschieben/packen“ – die Sonderregeln für
   `.data`-Ordner entfallen.
 
@@ -112,14 +116,16 @@ assets/objects/lighting/fackel/
 ```
 
 - **Licht:** heller und dämmriger Radius, Farbe, Lage im Asset; `animation.kind` = `steady` (durchgehend),
-  `flicker` (flackern), `pulse` (pulsieren) – weitere Arten (z. B. Kerze, Blitz) lassen sich ergänzen; `strength`
-  und `speed` stellen sie ein. Ersetzt das heutige `flicker: 0–1`.
+  `flicker` (flackern), `pulse` (pulsieren), `candle` (Kerze: sanft und langsam), `strobe` (Blitz: kurze helle
+  Stöße in Abständen), `shift` (Farbwechsel zwischen `color` und `animation.color2`); `strength` und `speed`
+  stellen jede Art ein. Ersetzt das heutige `flicker: 0–1`. Dieselben Arten gelten für Lichtquellen der Karte.
 - **Klang:** eine eigene Datei im Paket (`file`) oder ein Verweis in die Klangbibliothek (`ref`).
 - **Varianten** erben alles vom Asset und überschreiben einzelne Felder (`null` = „hat keins“).
 - Deckungsmaske, Tür, Innenansicht, Effekt-Verhalten und Tönung bleiben, wie sie sind.
 
-**Je Platzierung anpassbar:** Eine Platzierung auf der Karte bekommt `overrides` – nur die Felder, die an dieser
-Stelle abweichen. So stellt man in den Asset-Einstellungen auf der Karte Radius, Farbe, Lichtart oder Lautstärke
+**Je Platzierung anpassbar – Licht und Klang:** Eine Platzierung auf der Karte bekommt `overrides` – nur die
+Felder von `light` und `sound`, die an dieser Stelle abweichen (Maske, Tür, Effekt-Verhalten, Tönung und Größe
+bleiben Sache des Assets). So stellt man in den Asset-Einstellungen auf der Karte Radius, Farbe, Lichtart oder Lautstärke
 für *diese* Fackel um, ohne das Asset der Bibliothek zu ändern:
 
 ```json
@@ -194,8 +200,11 @@ players/
   Typ, mit dem Pack als Herkunft.
 - **Fremde Packs** (Forgotten Adventures) behalten ihre Ordnung; `pack.json` ordnet per Regeln zu (wie heute,
   erweitert um Unterart: `{ "folder": "**/Cliffs/**", "art": "paths", "subkind": "cliffs" }`).
-- Packs werden nur gelesen. Wer etwas ändern will, übernimmt es in die eigene Bibliothek („In Bibliothek
-  kopieren“). Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in E-102.
+- Packs werden nur gelesen. **Ein Pack-Asset anpassen** (einer Fackel aus einem fremden Pack Licht geben): Das Bild
+  bleibt im Pack; die Einstellungen liegen als `asset.json` in der eigenen Bibliothek und verweisen auf das
+  Pack-Bild (`"main": "pack:<Pack>/<Pfad>"`). Kein Duplikat, Pack-Updates bleiben möglich; fehlt das Pack auf einem
+  Gerät, zeigt das Asset den Platzhalter. Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in
+  E-102.
 - Das **Grundset** bleibt ein Pack, bekommt aber den neuen Aufbau (`packs/Grundset/textures/terrain/…`).
 - **Eigenes weitergeben:** „Als Pack exportieren“ kopiert die gewählten Dinge mit ihren Ordnern in ein neues Pack.
 
@@ -234,9 +243,9 @@ Der Kampagnen-Export bleibt, nimmt aber Ordner statt einzelner Dateien mit.
 ## 7. Sicherheit
 
 - Alle Zugriffe bleiben im Wurzelordner; das Asset-Protokoll liefert weiter nur die Bibliothek.
-- Neu möglich und empfohlen: das Protokoll liefert **nur Medien** (Bilder, Videos, Klänge), nie `.json` – und
-  nichts aus `creatures/` und `players/` außer Token- und Porträtbildern. Werteblöcke erreichen so nie ein Fenster
-  über das Protokoll (Entscheidung L-7).
+- Neu (DM-Freigabe Sicherheit, 2026-12-01): das Protokoll liefert **nur Medien** (Bilder, Videos, Klänge), nie
+  `.json` – und nichts aus `creatures/` und `players/` außer Token- und Porträtbildern. Werteblöcke und
+  Kartendateien erreichen so nie ein Fenster über das Protokoll.
 - Die TV-Projektion ändert sich nicht.
 
 ## 8. Was im Code betroffen ist
@@ -254,6 +263,9 @@ Der Kampagnen-Export bleibt, nimmt aber Ordner statt einzelner Dateien mit.
 
 ## 9. Reihenfolge
 
+Vorher (DM 2026-12-01): die Fehler aus der Code-Einschätzung und der träge Muster-Pinsel (DC-165 – DC-168); der
+Karteneditor (E-102) pausiert bis nach Stufe 2.
+
 1. **Gerüst und Karten:** oberste Ordner, Karten als Ordner, eine Kartenform (Version 21).
 2. **Verweise per Id** mit Index; Verschieben im Katalog.
 3. **Kreaturen und Spieler** getrennt, als Ordner.
@@ -263,17 +275,20 @@ Der Kampagnen-Export bleibt, nimmt aber Ordner statt einzelner Dateien mit.
 
 Jede Stufe ist für sich nutzbar. Stufe 1 und 2 sind die Grundlage für alles Weitere.
 
-## 10. Offene Entscheidungen (DM)
+## 10. Entscheidungen (DM, Interview 2026-12-01)
 
-| Nr. | Frage | Empfehlung |
+| Nr. | Frage | Entschieden |
 |---|---|---|
-| L-1 | Ordner mit Hauptdatei = Ding, einfache Dinge als Einzeldatei (Regeln 1 und 2)? | Ja. Nur Ordner wäre bei 500 importierten Bildern zu schwer, nur Dateien trägt die Fackel nicht. |
-| L-2 | Verweise per Id mit Pfad als Rückfall (§5)? | Ja. Sonst bricht jedes Umsortieren im Finder Karten und Szenen. |
-| L-3 | Bildkarten: Bild in den Kartenordner kopieren (eine Kartenform)? | Ja. Kostet Platz bei doppelt benutzten Bildern, macht aber jede Karte vollständig. |
-| L-4 | Klänge als eigene oberste Ebene `audio/` statt unter `assets/`? | Eigene Ebene. |
-| L-5 | Spieler global in `library/players/`, Kampagne verweist nur? | Ja; „anwesend“ bleibt in der Kampagne. |
-| L-6 | Packs im selben Aufbau wie die Bibliothek; Grundset zieht um? | Ja. |
-| L-7 | Asset-Protokoll nur noch für Medien (§7)? | Ja (Sicherheit, DM-Freigabe nötig). |
-| L-8 | Ordnernamen der obersten zwei Ebenen englisch und fest, in der App übersetzt? | Ja, wie die Art-Ordner in E-102. |
-| L-9 | Welche Unterarten je Typ zum Start (§4)? | Die Listen aus §4 als Vorschlag; eigene jederzeit möglich. |
-| L-10 | Welche Lichtarten zum Start? | `steady`, `flicker`, `pulse`. |
+| L-1 | Ablageform | **Gemischt:** Ordner mit Hauptdatei = Ding, einfache Dinge als Einzeldatei (Regeln 1 und 2). |
+| L-2 | Verweise | **Id mit Pfad als Rückfall** (§5). |
+| L-3 | Bildkarten | Bild im Kartenordner; **weitere Karten auf demselben Bild verweisen per Id auf die Ursprungskarte** (§4.1). |
+| L-4 | Klänge | Eigene oberste Ebene `audio/`. |
+| L-5 | Spieler | Global in `library/players/`; die Kampagne verweist nur (wer mitspielt, welcher Charakter, wer anwesend ist). Ein Charakter hat in allen Kampagnen denselben Stand. |
+| L-6 | Packs | Eigene Packs und das Grundset im Aufbau der Bibliothek; fremde Packs behalten ihre Ordnung (Regeln). |
+| L-7 | Asset-Protokoll | Nur Medien, mit Ordnerregel für `creatures/` und `players/` (§7). |
+| L-8 | Ordnernamen | Englisch und fest für die obersten zwei Ebenen, in der App übersetzt. |
+| L-9 | Unterarten | Vorschlagsliste aus §4 (von der App angelegt und übersetzt) plus eigene Ordner. |
+| L-10 | Lichtarten | Durchgehend, Flackern, Pulsieren, Kerze, Blitz, Farbwechsel (§4.2). |
+| L-11 | Je Platzierung anpassbar | Licht und Klang (§4.2). |
+| L-12 | Pack-Asset anpassen | Einstellungen in der eigenen Bibliothek, das Bild bleibt im Pack (§4.7). |
+| L-13 | Reihenfolge | Erst die Fehler und der Muster-Pinsel, dann die Bibliothek Stufe 1 und 2; der Karteneditor pausiert solange. |

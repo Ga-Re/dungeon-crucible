@@ -77,14 +77,19 @@ describe('DockManager', () => {
     expect(dock.getLayout().zones.left.collapsed).toBe(true);
   });
 
-  it('focus among others: shows and expands one, collapses the others of the set that are docked; others stay', () => {
+  it('show only one of a set: it is shown and expanded, the others of the set hidden and back at their place later; others stay', () => {
     const { dock } = setup();
     dock.useWorkspace(WS_A);
     dock.setLayout({ ...dock.getLayout(), zones: { ...dock.getLayout().zones, left: { ...dock.getLayout().zones.left, groups: [{ size: 280, panels: [{ id: 'browser', expanded: true, weight: 1 }, { id: 'fog', expanded: true, weight: 1 }, { id: 'dice', expanded: false, weight: 1 }] }] } } });
-    dock.focusAmong('dice', ['fog', 'dice', 'log']);
-    const panels = dock.getLayout().zones.left.groups[0]!.panels;
-    expect(panels.map((p) => [p.id, p.expanded])).toEqual([['browser', true], ['fog', false], ['dice', true]]);
-    expect(dock.isVisible('log')).toBe(true);
+    dock.showOnlyAmong('dice', ['fog', 'dice', 'log']);
+    const ids = () => dock.getLayout().zones.left.groups[0]!.panels.map((p) => [p.id, p.expanded]);
+    expect(ids()).toEqual([['browser', true], ['dice', true]]);
+    expect(dock.isVisible('fog')).toBe(false);
+    expect(dock.isVisible('log')).toBe(false);
+    dock.showOnlyAmong('fog', ['fog', 'dice', 'log']);
+    expect(ids()).toEqual([['browser', true], ['fog', true]]);
+    dock.showOnlyAmong(null, ['fog', 'dice', 'log']);
+    expect(ids()).toEqual([['browser', true]]);
   });
 
   it('focus shows, expands and un-collapses; toggle hides and shows', () => {

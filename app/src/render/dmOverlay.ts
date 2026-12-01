@@ -47,7 +47,8 @@ export interface OverlayState {
   changed: ReadonlySet<string>;
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
-  brush: { p: Point; r: number } | null;
+  /** A brush's circle; `cut`: Alt cuts out or erases with it – drawn red (DM 2026-12-01). */
+  brush: { p: Point; r: number; cut?: boolean } | null;
   /**
    * The drawing cursor (Dungeondraft): where the next point of a drawing tool goes, snapped as it
    * will be; `cut` – Alt cuts out (red), `free` – Alt places without snapping (white).
@@ -59,6 +60,8 @@ export interface OverlayState {
   /** "Create area": the shape so far, the part being drawn and a polygon or lasso path (DC-013). */
   areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null } | null;
   /** A wall drawn as a line, chosen with "Auswählen" (DC-150): its line, its points to drag, the point chosen. */
+  /** Water or lava being drawn (DC-157): a mask of the shape or stroke – yellow, red while it cuts out (as Dungeondraft). */
+  waterMask?: { shape: readonly Polygon[]; cut: boolean } | null;
   /** A line chosen: its drawn line, its points, the point chosen; `frame`: thin lines between the points (a smoothed path's, DC-156). */
   lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null; frame?: readonly Point[] } | null;
   /** Outline of a fog tool's shape while drawing. */
@@ -327,6 +330,17 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.restore();
   }
 
+  if (o.waterMask) {
+    g.save();
+    const path = areaPath(o.waterMask.shape);
+    g.fillStyle = o.waterMask.cut ? 'rgba(226,85,76,.7)' : 'rgba(255,225,0,.9)';
+    g.fill(path, 'evenodd');
+    g.strokeStyle = 'rgba(0,0,0,.55)';
+    g.lineWidth = 1.5 * px;
+    g.stroke(path);
+    g.restore();
+  }
+
   if (o.lineEdit) {
     const l = o.lineEdit;
     g.save();
@@ -401,7 +415,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   }
   if (o.selection) drawSelection(g, o.selection, px);
   if (o.brush) {
-    g.strokeStyle = 'rgba(226,160,60,.9)';
+    g.strokeStyle = o.brush.cut ? 'rgba(226,85,76,.95)' : 'rgba(226,160,60,.9)';
     g.lineWidth = 2 * px;
     g.beginPath();
     g.arc(o.brush.p.x, o.brush.p.y, o.brush.r, 0, Math.PI * 2);

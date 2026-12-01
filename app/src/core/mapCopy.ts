@@ -71,11 +71,12 @@ function renewAside(aside: MapAside, renew: <T extends { id: string }>(xs: reado
   const storey = (s: Storey): Storey =>
     s.id === aside.storey
       ? // Its lists come from the flat form; only its patterns lie here alone.
-        { ...s, patterns: renew(s.patterns, 'pattern'), buildings: renew(s.buildings, 'building') }
+        { ...s, patterns: renew(s.patterns, 'pattern'), buildings: renew(s.buildings, 'building'), waters: renew(s.waters, 'water') }
       : {
           ...s,
           patterns: renew(s.patterns, 'pattern'),
           buildings: renew(s.buildings, 'building'),
+          waters: renew(s.waters, 'water'),
           walls: renew(s.walls, 'wall'),
           openings: renew(s.openings, 'opening'),
           paths: renew(s.paths, 'path'),

@@ -33,6 +33,7 @@ import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
+import { createWaterLayer, type WaterShape } from "./water-layer";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -283,6 +284,17 @@ export interface Renderer {
   setWalls(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
   /** Paths (DC-156): drawn over the patterns, under the walls; the TV gets them through the storey picture. */
   setPaths(paths: readonly PathShape[]): void;
+  /**
+   * Water and lava (DC-157): over the patterns, under the paths, still (DM 2026-12-01). DM view only;
+   * the TV gets them in the storey picture.
+   */
+  setWaters(waters: readonly WaterShape[]): void;
+  /**
+   * Animations on or off (DM 2026-12-01, the map's toolbar; the DM's view only): off, lights do not
+   * flicker, living fog does not drift, videos pause – and the view no longer draws every frame. On
+   * again, they go on from where they stood.
+   */
+  setAnimations(on: boolean): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
   paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
@@ -351,6 +363,11 @@ export async function createRenderer(
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
   world.addChild(patternLayer.container);
+  // Water and lava (DC-157): over the patterns, under the paths.
+  const waterLayer = createWaterLayer(app.renderer);
+  world.addChild(waterLayer.container);
+  // Animations on (DM 2026-12-01, the map's toolbar).
+  let animate = true;
   // Paths (DC-156): over the patterns, under the walls.
   const pathLayer = createPathLayer();
   world.addChild(pathLayer.container);
@@ -364,6 +381,7 @@ export async function createRenderer(
   // Flickering glows (DC-110): their brightness wavers each frame, each light differently.
   let flickering: { sprite: Sprite; base: number; amount: number; seed: number }[] = [];
   const stepFlicker = () => {
+    if (!animate) return;
     const t = now() / 1000;
     for (const f of flickering) {
       const wave = Math.sin(t * 9.1 + f.seed) * 0.5 + Math.sin(t * 23.7 + f.seed * 2.3) * 0.3 + Math.sin(t * 3.3 + f.seed * 5.1) * 0.2;
@@ -1075,11 +1093,12 @@ export async function createRenderer(
   /** The living fog shown now (a fade's or the settled one's), if any. */
   const livingShown = () => (fog ? livingLayers.get(fog) : undefined);
   const drifting = () =>
-    livingShown() !== undefined && (fogInput?.options.living?.motion ?? 0) > 0;
+    animate && livingShown() !== undefined && (fogInput?.options.living?.motion ?? 0) > 0;
   /** Moves the living fog's clock on by the time since the last frame, at its speed. */
   const stepLiving = () => {
     const at = now();
-    livingTime +=
+    // Animations off: the fog's clock stands (DM 2026-12-01).
+    if (animate) livingTime +=
       (Math.max(0, at - livingAt) / 1000) *
       (fogInput?.options.living?.motion ?? 0);
     livingAt = at;
@@ -1104,7 +1123,7 @@ export async function createRenderer(
         app.render();
         gate.drawn();
         showVideo();
-        if (playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
+        if (assetsFading() || (animate && (playingVideos > 0 || flickering.length > 0))) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1263,6 +1282,21 @@ export async function createRenderer(
       pathLayer.set(paths);
       requestDraw();
     },
+    setWaters(waters) {
+      waterLayer.set(waters);
+      requestDraw();
+    },
+    setAnimations(on) {
+      if (animate === on) return;
+      animate = on;
+      // Looping videos – the map's and the assets' – pause and go on.
+      const videos = [video, ...[...assetTextures.values()].map((t) => t.video)].filter((v): v is HTMLVideoElement => !!v && v.loop);
+      for (const v of videos) {
+        if (on) void v.play().catch(() => undefined);
+        else v.pause();
+      }
+      requestDraw();
+    },
     paintPicture(input) {
       return paintMapPicture(app.renderer, input);
     },
@@ -1347,6 +1381,8 @@ export async function createRenderer(
       wallLayer.destroy();
       world.removeChild(pathLayer.container);
       pathLayer.destroy();
+      world.removeChild(waterLayer.container);
+      waterLayer.destroy();
       world.removeChild(patternLayer.container);
       patternLayer.destroy();
       world.removeChild(terrainLayer.container);

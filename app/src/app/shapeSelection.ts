@@ -9,12 +9,14 @@ import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } fr
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
 import type { Polygon } from '../core/poly/types';
-import type { Building, PathLine, Pattern, WallLine } from '../core/sidecar';
+import type { Building, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
 import { pathMiddle, pathWidth } from '../core/pathLines';
 import type { Wall, Zone } from '../core/scene';
 import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } from '../core/walls';
 import { allWallLines, buildingsOf, patternsOf, withLineWalls, withOpenings, withPaths, withPatterns } from '../core/storeys';
 import { setBuildings } from './buildings';
+import { setWaters, shownWaters } from './waters';
+import type { WaterLook } from '../core/waters';
 import { snappedOpeningSpot } from './openings';
 import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../core/openings';
 import { wallMiddle } from '../core/wallLines';
@@ -94,6 +96,25 @@ function setBuilding(next: Building | null, id: string, final = true, moved = fa
   setBuildings(next ? buildings().map((b) => (b.id === id ? next : b)) : buildings().filter((b) => b.id !== id), final, moved);
 }
 
+export function selectedWater(): Water | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'water' ? (shownWaters().find((w) => w.id === s.id) ?? null) : null;
+}
+
+/** The topmost water under the pointer: chosen (DC-157). */
+export function pickWater(p: Point): boolean {
+  const hit = [...shownWaters()].reverse().find((w) => areaContains(w.shape, p));
+  if (!hit) return false;
+  state.shapeSelection = { kind: 'water', id: hit.id };
+  state.shapePoint = null;
+  emit();
+  return true;
+}
+
+function setWater(next: Water | null, id: string): void {
+  setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id));
+}
+
 const pathLines = (): readonly PathLine[] => state.scene.mapAside?.paths ?? [];
 
 export function selectedPathLine(): PathLine | null {
@@ -153,6 +174,8 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   if (pattern) return { shape: pattern.shape, set: (shape) => setPattern(shape ? { ...pattern, shape } : null, pattern.id) };
   const building = selectedBuilding();
   if (building) return { shape: building.shape, set: (shape) => setBuilding(shape ? { ...building, shape } : null, building.id, final) };
+  const water = selectedWater();
+  if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
   const zone = selectedZone();
   if (zone) return { shape: zone.shape, set: (shape) => setZone(shape ? { ...zone, shape } : null, zone.id, final) };
   return null;
@@ -300,7 +323,7 @@ export function deleteSelectedShape(): void {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
   if ('shape' in base) {
     const shape: Polygon[] = base.shape.map((poly) => ({
       outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
@@ -308,6 +331,7 @@ export function moveSelectedShape(base: Pattern | Building | WallLine | PathLine
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
     else if ('floor' in base) setBuilding({ ...base, shape }, base.id, done, true);
+    else if ('shallowColor' in base) setWater({ ...base, shape }, base.id);
     else setZone({ ...base, shape }, base.id, done);
   } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
   else setWall(moveWall(base, dx, dy), base.id, done);
@@ -315,8 +339,8 @@ export function moveSelectedShape(base: Pattern | Building | WallLine | PathLine
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | WallLine | PathLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedBuilding() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | WallLine | PathLine | Opening | Zone | null {
+  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */
@@ -447,6 +471,31 @@ export function updateSelectedBuilding(patch: BuildingLookPatch): void {
   if (!next.shadow) delete next.shadow;
   // Walls taken away: what they block changes, and the openings on them go.
   setBuilding(next, b.id);
+  emit();
+}
+
+/**
+ * The chosen water's look changed (E-104): colours, depth, shore line, crust – in map px as stored.
+ * Only what changed counts for the undo step, so a slider dragged (also the shore line's) is one.
+ */
+export function updateSelectedWater(next: WaterLook): void {
+  const w = selectedWater();
+  if (!w) return;
+  const changed: Record<string, unknown> = {};
+  for (const k of ['shallowColor', 'deepColor', 'depth'] as const) if (next[k] !== w[k]) changed[k] = next[k];
+  if (next.kind !== w.kind) changed.kind = next.kind ?? 'water';
+  if (next.crust !== w.crust) changed.crust = next.crust ?? 'none';
+  if (!next.shore !== !w.shore) changed.shore = !!next.shore;
+  else if (next.shore && w.shore) {
+    if (next.shore.width !== w.shore.width) changed.shoreWidth = next.shore.width;
+    if (next.shore.color !== w.shore.color) changed.shoreColor = next.shore.color;
+  }
+  if (Object.keys(changed).length === 0) return;
+  lookStep(w.id, changed);
+  const updated: Water = { ...w, ...next };
+  if (!next.kind) delete updated.kind;
+  if (next.crust === undefined) delete updated.crust;
+  setWater(updated, w.id);
   emit();
 }
 

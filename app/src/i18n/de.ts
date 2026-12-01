@@ -789,6 +789,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'log.objectUnreadable': 'Das Asset-Objekt „{file}“ ließ sich nicht lesen (ausgelassen)',
   'log.objectsMade': '{n} Variantengruppen wurden zu Objekten (ihre Varianten teilen jetzt Art, Unterart und Größe der ersten)',
   'log.categoryIsMap': '„{category}“ ist der Ordner der Karte „{name}“, keine Kategorie: wähle eine andere.',
+  'log.duplicateId': '{file} trug die Id einer anderen Bibliotheksdatei (im Finder kopiert?): es hat eine eigene bekommen.',
   'log.mapFolderName': 'Kartenordner {folder} wird nicht gelesen: Kartenordner heißen nur mit Kleinbuchstaben, Ziffern und Bindestrichen.',
   'log.mapUnreadable': 'Die Kartendatei „{file}“ ließ sich nicht lesen oder ihr Bild fehlt (ausgelassen)',
   'log.mapDuplicated': 'Karte „{name}“ als Kopie angelegt',

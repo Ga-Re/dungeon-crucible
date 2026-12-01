@@ -10,6 +10,7 @@ import { absolutePath, assetUrl, importAudio as importAudioFile, isDesktop, list
 import { ASSET_VERSION, AssetSidecarSchema, type AssetSidecar } from '../core/sidecar';
 import { assetDefaults, parseAssetSidecar } from '../core/assets';
 import { emit, log, markDirty, state } from './store';
+import { noteListing, pathsText, withRefs } from './libraryIndex';
 import { AUDIO_FILE } from '../core/sound';
 
 export interface AmbienceEntry {
@@ -49,11 +50,13 @@ export async function refreshAudioFiles(): Promise<void> {
   if (!isDesktop() || !state.campaign) return;
   const ambience: string[] = [];
   const sfx: string[] = [];
-  for (const e of await listLibrary()) {
+  const listed = await listLibrary();
+  await noteListing(listed);
+  for (const e of listed) {
     if (!e.name.startsWith('audio/') || !AUDIO_FILE.test(e.name)) continue;
     const f = `library/${e.name}`;
     // Sound assets (E-27).
-    const r = e.sidecar === null ? null : parseAssetSidecar(e.sidecar);
+    const r = e.sidecar === null ? null : parseAssetSidecar(pathsText(e.sidecar));
     const isSfx = e.name.startsWith('audio/sfx/') || (r?.ok === true && r.value.subkind === 'sfx');
     (isSfx ? sfx : ambience).push(f);
   }
@@ -128,14 +131,14 @@ export async function importAudio(sfx: boolean): Promise<void> {
   } catch {
     /* none yet */
   }
-  const r = text === null ? null : parseAssetSidecar(text);
+  const r = text === null ? null : parseAssetSidecar(pathsText(text));
   const existing = r?.ok ? { asset: r.value, raw: r.raw } : null;
   // A sidecar that cannot be read (broken, or from a newer app version) is never written over.
   const writable = text === null || existing !== null;
   if (writable && (!existing || existing.asset.subkind !== subkind)) {
     const asset: AssetSidecar = existing?.asset ?? AssetSidecarSchema.parse({ kind: 'asset', schemaVersion: ASSET_VERSION, ...assetDefaults(f.relPath) });
     // Unknown fields of the file survive (file rules).
-    await writeText(`${f.relPath}.dm.json`, JSON.stringify({ ...(existing?.raw ?? {}), ...asset, assetKind: 'sound', subkind }, null, 2));
+    await writeText(`${f.relPath}.dm.json`, JSON.stringify(withRefs({ ...(existing?.raw ?? {}), ...asset, assetKind: 'sound', subkind }), null, 2));
   }
   log('log.audioImported', { file: f.relPath });
   await refreshAudioFiles();

@@ -14,6 +14,7 @@ import { absolutePath, assetUrl, cancelPack, importAssets, importDropped, import
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
 import { isContentFile } from '../platform/library-layout';
+import { ensureIds, libraryPathsIn, noteListing, pathsText, withRefs } from './libraryIndex';
 
 export interface VaultItem extends CatalogItem {
   size: number;
@@ -84,7 +85,10 @@ export async function refreshVault(): Promise<void> {
   let unread = false;
   // Sidecars of an earlier development version (E-103) are not read: counted, said once.
   let older = 0;
-  for (const e of await listLibrary()) {
+  const listed = await listLibrary();
+  // The index of ids follows every listing (E-107).
+  await noteListing(listed);
+  for (const e of listed) {
     const relPath = `library/${e.name}`;
     if (!isContentFile(relPath)) continue;
     // Prefab files (E-96) stay in the library untouched until prefabs come again (E-99).
@@ -102,7 +106,8 @@ export async function refreshVault(): Promise<void> {
       items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: null, asset: defaultsFor(relPath) });
       continue;
     }
-    const r = parseAssetSidecar(e.sidecar);
+    // Its sound referred to by id: read as its path now (E-107).
+    const r = parseAssetSidecar(pathsText(e.sidecar));
     // Unreadable sidecars and ones from a newer or an earlier version are left alone.
     if (r.ok) items.push({ relPath, size: e.size, mtimeMs: e.mtimeMs, raw: r.raw, asset: r.value });
     else if (r.reason === 'older' && sidecarKind(e.sidecar) === 'asset') older++;
@@ -402,7 +407,9 @@ export function setThumbSize(px: number): void {
 async function writeAsset(item: VaultItem, next: AssetSidecar): Promise<VaultItem> {
   const doc = AssetSidecarSchema.parse(next);
   const merged = keepUnknown(AssetSidecarSchema, item.raw ?? {}, doc) as Record<string, unknown>;
-  await writeText(`${item.relPath}.dm.json`, JSON.stringify(merged, null, 2));
+  // Its sound by id (E-107): one referred to the first time gets its id now.
+  await ensureIds(libraryPathsIn(merged), item.relPath);
+  await writeText(`${item.relPath}.dm.json`, JSON.stringify(withRefs(merged), null, 2));
   return { ...item, asset: doc, raw: merged };
 }
 

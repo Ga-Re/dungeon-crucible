@@ -164,6 +164,25 @@ describe('writeArchive / importArchive', () => {
     expect(scene('night')).toBe(`${COPY}/map.json`);
   });
 
+  it('a renamed map with an id gets one of its own; references by id to it follow (E-107)', async () => {
+    campaign();
+    write(`${CRYPT}/map.json`, JSON.stringify({ ...JSON.parse(map('Crypt')), id: 'l-crypt' }));
+    write('campaigns/ashes/scenes/crypt.scene.json', JSON.stringify({ kind: 'scene', map: { id: 'l-crypt', path: `${CRYPT}/map.json` }, ambience: [{ path: { id: 'l-wind', path: 'library/audio/ambient/wind.ogg' }, volume: 1 }] }));
+    const zip = path.join(dir, 'ashes.zip');
+    await writeArchive(path.join(root, 'campaigns/ashes'), path.join(root, 'library'), USED, zip);
+    // The library has an older version of the same map: the same id, other content.
+    const other = otherRoot({ [`${CRYPT}/map.json`]: JSON.stringify({ kind: 'map', name: 'Crypt (old)', id: 'l-crypt' }) });
+    const r = await importArchive(zip, other);
+    const newId = JSON.parse(fs.readFileSync(path.join(other, `${CRYPT}-2/map.json`), 'utf8')).id;
+    expect(newId).toMatch(/^l-/);
+    expect(newId).not.toBe('l-crypt');
+    expect(JSON.parse(fs.readFileSync(path.join(other, `${CRYPT}/map.json`), 'utf8')).id).toBe('l-crypt');
+    const scene = JSON.parse(fs.readFileSync(path.join(other, 'campaigns', r.slug, 'scenes/crypt.scene.json'), 'utf8'));
+    expect(scene.map).toEqual({ id: newId, path: `${CRYPT}-2/map.json` });
+    // Not renamed: as it was.
+    expect(scene.ambience[0].path).toEqual({ id: 'l-wind', path: 'library/audio/ambient/wind.ogg' });
+  });
+
   it('a map\'s painted ground and storey pictures come along with its folder; files not its own stay', async () => {
     campaign();
     write(`${CRYPT}/eg.weights.png`, 'crypt paint');

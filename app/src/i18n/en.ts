@@ -789,6 +789,7 @@ export const en = {
   'log.objectUnreadable': 'The asset object "{file}" could not be read (left out)',
   'log.objectsMade': '{n} groups of variants became objects (their variants now share kind, subkind and size of the first)',
   'log.categoryIsMap': '“{category}” is the folder of the map “{name}”, not a category: choose another one.',
+  'log.duplicateId': '{file} carried the id of another library file (copied in the Finder?): it got an id of its own.',
   'log.mapFolderName': 'Map folder {folder} is not read: map folders are named in lower case letters, digits and dashes only.',
   'log.mapUnreadable': 'The map file "{file}" could not be read or its picture is missing (left out)',
   'log.mapDuplicated': 'Map "{name}" made as a copy',

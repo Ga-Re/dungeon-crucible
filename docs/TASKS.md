@@ -392,9 +392,17 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
   andere Karte darauf liegt); tiefere Ordner als Tags (Regel 3); beim Import nach der Unterart fragen; Ordnerregel
   des Protokolls für `creatures/` und `players/` (mit DC-171); Prüfung durch den DM.
 - ✗ **DC-170 Verweise per Id** (E-107), in drei Schritten, jeder für sich nutzbar:
-  - ✗ **(a) Ids, Index, Verweisformat:** Id je Karte (`map.json`) und Einzeldatei (Sidecar, beim ersten Verweis);
+  - ✓ **(a) Ids, Index, Verweisformat:** Id je Karte (`map.json`) und Einzeldatei (Sidecar, beim ersten Verweis);
     Index im Datenordner der App; Szene → Karte, Bild einer anderen Karte, platzierte Assets und Klangverweise als
-    `{ id, path }`, aufgelöst über die Id, Pfad als Rückfall; doppelte Ids werden aufgelöst.
+    `{ id, path }`, aufgelöst über die Id, Pfad als Rückfall; doppelte Ids werden aufgelöst. Stand: Kartendatei
+    Version 24, Szene 18, Asset-Sidecar 5 (Feld `id`). Im Speicher bleiben Verweise Pfade; beim Lesen und Schreiben
+    werden `map`, `assetPath`, `sound`, die `path` der Ambience und `resource` (Bild einer anderen Karte) umgesetzt
+    (`core/refs.ts`, `app/libraryIndex.ts`). Karten bekommen ihre Id beim Schreiben, Einzeldateien beim ersten
+    Verweis (ohne Sidecar: eines mit ihren Vorgaben); nur Dateien der aktuellen Version werden beschrieben. Der Index
+    entsteht aus jeder Bibliotheksliste und beim Öffnen einer Kampagne neu, gemerkt im Datenordner der App. Doppelte
+    Id: die bisher bekannte, sonst die ältere behält sie, die andere bekommt eine neue (Protokoll). Kampagnen-Import:
+    was umbenannt wird, bekommt eine eigene Id, Verweise der Kampagne folgen. In der App geprüft (Kartenordner und
+    Asset im Dateisystem verschoben, Kampagne neu geöffnet: Karte und Asset gefunden).
   - ✗ **(b) Fehlendes:** Platzhalter; Dialog beim Öffnen mit „Zuordnen …“ aus der Bibliothek und „Später“.
   - ✗ **(c) Verschieben:** Karten zwischen Kategorien (Katalog), Assets, Klänge, Handouts zwischen Unterordnern
     (Vault) – Menü „Verschieben nach …“ und Ziehen im Browser.

@@ -18,6 +18,7 @@ import { pictureIdle } from './mapPicture';
 import { GROUND_EXTENSIONS, MAP_MAIN, mapCategoryOf, mapDataDirOf, mediaFromFile, renderFileOf } from '../platform/map-data';
 import { newId } from '../core/documents';
 import { emit, latestMap, log, state } from './store';
+import { ensureIndex, noteListing, pathsText } from './libraryIndex';
 
 const GROUND = new RegExp(`\\.(${GROUND_EXTENSIONS.join('|')})$`, 'i');
 
@@ -68,7 +69,10 @@ export async function refreshLibraryMaps(): Promise<void> {
   if (!isDesktop() || !state.root?.root) return;
   const scenes = await campaignMapScenes();
   const maps: LibraryMap[] = [];
-  const entries = (await listLibrary()).filter((e) => e.name.startsWith('maps/') && e.name.endsWith(`/${MAP_MAIN}`));
+  const listed = await listLibrary();
+  // The index of ids follows every listing (E-107).
+  await noteListing(listed);
+  const entries = listed.filter((e) => e.name.startsWith('maps/') && e.name.endsWith(`/${MAP_MAIN}`));
   // The pictures of every map folder: a copy's picture lies in another one.
   const files = new Map<string, { size: number; mtimeMs: number }>();
   for (const e of entries) for (const [name, st] of Object.entries(e.pictures ?? {})) files.set(`library/${e.name.slice(0, -MAP_MAIN.length)}${name}`, st);
@@ -79,7 +83,7 @@ export async function refreshLibraryMaps(): Promise<void> {
   saidBad = new Set(bad);
   for (const e of entries.filter((x) => !x.badName)) {
     const mapFile = `library/${e.name}`;
-    const r = e.sidecar === null ? null : readMapFile(e.sidecar, (stored) => mediaFromFile(stored, mapFile));
+    const r = e.sidecar === null ? null : readMapFile(pathsText(e.sidecar), (stored) => mediaFromFile(stored, mapFile));
     if (!r?.ok) {
       // Unreadable, or from another app version: left out, said once; never replaced.
       if (r?.reason !== 'older') log('log.mapUnreadable', { file: e.name });
@@ -212,6 +216,7 @@ export async function updateLibraryMap(mapFile: string, patch: Partial<Pick<MapS
 
 /** Every scene, in any campaign of the root folder, that uses map file `mapFile`. */
 export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
+  await ensureIndex();
   const out: MapUsage[] = [];
   for (const c of await listCampaignFolders()) {
     let campaign = c.slug;
@@ -223,7 +228,7 @@ export async function mapUsage(mapFile: string): Promise<MapUsage[]> {
     }
     for (const f of (await listFiles(`campaigns/${c.slug}/scenes`)).filter((x) => x.endsWith('.scene.json'))) {
       try {
-        const r = readSceneFile(await readText(f));
+        const r = readSceneFile(pathsText(await readText(f)));
         if (r.ok && r.value.map === mapFile) out.push({ campaign, scene: r.value.name });
       } catch {
         /* unreadable scene: not counted */

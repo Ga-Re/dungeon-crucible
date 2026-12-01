@@ -13,6 +13,7 @@
  */
 import { fileHash } from '../core/rescue';
 import { mapDataDirOf, mediaFromFile, mediaInFile } from '../platform/map-data';
+import { ensureIds, ensureIndex, libraryPathsIn, mapIdFor, pathsText, rescanIndex, withRefs } from './libraryIndex';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { builtinMapFile, manifestFromState, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
 import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
@@ -81,8 +82,13 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   } catch {
     return null;
   }
-  // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102).
+  // Maps and scenes are kept as files with storeys and worked on in the flat form (E-102), their
+  // references into the library as paths, found by their things' ids (E-107).
   const s = schema as z.ZodType;
+  if (s === MapSidecarSchema || s === SceneOverrideSchema) {
+    await ensureIndex();
+    text = pathsText(text);
+  }
   const r = (s === MapSidecarSchema ? readMapFile(text, (stored) => mediaFromFile(stored, rel)) : s === SceneOverrideSchema ? readSceneFile(text) : readDocument(kind, schema, text)) as ReadResult<T>;
   if (r.ok) {
     originals.set(rel, r.raw);
@@ -113,8 +119,17 @@ export const MAP_FILE_WARN_BYTES = 8 * 1024 * 1024;
 export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): Promise<void> {
   if (readOnly.has(rel)) return;
   const before = originals.get(rel);
-  const out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar, (resource) => mediaInFile(resource, rel))) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
+  // A map has its fixed id (E-107): the one it had, else a new one.
+  if (schema === MapSidecarSchema) (value as MapSidecar).id = mapIdFor(rel, (value as MapSidecar).id);
+  let out = schema === MapSidecarSchema ? keepUnknown(MapFileSchema, before, mapToFile(value as MapSidecar, (resource) => mediaInFile(resource, rel))) : schema === SceneOverrideSchema ? keepUnknown(SceneFileSchema, before, sceneToFile(value as SceneOverride)) : keepUnknown(schema, before, value);
+  // Unchanged (compared as read: references as paths): not written.
   if (before !== undefined && JSON.stringify(before) === JSON.stringify(out)) return;
+  const asRead = JSON.stringify(out);
+  if (schema === MapSidecarSchema || schema === SceneOverrideSchema) {
+    // Its references by id: things referred to the first time get theirs now.
+    await ensureIds(libraryPathsIn(out), rel);
+    out = withRefs(out) as typeof out;
+  }
   const text = JSON.stringify(out, null, 2);
   // A file of an earlier development version is replaced only after it went to the trash (E-103).
   if (older.has(rel)) {
@@ -131,8 +146,8 @@ export async function writeDoc(rel: string, schema: z.ZodType, value: unknown): 
   await savedOk(rel);
   if (schema === MapSidecarSchema && text.length > MAP_FILE_WARN_BYTES) log('log.mapFileLarge', { file: rel, mb: Math.round(text.length / (1024 * 1024)) });
   bases.set(rel, fileHash(text));
-  // A copy: `out` can share objects with `value`, which the app changes in place later.
-  originals.set(rel, JSON.parse(text));
+  // A copy, as read back (references as paths): `out` can share objects with `value`, which the app changes in place later.
+  originals.set(rel, JSON.parse(asRead));
 }
 
 /* ---------------------------------------------------------------- root folder */
@@ -213,6 +228,8 @@ const ERROR_KEYS: Record<CampaignError, MessageKey> = {
 /** Opens campaign `slug` of the root folder. */
 export async function openCampaign(slug: string): Promise<void> {
   if (state.campaign) await closeCampaign({ toStart: false });
+  // What moved in the library meanwhile is found by its id (E-107).
+  await rescanIndex();
   const ok = await loadCampaign({ slug, name: slug });
   // Documents whose save failed last time are offered now (DC-003).
   if (ok) await offerRescue(slug);
@@ -286,6 +303,7 @@ async function campaignLibraryFiles(): Promise<string[]> {
 export async function newCampaign(name: string, withSample: boolean): Promise<void> {
   const clean = name.trim() || 'Campaign';
   if (state.campaign) await closeCampaign({ toStart: false });
+  await rescanIndex();
   const slug = await createCampaignFolder(clean);
   state.campaign = { slug, name: clean };
   if (withSample) {

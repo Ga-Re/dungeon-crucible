@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 23, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 24, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -182,7 +182,7 @@ describe('scene files', () => {
 
   it('a scene with two storeys: the TV storey shown, the other kept as it was', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 17, name: 'S', map: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 18, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });
@@ -200,7 +200,7 @@ describe('scene files', () => {
 describe('the scene follows the storey the map shows', () => {
   it('a scene file read for another storey is shown with the map’s storey', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 17, name: 'S', map: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 18, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });

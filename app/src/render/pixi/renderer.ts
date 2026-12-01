@@ -307,6 +307,11 @@ export interface Renderer {
    * over the next scene; it holds only what this view already showed.
    */
   snapshot(): HTMLCanvasElement;
+  /**
+   * Dungeon Crucible (DC-166): whether the last frame could not be drawn. The canvas is hidden from
+   * then until a frame is drawn again – a frame drawn half (the map without its fog) never shows.
+   */
+  drawFailed(): boolean;
   destroy(): void;
 }
 
@@ -1087,6 +1092,8 @@ export async function createRenderer(
     if (outgoing) livingLayers.get(outgoing.layer)?.setTime(livingTime);
   };
 
+  /** The last frame could not be drawn: the canvas is hidden until one is. */
+  let failedDraw = false;
   const requestDraw = () => {
     if (frame !== null || destroyed) return;
     frame = requestAnimationFrame(() => {
@@ -1102,6 +1109,10 @@ export async function createRenderer(
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
+        if (failedDraw) {
+          failedDraw = false;
+          options.canvas.style.visibility = "";
+        }
         gate.drawn();
         showVideo();
         if (playingVideos > 0 || flickering.length > 0 || assetsFading()) requestDraw();
@@ -1109,6 +1120,9 @@ export async function createRenderer(
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
         hideVideo();
+        // The canvas too (DC-166): what was drawn of this frame may lack its fog.
+        failedDraw = true;
+        options.canvas.style.visibility = "hidden";
         console.error("The renderer failed to draw a frame.", error);
       }
       const done = waiting;
@@ -1304,6 +1318,7 @@ export async function createRenderer(
         requestDraw();
       });
     },
+    drawFailed: () => failedDraw,
     snapshot() {
       const out = document.createElement("canvas");
       out.width = options.canvas.width;

@@ -6,7 +6,7 @@
 import {
   BUILTIN_AMBIENCE, BUILTIN_PREFIX, playAmbience, playSfx, playSfxFile, setAmbienceVolume, setMasterVolume, stopAmbience, type BuiltinSfx,
 } from './audio';
-import { absolutePath, assetUrl, importToLibrary, isDesktop, listFiles, readText, writeText } from '../platform/bridge';
+import { absolutePath, assetUrl, importAudio as pickAudio, isDesktop, listFiles, readText, writeText } from '../platform/bridge';
 import { ASSET_VERSION, AssetSidecarSchema, type AssetSidecar } from '../core/sidecar';
 import { assetDefaults, parseAssetSidecar } from '../core/assets';
 import { emit, log, markDirty, state } from './store';
@@ -120,7 +120,7 @@ export async function importAudio(sfx: boolean): Promise<void> {
     emit();
     return;
   }
-  const f = await importToLibrary('audio');
+  const f = await pickAudio();
   if (!f) return;
   const subkind = sfx ? 'sfx' : 'ambience';
   let text: string | null = null;

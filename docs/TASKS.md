@@ -369,10 +369,20 @@ Befunde der Code-Einschätzung vom 2026-12-01, vor dem Umbau der Bibliothek (E-1
 
 Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nutzbar; keine Migration (E-103).
 
-- ✗ **DC-169 Gerüst und Karten als Ordner:** die obersten Ordner; eine Karte ist `maps/<…>/<karte>/` mit `map.json`
-  (Version 21), Bild/Video, Gewichten und Render-Bild; eine Kartenform statt Sidecar und `.map.json`; weitere Karten
-  auf demselben Bild verweisen auf die Ursprungskarte; Katalog, Duplizieren, Papierkorb, Export und Import mit
-  Ordnern. Asset-Protokoll nur noch für Medien.
+- ✓ **DC-169 Gerüst und Karten als Ordner:** Eine Karte ist `library/maps/<typ>/<Name>/` mit `map.json`
+  (Version 23, mit fester Id), Bild oder Video (`<stockwerk>.ground.<ext>`), Gewichten und Render-Bild; die Formen
+  Sidecar + `.data`-Ordner und `.map.json` gibt es nicht mehr. Entschieden beim Start (DM 2026-12-01): der Ordner
+  heißt wie die Karte (lesbar), neue Karten kommen in den Ordner ihres Typs (`dungeons`, `buildings`, `regions`,
+  `worlds`, `arenas`), der Ordner wird erst mit DC-170 mit umbenannt. Die App findet Karten in jeder Tiefe unter
+  `maps/`. Mehrere Karten auf einem Bild: „Duplizieren“ legt einen eigenen Kartenordner an, der das Bild per Id von
+  der Ursprungskarte nimmt; geht diese in den Papierkorb, wandert das Bild vorher zur ersten Karte, die es benutzt,
+  und die übrigen nehmen es von dort. Papierkorb: die Karte mit ihrem ganzen Ordner; eine Karte, die eine Szene
+  benutzt, bleibt in der Bibliothek (vorher ging nur das Bild, die Szene behielt die Kartendatei). Kampagnen-Export
+  und -Import nehmen Kartenordner mit (gleicher Inhalt wird nicht doppelt kopiert; gleicher Ordnername mit anderem
+  Inhalt bekommt einen freien Namen und, wenn nötig, eine neue Id – Szenen und Karten folgen). Asset-Protokoll nur
+  noch für Medien (nie `.json`; aus `creatures/` und `players/` nur Token- und Porträtbilder). Die übrigen
+  Typ-Ordner entstehen mit ihren Stufen (DC-171 – DC-173). Offen: in der gepackten App am echten Wurzelordner
+  ausprobieren (hier nur durch Tests geprüft).
 - ✗ **DC-170 Verweise per Id:** feste Id je Ding (Hauptdatei oder Sidecar), Verweise mit Id und Pfad, Index im
   Datenordner der App, Platzhalter für Fehlendes; Verschieben im Katalog verschiebt den Ordner.
 - ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;

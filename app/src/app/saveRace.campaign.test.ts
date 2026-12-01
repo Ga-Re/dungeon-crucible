@@ -76,7 +76,7 @@ describe('a change while a save is running', () => {
   it('stays unsaved in a tab put away before the save ended', async () => {
     await newCampaign('C', true);
     const a = state.scenePath!;
-    await newSceneOnMap('builtin:crypt');
+    await newSceneOnMap('library/maps/dungeons/crypt/map.json');
     const b = state.scenePath!;
     await saveCampaign(true);
     movePc();

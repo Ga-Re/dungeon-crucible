@@ -162,7 +162,14 @@ function registerIpc(): void {
   handle('campaigns:list', () => rootFolder.listCampaigns());
   handle('campaigns:create', (_w, name: unknown) => rootFolder.createCampaign(str(name, 'name')));
   handle('campaigns:trash', (_w, slug: unknown) => rootFolder.trashCampaign(str(slug, 'slug')));
-  handle('library:import', (w, kind: unknown) => rootFolder.importToLibrary(w, kind === 'audio' ? 'audio' : 'map'));
+  handle('library:importAudio', (w) => rootFolder.importAudio(w));
+  // Maps (E-104): folders under `library/maps/`; the page names a map by its map file, never by a path of its own making.
+  handle('maps:list', () => rootFolder.listMaps());
+  handle('maps:newFolder', (_w, typeFolder: unknown, name: unknown) => rootFolder.newMapFolder(str(typeFolder, 'typeFolder'), str(name, 'name')));
+  handle('maps:import', (w, typeFolder: unknown) => rootFolder.importMap(w, str(typeFolder, 'typeFolder')));
+  handle('maps:importDropped', (_w, typeFolder: unknown, name: unknown, data: unknown) => rootFolder.importDroppedMap(str(typeFolder, 'typeFolder'), str(name, 'name'), bytes(data)));
+  handle('maps:moveGround', (_w, from: unknown, name: unknown, to: unknown) => rootFolder.moveGroundFile(str(from, 'from'), str(name, 'name'), str(to, 'to')));
+  handle('maps:trash', (_w, mapFile: unknown) => rootFolder.trashMap(str(mapFile, 'mapFile')));
   handle('library:list', () => rootFolder.listLibrary());
   handle('library:importAssets', (w) => rootFolder.importAssets(w));
   handle('library:importDropped', (_w, name: unknown, data: unknown) => rootFolder.importDropped(str(name, 'name'), bytes(data)));

@@ -32,25 +32,6 @@ describe('listLibrary', () => {
     expect(list[0]!.mtimeMs).toBeGreaterThan(0);
   });
 
-  it('a map\u2019s storey pictures with size and time (DC-152): regular files of the fixed name only', async () => {
-    fs.writeFileSync(path.join(library, 'hall.png'), PNG);
-    fs.writeFileSync(path.join(library, 'hall.png.dm.json'), '{"kind":"map"}');
-    fs.mkdirSync(path.join(library, 'hall.png.dm.data'));
-    fs.writeFileSync(path.join(library, 'hall.png.dm.data', 'eg.render.webp'), 'webp');
-    fs.writeFileSync(path.join(library, 'hall.png.dm.data', 'eg.weights.png'), PNG);
-    fs.writeFileSync(path.join(tmp, 'outside.webp'), 'out');
-    fs.symlinkSync(path.join(tmp, 'outside.webp'), path.join(library, 'hall.png.dm.data', 'og.render.webp'));
-    fs.writeFileSync(path.join(library, 'tower.map.json'), '{"kind":"map"}');
-    fs.mkdirSync(path.join(library, 'tower.map.data'));
-    fs.writeFileSync(path.join(library, 'tower.map.data', 'eg.render.webp'), 'tower');
-    const list = await listLibrary(library);
-    const hall = list.find((e) => e.name === 'hall.png')!;
-    expect(hall.sidecarMtimeMs).toBeGreaterThan(0);
-    expect(Object.keys(hall.pictures!)).toEqual(['eg.render.webp']);
-    expect(hall.pictures!['eg.render.webp']!.size).toBe(4);
-    expect(Object.keys(list.find((e) => e.name === 'tower.map.json')!.pictures!)).toEqual(['eg.render.webp']);
-  });
-
   it('is empty without a library folder', async () => {
     expect(await listLibrary(path.join(tmp, 'none'))).toEqual([]);
   });

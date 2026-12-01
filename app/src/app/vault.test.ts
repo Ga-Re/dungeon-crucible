@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { refreshLibraryMaps } from './library';
 import { state } from './store';
-import { ASSET_VERSION } from '../core/sidecar';
+import { ASSET_VERSION, MAP_VERSION } from '../core/sidecar';
+import { DEFAULT_GRID } from '../core/grid';
 import { backToCatalog, closeAssetTab, draftChanged, closeAssetEditor, openAssetEditor, saveAssetEditor, updateEditorDraft, closePackImport, runPackImport, startPackImport, togglePackFolder, deleteCollectionEverywhere, importVaultAssets, refreshVault, renameCollectionEverywhere, selectEntry, shownEntries, toggleFavorite, updateSelectedAssets } from './vault';
 
 /** The Asset Vault on a library kept in memory (DC-040). */
@@ -73,9 +74,11 @@ describe('the Asset Vault', () => {
     expect(state.vault.items.find((i) => i.asset.name === 'door')!.asset).toMatchObject({ assetKind: 'sound', subkind: 'sfx' });
   });
 
-  it('the Map Forge lists no assets as maps', async () => {
+  it('the Map Forge lists the maps of library/maps only – no file of the flat library is a map (E-104)', async () => {
+    const text = JSON.stringify({ kind: 'map', schemaVersion: MAP_VERSION, id: 'map-crypt', name: 'Crypt', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { media: { file: 'eg.ground.png' }, slots: [], blend: 'organic' } }] });
+    window.dc!.listMaps = async () => [{ mapFile: 'library/maps/dungeons/Crypt/map.json', text, mtimeMs: 2, files: { 'eg.ground.png': { size: 10, mtimeMs: 1 } } }];
     await refreshLibraryMaps();
-    expect(state.libraryMaps.map((m) => m.resource).sort()).toEqual(['library/broken.png', 'library/crypt.png', 'library/plain.png']);
+    expect(state.libraryMaps.map((m) => [m.mapFile, m.resource, m.copy])).toEqual([['library/maps/dungeons/Crypt/map.json', 'library/maps/dungeons/Crypt/eg.ground.png', false]]);
   });
 
   it('imports files with their defaults and selects them', async () => {
@@ -158,7 +161,7 @@ describe('importing audio in the soundboard', () => {
     const { importAudio } = await import('./soundboard');
     files.set('library/hum.ogg', '');
     files.set('library/hum.ogg.dm.json', JSON.stringify({ kind: 'asset', schemaVersion: 99, name: 'Hum' }));
-    window.dc!.importToLibrary = async () => ({ relPath: 'library/hum.ogg', absPath: '/root/library/hum.ogg', reused: true });
+    window.dc!.importAudio = async () => ({ relPath: 'library/hum.ogg', absPath: '/root/library/hum.ogg', reused: true });
     window.dc!.listFiles = async () => [];
     state.campaign = { slug: 'c', name: 'C' };
     await importAudio(true);

@@ -2,9 +2,10 @@
  * Campaigns as archives (.zip), streamed so large maps and videos never sit in memory whole.
  *
  * Layout:
- *   campaign/…          the campaign folder (campaign.dm.json, scenes/, …)
- *   library/<file>      optional: library files the campaign uses (flat, sidecars included)
- *   library/<map>.data/<storey>.weights(2).png   the painted ground of a map file among them (E-102)
+ *   campaign/…                          the campaign folder (campaign.dm.json, scenes/, …)
+ *   library/<file>                      optional: library files the campaign uses (flat, sidecars included)
+ *   library/maps/<…>/<map>/<file>       optional: its maps, each a folder (E-104): the map file and the
+ *                                       map's own files – pictures, weights, render pictures
  * Older archives (the campaign folder at the top, or in one top-level folder) are read as
  * campaign-only archives.
  *
@@ -19,12 +20,10 @@ import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { SIDECAR_SUFFIX } from './files';
-import { isMapDataFile, MAP_DATA_MAX_BYTES, mapDataDirOf } from '../src/platform/map-data';
+import { isMapFile, isMapOwnFile, MAP_FILE_NAME, mapDirOf, mapFileIn, mapFolderName, MAPS_DIR } from '../src/platform/map-data';
 
 /** The campaign manifest (same name as `CAMPAIGN_FILE` in `src/core/sidecar.ts`). */
 export const CAMPAIGN_FILE_NAME = 'campaign.dm.json';
-/** A map of its own on a library picture (E-32): `library/<name>.map.json`. */
-export const MAP_COPY_SUFFIX = '.map.json';
 
 export const ARCHIVE_LIMITS = {
   /** Total size of all files once extracted. */
@@ -44,8 +43,8 @@ export interface ExtractionPlan {
   campaign: Map<string, string>;
   /** Archive file name → file name in the library (flat). */
   library: Map<string, string>;
-  /** Archive file name → a map file's data: the map file (flat name) and the data file's name. */
-  mapData: Map<string, { map: string; file: string }>;
+  /** Archive file name → a file of a map's folder: the folder (relative to the root, `library/maps/…`) and the file's name. */
+  maps: Map<string, { dir: string; file: string }>;
   totalBytes: number;
 }
 
@@ -83,18 +82,22 @@ export function planExtraction(entries: readonly ArchiveEntryInfo[]): Extraction
 
   const campaign = new Map<string, string>();
   const library = new Map<string, string>();
-  const mapData = new Map<string, { map: string; file: string }>();
+  const maps = new Map<string, { dir: string; file: string }>();
   if (files.some((f) => f.rel === `campaign/${CAMPAIGN_FILE_NAME}`)) {
     for (const f of files) {
       if (f.rel.startsWith('campaign/')) campaign.set(f.name, f.rel.slice('campaign/'.length));
-      // Library files are flat; deeper only a map file's data (fixed names); anything else is not ours and is left out.
+      // Library files are flat; deeper only maps – their map file and their own files (fixed names). Anything else is not ours and is left out.
       else if (/^library\/[^/]+$/.test(f.rel)) library.set(f.name, f.rel.slice('library/'.length));
-      else {
-        const m = /^library\/([^/]+)\.data\/([^/]+)$/.exec(f.rel);
-        if (m && !m[1]!.startsWith('.') && isMapDataFile(m[2]!) && f.size <= MAP_DATA_MAX_BYTES) mapData.set(f.name, { map: `${m[1]!}.json`, file: m[2]! });
+      else if (f.rel.startsWith(`${MAPS_DIR}/`)) {
+        const dir = f.rel.slice(0, f.rel.lastIndexOf('/'));
+        const file = f.rel.slice(dir.length + 1);
+        if (isMapFile(mapFileIn(dir)) && (file === MAP_FILE_NAME || isMapOwnFile(file))) maps.set(f.name, { dir, file });
       }
     }
-    return { campaign, library, mapData, totalBytes };
+    // A folder without its map file is no map: its files are left out.
+    const withMapFile = new Set([...maps.values()].filter((m) => m.file === MAP_FILE_NAME).map((m) => m.dir));
+    for (const [name, m] of maps) if (!withMapFile.has(m.dir)) maps.delete(name);
+    return { campaign, library, maps, totalBytes };
   }
   // Older archives: the campaign at the top or in one top-level folder.
   let prefix: string | null = null;
@@ -106,7 +109,7 @@ export function planExtraction(entries: readonly ArchiveEntryInfo[]): Extraction
   }
   if (prefix === null) throw new ArchiveError('notCampaign');
   for (const f of files) if (f.rel.startsWith(prefix)) campaign.set(f.name, f.rel.slice(prefix.length));
-  return { campaign, library, mapData, totalBytes };
+  return { campaign, library, maps, totalBytes };
 }
 
 /* ---------------------------------------------------------------- zip reading */
@@ -170,7 +173,7 @@ export function campaignSlug(name: string): string {
 
 export function freeName(dir: string, name: string, taken: (name: string) => boolean = (n) => fs.existsSync(path.join(dir, n))): string {
   if (!taken(name)) return name;
-  const ext = name.endsWith(SIDECAR_SUFFIX) ? '' : name.endsWith(MAP_COPY_SUFFIX) ? MAP_COPY_SUFFIX : path.extname(name);
+  const ext = name.endsWith(SIDECAR_SUFFIX) ? '' : path.extname(name);
   const stem = name.slice(0, name.length - ext.length);
   for (let i = 2; ; i++) if (!taken(`${stem}-${i}${ext}`)) return `${stem}-${i}${ext}`;
 }
@@ -185,21 +188,55 @@ function present(p: string): boolean {
   }
 }
 
-/** A map file's content with its painted ground (E-102): two map files are the same only when both are. */
-async function mapContent(file: string, dataDir: string): Promise<string> {
-  const parts = [await sha256(file)];
-  for (const f of await mapDataFiles(dataDir)) parts.push(`${f}:${await sha256(path.join(dataDir, f))}`);
+/** A map's content: its map file and every file of its own – two maps are the same only when all of it is. */
+async function mapContent(dir: string): Promise<string> {
+  const parts: string[] = [];
+  for (const f of await mapFolderFiles(dir)) parts.push(`${f}:${await sha256(path.join(dir, f))}`);
   return parts.join('|');
 }
 
 /** Media files are renamed on a clash (their references are rewritten); other files keep the library's copy. */
 const MEDIA = /\.(png|jpe?g|webp|gif|mp4|webm|mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
 
+/** The id in a map file, if it has one. */
+async function mapIdIn(dir: string): Promise<string | null> {
+  try {
+    const id: unknown = JSON.parse(await fs.promises.readFile(path.join(dir, MAP_FILE_NAME), 'utf8'))?.id;
+    return typeof id === 'string' && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every map folder under `dir` (absolute), by its path relative to `base` with `/`. */
+async function mapFoldersUnder(dir: string, base: string): Promise<string[]> {
+  const out: string[] = [];
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  if (entries.some((e) => e.isFile() && e.name === MAP_FILE_NAME)) return [path.relative(base, dir).split(path.sep).join('/')];
+  for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) out.push(...(await mapFoldersUnder(path.join(dir, e.name), base)));
+  return out.sort();
+}
+
+function freshMapId(taken: (id: string) => boolean): string {
+  for (;;) {
+    const id = `map-${crypto.randomBytes(6).toString('hex').slice(0, 8)}`;
+    if (!taken(id)) return id;
+  }
+}
+
 /**
  * Imports a campaign archive into the root folder: the campaign into `campaigns/<free slug>/`,
  * library files into `library/` (same content: not copied again; a media file with the same name
  * but other content: renamed, and the campaign's references to it rewritten; other files: the
- * library's own copy wins).
+ * library's own copy wins). A map comes as its folder (E-104): one the library has with the same
+ * content is not copied again; one with the same folder name but other content gets a free name –
+ * and a new id, if a map of the library has its id – and the campaign and the maps that take their
+ * picture from it follow.
  */
 export async function importArchive(zipFile: string, rootDir: string): Promise<ImportResult> {
   const zip = await openZip(zipFile);
@@ -217,8 +254,8 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
       if (c !== undefined) await extract(e, path.join(work, 'campaign', ...c.split('/')));
       const l = plan.library.get(e.fileName);
       if (l !== undefined) await extract(e, path.join(work, 'library', l));
-      const d = plan.mapData.get(e.fileName);
-      if (d !== undefined) await extract(e, path.join(work, 'data', d.map, d.file));
+      const m = plan.maps.get(e.fileName);
+      if (m !== undefined) await extract(e, path.join(work, 'maps', ...m.dir.split('/'), m.file));
     }
 
     // Library files: media first, so their sidecars can follow them.
@@ -227,17 +264,15 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
     const result: ImportResult['library'] = { added: 0, reused: 0, renamed: 0, kept: 0 };
     const renames = new Map<string, string>();
     const reused = new Set<string>();
-    /** Map files (sidecars, copies) that went in new, by their name in the archive → their name now. */
-    const placed = new Map<string, string>();
     const names = [...plan.library.values()];
-    const media = names.filter((n) => !n.endsWith(SIDECAR_SUFFIX) && !n.endsWith(MAP_COPY_SUFFIX));
+    const media = names.filter((n) => !n.endsWith(SIDECAR_SUFFIX));
     for (const name of media) {
       const src = path.join(work, 'library', name);
       const dest = path.join(libraryDir, name);
-      if (!fs.existsSync(dest)) {
+      if (!present(dest)) {
         await fs.promises.rename(src, dest);
         result.added++;
-      } else if ((await sha256(src)) === (await sha256(dest))) {
+      } else if (fs.statSync(dest).isFile() && (await sha256(src)) === (await sha256(dest))) {
         reused.add(name);
         result.reused++;
       } else if (MEDIA.test(name)) {
@@ -251,7 +286,7 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
     }
     for (const name of names.filter((n) => n.endsWith(SIDECAR_SUFFIX))) {
       const base = name.slice(0, -SIDECAR_SUFFIX.length);
-      // A file the library already had keeps its own sidecar (its grid, walls …).
+      // A file the library already had keeps its own sidecar (its tags, its light …).
       if (reused.has(base)) continue;
       const target = renames.has(base) ? `${renames.get(base)!}${SIDECAR_SUFFIX}` : name;
       const dest = path.join(libraryDir, target);
@@ -260,47 +295,68 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
         continue;
       }
       await fs.promises.rename(path.join(work, 'library', name), dest);
-      placed.set(name, target);
-    }
-    // Map copies (E-32), after their pictures: a renamed picture is followed inside the copy; a copy
-    // with the same name but other content gets a free name, and the campaign follows it.
-    // A map file's name is taken while a data folder of it is left there too: its painted ground never mixes.
-    const mapTaken = (n: string) => present(path.join(libraryDir, n)) || present(path.join(libraryDir, mapDataDirOf(n)!));
-    for (const name of names.filter((n) => n.endsWith(MAP_COPY_SUFFIX))) {
-      const src = path.join(work, 'library', name);
-      if (renames.size > 0) await rewriteFile(src, referenceMap(renames));
-      const dest = path.join(libraryDir, name);
-      if (!mapTaken(name)) {
-        await fs.promises.rename(src, dest);
-        placed.set(name, name);
-        result.added++;
-      } else if (fs.existsSync(dest) && (await mapContent(src, path.join(work, 'data', name))) === (await mapContent(dest, path.join(libraryDir, mapDataDirOf(name)!)))) {
-        result.reused++;
-      } else {
-        const free = freeName(libraryDir, name, mapTaken);
-        await fs.promises.rename(src, path.join(libraryDir, free));
-        renames.set(name, free);
-        placed.set(name, free);
-        result.renamed++;
-      }
-    }
-    // The painted ground follows its map file where that went in new; a map file the library
-    // already had keeps its own, and a data folder already there (left without its map) is never
-    // mixed with or written through.
-    for (const [map, now] of placed) {
-      const from = path.join(work, 'data', map);
-      if (!fs.existsSync(from)) continue;
-      const dir = path.join(libraryDir, mapDataDirOf(now)!);
-      if (present(dir)) {
-        result.kept++;
-        continue;
-      }
-      await fs.promises.mkdir(dir);
-      for (const file of await fs.promises.readdir(from)) await fs.promises.rename(path.join(from, file), path.join(dir, file));
     }
 
-    // The campaign, with references to renamed library files rewritten.
-    if (renames.size > 0) await rewriteReferences(path.join(work, 'campaign'), renames);
+    // Maps (E-104), folder by folder. What the campaign and other maps name – a map's file, its id –
+    // follows a map that had to take another folder name or id.
+    const references = referenceMap(renames);
+    const libraryIds = new Map<string, string>();
+    for (const dir of await mapFoldersUnder(path.join(rootDir, ...MAPS_DIR.split('/')), rootDir)) {
+      const id = await mapIdIn(path.join(rootDir, ...dir.split('/')));
+      if (id) libraryIds.set(id, dir);
+    }
+    // A folder on the way to a map that is a link could lead out of the root: nothing is put through one.
+    const realRoot = await fs.promises.realpath(rootDir);
+    const inRoot = async (dir: string) => {
+      await fs.promises.mkdir(dir, { recursive: true });
+      const real = await fs.promises.realpath(dir);
+      if (real !== path.join(realRoot, path.relative(rootDir, dir))) throw new ArchiveError('unsafe');
+    };
+    const coming = [...new Set([...plan.maps.values()].map((m) => m.dir))].sort();
+    const placed: string[] = [];
+    for (const dir of coming) {
+      const src = path.join(work, 'maps', ...dir.split('/'));
+      const dest = path.join(rootDir, ...dir.split('/'));
+      const id = await mapIdIn(src);
+      if (!present(dest)) {
+        // The same id as a map elsewhere in the library, with the same content: that map is it.
+        const twin = id ? libraryIds.get(id) : undefined;
+        if (twin && (await mapContent(src)) === (await mapContent(path.join(rootDir, ...twin.split('/'))))) {
+          references.set(mapFileIn(dir), mapFileIn(twin));
+          result.reused++;
+          continue;
+        }
+        await inRoot(path.dirname(dest));
+        await fs.promises.rename(src, dest);
+        placed.push(dir);
+        result.added++;
+        if (twin && id) references.set(id, await renewMapId(dest, (x) => libraryIds.has(x)));
+        else if (id) libraryIds.set(id, dir);
+        continue;
+      }
+      if (fs.existsSync(path.join(dest, MAP_FILE_NAME)) && (await mapContent(src)) === (await mapContent(dest))) {
+        result.reused++;
+        continue;
+      }
+      const parent = path.dirname(dest);
+      await inRoot(parent);
+      const taken = new Set(fs.readdirSync(parent).map((n) => n.toLowerCase()));
+      const base = mapFolderName(path.basename(dest));
+      let free = `${base} 2`;
+      for (let i = 3; taken.has(free.toLowerCase()); i++) free = `${base} ${String(i)}`;
+      const to = `${dir.slice(0, dir.lastIndexOf('/'))}/${free}`;
+      await fs.promises.rename(src, path.join(parent, free));
+      references.set(mapFileIn(dir), mapFileIn(to));
+      placed.push(to);
+      result.renamed++;
+      if (id && libraryIds.has(id)) references.set(id, await renewMapId(path.join(parent, free), (x) => libraryIds.has(x)));
+      else if (id) libraryIds.set(id, to);
+    }
+    // The maps that went in follow a map that got another id (they take their picture from it).
+    if (references.size > 0) for (const dir of placed) await rewriteFile(path.join(rootDir, ...dir.split('/'), MAP_FILE_NAME), references, 'id');
+
+    // The campaign, with references to renamed library files and maps rewritten.
+    if (references.size > 0) await rewriteReferences(path.join(work, 'campaign'), references);
     const manifestName = await readManifestName(path.join(work, 'campaign', CAMPAIGN_FILE_NAME));
     const campaignsDir = path.join(rootDir, 'campaigns');
     await fs.promises.mkdir(campaignsDir, { recursive: true });
@@ -313,6 +369,15 @@ export async function importArchive(zipFile: string, rootDir: string): Promise<I
   }
 }
 
+/** Gives the map in `dir` a new id (it had one a map of the library has): the id written into its map file. */
+async function renewMapId(dir: string, taken: (id: string) => boolean): Promise<string> {
+  const file = path.join(dir, MAP_FILE_NAME);
+  const json = JSON.parse(await fs.promises.readFile(file, 'utf8')) as Record<string, unknown>;
+  const id = freshMapId(taken);
+  await fs.promises.writeFile(file, JSON.stringify({ ...json, id }, null, 2));
+  return id;
+}
+
 async function readManifestName(file: string): Promise<string | null> {
   try {
     const name: unknown = JSON.parse(await fs.promises.readFile(file, 'utf8'))?.name;
@@ -322,7 +387,6 @@ async function readManifestName(file: string): Promise<string | null> {
   }
 }
 
-/** Replaces `library/<old>` (and its sidecar path) in every string of every JSON file under `dir`. */
 /** The library paths renamed on import, and their sidecars. */
 function referenceMap(renames: Map<string, string>): Map<string, string> {
   const map = new Map<string, string>();
@@ -333,8 +397,11 @@ function referenceMap(renames: Map<string, string>): Map<string, string> {
   return map;
 }
 
-/** A JSON file with every string that is a renamed library path rewritten; not JSON: left alone. */
-async function rewriteFile(file: string, map: Map<string, string>): Promise<void> {
+/**
+ * A JSON file with every text that is a renamed path or id rewritten; not JSON: left alone. The
+ * top-level field `keep` stays as it is (a map's own id is not a reference to another map).
+ */
+async function rewriteFile(file: string, map: Map<string, string>, keep?: string): Promise<void> {
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') return map.get(v) ?? v;
     if (Array.isArray(v)) return v.map(walk);
@@ -343,14 +410,15 @@ async function rewriteFile(file: string, map: Map<string, string>): Promise<void
   };
   try {
     const json: unknown = JSON.parse(await fs.promises.readFile(file, 'utf8'));
-    await fs.promises.writeFile(file, JSON.stringify(walk(json), null, 2));
+    const out = walk(json);
+    if (keep && json && typeof json === 'object' && out && typeof out === 'object' && keep in json) (out as Record<string, unknown>)[keep] = (json as Record<string, unknown>)[keep];
+    await fs.promises.writeFile(file, JSON.stringify(out, null, 2));
   } catch {
     /* not JSON: leave it */
   }
 }
 
-async function rewriteReferences(dir: string, renames: Map<string, string>): Promise<void> {
-  const map = referenceMap(renames);
+async function rewriteReferences(dir: string, map: Map<string, string>): Promise<void> {
   for (const rel of await filesUnder(dir)) {
     if (rel.endsWith('.json')) await rewriteFile(path.join(dir, ...rel.split('/')), map);
   }
@@ -370,23 +438,24 @@ export async function filesUnder(dir: string, base = dir): Promise<string[]> {
   return out.sort();
 }
 
-/** The data files in a map's data folder: regular files of the fixed names; none for a link or nothing there. */
-async function mapDataFiles(dir: string): Promise<string[]> {
+/** The files of a map's folder that are the map: its map file and its own files (regular files, fixed names); none for a link or nothing there. */
+async function mapFolderFiles(dir: string): Promise<string[]> {
   try {
     if (!(await fs.promises.lstat(dir)).isDirectory()) return [];
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    return entries.filter((d) => d.isFile() && isMapDataFile(d.name)).map((d) => d.name).sort();
+    return entries.filter((d) => d.isFile() && (d.name === MAP_FILE_NAME || isMapOwnFile(d.name))).map((d) => d.name).sort();
   } catch {
     return [];
   }
 }
 
 /**
- * Writes a campaign folder as an archive, with `libraryFiles` (names in the flat library;
- * their sidecars come along) or campaign-only (`[]`). Written to a temporary file first, so a
- * failed export never leaves a broken archive. Returns the number of files.
+ * Writes a campaign folder as an archive, with `libraryFiles` – paths relative to the root: files of
+ * the flat library (their sidecars come along) and map files (their folders come along, E-104) –
+ * or campaign-only (`[]`). Written to a temporary file first, so a failed export never leaves a
+ * broken archive. Returns the number of files.
  */
-export async function writeArchive(campaignDir: string, libraryDir: string, libraryFiles: readonly string[], zipFile: string): Promise<number> {
+export async function writeArchive(campaignDir: string, rootDir: string, libraryFiles: readonly string[], zipFile: string): Promise<number> {
   const zip = new yazl.ZipFile();
   const compress = (name: string) => !MEDIA.test(name); // media is compressed already
   let count = 0;
@@ -394,8 +463,21 @@ export async function writeArchive(campaignDir: string, libraryDir: string, libr
     zip.addFile(path.join(campaignDir, ...rel.split('/')), `campaign/${rel}`, { compress: compress(rel) });
     count++;
   }
+  const libraryDir = path.join(rootDir, 'library');
   const added = new Set<string>();
-  for (const name of libraryFiles) {
+  for (const rel of libraryFiles) {
+    const mapDir = mapDirOf(rel);
+    if (mapDir) {
+      if (added.has(mapDir)) continue;
+      added.add(mapDir);
+      const dir = path.join(rootDir, ...mapDir.split('/'));
+      for (const f of await mapFolderFiles(dir)) {
+        zip.addFile(path.join(dir, f), `${mapDir}/${f}`, { compress: compress(f) });
+        count++;
+      }
+      continue;
+    }
+    const name = rel.replace(/^library\//, '');
     for (const n of [name, `${name}${SIDECAR_SUFFIX}`]) {
       if (added.has(n) || n.includes('/') || n.includes('\\') || n.startsWith('.')) continue;
       const file = path.join(libraryDir, n);
@@ -403,13 +485,6 @@ export async function writeArchive(campaignDir: string, libraryDir: string, libr
       zip.addFile(file, `library/${n}`, { compress: compress(n) });
       added.add(n);
       count++;
-      // A map file's painted ground comes along (E-102).
-      const data = mapDataDirOf(n);
-      if (!data) continue;
-      for (const f of await mapDataFiles(path.join(libraryDir, data))) {
-        zip.addFile(path.join(libraryDir, data, f), `library/${data}/${f}`, { compress: compress(f) });
-        count++;
-      }
     }
   }
   zip.end();

@@ -1,6 +1,6 @@
 /**
- * The painted ground's files (E-102, DC-146): the weights of a storey as PNG in the map's data
- * folder (`<map file without .json>.data/<storey>.weights.png`, slots 5–8 in `.weights2.png`) –
+ * The painted ground's files (E-102, DC-146): the weights of a storey as PNG in the map's folder
+ * (`<storey>.weights.png` beside the map file, slots 5–8 in `.weights2.png`; E-104) –
  * read once when a map shows, written when the campaign is saved. Kept apart from the brush so
  * saving does not pull in the texture library.
  */
@@ -8,7 +8,7 @@ import { decodePng, encodePng, type RgbaImage, type Zlib } from '../core/png';
 import { emptyTerrain, terrainSize, usesUpperSlots, weightsFileNames, type TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
 import { absolutePath, isDesktop, listFiles, writeMapData } from '../platform/bridge';
-import { isMapDataFile, mapDataDirOf, renderFileOf } from '../platform/map-data';
+import { isMapDataFile, isMapFile, mapDirOf, renderFileOf } from '../platform/map-data';
 import { notePicture } from './mapPicture';
 import { emit, log, shownTerrainKey, state } from './store';
 import {
@@ -27,7 +27,12 @@ const inflate: Zlib = (d) => through(d, new DecompressionStream('deflate'));
 
 const loading = new Set<string>();
 
-const dataDir = (mapFile: string) => mapDataDirOf(mapFile) ?? `${mapFile}.data`;
+/** The folder of a map: its files lie beside its map file (E-104). */
+const dataDir = (mapFile: string): string => {
+  const dir = mapDirOf(mapFile);
+  if (!dir) throw new Error(`Not a map file: ${mapFile}`);
+  return dir;
+};
 
 /** A file of a map's data folder as it is (it is there: anything refused is an error, never "no file"). */
 async function readDataFile(rel: string): Promise<Uint8Array> {
@@ -58,7 +63,7 @@ export async function copyMapData(from: string, to: string): Promise<void> {
 export async function loadShownTerrain(): Promise<void> {
   const key = shownTerrainKey();
   const mapFile = state.mapFile;
-  if (!mapFile.endsWith('.json') || terrainEntry(key) || loading.has(key) || isTerrainUnreadable(key) || !isDesktop()) return;
+  if (!isMapFile(mapFile) || terrainEntry(key) || loading.has(key) || isTerrainUnreadable(key) || !isDesktop()) return;
   const storey = state.scene.mapAside?.storey ?? 'eg';
   // The size now: the DM may show another map before the files are read.
   const m = state.scene.map;

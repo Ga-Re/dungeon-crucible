@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GRID } from './grid';
-import { builtMap, duplicateMap, mapFileFor } from './mapCopy';
+import { builtMap, duplicateMap } from './mapCopy';
 import { MapFileSchema, MapSidecarSchema, MAP_VERSION } from './sidecar';
 import { mapFromFile, mapToFile } from './storeys';
 
 /** Duplicating a map (E-32, DC-118). */
 const map = MapSidecarSchema.parse({
-  kind: 'map', schemaVersion: MAP_VERSION, name: 'Camp', resource: 'library/camp.png', widthPx: 1000, heightPx: 800, grid: { ...DEFAULT_GRID, cellWidth: 100, cellHeight: 100 },
+  kind: 'map', schemaVersion: MAP_VERSION, name: 'Camp', resource: 'file:eg.ground.png', widthPx: 1000, heightPx: 800, grid: { ...DEFAULT_GRID, cellWidth: 100, cellHeight: 100 },
   tags: ['woods'], biome: 'Forest', mapType: 'region',
   walls: [{ id: 'w1', kind: 'wall', x1: 0, y1: 0, x2: 1, y2: 0 }],
   zones: [{ id: 'tent', name: 'Tent', color: '#88aa55', shape: [{ outer: [[0, 0], [1, 0], [1, 1]], holes: [] }] }],
@@ -22,7 +22,7 @@ const fresh = (prefix: string) => `${prefix}-n${++n}`;
 describe('duplicating a map', () => {
   it('"only the map": picture, grid, type, tags, landscape – no walls, areas, lights, assets, start fog', () => {
     const c = duplicateMap(map, 'Camp (copy)', false, fresh);
-    expect(c).toMatchObject({ name: 'Camp (copy)', resource: 'library/camp.png', grid: { cellWidth: 100 }, tags: ['woods'], biome: 'Forest', mapType: 'region', walls: [], zones: [], lights: [], sounds: [], assets: [] });
+    expect(c).toMatchObject({ name: 'Camp (copy)', resource: 'file:eg.ground.png', grid: { cellWidth: 100 }, tags: ['woods'], biome: 'Forest', mapType: 'region', walls: [], zones: [], lights: [], sounds: [], assets: [] });
     expect(c.startFog).toBeUndefined();
     // The map's sound belongs to its look, like the fog's (E-37).
     expect(c.ambientSound).toEqual({ sound: 'builtin:wind', volume: 0.3 });
@@ -38,9 +38,9 @@ describe('duplicating a map', () => {
     expect(map.walls[0]!.id).toBe('w1');
   });
 
-  it('a copy gets a free map file next to the pictures', () => {
-    expect(mapFileFor('Camp 2', new Set())).toBe('library/camp-2.map.json');
-    expect(mapFileFor('Camp 2', new Set(['library/camp-2.map.json']))).toBe('library/camp-2-2.map.json');
+  it('a copy is a map of its own: it gets its id with its first save', () => {
+    expect(duplicateMap({ ...map, id: 'map-first' }, 'Camp 2', true, fresh).id).toBeUndefined();
+    expect(duplicateMap({ ...map, id: 'map-first' }, 'Camp 2', false, fresh).id).toBeUndefined();
   });
 });
 
@@ -50,7 +50,7 @@ describe('duplicating a map with storeys (E-102)', () => {
     storeys: [
       {
         id: 'eg', name: 'Erdgeschoss',
-        ground: { media: { resource: 'library/turm.png' }, slots: ['builtin:textures/terrain/temperate-grass'] },
+        ground: { media: { file: 'eg.ground.png' }, slots: ['builtin:textures/terrain/temperate-grass'] },
         patterns: [{ id: 'pt1', texture: 'builtin:textures/patterns/wood', shape: [{ outer: [[0, 0], [70, 0], [70, 70]], holes: [] }] }],
         walls: [
           { id: 'w1', style: null, points: [{ x: 0, y: 0 }, { x: 140, y: 0 }] },
@@ -86,7 +86,7 @@ describe('duplicating a map with storeys (E-102)', () => {
   it('"only the map": the picture on one empty storey', () => {
     const file = mapToFile(duplicateMap(built, 'Turm 3', false, fresh));
     expect(file.storeys).toHaveLength(1);
-    expect(file.storeys[0]).toMatchObject({ id: 'eg', ground: { media: { resource: 'library/turm.png' } }, walls: [], openings: [], patterns: [], buildings: [] });
+    expect(file.storeys[0]).toMatchObject({ id: 'eg', ground: { media: { file: 'eg.ground.png' } }, walls: [], openings: [], patterns: [], buildings: [] });
   });
 });
 

@@ -9,11 +9,11 @@ import { placeFreeOpening, placeOpening, setOpeningOption } from './openings';
 
 /** The openings tool (DC-149): on walls drawn as lines and free-standing; doors, gaps, editing through the selection. */
 let files: Map<string, string>;
-const MAP = 'library/halle.map.json';
+const MAP = 'library/maps/dungeons/halle/map.json';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 22, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 23, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {

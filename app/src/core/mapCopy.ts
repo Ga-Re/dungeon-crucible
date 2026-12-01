@@ -1,22 +1,13 @@
 /**
- * Duplicating a map (E-32, DC-118): a copy is its own map file `library/<name>.map.json` on the
- * same picture. "Only the map" takes the picture, grid, type, tags and landscape (and the fog's
+ * Duplicating a map (E-32, DC-118): a copy is a map of its own – its own folder and map file – on the
+ * same picture (it takes it from the map it was copied from, E-104). "Only the map" takes the picture, grid, type, tags and landscape (and the fog's
  * look and the map's sound); "with everything" also walls, areas, lights, sound sources, assets,
  * points and the start fog – all under new ids – and every storey with what lies on it (E-102),
  * openings following their walls' new ids. Pure.
  */
-import { slugId } from './documents';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, type MapAside, type MapSidecar, type Storey } from './sidecar';
 import { groundOf, withGround } from './storeys';
-
-/** A free map file for `name` in the (flat) library. */
-export function mapFileFor(name: string, taken: ReadonlySet<string>): string {
-  const base = slugId(name, 'map');
-  let p = `library/${base}.map.json`;
-  for (let i = 2; taken.has(p); i++) p = `library/${base}-${i}.map.json`;
-  return p;
-}
 
 /** A map's size in cells when built without a picture (DC-163). */
 export const BUILT_MAP_CELLS = { min: 1, max: 200, width: 30, height: 20 } as const;
@@ -41,6 +32,8 @@ export function builtMap(name: string, cols: number, rows: number, slots: readon
 export function duplicateMap(map: MapSidecar, name: string, withContent: boolean, fresh: (prefix: string) => string): MapSidecar {
   const copy = structuredClone(map);
   copy.name = name;
+  // A map of its own: its id comes with its first save.
+  delete copy.id;
   if (!withContent) {
     // Only the picture: one empty storey, nothing built on it. A map built without a picture keeps
     // its ground's slots (its biome), as its picture.

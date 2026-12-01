@@ -6,6 +6,7 @@
  * the painted ground) rides along in `aside` and goes back to the file unchanged. Pure.
  */
 import { readDocument, type ReadResult } from './documents';
+import { mediaOfResource, resourceOfMedia } from './mapMedia';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
 import type { Building, MapAside, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
@@ -145,7 +146,7 @@ export function mapFromFile(file: MapFile, storeyId?: string): MapSidecar {
   const shownAside: Storey = { ...shownRest, walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
   return {
     ...top,
-    resource: storey.ground.media?.resource ?? '',
+    resource: resourceOfMedia(storey.ground.media),
     isVideo: storey.ground.media?.isVideo ?? false,
     walls,
     zones: storey.zones,
@@ -167,7 +168,7 @@ export function mapToFile(map: MapSidecar): MapFile {
   const elements = fileElements(walls);
   const shown: Storey = {
     ...base,
-    ground: { ...(resource ? { media: { resource, isVideo } } : {}), ...ground },
+    ground: { ...(resource ? { media: mediaOfResource(resource, isVideo) } : {}), ...ground },
     walls: [...elements.lines, ...(aside?.walls ?? [])],
     openings: [...elements.openings, ...(aside?.openings ?? [])],
     paths: [...elements.paths, ...(aside?.paths ?? [])],

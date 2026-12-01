@@ -15,12 +15,12 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan, PackAddResult } from '../src/platform/desktop-api';
+import type { CampaignListEntry, ExportResult, ImportResultInfo, LibraryEntry, LibraryImport, MapFolder, MapImport, PackImportResult, PackProgress, PackScanInfo, RootInfo, TexturePack, TexturePackScan, PackAddResult } from '../src/platform/desktop-api';
 import { installStarterFiles, packFolderRefusal, PackRegistry, scanPackFolder } from './packs';
-import { trashPaths, writeMapData } from './mapData';
+import { importMapBytes, importMapFile, listMaps, moveGroundFile, newMapFolder, trashMap, writeMapData } from './mapData';
 import { ArchiveError, CAMPAIGN_FILE_NAME, campaignSlug, freeName, importArchive, writeArchive } from './archive';
 import { ASSET_EXTENSIONS, addBytesToLibrary, addFileToLibrary, importPack, listLibrary, scanPack } from './library';
-import { folderName, isInside, listFilesIn, safeJoin, toRel, writeAtomic } from './files';
+import { folderName, isInside, listFilesIn, safeJoin, servesAsset, SIDECAR_SUFFIX, toRel, writeAtomic } from './files';
 
 const MAP_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm'];
 const AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
@@ -126,8 +126,10 @@ export class RootFolder {
     if (!this.root) return null;
     try {
       const real = await fs.promises.realpath(absPath);
-      // The library, and pack folders the DM added (read only, E-102).
-      return isInside(path.join(this.root, 'library'), real) || this.addedPacks.allows(real) ? real : null;
+      // The library – its media only (E-104) – and pack folders the DM added (read only, E-102).
+      const library = path.join(this.root, 'library');
+      if (isInside(library, real)) return servesAsset(toRel(library, real)) ? real : null;
+      return this.addedPacks.allows(real) ? real : null;
     } catch {
       return null;
     }
@@ -204,16 +206,44 @@ export class RootFolder {
     return writeMapData(this.requireRoot(), mapFile, name, data);
   }
 
-  /**
-   * Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never
-   * overwriting – a map file with its data folder (its painted ground, E-102).
-   */
+  /* ---------- maps (E-104): folders under `library/maps/`, see `mapData.ts` */
+
+  listMaps(): Promise<MapFolder[]> {
+    return listMaps(this.requireRoot());
+  }
+
+  newMapFolder(typeFolder: string, name: string): Promise<string> {
+    return newMapFolder(this.requireRoot(), typeFolder, name);
+  }
+
+  /** Picks a picture or video and puts it into a new map's folder. */
+  async importMap(win: BrowserWindow, typeFolder: string): Promise<MapImport | null> {
+    const root = this.requireRoot();
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Maps', extensions: MAP_EXTENSIONS }] });
+    const src = r.filePaths[0];
+    if (r.canceled || !src) return null;
+    return importMapFile(root, typeFolder, src);
+  }
+
+  importDroppedMap(typeFolder: string, fileName: string, bytes: Uint8Array): Promise<MapImport> {
+    return importMapBytes(this.requireRoot(), typeFolder, fileName, bytes);
+  }
+
+  moveGroundFile(from: string, name: string, to: string): Promise<void> {
+    return moveGroundFile(this.requireRoot(), from, name, to);
+  }
+
+  trashMap(mapFile: string): Promise<void> {
+    return trashMap(this.requireRoot(), mapFile);
+  }
+
+  /** Moves a file (and, unless told not to, its sidecar) to `.trash/<time>/<same path>`, never overwriting. */
   async trash(rel: string, withSidecar = true): Promise<void> {
     const root = this.requireRoot();
     const src = await this.confined(rel);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const base = path.join(root, '.trash', stamp);
-    for (const relPath of trashPaths(rel, withSidecar)) {
+    for (const relPath of withSidecar ? [rel, `${rel}${SIDECAR_SUFFIX}`] : [rel]) {
       // Source and target from the same path; the siblings share the confined file's folder. A link is
       // moved, not followed.
       const from = relPath === rel ? src : safeJoin(root, relPath);
@@ -266,15 +296,12 @@ export class RootFolder {
   /* ---------- library */
 
   /**
-   * Picks a file and puts it into the library. A file the library already has (same content)
+   * Picks a sound file and puts it into the library. A file the library already has (same content)
    * is not copied again; a name that is taken gets a free one.
    */
-  async importToLibrary(win: BrowserWindow, kind: 'map' | 'audio'): Promise<LibraryImport | null> {
+  async importAudio(win: BrowserWindow): Promise<LibraryImport | null> {
     const root = this.requireRoot();
-    const r = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [kind === 'map' ? { name: 'Maps', extensions: MAP_EXTENSIONS } : { name: 'Audio', extensions: AUDIO_EXTENSIONS }],
-    });
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }] });
     const src = r.filePaths[0];
     if (r.canceled || !src) return null;
     return this.libraryImport(await addFileToLibrary(path.join(root, 'library'), src));
@@ -351,7 +378,7 @@ export class RootFolder {
     if (r.canceled || !r.filePath) return null;
     if (isInside(root, path.resolve(r.filePath))) return { ok: false, error: 'insideRoot' };
     try {
-      const files = await writeArchive(await this.confined(`campaigns/${slug}`), path.join(root, 'library'), libraryFiles.map((f) => path.basename(f)), r.filePath);
+      const files = await writeArchive(await this.confined(`campaigns/${slug}`), root, libraryFiles, r.filePath);
       return { ok: true, file: r.filePath, files };
     } catch {
       return { ok: false, error: 'failed' };

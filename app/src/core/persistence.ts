@@ -1,6 +1,6 @@
 /**
  * Converts between the runtime Scene (what a view shows and edits) and the files:
- *  - map sidecar (`library/<map file>.dm.json`): grid, walls, areas, lights, sound sources, start fog – the map
+ *  - map file (`library/maps/<…>/<map>/map.json`): grid, walls, areas, lights, sound sources, start fog – the map
  *    as built in the Map Forge, shared by every scene on it
  *  - scene file (`campaigns/<slug>/scenes/<name>.scene.json`): the scene's own changes of the map
  *    (overrides by element id, added elements) and its state (fog, doors, lights, tokens, combat)
@@ -14,12 +14,14 @@ import { DEFAULT_TABLE, type HiddenElements, type MapAssetPlacement, type Scene,
 import { diffElements, resolveElements, type MapElements, type SceneLayer } from './mapLayers';
 import { MAP_VERSION, SCENE_VERSION, SCHEMA_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride, type Storey } from './sidecar';
 import { FIRST_STOREY, sceneForStorey } from './storeys';
+import { BUILTIN_PREFIX } from './mapMedia';
+import { MAP_FILE_NAME, MAP_TYPE_FOLDERS, MAPS_DIR } from '../platform/map-data';
 
-export const BUILTIN_PREFIX = 'builtin:';
+export { BUILTIN_PREFIX };
 
-export function mapSidecarPath(resource: string): string {
-  if (resource.startsWith(BUILTIN_PREFIX)) return `library/${resource.slice(BUILTIN_PREFIX.length)}.builtin.dm.json`;
-  return `${resource}.dm.json`;
+/** The map file of built-in map `resource` (`builtin:<key>`): a map of the library like any other, made on first use. */
+export function builtinMapFile(resource: string): string {
+  return `${MAPS_DIR}/${MAP_TYPE_FOLDERS.dungeon}/${resource.slice(BUILTIN_PREFIX.length)}/${MAP_FILE_NAME}`;
 }
 
 export function slugify(name: string): string {
@@ -158,6 +160,7 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
   return {
     kind: 'map',
     schemaVersion: MAP_VERSION,
+    ...(previous?.id ? { id: previous.id } : {}),
     name: m.name,
     resource,
     isVideo: m.isVideo,

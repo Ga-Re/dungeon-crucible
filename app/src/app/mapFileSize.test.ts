@@ -22,15 +22,15 @@ describe('large map files', () => {
   const map = () => MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(createSampleScene(), 'builtin:crypt'))));
 
   it('a normal map file is written without a note', async () => {
-    await writeDoc('library/a.map.json', MapSidecarSchema, map());
-    expect(files.has('library/a.map.json')).toBe(true);
+    await writeDoc('library/maps/dungeons/a/map.json', MapSidecarSchema, map());
+    expect(files.has('library/maps/dungeons/a/map.json')).toBe(true);
     expect(state.log.some((l) => l.key === 'log.mapFileLarge')).toBe(false);
   });
 
   it('one over the limit is written and noted with its size', async () => {
     const big = { ...map(), tags: ['x'.repeat(MAP_FILE_WARN_BYTES)] };
-    await writeDoc('library/b.map.json', MapSidecarSchema, big);
-    expect(files.has('library/b.map.json')).toBe(true);
-    expect(state.log.find((l) => l.key === 'log.mapFileLarge')?.params).toMatchObject({ file: 'library/b.map.json', mb: 8 });
+    await writeDoc('library/maps/dungeons/b/map.json', MapSidecarSchema, big);
+    expect(files.has('library/maps/dungeons/b/map.json')).toBe(true);
+    expect(state.log.find((l) => l.key === 'log.mapFileLarge')?.params).toMatchObject({ file: 'library/maps/dungeons/b/map.json', mb: 8 });
   });
 });

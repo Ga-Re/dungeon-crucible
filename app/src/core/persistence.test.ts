@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaBounds } from './areas';
 import { History } from './history';
-import { commitStart, lockedAreas, mapSidecarFromScene, mapSidecarPath, manifestFromState, resetToStart, sceneFromDocuments, sceneOverrideFromScene, slugify, startOf, tableFromManifest } from './persistence';
+import { commitStart, lockedAreas, builtinMapFile, mapSidecarFromScene, manifestFromState, resetToStart, sceneFromDocuments, sceneOverrideFromScene, slugify, startOf, tableFromManifest } from './persistence';
 import { CampaignManifestSchema, MAP_VERSION, MapSidecarSchema, SceneOverrideSchema } from './sidecar';
 import { createSampleScene } from '../sample/crypt';
 import { updateVision, visiblePolygons } from './vision';
@@ -19,7 +19,7 @@ describe('persistence', () => {
     scene.templates.push({ id: 't1', shape: 'cone', x: 10, y: 20, angle: 1, sizeFt: 15, color: '#e2554c' });
 
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(scene, 'builtin:crypt'))));
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'Session 3', mapSidecarPath('builtin:crypt'), { round: 2, turn: 3 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'Session 3', builtinMapFile('builtin:crypt'), { round: 2, turn: 3 }, map))));
     expect(ov.overrides).toEqual({});
     expect(ov.added).toEqual({ walls: [], zones: [], lights: [], sounds: [] });
     const back = sceneFromDocuments(map, ov, 'builtin:crypt');
@@ -53,7 +53,7 @@ describe('persistence', () => {
     scene.hidden.sounds.push(drip);
     scene.sounds[0]!.volume = 0.2;
     scene.sounds.push({ id: 'sound-own', sound: 'builtin:rain', x: 0, y: 0, radiusFt: 10, volume: 1, fade: true });
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map))));
     expect(ov.hidden).toContain('sound-drip');
     expect(ov.overrides).toEqual({ 'sound-fire': { volume: 0.2 } });
     expect(ov.added.sounds.map((x) => x.id)).toEqual(['sound-own']);
@@ -71,12 +71,12 @@ describe('persistence', () => {
     expect(fresh.ambientOverride).toBeUndefined();
     // Prepared: a storm from the start; then silenced in play.
     const startView = { ...fresh, ambientOverride: { sound: 'builtin:storm', volume: 0.8 } };
-    const fromStart = sceneOverrideFromScene(startView, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map);
-    const base = sceneOverrideFromScene(fresh, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map);
+    const fromStart = sceneOverrideFromScene(startView, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map);
+    const base = sceneOverrideFromScene(fresh, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map);
     let ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(commitStart(base, fromStart, []))));
     expect(ov.start!.ambientSound).toEqual({ sound: 'builtin:storm', volume: 0.8 });
     expect(ov.ambientSound).toBeUndefined();
-    const played = sceneOverrideFromScene({ ...sceneFromDocuments(map, ov, null), ambientOverride: 'none' }, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map);
+    const played = sceneOverrideFromScene({ ...sceneFromDocuments(map, ov, null), ambientOverride: 'none' }, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map);
     ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify({ ...played, start: ov.start })));
     expect(sceneFromDocuments(map, ov, null).ambientOverride).toBe('none');
     expect(sceneFromDocuments(map, ov, null, undefined, 'start').ambientOverride).toEqual({ sound: 'builtin:storm', volume: 0.8 });
@@ -87,7 +87,7 @@ describe('persistence', () => {
     const forge = createSampleScene();
     forge.sounds = [{ id: 'sound-fire', sound: 'builtin:fire', x: 10, y: 10, radiusFt: 20, volume: 0.7, fade: true }];
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(forge, 'builtin:crypt'))));
-    const path = mapSidecarPath('builtin:crypt');
+    const path = builtinMapFile('builtin:crypt');
     const view = sceneFromDocuments(map, null, null);
     view.sounds[0]!.level = 0.3;
     const start = sceneOverrideFromScene(view, 'S', path, { round: 1, turn: 0 }, map);
@@ -134,8 +134,7 @@ describe('persistence', () => {
   it('names files safely', () => {
     expect(slugify("Crypt of Vhal'Durn – Übersicht")).toBe('crypt-of-vhal-durn-ubersicht');
     expect(slugify('***')).toBe('untitled');
-    expect(mapSidecarPath('maps/crypt.webp')).toBe('maps/crypt.webp.dm.json');
-    expect(mapSidecarPath('builtin:crypt')).toBe('library/crypt.builtin.dm.json');
+    expect(builtinMapFile('builtin:crypt')).toBe('library/maps/dungeons/crypt/map.json');
   });
 });
 
@@ -174,7 +173,7 @@ describe('history', () => {
 describe('map sidecar round trip', () => {
   it('keeps the catalog data (tags, theme, type, POIs, assets)', () => {
     const map = MapSidecarSchema.parse({
-      kind: 'map', schemaVersion: MAP_VERSION, name: 'Tavern', resource: 'library/tavern.webp', widthPx: 1000, heightPx: 800,
+      kind: 'map', schemaVersion: MAP_VERSION, name: 'Tavern', resource: 'file:eg.ground.webp', widthPx: 1000, heightPx: 800,
       tags: ['town', 'inn'], biome: 'city', mapType: 'building', fogBiome: 'kueste', fogStrength: 0.5,
       grid: { type: 'square', cellWidth: 50, cellHeight: 50, originX: 0, originY: 0, rotationDeg: 0, feetPerCell: 5 },
       pois: [{ id: 'poi-bar', name: 'Bar', x: 10, y: 20, icon: 'flag' }],
@@ -199,7 +198,7 @@ describe('map and scene layers', () => {
     inScene.walls.push({ id: 'wall-rubble', kind: 'wall', x1: 0, y1: 0, x2: 10, y2: 0 });
     inScene.fog = hideAll();
     inScene.tokens = scene.tokens;
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(inScene, 'S', 'library/crypt.builtin.dm.json', { round: 1, turn: 0 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(inScene, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map))));
     expect(ov.overrides).toEqual({ [hidden]: { hidden: true } });
     expect(ov.added.walls.map((w) => w.id)).toEqual(['wall-rubble']);
     // Scene layer: with the changes; map layer: without them, with the start fog and no tokens.
@@ -234,7 +233,7 @@ describe('start state and play state', () => {
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(sample, 'builtin:crypt', 'map'))));
     const view = sceneFromDocuments(map, null, null);
     view.tokens = sample.tokens;
-    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(view, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map))));
+    const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(view, 'S', builtinMapFile('builtin:crypt'), { round: 1, turn: 0 }, map))));
     return { map, ov };
   }
 
@@ -301,13 +300,13 @@ describe('start state and play state', () => {
 describe('openings kept aside (DC-149)', () => {
   it('a door\'s state in a scene goes into the scene\'s doors and comes back as it was', () => {
     const scene = createSampleScene();
-    const map = mapSidecarFromScene(scene, 'library/x.png', 'map');
+    const map = mapSidecarFromScene(scene, 'file:eg.ground.png', 'map');
     const opening = { id: 'opening-a', kind: 'door' as const, look: null, wall: 'w-line', at: 50, width: 70 };
     const withAside = { ...map, aside: { storey: 'eg', storeys: [], walls: [{ id: 'w-line', style: null, sight: 'block' as const, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] }], openings: [opening], paths: [] } };
     const inScene = sceneFromDocuments(withAside, null, null);
     expect(inScene.openingsOpen).toEqual({});
     inScene.openingsOpen = { 'opening-a': true };
-    const ov = sceneOverrideFromScene(inScene, 'S', 'library/x.png.dm.json', { round: 1, turn: 0 }, withAside);
+    const ov = sceneOverrideFromScene(inScene, 'S', 'library/maps/dungeons/x/map.json', { round: 1, turn: 0 }, withAside);
     expect(ov.doors['opening-a']).toBe(true);
     expect(sceneFromDocuments(withAside, ov, null).openingsOpen).toEqual({ 'opening-a': true });
   });

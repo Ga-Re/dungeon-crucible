@@ -7,13 +7,13 @@ import { beginScatter, endScatter, moveScatter, setScatterOption, toggleScatterA
 
 /** The scatter tool (DC-151): several assets along a stroke or filling the brush; Alt erases; a stroke is one step. */
 let files: Map<string, string>;
-const MAP = 'library/halle.map.json';
+const MAP = 'library/maps/dungeons/halle/map.json';
 const ROCK = 'library/rock.webp';
 const FERN = 'library/fern.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 22, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 23, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {

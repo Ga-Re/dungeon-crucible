@@ -12,7 +12,7 @@ const map19 = {
   grid: DEFAULT_GRID, tags: ['draußen'], mapType: 'region', subtype: 'Schwertküste',
   storeys: [{
     id: 'eg', name: 'Erdgeschoss',
-    ground: { media: { resource: 'library/testkarte.png', isVideo: false }, slots: [], blend: 'organic' },
+    ground: { media: { file: 'eg.ground.png', isVideo: false }, slots: [], blend: 'organic' },
     walls: [{ id: 'w1', style: null, sight: 'block', points: [{ x: 140, y: 140 }, { x: 560, y: 140 }] }],
     openings: [
       { id: 'd1', kind: 'door', look: null, from: { x: 560, y: 140 }, to: { x: 560, y: 210 } },
@@ -30,7 +30,7 @@ describe('map files', () => {
   it('the flat form shows the storey: its picture, plain walls and cliffs as segments with their ids; openings always aside (DC-149)', () => {
     const r = readMapFile(JSON.stringify(map19));
     if (!r.ok) throw new Error(r.errors.join());
-    expect(r.value).toMatchObject({ name: 'testkarte', resource: 'library/testkarte.png', isVideo: false, subtype: 'Schwertküste' });
+    expect(r.value).toMatchObject({ name: 'testkarte', resource: 'file:eg.ground.png', isVideo: false, subtype: 'Schwertküste' });
     expect(r.value.walls.map((w) => [w.id, w.kind])).toEqual([['w1', 'wall'], ['c1', 'cliff']]);
     expect(r.value.aside!.openings.map((o) => o.id)).toEqual(['d1', 's1', 'f1']);
     expect(r.value.lights).toEqual(map19.storeys[0]!.lights);
@@ -47,11 +47,11 @@ describe('map files', () => {
   });
 
   it('a video map stays a video', () => {
-    const video = { ...map19, storeys: [{ ...map19.storeys[0]!, ground: { media: { resource: 'library/fluss.webm', isVideo: true } } }] };
+    const video = { ...map19, storeys: [{ ...map19.storeys[0]!, ground: { media: { file: 'eg.ground.webm', isVideo: true } } }] };
     const r = readMapFile(JSON.stringify(video));
     if (!r.ok) throw new Error('not read');
-    expect(r.value).toMatchObject({ resource: 'library/fluss.webm', isVideo: true });
-    expect(mapToFile(r.value).storeys[0]!.ground.media).toEqual({ resource: 'library/fluss.webm', isVideo: true });
+    expect(r.value).toMatchObject({ resource: 'file:eg.ground.webm', isVideo: true });
+    expect(mapToFile(r.value).storeys[0]!.ground.media).toEqual({ file: 'eg.ground.webm', isVideo: true });
   });
 
   it('a file of an earlier development version is not read (E-103)', () => {
@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 22, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 23, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -119,9 +119,9 @@ describe('a map with storeys', () => {
 
   it('a map made without a file (new or from a view) gets the storey "Erdgeschoss"', () => {
     const { aside: _a, ...plain } = mapFromFile(built);
-    const file = mapToFile({ ...plain, resource: 'library/neu.png' });
+    const file = mapToFile({ ...plain, resource: 'map:map-other/eg.ground.png' });
     expect(file.storeys.map((s) => [s.id, s.name])).toEqual([['eg', 'Erdgeschoss']]);
-    expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/neu.png', isVideo: false });
+    expect(file.storeys[0]!.ground.media).toEqual({ map: 'map-other', file: 'eg.ground.png', isVideo: false });
   });
 });
 
@@ -142,7 +142,7 @@ describe('the painted ground of the storey shown (DC-146)', () => {
     const { aside: _a, ...plain } = r.value;
     const file = mapToFile({ ...plain, aside: withGround(undefined, { slots: ['a', 'b'], blend: 'organic' }) });
     expect(file.storeys.map((s) => [s.id, s.ground.slots])).toEqual([['eg', ['a', 'b']]]);
-    expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/testkarte.png', isVideo: false });
+    expect(file.storeys[0]!.ground.media).toEqual({ file: 'eg.ground.png', isVideo: false });
   });
 });
 
@@ -165,7 +165,7 @@ const token = (id: string, extra = {}) => ({ id, name: id, kind: 'pc', label: id
 describe('scene files', () => {
   it('the flat form holds the storey’s fog, start fog, figures and own elements; written back unchanged', () => {
     const file = {
-      kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/testkarte.png.dm.json',
+      kind: 'scene', schemaVersion: SCENE_VERSION, name: 'S', mapSidecar: 'library/maps/dungeons/testkarte/map.json',
       fogs: { eg: fog(10) }, tokens: [token('t1', { storey: 'eg' })],
       added: { eg: { walls: [{ id: 'aw', kind: 'wall', x1: 0, y1: 0, x2: 1, y2: 1, foo: 'kept' }], bar: 'kept too' } },
       start: { fogs: { eg: fog(5) }, tokens: [token('t1', { storey: 'eg' })] },

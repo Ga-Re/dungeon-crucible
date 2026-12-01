@@ -1,6 +1,6 @@
 /**
  * The storey picture made on saving (E-102, DC-152): what is built on the storey shown – ground,
- * patterns, building floors, paths, walls – painted into `<map>.data/<storey>.render.webp`, so the TV can show it over the
+ * patterns, building floors, paths, walls – painted into the map's folder as `<storey>.render.webp`, so the TV can show it over the
  * map's own picture or video. It is painted again only when what it shows changed (DM 2026-11-30:
  * on every save with a change); a storey with nothing built gets none, unless it had one before
  * (then it is painted empty, so an old one never shows what is gone). Doors and windows are not
@@ -14,8 +14,8 @@ import { pictureSize } from '../core/mapPicture';
 import type { Opening, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
 import type { TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
-import { absolutePath, isDesktop, listFiles, listLibrary, writeMapData } from '../platform/bridge';
-import { mapDataDirOf, renderFileOf } from '../platform/map-data';
+import { absolutePath, isDesktop, listFiles, listMaps, writeMapData } from '../platform/bridge';
+import { mapDirOf, renderFileOf } from '../platform/map-data';
 import type { PictureInput } from '../render/pixi/map-picture';
 import type { TerrainLook } from '../render/pixi/terrain-layer';
 import { shownFloors } from './buildings';
@@ -82,8 +82,10 @@ function knowFile(key: string, exists: boolean): void {
 async function findFile(key: string, exists?: boolean): Promise<void> {
   files.set(key, 'looking');
   const mapFile = key.slice(0, key.lastIndexOf('#'));
-  const rel = `${mapDataDirOf(mapFile) ?? `${mapFile}.data`}/${renderFileOf(key.slice(key.lastIndexOf('#') + 1))}`;
+  const dir = mapDirOf(mapFile);
   try {
+    if (!dir) throw new Error('not a map file');
+    const rel = `${dir}/${renderFileOf(key.slice(key.lastIndexOf('#') + 1))}`;
     const there = exists ?? (await listFiles(rel.slice(0, rel.lastIndexOf('/')))).includes(rel);
     files.set(key, { exists: there, url: assetUrlFor(await absolutePath(rel)) });
   } catch {
@@ -150,11 +152,9 @@ const STALE = 'old picture';
 
 async function paintIfOld(key: string, content: string): Promise<void> {
   const mapFile = key.slice(0, key.lastIndexOf('#'));
-  const name = mapFile.slice('library/'.length);
-  const copy = name.endsWith('.map.json');
-  const entry = (await listLibrary()).find((e) => e.name === (copy ? name : name.slice(0, -'.dm.json'.length)));
-  const mapTime = copy ? entry?.mtimeMs : entry?.sidecarMtimeMs;
-  const picture = entry?.pictures?.[renderFileOf(key.slice(key.lastIndexOf('#') + 1))];
+  const entry = (await listMaps()).find((e) => e.mapFile === mapFile);
+  const mapTime = entry?.mtimeMs;
+  const picture = entry?.files[renderFileOf(key.slice(key.lastIndexOf('#') + 1))];
   if (mapTime === undefined || !picture || picture.mtimeMs >= mapTime) return;
   // Changed meanwhile: it is painted anyway. Else painted now – also empty, when nothing is built any more.
   if (painted.get(key) !== content || key !== shownTerrainKey()) return;

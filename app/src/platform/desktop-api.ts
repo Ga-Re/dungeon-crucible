@@ -41,10 +41,28 @@ export interface LibraryEntry {
   mtimeMs: number;
   /** Text of `<name>.dm.json`, if there is one. */
   sidecar: string | null;
-  /** When `<name>.dm.json` was last written, if there is one (DC-152: a storey picture older than it is painted again). */
-  sidecarMtimeMs?: number;
-  /** The storey pictures (DC-152) in the data folder of its map file, by file name, with size and time; none: none there. */
-  pictures?: Record<string, { size: number; mtimeMs: number }>;
+}
+
+/** A map of the library (E-104): its map file with its text and the map's own files beside it. */
+export interface MapFolder {
+  /** `library/maps/<…>/<map>/map.json`, relative to the root folder. */
+  mapFile: string;
+  text: string;
+  /** When the map file was last written (DC-152: a storey picture older than it is painted again). */
+  mtimeMs: number;
+  /** Ground pictures, weights and render pictures in its folder, by file name. */
+  files: Record<string, { size: number; mtimeMs: number }>;
+}
+
+/** A picture or video put into the library as a new map's ground (E-104). */
+export interface MapImport {
+  /** The new map's folder, relative to the root folder; its map file is still to be written. */
+  dir: string;
+  /** The picture or video in it (`eg.ground.<ext>`). */
+  file: string;
+  /** The map's name: the file's name without its ending. */
+  name: string;
+  isVideo: boolean;
 }
 
 /** A pack of textures and pictures (E-102): in `library/packs/` or a folder the DM added (`external`, read only). */
@@ -180,8 +198,8 @@ export interface DcApi {
   createCampaign(name: string): Promise<string>;
   trashCampaign(slug: string): Promise<void>;
 
-  /** Picks a map or audio file and puts it into the library (null: cancelled). */
-  importToLibrary(kind: 'map' | 'audio'): Promise<LibraryImport | null>;
+  /** Picks a sound file and puts it into the library (null: cancelled). */
+  importAudio(): Promise<LibraryImport | null>;
   /** The library's files with their sidecars (Asset Vault). */
   listLibrary(): Promise<LibraryEntry[]>;
   /** Picks any number of asset files and puts them into the library ([] when cancelled). */
@@ -210,6 +228,18 @@ export interface DcApi {
    * file directly in the library; names `<storey>.weights.png`, `<storey>.weights2.png` and `<storey>.render.webp` only.
    */
   writeMapData(mapFile: string, name: string, data: Uint8Array): Promise<void>;
+  /** The maps of the library (E-104): every folder under `library/maps/` with a map file. */
+  listMaps(): Promise<MapFolder[]>;
+  /** Makes the folder of a new map named `name` in the folder of its type; its path relative to the root. */
+  newMapFolder(typeFolder: string, name: string): Promise<string>;
+  /** Picks a picture or video and puts it into a new map's folder (null: cancelled). */
+  importMap(typeFolder: string): Promise<MapImport | null>;
+  /** Puts a dropped picture or video into a new map's folder from its bytes (never from a path). */
+  importDroppedMap(typeFolder: string, fileName: string, bytes: Uint8Array): Promise<MapImport>;
+  /** Moves a ground picture from one map's folder into another's (a map others take their picture from goes to the trash). */
+  moveGroundFile(from: string, name: string, to: string): Promise<void>;
+  /** Moves a map – its folder with everything in it – to the trash. */
+  trashMap(mapFile: string): Promise<void>;
   /** Thumbnail cache on this device (app data folder): by key, PNG/WebP only. */
   readThumb(key: string): Promise<Uint8Array | null>;
   writeThumb(key: string, bytes: Uint8Array): Promise<void>;

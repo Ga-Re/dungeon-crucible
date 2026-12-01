@@ -12,7 +12,6 @@ import path from 'node:path';
 import type { LibraryEntry } from '../src/platform/desktop-api';
 import { freeName, sha256 } from './archive';
 import { SIDECAR_SUFFIX } from './files';
-import { mapDataDirOf, RENDER_FILE } from '../src/platform/map-data';
 
 export const ASSET_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'webm', 'mp4', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac'];
 
@@ -40,32 +39,12 @@ export async function listLibrary(library: string): Promise<LibraryEntry[]> {
     }
     if (!st.isFile()) continue;
     let sidecar: string | null = null;
-    let sidecarMtimeMs: number | undefined;
     try {
       sidecar = await fs.promises.readFile(path.join(library, name + SIDECAR_SUFFIX), 'utf8');
-      sidecarMtimeMs = (await fs.promises.stat(path.join(library, name + SIDECAR_SUFFIX))).mtimeMs;
     } catch {
       /* none */
     }
-    const mapFile = name.endsWith('.map.json') ? name : name + SIDECAR_SUFFIX;
-    const pictures = await storeyPictures(path.join(library, mapDataDirOf(mapFile)!));
-    out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar, ...(sidecarMtimeMs === undefined ? {} : { sidecarMtimeMs }), pictures });
-  }
-  return out;
-}
-
-/** The storey pictures (DC-152) in a map's data folder: regular files of the fixed name, not links. */
-async function storeyPictures(dir: string): Promise<NonNullable<LibraryEntry['pictures']>> {
-  const out: NonNullable<LibraryEntry['pictures']> = {};
-  try {
-    if (!(await fs.promises.lstat(dir)).isDirectory()) return out;
-    for (const d of await fs.promises.readdir(dir, { withFileTypes: true })) {
-      if (!d.isFile() || !RENDER_FILE.test(d.name)) continue;
-      const st = await fs.promises.lstat(path.join(dir, d.name));
-      out[d.name] = { size: st.size, mtimeMs: st.mtimeMs };
-    }
-  } catch {
-    /* none */
+    out.push({ name, size: st.size, mtimeMs: st.mtimeMs, sidecar });
   }
   return out;
 }

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
+import { GROUND_FILE } from '../platform/map-data';
 
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
@@ -62,8 +63,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157). */
-export const MAP_VERSION = 22;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: maps as folders with an id, a storey's picture as a file of a map's folder (E-104, DC-169). */
+export const MAP_VERSION = 23;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
 export const SCENE_VERSION = 16;
 
@@ -89,9 +90,11 @@ export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
   schemaVersion: z.literal(MAP_VERSION),
+  /** The map's fixed id (E-104): other maps name it to take their picture from it; given on the first save. */
+  id: id.optional(),
   name: z.string().min(1),
-  /** Map image/video relative to the campaign folder, or `builtin:<id>`. */
-  resource: z.string().min(1),
+  /** The picture or video of the storey shown, as `core/mapMedia.ts` names it; `''`: a map built without one. */
+  resource: z.string(),
   isVideo: z.boolean().default(false),
   widthPx: z.number().positive(),
   heightPx: z.number().positive(),
@@ -257,7 +260,13 @@ export type Water = z.infer<typeof waterSchema>;
 
 /** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
 export const groundSchema = z.object({
-  media: z.object({ resource: z.string().min(1), isVideo: z.boolean().default(false) }).optional(),
+  /** A file of the map's own folder, of another map's (`map`: its id), or a built-in picture (E-104, `core/mapMedia.ts`). */
+  media: z
+    .union([
+      z.object({ file: z.string().regex(GROUND_FILE), map: id.optional(), isVideo: z.boolean().default(false) }),
+      z.object({ builtin: z.string().min(1), isVideo: z.boolean().default(false) }),
+    ])
+    .optional(),
   slots: z.array(z.string().min(1)).max(8).default([]),
   blend: z.enum(['organic', 'smooth']).default('organic'),
 });

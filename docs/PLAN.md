@@ -138,7 +138,7 @@ bisherige Stand liegt im Branch `archive/kartenschmiede-v1`.
 - In der Demo: „Renderfehler simulieren“ im Panel *Spieleransicht* zeigt das Verhalten.
 
 ## 5. Datenhaltung
-- **Wurzelordner** mit globaler Bibliothek und Kampagnen. Jede Bibliotheksdatei (Bild, Video, Audio) hat ein **Sidecar** `name.dm.json` daneben (Metadaten, Raster, Ebenen, Bereiche, Wände, Lichter, Tags)
+- **Wurzelordner** mit globaler Bibliothek und Kampagnen. Eine **Karte** ist ein Ordner `library/maps/<typ>/<name>/` mit Kartendatei `map.json` und ihren Dateien (Bild oder Video, Untergrund, Render-Bild; E-104). Assets und Klänge haben vorerst ein **Sidecar** `name.dm.json` neben der Datei (Metadaten, Tags), bis auch sie umziehen (`docs/BIBLIOTHEK-STRUKTUR.md`)
 - **Szenen** `*.scene.json` verweisen auf ihre Karte und speichern Overrides je Element-ID, Startzustand und Spielzustand (Nebel, Tokens, Türen, Lichter an/aus, Ambience)
 - **Sessions** als geordnete Szenenlisten, Unterszenen per Verweis auf die Elternszene
 - Notizen als Markdown (Wiki-Links, Front Matter), bearbeitbar mit jedem Markdown-Editor
@@ -148,9 +148,9 @@ bisherige Stand liegt im Branch `archive/kartenschmiede-v1`.
 ```
 Dungeon Crucible/                 (Wurzelordner)
   library/
-    krypta.webp                   krypta.webp.dm.json
-    gasthaus.webp                 gasthaus.webp.dm.json
-    hoehlenwind.ogg               hoehlenwind.ogg.dm.json
+    maps/dungeons/Krypta/         map.json, eg.ground.webp, eg.weights.png, eg.render.webp (E-104, DC-169)
+    maps/buildings/Gasthaus/      …
+    hoehlenwind.ogg               hoehlenwind.ogg.dm.json   (Assets und Klänge noch flach, bis DC-172/DC-173)
     thorin.creature.json          (Kreatur/Spielercharakter, feste id)
   campaigns/
     asche-von-vhal/

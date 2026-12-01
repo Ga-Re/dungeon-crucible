@@ -8,16 +8,16 @@ import { addLight, setWorkspace, sightWalls, state } from './store';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
-const MAP = 'library/turm.map.json';
+const MAP = 'library/maps/dungeons/turm/map.json';
 const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 22, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 23, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
-      ground: { media: { resource: 'library/turm.png', isVideo: false }, slots: ['builtin:textures/terrain/temperate-grass'], blend: 'organic' },
+      ground: { media: { file: 'eg.ground.png', isVideo: false }, slots: ['builtin:textures/terrain/temperate-grass'], blend: 'organic' },
       patterns: [{ id: 'pt1', texture: 'builtin:textures/patterns/wood', shape: [{ outer: [[0, 0], [70, 0], [70, 70]], holes: [] }], futureField: 'kept' }],
       walls: [
         { id: 'w1', style: null, sight: 'block', points: [{ x: 0, y: 0 }, { x: 140, y: 0 }] },

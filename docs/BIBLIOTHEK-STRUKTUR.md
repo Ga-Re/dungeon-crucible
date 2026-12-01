@@ -1,6 +1,7 @@
 # Bibliothek – neue Ordnerstruktur (E-104)
 
-Stand: **vom DM entschieden am 2026-12-01 (Interview, E-104 in `docs/TASKS.md`); noch nicht umgesetzt.** Ändert
+Stand: **vom DM entschieden am 2026-12-01 (Interview, E-104 in `docs/TASKS.md`); umgesetzt ist Stufe 1 (Karten
+als Ordner, DC-169).** Ändert
 Ordneraufbau und Dateiformate der Bibliothek und löst damit Teile von E-1 („flach“), E-27, E-31 und E-102 ab; die
 Entscheidungen im Einzelnen stehen in §10, die Tasks in `docs/TASKS.md` (DC-169 ff.). Bis zur ersten Version gibt
 es keine Migration (E-103): Testinhalte werden neu angelegt.
@@ -53,9 +54,9 @@ Tags, Sammlungen und Favoriten bleiben für alles, was quer zu den Ordnern liegt
 
 ```
 maps/
-  dungeons/                          Kategorie (frei, z. B. nach Kartentyp oder Region)
-    krypta-von-vhal/
-      map.json                       die Kartendatei (Inhalt wie heute, Version 21)
+  dungeons/                          der Ordner des Kartentyps: dungeons, buildings, regions, worlds, arenas
+    Krypta von Vhal/                 der Kartenname, lesbar (ohne Zeichen, die ein System ablehnt)
+      map.json                       die Kartendatei (Version 23) mit der festen Id der Karte
       eg.ground.webp                 Bild oder Video eines Stockwerks (bei Bildkarten)
       eg.weights.png                 gemalter Untergrund
       eg.render.webp                 gerendertes Bild für TV und Katalog
@@ -63,7 +64,15 @@ maps/
 ```
 
 - Ersetzt `bild.png` + `bild.png.dm.json` + `bild.png.dm.data/` und `name.map.json` + `name.map.data/`: es gibt nur
-  noch **eine** Form von Karte. Eine Bildkarte ist eine Karte, deren Stockwerk ein `ground`-Bild hat.
+  noch **eine** Form von Karte. Eine Bildkarte ist eine Karte, deren Stockwerk ein `ground`-Bild hat
+  (`"media": { "file": "eg.ground.webp" }`).
+- **Ablage (DM 2026-12-01):** Eine neue Karte kommt in den Ordner ihres Typs; ihr Ordner heißt wie die Karte (ein
+  freier Name; Groß- und Kleinschreibung zählt dabei nicht). Die App findet Karten in jeder Tiefe unter `maps/`
+  (ein Ordner mit `map.json` ist eine Karte), der DM darf also weiter sortieren. Bis DC-170 gilt: Szenen verweisen
+  auf den Pfad der Kartendatei – wer einen Kartenordner von Hand verschiebt oder umbenennt, nimmt seinen Szenen die
+  Karte; die App benennt den Ordner beim Umbenennen der Karte deshalb erst mit DC-170 um.
+- **Papierkorb:** Eine Karte geht mit ihrem ganzen Ordner in den Papierkorb. Eine Karte, die eine Szene benutzt,
+  bleibt in der Bibliothek (die Szene verlöre sonst alles, nicht nur das Bild).
 - **Mehrere Karten auf einem Bild** (Tag/Nacht, andere Wände; bisher E-32): Das Bild liegt im Ordner der Karte,
   mit der es geladen wurde. „Neue Karte aus diesem Bild“ legt einen eigenen Kartenordner an, dessen Stockwerk per
   Id auf das Bild der Ursprungskarte verweist (`"media": { "map": "<id>", "file": "eg.ground.webp" }`) – kein
@@ -292,3 +301,6 @@ Jede Stufe ist für sich nutzbar. Stufe 1 und 2 sind die Grundlage für alles We
 | L-11 | Je Platzierung anpassbar | Licht und Klang (§4.2). |
 | L-12 | Pack-Asset anpassen | Einstellungen in der eigenen Bibliothek, das Bild bleibt im Pack (§4.7). |
 | L-13 | Reihenfolge | Erst die Fehler und der Muster-Pinsel, dann die Bibliothek Stufe 1 und 2; der Karteneditor pausiert solange. |
+| L-14 | Ordnername einer Karte | Der lesbare Kartenname (DM 2026-12-01, zu DC-169). |
+| L-15 | Ablageort neuer Karten | Im Ordner ihres Typs: `maps/dungeons/`, `buildings/`, `regions/`, `worlds/`, `arenas/` (DM 2026-12-01). |
+| L-16 | Ordner beim Umbenennen | Wird erst mit DC-170 mit umbenannt (DM 2026-12-01). |

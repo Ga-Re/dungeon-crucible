@@ -270,7 +270,7 @@ function DmMap() {
       const see = state.dmSeeThrough ? 0.55 : 1;
       const effect = sc.fogEffect ?? { biome: sc.map.biome, strength: sc.map.biomeStrength };
       r.setMemory(clearArea(sc.fog, state.visible), { opacity: state.memoryOpacity * see, softEdge: state.fogLook.softEdges ? cell * 0.25 : 0 });
-      r.setFog(openArea(sc.fog, state.visible), fogOptions({ look: state.fogLook, cellSizePx: cell, seedKey: state.mapResource || state.mapFile, effect, opacity: see, quick: state.fogQuick }));
+      r.setFog(openArea(sc.fog, state.visible), fogOptions({ look: state.fogLook, cellSizePx: cell, seedKey: state.mapFile, effect, opacity: see, quick: state.fogQuick }));
     };
 
     const tick = () => {

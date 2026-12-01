@@ -69,6 +69,24 @@ export async function listFilesIn(root: string, dir: string): Promise<string[]> 
   return entries.filter((e) => e.isFile()).map((e) => toRel(root, path.join(dir, e.name))).sort();
 }
 
+const SERVED_MEDIA = /\.(png|jpe?g|webp|gif|mp4|webm|mp3|ogg|oga|opus|wav|m4a|aac|flac)$/i;
+/** Of a creature or a character the asset protocol serves only these pictures (E-104). */
+const FIGURE_PICTURE = /^(token|portrait)\.(png|jpe?g|webp)$/i;
+
+/**
+ * Whether the asset protocol serves file `rel` of the library (E-104, the DM's security decision of
+ * 2026-12-01): pictures, videos and sounds only – never a JSON document (stat blocks, map files,
+ * sidecars) – and of `creatures/` and `players/` only token and portrait pictures. `rel` is
+ * relative to the library (or to a pack folder), `/`-separated.
+ */
+export function servesAsset(rel: string): boolean {
+  const parts = rel.split('/');
+  const name = parts[parts.length - 1] ?? '';
+  if (parts.some((p) => p.startsWith('.')) || !SERVED_MEDIA.test(name)) return false;
+  if (parts[0] === 'creatures' || parts[0] === 'players') return FIGURE_PICTURE.test(name);
+  return true;
+}
+
 export type ByteRange = { start: number; end: number } | 'unsatisfiable' | null;
 
 /** Parses a single `Range: bytes=…` header against a file size. null = whole file. */

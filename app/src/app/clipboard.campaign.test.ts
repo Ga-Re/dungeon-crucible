@@ -10,7 +10,7 @@ import { fromCellSpace } from '../core/grid';
 
 /** Selecting, copying, cutting and pasting in the Map Forge (E-96, E-99): walls, areas, lights, assets. */
 let files: Map<string, string>;
-const MAP = 'library/copy.map.json';
+const MAP = 'library/maps/dungeons/copy/map.json';
 
 beforeEach(() => {
   files = new Map();
@@ -34,7 +34,7 @@ afterEach(async () => {
 
 /** An empty map (the sample's walls, areas and lights removed), open in the Map Forge. */
 async function open() {
-  files.set(MAP, JSON.stringify(mapToFile({ ...mapSidecarFromScene(createSampleScene(), 'library/copy.png', 'map'), name: 'Copy', walls: [], zones: [], lights: [], sounds: [], assets: [] })));
+  files.set(MAP, JSON.stringify(mapToFile({ ...mapSidecarFromScene(createSampleScene(), 'file:eg.ground.png', 'map'), name: 'Copy', walls: [], zones: [], lights: [], sounds: [], assets: [] })));
   await newCampaign('C', false);
   await openMapTab(MAP);
   const grid = state.scene.map.grid;

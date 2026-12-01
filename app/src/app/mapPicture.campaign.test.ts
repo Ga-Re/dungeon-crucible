@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DcApi, LibraryEntry } from '../platform/desktop-api';
+import type { DcApi, MapFolder } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { rectPolygon } from '../core/fogModel';
 import { builtMap } from '../core/mapCopy';
@@ -19,12 +19,12 @@ import { pictureWallGroups, shownWallGroups } from './walls';
 /** The storey picture made on saving (DC-152): painted when what it shows changed, beside the map file. */
 let files: Map<string, string>;
 let data: Map<string, Uint8Array>;
-const MAP = 'library/wiese.png.dm.json';
-const DATA = 'library/wiese.png.dm.data';
+const MAP = 'library/maps/dungeons/wiese/map.json';
+const DATA = 'library/maps/dungeons/wiese';
 
 const mapFile = (slots: string[] = []) => ({
-  kind: 'map', schemaVersion: 22, name: 'Wiese', widthPx: 700, heightPx: 350, grid: DEFAULT_GRID,
-  storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { media: { resource: 'library/wiese.png', isVideo: false }, slots, blend: 'organic' } }],
+  kind: 'map', schemaVersion: 23, name: 'Wiese', widthPx: 700, heightPx: 350, grid: DEFAULT_GRID,
+  storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { media: { file: 'eg.ground.png', isVideo: false }, slots, blend: 'organic' } }],
 });
 
 beforeEach(() => {
@@ -41,8 +41,8 @@ beforeEach(() => {
     listFiles: async (dir: string) => [...files.keys(), ...data.keys()].filter((k) => k.startsWith(`${dir}/`)),
     createCampaign: async (name: string) => name.toLowerCase(),
     absolutePath: async (rel: string) => `/root/${rel}`,
-    listLibrary: async () => library,
-    writeMapData: async (map: string, name: string, bytes: Uint8Array) => void data.set(`${map.slice(0, -5)}.data/${name}`, bytes),
+    listMaps: async () => library,
+    writeMapData: async (map: string, name: string, bytes: Uint8Array) => void data.set(`${map.slice(0, -'/map.json'.length)}/${name}`, bytes),
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   // The asset protocol: files written before are there, others refused.
@@ -71,7 +71,7 @@ afterEach(async () => {
 
 let painted: PictureInput[];
 /** The library listing (its times decide whether a storey picture is older than its map). */
-let library: LibraryEntry[] = [];
+let library: MapFolder[] = [];
 let dropPainter: () => void;
 const STONE = 'pack:Grundset/patterns/floor-stone.webp';
 const PICTURE = `${DATA}/eg.render.webp`;
@@ -121,12 +121,12 @@ describe('the storey picture', () => {
   });
 
   it('a built map without its picture gets it when it opens; with it, it is taken as it is', async () => {
-    const BUILT = 'library/wachturm.map.json';
+    const BUILT = 'library/maps/dungeons/wachturm/map.json';
     files.set(BUILT, JSON.stringify(mapToFile(builtMap('Wachturm', 10, 5, ['a', 'b', 'c', 'd']))));
     await openMap(BUILT);
     await saveMapPicture(BUILT);
     expect(painted).toHaveLength(1);
-    expect(data.has('library/wachturm.map.data/eg.render.webp')).toBe(true);
+    expect(data.has('library/maps/dungeons/wachturm/eg.render.webp')).toBe(true);
     await closeCampaign();
     clearTerrain();
     painted = [];
@@ -136,7 +136,7 @@ describe('the storey picture', () => {
     // Older than its map file (the app ended before it was painted): painted again when the map opens.
     await closeCampaign();
     clearTerrain();
-    library = [{ name: 'wachturm.map.json', size: 1, mtimeMs: 2000, sidecar: null, pictures: { 'eg.render.webp': { size: 1, mtimeMs: 1000 } } }];
+    library = [{ mapFile: BUILT, text: files.get(BUILT)!, mtimeMs: 2000, files: { 'eg.render.webp': { size: 1, mtimeMs: 1000 } } }];
     await openMap(BUILT);
     await new Promise((done) => setTimeout(done, 0));
     await pictureIdle();

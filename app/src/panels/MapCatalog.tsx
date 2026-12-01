@@ -400,8 +400,8 @@ export function MapDetails() {
       <DetailText label={t('mapCatalog.biome')} value={biomeLabel(map.mapBiome)} disabled={!editable} maxLength={80} list={biomeChoices(library.map((m) => m.mapBiome)).map(biomeLabel)} onCommit={(v) => void updateLibraryMap(mapFile, { mapBiome: biomeOf(v) })} />
       <DetailText label={t('props.tags')} value={map.tags.join(', ')} disabled={!editable} onCommit={(v) => void updateLibraryMap(mapFile, { tags: [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] })} />
       {map.region && <div className="row"><label>{t('mapCatalog.region')}</label><span>{map.region}</span></div>}
-      <div className="row"><label>{t('props.file')}</label><span className="mono hint" title={map.resource || map.mapFile}>{(map.resource || map.mapFile).replace(/^library\//, '')}</span></div>
-      {map.copy && map.resource && <div className="row"><label>{t('mapCatalog.copy')}</label><span className="mono hint" title={map.mapFile}>{map.mapFile.replace(/^library\//, '')}</span></div>}
+      <div className="row"><label>{t('props.file')}</label><span className="mono hint" title={map.mapFile}>{map.mapFile.replace(/^library\/maps\//, '').replace(/\/map\.json$/, '')}</span></div>
+      {map.copy && map.resource && <div className="row"><label>{t('mapCatalog.copy')}</label><span className="mono hint" title={map.resource}>{map.resource.replace(/^library\/maps\//, '')}</span></div>}
       {map.widthPx !== null && <div className="row"><label>{t('mapCatalog.size')}</label><span>{map.widthPx} × {map.heightPx} px</span></div>}
       {map.cellPx !== null && <div className="row"><label>{t('mapCatalog.grid')}</label><span>{Number(map.cellPx.toFixed(1))} px · {map.feetPerCell} ft</span></div>}
       {open && <p className="hint">{t('mapCatalog.openHint')}</p>}

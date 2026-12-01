@@ -105,7 +105,13 @@ export const trashFile = (rel: string, withSidecar = true) => dc().trash(rel, wi
 export const listCampaignFolders = () => dc().listCampaigns();
 export const createCampaignFolder = (name: string) => dc().createCampaign(name);
 export const trashCampaignFolder = (slug: string) => dc().trashCampaign(slug);
-export const importToLibrary = (kind: 'map' | 'audio') => dc().importToLibrary(kind);
+export const importAudio = () => dc().importAudio();
+export const listMaps = () => dc().listMaps();
+export const newMapFolder = (typeFolder: string, name: string) => dc().newMapFolder(typeFolder, name);
+export const importMap = (typeFolder: string) => dc().importMap(typeFolder);
+export const importDroppedMap = (typeFolder: string, fileName: string, bytes: Uint8Array) => dc().importDroppedMap(typeFolder, fileName, bytes);
+export const moveGroundFile = (from: string, name: string, to: string) => dc().moveGroundFile(from, name, to);
+export const trashMap = (mapFile: string) => dc().trashMap(mapFile);
 export const listLibrary = () => dc().listLibrary();
 export const importAssets = () => dc().importAssets();
 export const importDropped = (fileName: string, bytes: Uint8Array) => dc().importDropped(fileName, bytes);

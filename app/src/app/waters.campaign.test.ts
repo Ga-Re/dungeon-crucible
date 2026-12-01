@@ -6,7 +6,7 @@ import { MapFileSchema } from '../core/sidecar';
 import { WATER_PRESETS } from '../core/waters';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { addWallPoint, finishWallCommand, sightWalls, state, undo } from './store';
-import { applyWaterPreset, drawWaterPart, lookInCells, lookWithPatch, paintWaterStroke, setWaterOption, shownWaters, waterPresets, waterShapes } from './waters';
+import { applyWaterPreset, crustShapes, drawWaterPart, lookInCells, lookWithPatch, paintWaterStroke, setWaterOption, shownWaters, waterBrushMask, waterPresets, waterShapes } from './waters';
 import { beginShapeEdit, deleteSelectedShape, moveSelectedShape, pickPathLine, pickWater, selectedPathLine, selectedWater, updateSelectedPath, updateSelectedWater } from './shapeSelection';
 import { shownPathLines } from './paths';
 
@@ -31,7 +31,7 @@ beforeEach(() => {
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
-  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6 };
+  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6, crustTexture: null };
 });
 afterEach(async () => {
   await closeCampaign();
@@ -202,5 +202,30 @@ describe('rivers (E-105)', () => {
     expect(selectedPathLine()).toMatchObject({ width: 210, water: { deepColor: '#000000' } });
     deleteSelectedShape();
     expect(shownPathLines().some((x) => x.kind === 'river')).toBe(false);
+  });
+});
+
+describe('lava crust and the brush edge (DM 2026-12-01)', () => {
+  it('lava may have a path texture as its crust: kept in the map file, drawn as a strip round each edge', async () => {
+    await openMap();
+    applyWaterPreset('lava');
+    setWaterOption({ crustTexture: 'pack:Grundset/paths/stone.webp' }, 'lava');
+    drawWaterPart(rectPolygon(0, 0, 280, 280), false);
+    drawWaterPart(rectPolygon(70, 70, 140, 140), true);
+    expect(shownWaters()[0]).toMatchObject({ kind: 'lava', crust: 'pack:Grundset/paths/stone.webp' });
+    // Two rings – outside and the hole – two strips.
+    expect(crustShapes(shownWaters())).toHaveLength(2);
+    await saveCampaign(true);
+    expect(MapFileSchema.parse(JSON.parse(files.get(MAP)!)).storeys[0]!.waters[0]!.crust).toBe('pack:Grundset/paths/stone.webp');
+  });
+
+  it('a brush stroke has a frayed edge, the same as its mask', async () => {
+    await openMap();
+    setWaterOption({ shape: 'brush', brushSize: 2 });
+    const path = [{ x: 140, y: 140 }, { x: 420, y: 160 }];
+    paintWaterStroke(path, false);
+    const ring = shownWaters()[0]!.shape[0]!.outer;
+    expect(ring.length).toBeGreaterThan(40);
+    expect(waterBrushMask(path)!.outer).toEqual(waterBrushMask(path)!.outer);
   });
 });

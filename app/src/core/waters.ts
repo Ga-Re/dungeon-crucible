@@ -183,3 +183,59 @@ export function lavaLights(waters: readonly Water[], grid: { cellWidth: number; 
   }
   return out;
 }
+
+/** Smooth value noise at (x, y), 0 … 1, the same for the same place. */
+function noise2(x: number, y: number): number {
+  const hash = (i: number, j: number) => {
+    const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const fx = x - i;
+  const fy = y - j;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u;
+  const b = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * u;
+  return a + (b - a) * v;
+}
+
+/** A ring with a point every `step` px at most. */
+function denser(ring: readonly (readonly [number, number])[], step: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, ay] = ring[i]!;
+    const [bx, by] = ring[(i + 1) % ring.length]!;
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
+    for (let k = 0; k < n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  return out;
+}
+
+/**
+ * A brush stroke with a frayed edge (DM 2026-12-01, as Dungeondraft's water brush): its outline, a
+ * point every `step` px, each moved in or out along the edge by up to `amount` px – by noise of where
+ * it lies, so the same place frays the same way (the mask shown while painting is the water made).
+ * The largest piece if it falls apart.
+ */
+export function frayed(part: Polygon, amount: number, step: number): Polygon {
+  const fray = (ring: readonly (readonly [number, number])[]): [number, number][] => {
+    const pts = denser(ring, step);
+    return pts.map(([x, y], i) => {
+      const [px, py] = pts[(i - 1 + pts.length) % pts.length]!;
+      const [nx, ny] = pts[(i + 1) % pts.length]!;
+      const len = Math.hypot(nx - px, ny - py) || 1;
+      // Coarse and fine noise: bays and small tatters.
+      const k = (noise2(x / (amount * 3), y / (amount * 3)) - 0.5) * 1.4 + (noise2(x / amount, y / amount) - 0.5) * 0.6;
+      const d = Math.max(-1, Math.min(1, k)) * amount;
+      return [x + (-(ny - py) / len) * d, y + ((nx - px) / len) * d];
+    });
+  };
+  const pieces = fromClip(union(asGeom([{ outer: fray(part.outer), holes: part.holes.map(fray) }])));
+  const size = (p: Polygon) => Math.abs(p.outer.reduce((n, [x, y], i) => {
+    const [x2, y2] = p.outer[(i + 1) % p.outer.length]!;
+    return n + x * y2 - x2 * y;
+  }, 0));
+  return pieces.reduce<Polygon | undefined>((best, p) => (!best || size(p) > size(best) ? p : best), undefined) ?? part;
+}

@@ -11,8 +11,11 @@ import type { Polygon } from '../core/poly/types';
 import type { PathLine, Water } from '../core/sidecar';
 import { isRiver, riverOutline, riverParts, shoreBands, type RiverFlow, type RiverMouth } from '../core/rivers';
 import { withWaters } from '../core/storeys';
-import { addWater, cutWaters, erodedShape, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
+import { addWater, cutWaters, erodedShape, frayed, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
 import type { WaterShape } from '../render/pixi/water-layer';
+import type { PathShape } from '../render/pixi/path-layer';
+import { pathStrip } from '../core/pathLines';
+import { textureImage } from './textureImages';
 import { checkpoint, emit, freshId, log, recomputeVision, setTool, state, syncRiverCommand, type WaterToolOptions } from './store';
 
 export type WaterOptions = WaterToolOptions;
@@ -26,7 +29,7 @@ const optionsOf = (kind: WaterKind): WaterOptions => (kind === 'lava' ? state.la
 export const WATER_BRUSH = { min: 0.5, max: 20 } as const;
 /** Depth (shallow to deep) and shore line in cells. */
 export const WATER_DEPTH = { min: 0, max: 10 } as const;
-export const WATER_SHORE = { min: 0.02, max: 0.5 } as const;
+export const WATER_SHORE = { min: 0.02, max: 1 } as const;
 /** A river's width in cells (E-105). */
 export const RIVER_WIDTH = { min: 0.25, max: 12 } as const;
 /** How far lava's light reaches beyond it, in feet. */
@@ -46,7 +49,7 @@ export function waterLookNow(kind: WaterKind = activeKind()): WaterLook {
     depth: o.depth * cell,
     shore: o.shore ? { width: o.shoreWidth * cell, color: o.shoreColor } : null,
     motion: o.motion,
-    ...(kind === 'lava' ? { kind: 'lava' as const, lightFt: o.lightFt } : o.effect !== 'none' ? { effect: o.effect } : {}),
+    ...(kind === 'lava' ? { kind: 'lava' as const, lightFt: o.lightFt, ...(o.crustTexture ? { crust: o.crustTexture } : {}) } : o.effect !== 'none' ? { effect: o.effect } : {}),
   };
 }
 
@@ -83,7 +86,7 @@ export function applyWaterPreset(id: WaterPresetId): void {
 }
 
 /** A water's look as the panels show it: depth and shore line in cells, the shore line switched on or off. */
-export type WaterLookInCells = Pick<WaterOptions, 'shallowColor' | 'deepColor' | 'depth' | 'shore' | 'shoreWidth' | 'shoreColor' | 'motion' | 'kind' | 'effect' | 'lightFt'>;
+export type WaterLookInCells = Pick<WaterOptions, 'shallowColor' | 'deepColor' | 'depth' | 'shore' | 'shoreWidth' | 'shoreColor' | 'motion' | 'kind' | 'effect' | 'lightFt' | 'crustTexture'>;
 
 /** A stored water's look in cells (one without a shore line offers its tool's for when it is switched on). */
 export function lookInCells(look: WaterLook, cellPx: number): WaterLookInCells {
@@ -92,7 +95,7 @@ export function lookInCells(look: WaterLook, cellPx: number): WaterLookInCells {
   return {
     shallowColor: look.shallowColor, deepColor: look.deepColor, depth: look.depth / cellPx, motion: look.motion,
     shore: !!look.shore, shoreWidth: look.shore ? look.shore.width / cellPx : o.shoreWidth, shoreColor: look.shore?.color ?? o.shoreColor,
-    kind, effect: look.effect ?? 'none', lightFt: kind === 'lava' ? (look.lightFt ?? LAVA_LIGHT_FT) : 0,
+    kind, effect: look.effect ?? 'none', lightFt: kind === 'lava' ? (look.lightFt ?? LAVA_LIGHT_FT) : 0, crustTexture: look.crust ?? null,
   };
 }
 
@@ -103,7 +106,7 @@ export function lookWithPatch(look: WaterLook, patch: Partial<WaterLookInCells>,
     shallowColor: c.shallowColor, deepColor: c.deepColor, depth: c.depth * cellPx, motion: c.motion,
     shore: c.shore ? { width: c.shoreWidth * cellPx, color: c.shoreColor } : null,
     // Lava has no bubbles of its own: it boils; it has its light.
-    ...(c.kind === 'lava' ? { kind: 'lava' as const, lightFt: c.lightFt } : c.effect !== 'none' ? { effect: c.effect } : {}),
+    ...(c.kind === 'lava' ? { kind: 'lava' as const, lightFt: c.lightFt, ...(c.crustTexture ? { crust: c.crustTexture } : {}) } : c.effect !== 'none' ? { effect: c.effect } : {}),
   };
 }
 
@@ -144,8 +147,12 @@ export function drawWaterPart(part: Polygon, cut: boolean): void {
   changeWaters((before) => addWater(before, part, look, id).waters);
 }
 
+/** A brush stroke's area, its edge frayed as Dungeondraft's (DM 2026-12-01). */
 function strokePart(path: readonly Point[]): Polygon | null {
-  return strokeArea(path.map((p) => [p.x, p.y] as [number, number]), (optionsOf(activeKind()).brushSize * state.scene.map.grid.cellWidth) / 2);
+  const cell = state.scene.map.grid.cellWidth;
+  const r = (optionsOf(activeKind()).brushSize * cell) / 2;
+  const part = strokeArea(path.map((p) => [p.x, p.y] as [number, number]), r);
+  return part ? frayed(part, Math.min(r * 0.3, cell * 0.35), Math.max(3, r / 10)) : null;
 }
 
 /** A brush stroke along `path` (map px): water melted into what it meets – or, with `cut`, erased. */
@@ -227,4 +234,28 @@ export function waterShapes(waters: readonly Water[], paths: readonly PathLine[]
   const out = { shapes, currents: rivers.flows };
   drawn = { waters, paths, cell, out };
   return out;
+}
+
+const crustStrips = new WeakMap<Water, { cell: number; image: unknown; shapes: PathShape[] }>();
+
+/**
+ * Lava's crust drawn with a path texture (DM 2026-12-01): a strip of it along every edge, as wide
+ * as the crust, closed round – drawn with the paths (over the lava, under walls). Lava without one
+ * has its crust as a colour (the shore line).
+ */
+export function crustShapes(waters: readonly Water[], cell = state.scene.map.grid.cellWidth): PathShape[] {
+  return waters.flatMap((w) => {
+    if (w.kind !== 'lava' || !w.crust || !w.shore) return [];
+    const image = textureImage(w.crust);
+    const hit = crustStrips.get(w);
+    if (hit && hit.cell === cell && hit.image === image) return hit.shapes;
+    const width = w.shore.width;
+    const tile = image ? width * (image.width / Math.max(1, image.height)) : width;
+    const shapes = w.shape.flatMap((p) => [p.outer, ...p.holes]).map((ring, i) => {
+      const middle = [...ring, ring[0]!].map(([x, y]) => ({ x, y }));
+      return { key: `${w.id}~crust~${String(i)}|${cell}|${tile}|${w.crust}`, strip: pathStrip(middle, width, tile, 'hard', 'hard', true), image };
+    });
+    crustStrips.set(w, { cell, image, shapes });
+    return shapes;
+  });
 }

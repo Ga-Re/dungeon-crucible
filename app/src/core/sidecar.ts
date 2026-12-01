@@ -265,6 +265,8 @@ export const waterSchema = z.object({
   kind: z.literal('lava').optional(),
   /** Lava only: how far its dim light reaches beyond it, in feet; none: 10 ft. */
   lightFt: z.number().min(0).optional(),
+  /** Lava only: its crust drawn with this path texture along its edge, as wide as `shore` (DM 2026-12-01); none: a colour. */
+  crust: z.string().min(1).optional(),
   /** Water only: bubbles rising here and there (a swamp); none: no bubbles. */
   effect: z.literal('bubbles').optional(),
 });

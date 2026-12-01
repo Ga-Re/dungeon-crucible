@@ -98,6 +98,8 @@ export interface WaterToolOptions {
   /** A river's width in cells and how round its bends are (0–1). */
   riverWidth: number;
   riverSmooth: number;
+  /** Lava: its crust as a path texture; null: a colour. */
+  crustTexture: string | null;
 }
 
 export interface AppState {
@@ -340,9 +342,9 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
-    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6 },
+    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6, crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
-    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', motion: 0.4, kind: 'lava', effect: 'none', lightFt: 10, riverWidth: 2, riverSmooth: 0.6 },
+    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', motion: 0.4, kind: 'lava', effect: 'none', lightFt: 10, riverWidth: 2, riverSmooth: 0.6, crustTexture: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,

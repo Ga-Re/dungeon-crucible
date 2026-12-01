@@ -438,6 +438,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'lava.crust': 'Kruste',
   'lava.crustColor': 'Krustenfarbe',
   'lava.crustWidth': 'Krustenbreite',
+  'lava.crustTexture': 'Krustenbild',
+  'lava.crustColourOnly': 'Nur Farbe',
   'lava.motion': 'Bewegung',
   'lava.delete': 'Lava löschen',
   'water.preset.magma': 'Magma',

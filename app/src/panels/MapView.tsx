@@ -34,6 +34,7 @@ import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
 import { setPicturePainter } from '../app/mapPicture';
 import { draftPathShapes, pathPointSegments, shownPathLines, shownPathShapes } from '../app/paths';
+import type { PathShape } from '../render/pixi/path-layer';
 import { pathMiddle } from '../core/pathLines';
 import { beginScatter, endScatter, moveScatter } from '../app/scatter';
 import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
@@ -42,7 +43,7 @@ import { loadShownTerrain } from '../app/terrainFiles';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
-import { drawWaterPart, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
+import { crustShapes, drawWaterPart, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, previewPatternStroke, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
@@ -175,7 +176,7 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
-    let pushedPaths: { list: unknown; key: string } = { list: null, key: '' };
+    let pushedPaths: { list: unknown; waters: unknown; key: string } = { list: null, waters: null, key: '' };
     let pushedWaters: { list: unknown; paths: unknown; cell: number } = { list: null, paths: null, cell: 0 };
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
@@ -335,6 +336,9 @@ function DmMap() {
         // Paths (DC-156): changed, their pictures loaded, the grid changed. A path being drawn shows as
         // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
         const pathList = shownPathLines();
+        // Lava's textured crust (DM 2026-12-01) comes with the paths, under them.
+        const crusts = crustShapes(waters, cellPx);
+        const withCrusts = (shapes: PathShape[]) => (crusts.length ? [...crusts, ...shapes] : shapes);
         const wc = state.wallCommand;
         const drawingPath = state.tool === 'paths' && wc?.target === 'path' && wc.points.length > 0;
         if (drawingPath) {
@@ -343,12 +347,12 @@ function DmMap() {
           if (draftKey !== pushedPaths.key) {
             const shapes = draftPathShapes(to, HANDLE_PX / view.current.zoom);
             // Drawn again as it is once the drawing ends.
-            pushedPaths = { list: null, key: draftKey };
-            r.setPaths(shapes ?? shownPathShapes());
+            pushedPaths = { list: null, waters: null, key: draftKey };
+            r.setPaths(withCrusts(shapes ?? shownPathShapes()));
           }
-        } else if (pathList !== pushedPaths.list || patternKey !== pushedPaths.key) {
-          pushedPaths = { list: pathList, key: patternKey };
-          r.setPaths(shownPathShapes());
+        } else if (pathList !== pushedPaths.list || waters !== pushedPaths.waters || patternKey !== pushedPaths.key) {
+          pushedPaths = { list: pathList, waters, key: patternKey };
+          r.setPaths(withCrusts(shownPathShapes()));
         }
         // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed, a door opened or closed.
         const wallLines = shownWallLines();

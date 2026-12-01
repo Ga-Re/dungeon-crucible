@@ -26,7 +26,7 @@ import { shownGround, shownTerrainLook } from './terrain';
 import { terrainEntry } from './terrainState';
 import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
-import { shownWaters, waterShapes } from './waters';
+import { crustShapes, shownWaters, waterShapes } from './waters';
 
 /** Paints a picture: its WebP bytes. Set by the map view, which has the GPU; none set: no picture is made. */
 export type PicturePainter = (input: PictureInput) => Promise<Uint8Array>;
@@ -221,6 +221,7 @@ async function paint(job: Job): Promise<void> {
       ...job.terrain.slots,
       ...job.patterns.map((p) => p.texture),
       ...job.paths.flatMap((p) => (p.texture ? [p.texture] : [])),
+      ...job.waters.flatMap((w) => (w.crust ? [w.crust] : [])),
       ...job.lines.flatMap((w) => (w.style ? [w.style] : [])),
     ];
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -237,7 +238,8 @@ async function paint(job: Job): Promise<void> {
       terrain: { ...ground, textures: slots.map(textureImage) },
       patterns: shapesOfPatterns(job.patterns, job.cell),
       waters: waterShapes(job.waters, job.paths, job.cell).shapes,
-      paths: shapesOfPaths(job.paths, job.cell),
+      // Lava's textured crust (DM 2026-12-01) under the paths.
+      paths: [...crustShapes(job.waters, job.cell), ...shapesOfPaths(job.paths, job.cell)],
       walls: pictureWallGroups(job.lines, job.openings, job.cell),
     };
     const bytes = await job.paint(input);

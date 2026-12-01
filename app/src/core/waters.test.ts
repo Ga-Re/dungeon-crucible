@@ -3,7 +3,7 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { Water } from './sidecar';
-import { addWater, cutWaters, erodedShape, lavaLights, LAVA_LIGHT_FT, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
+import { addWater, cutWaters, erodedShape, frayed, lavaLights, LAVA_LIGHT_FT, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
 
 /** Water (DC-157, E-104): outlines like patterns, a look per area, waves where it can be seen. */
 const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, motion: 0.4, ...over });
@@ -118,5 +118,21 @@ describe('the light of lava (E-105)', () => {
     const dark = lavaLights([lava({ lightFt: 0 })], grid);
     expect(dark.length).toBeGreaterThan(0);
     expect(dark.every((l) => l.dimFt <= 5)).toBe(true);
+  });
+});
+
+describe('a frayed brush edge (DM 2026-12-01, as Dungeondraft)', () => {
+  const disc = { outer: Array.from({ length: 48 }, (_, i) => [300 + 100 * Math.cos((i / 48) * Math.PI * 2), 300 + 100 * Math.sin((i / 48) * Math.PI * 2)] as [number, number]), holes: [] };
+  it('its edge moves in and out by up to the amount, about the same area, many more points', () => {
+    const f = frayed(disc, 20, 6);
+    expect(f.outer.length).toBeGreaterThan(60);
+    const r = f.outer.map(([x, y]) => Math.hypot(x - 300, y - 300));
+    expect(Math.max(...r)).toBeLessThanOrEqual(121);
+    expect(Math.min(...r)).toBeGreaterThanOrEqual(79);
+    expect(Math.max(...r) - Math.min(...r)).toBeGreaterThan(8);
+    expect(area([f])).toBeGreaterThan(area([disc]) * 0.8);
+  });
+  it('the same place frays the same way: the mask shown is the water made', () => {
+    expect(frayed(disc, 20, 6)).toEqual(frayed(disc, 20, 6));
   });
 });

@@ -487,6 +487,7 @@ export function updateSelectedWater(next: WaterLook): void {
   if (next.effect !== w.effect) changed.effect = next.effect ?? 'none';
   if (next.kind !== w.kind) changed.kind = next.kind ?? 'water';
   if (next.lightFt !== w.lightFt) changed.lightFt = next.lightFt ?? 0;
+  if (next.crust !== w.crust) changed.crust = next.crust ?? 'none';
   if (!next.shore !== !w.shore) changed.shore = !!next.shore;
   else if (next.shore && w.shore) {
     if (next.shore.width !== w.shore.width) changed.shoreWidth = next.shore.width;
@@ -498,6 +499,7 @@ export function updateSelectedWater(next: WaterLook): void {
   if (!next.effect) delete updated.effect;
   if (!next.kind) delete updated.kind;
   if (next.lightFt === undefined) delete updated.lightFt;
+  if (next.crust === undefined) delete updated.crust;
   setWater(updated, w.id);
   emit();
 }

@@ -438,6 +438,8 @@ export const en = {
   'lava.crust': 'Crust',
   'lava.crustColor': 'Crust colour',
   'lava.crustWidth': 'Crust width',
+  'lava.crustTexture': 'Crust look',
+  'lava.crustColourOnly': 'Colour only',
   'lava.motion': 'Motion',
   'lava.delete': 'Delete lava',
   'water.preset.magma': 'Magma',

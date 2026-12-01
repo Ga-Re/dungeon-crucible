@@ -21,6 +21,8 @@ export interface WaterShape {
     readonly motion: number;
     /** Lava (E-105): opaque. */
     readonly kind?: "lava" | undefined;
+    /** Lava: its crust is a path texture, drawn with the paths. */
+    readonly crust?: string | undefined;
   };
   /** The shape less half the depth, where the deep colour starts (worked out in the core). */
   readonly deepCore: readonly Polygon[];
@@ -114,7 +116,8 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       deepHolder.mask = sprite;
       node.addChild(deepHolder);
     }
-    if (w.shore && input.shoreBand.length) {
+    // Lava's crust drawn with a path texture comes with the paths instead (DM 2026-12-01).
+    if (w.shore && input.shoreBand.length && !w.crust) {
       const line = new Graphics();
       const shore = w.shore;
       drawShape(line, input.shoreBand, () => line.fill({ color: shore.color, alpha: 0.85 }));

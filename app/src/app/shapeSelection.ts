@@ -484,6 +484,7 @@ export function updateSelectedWater(next: WaterLook): void {
   const changed: Record<string, unknown> = {};
   for (const k of ['shallowColor', 'deepColor', 'depth', 'motion'] as const) if (next[k] !== w[k]) changed[k] = next[k];
   if (next.effect !== w.effect) changed.effect = next.effect ?? 'none';
+  if (next.kind !== w.kind) changed.kind = next.kind ?? 'water';
   if (!next.shore !== !w.shore) changed.shore = !!next.shore;
   else if (next.shore && w.shore) {
     if (next.shore.width !== w.shore.width) changed.shoreWidth = next.shore.width;
@@ -493,6 +494,7 @@ export function updateSelectedWater(next: WaterLook): void {
   lookStep(w.id, changed);
   const updated: Water = { ...w, ...next };
   if (!next.effect) delete updated.effect;
+  if (!next.kind) delete updated.kind;
   setWater(updated, w.id);
   emit();
 }

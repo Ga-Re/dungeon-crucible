@@ -239,7 +239,8 @@ export type Building = z.infer<typeof buildingSchema>;
 /**
  * Water (version 22, DC-157, E-104), as Dungeondraft's: an outline (polygons with holes) coloured
  * shallow at its shore and deep `depth` px in, with a shore line along its edge (`null`: none),
- * waves on it (`motion` 0: still, 1: strong) and perhaps bubbles (`effect`). Only a look: it blocks nothing.
+ * waves on it (`motion` 0: still, 1: strong) and perhaps bubbles (`effect`); or lava (`kind`). Only a
+ * look, but lava gives light (E-105).
  */
 export const waterSchema = z.object({
   id,
@@ -249,8 +250,10 @@ export const waterSchema = z.object({
   depth: z.number().min(0),
   shore: z.object({ width: z.number().positive(), color }).nullable(),
   motion: z.number().min(0).max(1),
-  /** Bubbles rising here and there (a swamp) or boiling all over (lava); none: still water. */
-  effect: z.enum(['bubbles', 'boil']).optional(),
+  /** Lava (E-105): opaque, a crust for its shore line, boiling, giving light; none: water. Only the same kind melts. */
+  kind: z.literal('lava').optional(),
+  /** Water only: bubbles rising here and there (a swamp); none: no bubbles. */
+  effect: z.literal('bubbles').optional(),
 });
 export type Water = z.infer<typeof waterSchema>;
 

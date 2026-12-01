@@ -30,7 +30,7 @@ beforeEach(() => {
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
-  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, effect: 'none' };
+  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none' };
 });
 afterEach(async () => {
   await closeCampaign();
@@ -99,24 +99,26 @@ describe('presets', () => {
     expect(shownWaters()[0]).not.toHaveProperty('effect');
   });
 
-  it('lava boils, a swamp bubbles (DM 2026-12-01); the effect stays changeable and is saved', async () => {
+  it('lava is its own kind (E-105): it does not melt into water; a swamp bubbles; kind and bubbles stay changeable and are saved', async () => {
     await openMap();
     applyWaterPreset('lava');
-    expect(state.waterOptions.effect).toBe('boil');
+    expect(state.waterOptions.kind).toBe('lava');
     drawWaterPart(rectPolygon(0, 0, 280, 280), false);
-    expect(shownWaters()[0]!.effect).toBe('boil');
+    expect(shownWaters()[0]!.kind).toBe('lava');
     applyWaterPreset('swamp');
-    drawWaterPart(rectPolygon(700, 0, 840, 140), false);
-    expect(shownWaters()[1]!.effect).toBe('bubbles');
+    expect(state.waterOptions).toMatchObject({ kind: 'water', effect: 'bubbles' });
+    // Against the lava's edge: water of its own.
+    drawWaterPart(rectPolygon(280, 0, 560, 280), false);
+    expect(shownWaters().map((w) => [w.kind ?? 'water', w.effect ?? '-'])).toEqual([['lava', '-'], ['water', 'bubbles']]);
     expect(pickWater({ x: 100, y: 100 })).toBe(true);
     const cell = state.scene.map.grid.cellWidth;
-    updateSelectedWater(lookWithPatch(selectedWater()!, { effect: 'none' }, cell));
-    expect(selectedWater()).not.toHaveProperty('effect');
+    updateSelectedWater(lookWithPatch(selectedWater()!, { kind: 'water' }, cell));
+    expect(selectedWater()).not.toHaveProperty('kind');
     undo();
-    expect(selectedWater()!.effect).toBe('boil');
+    expect(selectedWater()!.kind).toBe('lava');
     await saveCampaign(true);
     const file = MapFileSchema.parse(JSON.parse(files.get(MAP)!));
-    expect(file.storeys[0]!.waters.map((w) => w.effect)).toEqual(['boil', 'bubbles']);
+    expect(file.storeys[0]!.waters.map((w) => w.kind ?? w.effect)).toEqual(['lava', 'bubbles']);
   });
 });
 

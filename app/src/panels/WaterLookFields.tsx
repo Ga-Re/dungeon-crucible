@@ -6,10 +6,13 @@ import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { WATER_DEPTH, WATER_SHORE, type WaterLookInCells } from '../app/waters';
 
+const KINDS: { id: WaterLookInCells['kind']; label: MessageKey }[] = [
+  { id: 'water', label: 'water.kind.water' },
+  { id: 'lava', label: 'water.kind.lava' },
+];
 const EFFECTS: { id: WaterLookInCells['effect']; label: MessageKey }[] = [
   { id: 'none', label: 'water.effect.none' },
   { id: 'bubbles', label: 'water.effect.bubbles' },
-  { id: 'boil', label: 'water.effect.boil' },
 ];
 
 export function WaterLookFields({ idPrefix, look, onChange }: {
@@ -21,6 +24,14 @@ export function WaterLookFields({ idPrefix, look, onChange }: {
   const id = (name: string) => `${idPrefix}-${name}`;
   return (
     <>
+      <div className="row">
+        <label id={id('kind')}>{t('water.kind')}</label>
+        <div className="seg" role="radiogroup" aria-labelledby={id('kind')}>
+          {KINDS.map((k) => (
+            <button key={k.id} type="button" role="radio" aria-checked={look.kind === k.id} className={look.kind === k.id ? 'on' : ''} onClick={() => onChange({ kind: k.id })}>{t(k.label)}</button>
+          ))}
+        </div>
+      </div>
       <div className="row">
         <label htmlFor={id('shallow')}>{t('water.shallow')}</label>
         <input id={id('shallow')} type="color" value={look.shallowColor} onChange={(e) => onChange({ shallowColor: e.target.value })} />
@@ -43,14 +54,14 @@ export function WaterLookFields({ idPrefix, look, onChange }: {
           <output htmlFor={id('motion')}>{look.motion > 0 ? `${Math.round(look.motion * 100)} %` : t('water.still')}</output>
         </span>
       </div>
-      <div className="row">
+      {look.kind === 'water' && <div className="row">
         <label id={id('effect')}>{t('water.effect')}</label>
         <div className="seg" role="radiogroup" aria-labelledby={id('effect')}>
           {EFFECTS.map((e) => (
             <button key={e.id} type="button" role="radio" aria-checked={look.effect === e.id} className={look.effect === e.id ? 'on' : ''} onClick={() => onChange({ effect: e.id })}>{t(e.label)}</button>
           ))}
         </div>
-      </div>
+      </div>}
       <label className="cmd-check"><input type="checkbox" checked={look.shore} onChange={(e) => onChange({ shore: e.target.checked })} />{t('water.shore')}</label>
       <div className="row">
         <label htmlFor={id('shore-color')}>{t('water.shoreColor')}</label>

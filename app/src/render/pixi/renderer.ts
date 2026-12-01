@@ -34,6 +34,7 @@ import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
 import { createRefraction, createWaterLayer, type MovingWater, type WaterShape } from "./water-layer";
+import { motionEffect } from "../../core/waters";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -1297,7 +1298,7 @@ export async function createRenderer(
     },
     setWaters(waters, cellPx) {
       waterLayer.set(waters);
-      groundWaves.set(waters.map((w) => w.water), cellPx);
+      groundWaves.set(waters.map((w) => ({ shape: w.water.shape, motion: w.water.motion, effect: motionEffect(w.water) })), cellPx);
       requestDraw();
     },
     setWaves(next, cellPx) {

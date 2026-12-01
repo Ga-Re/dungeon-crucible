@@ -19,6 +19,8 @@ export interface WaterShape {
     readonly depth: number;
     readonly shore: { readonly width: number; readonly color: string } | null;
     readonly motion: number;
+    /** Lava (E-105): opaque. */
+    readonly kind?: "lava" | undefined;
   };
   /** The shape less half the depth, where the deep colour starts (worked out in the core). */
   readonly deepCore: readonly Polygon[];
@@ -66,18 +68,20 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
     const w = input.water;
     const node = new Container();
     const shallow = new Graphics();
-    drawShape(shallow, w.shape, () => shallow.fill({ color: w.shallowColor, alpha: SHALLOW_ALPHA }));
+    // Lava is opaque; water lets the ground show through.
+    const lava = w.kind === "lava";
+    drawShape(shallow, w.shape, () => shallow.fill({ color: w.shallowColor, alpha: lava ? 1 : SHALLOW_ALPHA }));
     node.addChild(shallow);
     let mask: Texture | null = null;
     if (w.depth <= 0) {
       // No shallows: deep from the shore.
       const deep = new Graphics();
-      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: DEEP_ALPHA }));
+      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: lava ? 1 : DEEP_ALPHA }));
       node.addChild(deep);
     } else if (input.deepCore.length) {
       // The deep colour over a blurred copy of the core: half deep at half the depth, fully at the depth.
       const deep = new Graphics();
-      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: DEEP_ALPHA }));
+      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: lava ? 1 : DEEP_ALPHA }));
       const core = new Graphics();
       drawShape(core, input.deepCore, () => core.fill({ color: 0xffffff }));
       const pad = Math.ceil(w.depth);
@@ -265,7 +269,8 @@ void main(void) {
   float bits = smoothstep(0.5, 0.8, 0.6 * noise(q * 11.0 + vec2(t * 0.6, -t * 0.4)) + 0.4 * noise(mat2(0.6, 0.8, -0.8, 0.6) * p * 23.0 - t * 0.5));
   float openFoam = smoothstep(1.14, 1.26, h0) * smoothstep(0.45, 0.75, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
   float shoreFoam = smoothstep(0.8, 0.95, swell) * smoothstep(0.4, 0.7, noise(p * 1.1 + t * 0.08));
-  float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.6;
+  // Lava has no white foam: it boils (below).
+  float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.6 * (1.0 - fx.r);
   vec3 rgb = colour.rgb + light * colour.a;
   rgb = mix(rgb, vec3(colour.a), foam);
   if (fx.g > 0.01) {

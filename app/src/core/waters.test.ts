@@ -27,6 +27,9 @@ describe('drawing water', () => {
     expect(area(melted.waters[0]!.shape)).toBeCloseTo(420 * 140, 0);
     const corner = addWater(waters, rectPolygon(140, 140, 280, 280), look(), 'w4');
     expect(corner.waters.map((w) => w.id)).toEqual(['w1', 'w2', 'w4']);
+    // Lava against water does not melt into it (E-105).
+    const lava = addWater(waters, rectPolygon(140, 0, 280, 140), look({ kind: 'lava' }), 'w5');
+    expect(lava.waters.map((w) => [w.id, w.kind ?? 'water'])).toEqual([['w1', 'water'], ['w2', 'water'], ['w5', 'lava']]);
   });
 
   it('Alt cuts out of every water it touches; water with nothing left goes', () => {
@@ -47,8 +50,8 @@ describe('presets', () => {
     expect(l.shore?.width).toBeCloseTo(WATER_PRESETS.lake.shoreCells * 70);
     expect(l.shallowColor).toMatch(/^#[0-9a-f]{6}$/);
     expect(presetLook('lava', 70).motion).toBeGreaterThan(0);
-    // Lava boils, a swamp bubbles here and there, the rest is plain water.
-    expect(presetLook('lava', 70).effect).toBe('boil');
+    // Lava is its own kind (E-105), a swamp bubbles here and there, the rest is plain water.
+    expect(presetLook('lava', 70).kind).toBe('lava');
     expect(presetLook('swamp', 70).effect).toBe('bubbles');
     expect(presetLook('lake', 70)).not.toHaveProperty('effect');
   });
@@ -79,6 +82,8 @@ describe('the water the TV puts waves on', () => {
     // Still but bubbling: it goes, with its effect.
     const pond = { ...waters[1]!, effect: 'bubbles' as const };
     expect(visibleWater([pond], [])).toEqual([{ shape: pond.shape, motion: 0, effect: 'bubbles' }]);
+    // Lava boils, even still.
+    expect(visibleWater([{ ...waters[1]!, kind: 'lava' as const }], [])[0]!.effect).toBe('boil');
   });
 });
 

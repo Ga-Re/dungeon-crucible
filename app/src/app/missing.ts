@@ -37,7 +37,8 @@ export function kindOfPath(path: string): MissingKind {
 /** The library paths the open map and scene refer to that are not there. */
 function missingInOpen(): Missing[] {
   const paths = libraryPathsIn([state.mapDoc, state.sceneDoc, state.mapResource]);
-  return paths.filter((p) => !isPresent(p)).map((path) => ({ path, kind: kindOfPath(path) }));
+  // The map open is there, written or not yet (a new campaign's sample map).
+  return paths.filter((p) => p !== state.mapFile && !isPresent(p)).map((path) => ({ path, kind: kindOfPath(path) }));
 }
 
 /**

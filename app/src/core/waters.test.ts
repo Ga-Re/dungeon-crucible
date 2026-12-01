@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { rectPolygon } from './fogModel';
+import { ringArea } from './poly/shapes';
+import type { Polygon } from './poly/types';
+import type { Water } from './sidecar';
+import { addWater, cutWaters, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
+
+/** Water (DC-157, E-104): outlines like patterns, a look per area, waves where it can be seen. */
+const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, motion: 0.4, ...over });
+const area = (shape: readonly Polygon[]) => shape.reduce((n, p) => n + Math.abs(ringArea(p.outer)) - p.holes.reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0);
+
+describe('drawing water', () => {
+  it('a shape meeting no water is new water on top, with the look drawn', () => {
+    const { waters, id } = addWater([], rectPolygon(0, 0, 140, 140), look(), 'w1');
+    expect(id).toBe('w1');
+    expect(waters).toEqual([{ id: 'w1', shape: [rectPolygon(0, 0, 140, 140)], ...look() }]);
+  });
+
+  it('overlapping or sharing an edge, it melts into the topmost and gives the whole its look; a corner alone keeps them apart', () => {
+    let waters: Water[] = addWater([], rectPolygon(0, 0, 140, 140), look(), 'w1').waters;
+    waters = addWater(waters, rectPolygon(280, 0, 420, 140), look(), 'w2').waters;
+    const moor = look({ shallowColor: '#6b7a4a', deepColor: '#2f3a24' });
+    const melted = addWater(waters, rectPolygon(140, 0, 280, 140), moor, 'w3');
+    expect(melted.id).toBe('w2');
+    expect(melted.waters).toHaveLength(1);
+    expect(melted.waters[0]).toMatchObject({ id: 'w2', ...moor });
+    expect(area(melted.waters[0]!.shape)).toBeCloseTo(420 * 140, 0);
+    const corner = addWater(waters, rectPolygon(140, 140, 280, 280), look(), 'w4');
+    expect(corner.waters.map((w) => w.id)).toEqual(['w1', 'w2', 'w4']);
+  });
+
+  it('Alt cuts out of every water it touches; water with nothing left goes', () => {
+    let waters: Water[] = addWater([], rectPolygon(0, 0, 280, 140), look(), 'w1').waters;
+    waters = addWater(waters, rectPolygon(420, 0, 560, 140), look(), 'w2').waters;
+    const cut = cutWaters(waters, rectPolygon(70, -10, 140, 150));
+    expect(cut).toHaveLength(2);
+    expect(cut[0]!.shape).toHaveLength(2);
+    expect(cutWaters(waters, rectPolygon(400, -10, 600, 200)).map((w) => w.id)).toEqual(['w1']);
+    expect(cutWaters(waters, rectPolygon(1000, 0, 1100, 100))).toBe(waters);
+  });
+});
+
+describe('presets', () => {
+  it('each sets both colours, the depth, shore and waves, sized by the cell', () => {
+    const l = presetLook('lake', 70);
+    expect(l.depth).toBeCloseTo(WATER_PRESETS.lake.depthCells * 70);
+    expect(l.shore?.width).toBeCloseTo(WATER_PRESETS.lake.shoreCells * 70);
+    expect(l.shallowColor).toMatch(/^#[0-9a-f]{6}$/);
+    expect(presetLook('lava', 70).motion).toBeGreaterThan(0);
+  });
+
+  it('the first fits the map’s biome; all are offered once', () => {
+    expect(presetsFor('swamp')[0]).toBe('swamp');
+    expect(presetsFor('dungeon')[0]).toBe('murky');
+    expect(presetsFor(undefined)[0]).toBe('lake');
+    expect(new Set(presetsFor('winter')).size).toBe(Object.keys(WATER_PRESETS).length);
+  });
+});
+
+describe('the water the TV puts waves on', () => {
+  it('what lies above it (paths, walls) is left out; still water and water fully covered send nothing', () => {
+    const waters: Water[] = [
+      { id: 'w1', shape: [rectPolygon(0, 0, 280, 140)], ...look({ motion: 0.5 }) },
+      { id: 'w2', shape: [rectPolygon(400, 0, 500, 100)], ...look({ motion: 0 }) },
+      { id: 'w3', shape: [rectPolygon(600, 0, 700, 100)], ...look({ motion: 1 }) },
+    ];
+    const bridge = rectPolygon(100, -20, 170, 160);
+    const wall = rectPolygon(590, -10, 710, 110);
+    const out = visibleWater(waters, [bridge, wall]);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.motion).toBe(0.5);
+    expect(area(out[0]!.shape)).toBeCloseTo((280 - 70) * 140, 0);
+    expect(out[0]).not.toHaveProperty('id');
+    expect(visibleWater(waters, [])).toHaveLength(2);
+  });
+});

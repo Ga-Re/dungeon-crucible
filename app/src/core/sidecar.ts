@@ -62,8 +62,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154). */
-export const MAP_VERSION = 21;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157). */
+export const MAP_VERSION = 22;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97). */
 export const SCENE_VERSION = 16;
 
@@ -236,6 +236,22 @@ export const buildingSchema = z.object({
 });
 export type Building = z.infer<typeof buildingSchema>;
 
+/**
+ * Water (version 22, DC-157, E-104), as Dungeondraft's: an outline (polygons with holes) coloured
+ * shallow at its shore and deep `depth` px in, with a shore line along its edge (`null`: none) and
+ * waves on it (`motion` 0: still, 1: strong). Only a look: it blocks nothing.
+ */
+export const waterSchema = z.object({
+  id,
+  shape: z.array(polygonSchema).min(1),
+  shallowColor: color,
+  deepColor: color,
+  depth: z.number().min(0),
+  shore: z.object({ width: z.number().positive(), color }).nullable(),
+  motion: z.number().min(0).max(1),
+});
+export type Water = z.infer<typeof waterSchema>;
+
 /** The ground: a picture or video of the map (`media`) and up to eight painted textures. */
 export const groundSchema = z.object({
   media: z.object({ resource: z.string().min(1), isVideo: z.boolean().default(false) }).optional(),
@@ -249,6 +265,7 @@ export const storeySchema = z.object({
   ground: groundSchema.default({ slots: [], blend: 'organic' }),
   patterns: z.array(patternSchema).default([]),
   buildings: z.array(buildingSchema).default([]),
+  waters: z.array(waterSchema).default([]),
   walls: z.array(wallLineSchema).default([]),
   openings: z.array(openingSchema).default([]),
   paths: z.array(pathLineSchema).default([]),

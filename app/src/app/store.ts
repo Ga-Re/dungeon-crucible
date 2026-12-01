@@ -28,7 +28,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { withLineWalls, withOpenings, withPaths } from '../core/storeys';
+import { allWallLines, withLineWalls, withOpenings, withPaths } from '../core/storeys';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -70,7 +70,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings';
 
 export interface LogEntry {
   at: number;
@@ -135,12 +135,18 @@ export interface AppState {
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
    * is not in use; `texture` null: the first pattern texture of the library.
    */
+  /**
+   * The building tool (DC-154): its shape, the floor texture and wall style (null: the first of the
+   * library; wall `'none'`: the floor only), thickness in cells and the rest of its look.
+   */
+  /** Floor and wall: a texture, `null` the library's first, `'none'` none (only a floor or only walls). */
+  buildingOptions: { shape: 'rect' | 'ellipse' | 'free'; floor: string | 'none' | null; wall: string | 'none' | null; thickness: number; rounded: boolean; shadow: boolean; floorRotation: number; floorColor: string | null; wallColor: string | null };
   patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
   /**
    * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
    * the selection edits points): its points show and can be dragged, added and removed; it can be moved whole.
    */
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -303,6 +309,7 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
+    buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
@@ -1279,6 +1286,7 @@ function keepShapeSelectionValid(): void {
     : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
     : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
     : sel.kind === 'path' ? aside?.paths.some((x) => x.id === sel.id)
+    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === sel.id)
     : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }
@@ -2144,7 +2152,8 @@ export function sightWalls(scene: Scene): readonly Wall[] {
  */
 const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
 function sightWithLines(scene: Scene): readonly Wall[] {
-  const lines = scene.mapAside?.walls ?? [];
+  // Walls drawn as lines and the walls of buildings (DC-154).
+  const lines = allWallLines(scene.mapAside);
   const openings = scene.mapAside?.openings ?? [];
   const paths = scene.mapAside?.paths ?? [];
   if (lines.length === 0 && openings.length === 0 && paths.length === 0) return scene.walls;

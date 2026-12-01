@@ -15,15 +15,16 @@ import type { OpeningPicture } from '../render/pixi/wall-layer';
 import type { Wall } from '../core/scene';
 import type { WallGroup } from '../render/pixi/wall-layer';
 import { state } from './store';
+import { allWallLines } from '../core/storeys';
 import { textureImage } from './textureImages';
 
 /** One texture tile of a wall covers this many cells. */
 export const WALL_TILE_CELLS = 1;
 
 export function shownWallLines(): readonly WallLine[] {
-  return state.scene.mapAside?.walls ?? NO_WALLS;
+  // Those drawn as lines and the walls of buildings (DC-154).
+  return allWallLines(state.scene.mapAside);
 }
-const NO_WALLS: readonly WallLine[] = Object.freeze([]);
 
 /** The openings kept aside on the storey shown (DC-149). */
 export function shownOpenings(): readonly Opening[] {

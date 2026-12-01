@@ -7,7 +7,7 @@
 import type { Point } from '../core/geometry';
 import { wallPlaceAt } from '../core/openings';
 import type { Opening, WallLine } from '../core/sidecar';
-import { withOpenings } from '../core/storeys';
+import { allWallLines, withOpenings } from '../core/storeys';
 import { wallThickness } from '../core/wallLines';
 import { checkpoint, emit, freshId, recomputeVision, setTool, state } from './store';
 
@@ -25,7 +25,8 @@ export const DEFAULT_LOOKS: Record<OpeningOptions['kind'], string | null> = {
 };
 
 const shownOpenings = (): readonly Opening[] => state.scene.mapAside?.openings ?? [];
-const shownLines = (): readonly WallLine[] => state.scene.mapAside?.walls ?? [];
+// The walls drawn as lines and those of buildings (DC-154): openings go into both.
+const shownLines = (): readonly WallLine[] => allWallLines(state.scene.mapAside);
 
 /** Changes an option; another kind brings its own look unless one is given; any change makes the tool active. */
 export function setOpeningOption(patch: Partial<OpeningOptions>): void {

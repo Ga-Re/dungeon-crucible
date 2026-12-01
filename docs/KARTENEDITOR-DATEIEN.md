@@ -9,7 +9,7 @@ englisch wie im übrigen Code; Beispiele sind gekürzt.
 <Wurzelordner>/
   library/
     testkarte.png                     Bild einer Bildkarte (unverändert)
-    testkarte.png.dm.json             Kartendatei, Version 21 (Stockwerke; 20: Lage einer Wand; 21: Pfade)
+    testkarte.png.dm.json             Kartendatei, Version 21 (Stockwerke; 20: Lage einer Wand; 21: Pfade, Gebäude)
     testkarte.png.dm.data/            neu: Dateien der Karte, die nicht ins JSON gehören
       eg.weights.png                    Untergrund-Gewichte von Stockwerk „eg“ (Slots 1–4)
       eg.weights2.png                   … Slots 5–8, nur wenn erweitert
@@ -59,6 +59,11 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
         { "id": "o-…", "kind": "door", "look": "builtin:textures/openings/door-wood",
           "wall": "w-…", "at": 410, "width": 44, "flipped": false, "open": false }
       ],
+      "buildings": [
+        { "id": "building-…", "shape": [{ "outer": [[700,150],[980,150],[980,430],[700,430]], "holes": [] }],
+          "floor": "pack:Grundset/patterns/wood.webp", "wall": "pack:Grundset/walls/brick.webp",
+          "thickness": 17.5, "shadow": true }
+      ],
       "paths": [], "zones": [], "pois": [], "lights": [], "sounds": [], "assets": [],
       "startFog": { "revealed": [], "remembered": [] }
     }
@@ -88,8 +93,15 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   (fehlt: ein Feld). Version 21 (DC-156): `smooth` (0–1, Ecken gerundet), `start`/`end` (`hard` | `fade` | `grow`:
   abgeschnitten, ausgeblendet, schmal zulaufend; fehlt: hart), `order` (`over` | `under` unter den Pfaden; fehlt:
   über), `blockLight` (wirkt wie eine Wand für Sicht, Licht und Klang; eine Klippe blockiert immer von unten),
-  `closed` (auf dem Anfangspunkt beendet: eine Schleife, auch dort gerundet, ohne Enden – wie in Dungeondraft). Wasser, Gebäude, Höhlen, Dächer und Materialien kommen mit ihren Stufen
-  als weitere Listen dazu (optional, die Version bleibt dann 19).
+  `closed` (auf dem Anfangspunkt beendet: eine Schleife, auch dort gerundet, ohne Enden – wie in Dungeondraft). Eine
+  spitze Ecke wird weiter gerundet, damit der Streifen nicht umklappt (abhängig von `width`).
+- **buildings** (Version 21, DC-154): ein Umriss (`shape`, Polygone mit Löchern wie bei den Mustern) mit Boden und
+  Wänden. `floor` ist eine Muster-Textur, `wall` ein Wandstil; je eins darf `null` sein (nur Wände, nur Boden).
+  `thickness` der Wände in px (fehlt: ein Viertel Feld), `floorRotation`, `floorColor`, `wallColor`, `rounded`,
+  `shadow`. Die Wände liegen mittig auf dem Umriss, ein geschlossener Wandzug je Ring (erst die Außenlinie, dann die
+  Löcher, über alle Teile durchgezählt); sie heißen `<gebäude-id>~<n>` und werden nicht gespeichert, sondern aus dem
+  Umriss berechnet. Eine Öffnung in einer Gebäudewand hat `"wall": "<gebäude-id>~<n>"`.
+- Wasser, Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

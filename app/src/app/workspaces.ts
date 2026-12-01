@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolScatter' | 'toolSounds';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -150,7 +150,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
               { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
-              { id: 'soon:building', icon: 'home', label: 'tool.building', soon: 2 },
+              { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
               { id: 'soon:cave', icon: 'terrain', label: 'tool.cave', soon: 2 },
               { id: 'soon:roof', icon: 'home', label: 'tool.roof', soon: 3 },
             ],
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolAreas', 'toolGround', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -367,6 +367,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolAreas: 'panel.toolAreas',
   toolLight: 'panel.toolLight',
   toolPaths: 'panel.toolPaths',
+  toolBuildings: 'panel.toolBuildings',
   toolScatter: 'panel.toolScatter',
   toolSounds: 'panel.toolSounds',
   toolCalibrate: 'panel.toolCalibrate',

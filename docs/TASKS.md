@@ -511,10 +511,23 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
 **Stufe 2** – Reihenfolge (DM 2026-11-30): Pfade → Gebäude → Wasser → Höhle (Pfade bringen die Klippen zurück, die
 seit DC-148 nicht mehr gezeichnet werden können).
 
-- **DC-154 Gebäude** (E-102): Umriss (Rechteck, Kreis, frei) → Boden und Wand, Alt schneidet heraus, Punkte bearbeiten.
+- ◐ **DC-154 Gebäude** (E-102): Umriss (Rechteck, Kreis, frei) → Boden und Wand, Alt schneidet heraus, Punkte bearbeiten.
   Entscheidung (DM 2026-11-30): ein Gebäude ist ein **eigenes Element** wie in Dungeondraft (Umriss + Bodentextur +
   Wandstil; Boden und Wände folgen gemeinsam dem Umriss; später hängt das Dach daran, DC-160) – neue Liste in der
-  Kartendatei, neue Version.
+  Kartendatei, neue Version. Weiter (DM 2026-11-30): Überlappt ein Gebäude ein gleich aussehendes, **verschmelzen** sie;
+  die Wand liegt **mittig** auf dem Umriss.
+  Stand: Werkzeug und Panel „Gebäude“ (Ribbon DESIGN): Rechteck, Kreis, Freiform (Umschalt biegt, Enter oder Klick auf
+  den ersten Punkt schließt), Alt schneidet aus allen berührten Gebäuden aus (ein Innenhof bekommt eine eigene
+  Wand); Wände: Stärke, Farbe, Schatten, runde Ecken, Wandstil oder „Nur Boden“; Boden: Drehung, Farbe, Bodentextur
+  (die Muster-Texturen) oder „Kein Boden“. Die Wände sind geschlossene Wandzüge je Ring des Umrisses
+  (`<gebäude>~<n>`): sie blockieren die Sicht, werden wie Wände gezeichnet und nehmen Türen und Fenster auf (Werkzeug
+  „Öffnungen“); ändert sich der Umriss (Verschmelzen, Ausschneiden, Punkte), bleibt eine Tür, wo sie auf der Karte war,
+  und geht nur, wenn dort keine Wand mehr ist. Der Boden liegt unter den Mustern; beides kommt ins Kartenbild für den
+  TV. „Auswählen“ wählt ein Gebäude auf seinen Wänden oder auf seinem Boden (liegt dort ein Bereich, gewinnt der
+  Bereich): Punkte ziehen, Kante klicken setzt einen Punkt, Entf löscht Punkt oder Gebäude (mit seinen Türen),
+  Strg+Ziehen verschiebt; im Eigenschaften-Panel bleiben Boden und Wände änderbar.
+  Kartendatei Version 21 (`buildings` je Stockwerk; eine Öffnung darf auf `<gebäude>~<n>` verweisen). In der App geprüft.
+  Offen: Prüfung durch den DM; das Dach (DC-160).
 - **DC-155 Höhle** (E-102): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung (DM
   2026-11-30): **wie Dungeondraft als gemalte Maske** (feines Raster neben der Kartendatei, wie die Untergrund-Gewichte);
   Rand, Boden und Sichtwände werden daraus berechnet; keine Punktbearbeitung.
@@ -537,7 +550,9 @@ seit DC-148 nicht mehr gezeichnet werden können).
   2026-12-01). Beim Zeichnen ist der Pfad schon zu sehen, wie er wird – bis zum Mauszeiger, auf dem Anfangspunkt als
   geschlossene Schleife (DM 2026-12-01). Beim Zeichnen von Wänden und Pfaden zeigt der Entwurf nur die geklickten
   Punkte und bei einem gebogenen Abschnitt dessen Mitte (nicht jedes Stück der Kurve); die gestrichelte Hilfslinie zum
-  Mauszeiger lässt sich in den Einstellungen (Darstellung → Kartenschmiede) abschalten, je Gerät (DM 2026-12-01).
+  Mauszeiger lässt sich in den Einstellungen (Darstellung → Kartenschmiede) abschalten, je Gerät (DM 2026-12-01). Eine
+  spitze Ecke biegt weiter aus (DM 2026-12-01): so weit, dass die Kurve an ihrer engsten Stelle Glättung × halbe Breite
+  rund ist – sonst klappt ein breiter Streifen innen um; begrenzt durch die Länge der Abschnitte.
   Offen: Prüfung durch den DM; Ebenen.
 - **DC-157 Wasser** (E-102): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer, Ebene „unter Wasser“.
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.

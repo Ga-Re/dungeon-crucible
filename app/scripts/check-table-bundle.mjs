@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dist = join(import.meta.dirname, '..', 'dist');
-const FORBIDDEN = ['createSampleScene', 'selectedTokenId', 'dc.layout', 'dc.dock', 'Thorin', 'produceFrame'];
+// `schemaVersion`: the file schemas and storey code (DC-154 review: reached once through a core import).
+const FORBIDDEN = ['createSampleScene', 'selectedTokenId', 'dc.layout', 'dc.dock', 'Thorin', 'produceFrame', 'schemaVersion'];
 
 const html = readFileSync(join(dist, 'table.html'), 'utf8');
 const queue = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]);

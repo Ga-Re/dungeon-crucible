@@ -67,7 +67,7 @@ describe('editing a map with storeys', () => {
     expect(eg.openings).toEqual([{ id: 'o1', kind: 'door', look: null, from: { x: 140, y: 0 }, to: { x: 210, y: 0 } }]);
     expect(eg.patterns[0]).toMatchObject({ id: 'pt1', futureField: 'kept' });
     expect(eg.ground).toEqual(mapFile.storeys[0]!.ground);
-    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [] });
+    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [] });
   });
 });
 

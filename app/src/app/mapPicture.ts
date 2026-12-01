@@ -1,6 +1,6 @@
 /**
  * The storey picture made on saving (E-102, DC-152): what is built on the storey shown – ground,
- * patterns, walls – painted into `<map>.data/<storey>.render.webp`, so the TV can show it over the
+ * patterns, building floors, paths, walls – painted into `<map>.data/<storey>.render.webp`, so the TV can show it over the
  * map's own picture or video. It is painted again only when what it shows changed (DM 2026-11-30:
  * on every save with a change); a storey with nothing built gets none, unless it had one before
  * (then it is painted empty, so an old one never shows what is gone). Doors and windows are not
@@ -18,6 +18,7 @@ import { absolutePath, isDesktop, listFiles, listLibrary, writeMapData } from '.
 import { mapDataDirOf, renderFileOf } from '../platform/map-data';
 import type { PictureInput } from '../render/pixi/map-picture';
 import type { TerrainLook } from '../render/pixi/terrain-layer';
+import { shownFloors } from './buildings';
 import { shapesOfPatterns, shownPatterns } from './patterns';
 import { shapesOfPaths, shownPathLines } from './paths';
 import { emit, log, shownTerrainKey, state, tvMapWaits } from './store';
@@ -109,6 +110,7 @@ function contentKey(): string {
   const terrain = terrainEntry(shownTerrainKey());
   return JSON.stringify([
     m.widthPx, m.heightPx, m.grid.cellWidth, g.slots, g.blend, terrain?.revision ?? null,
+    shownFloors(),
     shownPatterns(),
     shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
@@ -122,7 +124,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return shownPatterns().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return shownFloors().length > 0 || shownPatterns().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -198,7 +200,8 @@ function jobNow(mapFile: string): Job | null {
     mapFile, key, content, name: m.name, paint: painter,
     size: pictureSize(m.widthPx, m.heightPx, m.grid.cellWidth),
     terrain: { ...ground, weights: { ...look.weights, a: look.weights.a.slice(), b: look.weights.b.slice() }, slots: [...shownGround().slots] },
-    patterns: shownPatterns(),
+    // Floors under the pattern areas, as the map view draws them.
+    patterns: [...shownFloors(), ...shownPatterns()],
     paths: shownPathLines(),
     lines: shownWallLines(),
     openings: shownOpenings(),

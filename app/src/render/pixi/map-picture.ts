@@ -7,6 +7,7 @@
 import { Container, Rectangle, type Renderer } from "pixi.js";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
+import { createCaveLayer, type CaveLook } from "./cave-layer";
 import { createWallLayer, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
@@ -18,6 +19,8 @@ export interface PictureInput {
   /** Picture pixels per map pixel. */
   readonly scale: number;
   readonly terrain: TerrainLook | null;
+  /** The cave (DC-155): over the ground, under the patterns. */
+  readonly cave: CaveLook | null;
   readonly patterns: readonly PatternShape[];
   readonly paths: readonly PathShape[];
   readonly walls: readonly WallGroup[];
@@ -32,18 +35,20 @@ const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 
 export async function paintMapPicture(renderer: Renderer, input: PictureInput): Promise<HTMLCanvasElement> {
   const terrain = createTerrainLayer();
+  const cave = createCaveLayer();
   const patterns = createPatternLayer(renderer);
   const waters = createWaterLayer(renderer);
   const paths = createPathLayer();
   const walls = createWallLayer(renderer);
   const built = new Container();
-  built.addChild(terrain.container, patterns.container, waters.container, paths.container, walls.container);
+  built.addChild(terrain.container, cave.container, patterns.container, waters.container, paths.container, walls.container);
   built.scale.set(input.scale);
   // The frame is taken in this holder's space: picture pixels.
   const holder = new Container();
   holder.addChild(built);
   try {
     terrain.set(input.terrain);
+    cave.set(input.cave);
     patterns.set(input.patterns);
     waters.set(input.waters);
     paths.set(input.paths);
@@ -64,6 +69,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
     return out;
   } finally {
     terrain.destroy();
+    cave.destroy();
     patterns.destroy();
     waters.destroy();
     paths.destroy();

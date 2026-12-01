@@ -66,6 +66,7 @@ import { readCalibration, saveCalibration, type TableCalibration } from './table
 import { deviceStorage } from './deviceStorage';
 import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
 import { clearCaves, forgetCavesExcept, restoreCave, snapCave, type CaveSnap } from './caveState';
+import { caveWallsNow } from './caveWallsSource';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
@@ -1281,6 +1282,9 @@ let visionAt = 0;
 export function recomputeVision(final = true): void {
   // While dragging, a slow computation (many masks) runs less often; the final position always.
   if (!final && Date.now() - visionAt < visionCost * 2) return;
+  // The cave's edge as walls (DC-155), for the scene shown.
+  const caveWalls = caveWallsNow();
+  if (caveWalls !== (state.scene.caveWalls ?? NO_WALLS)) state.scene = { ...state.scene, caveWalls };
   const started = performance.now();
   const extras = assetExtras(state.scene);
   const seen = withAssetDoors(state.scene);
@@ -2284,24 +2288,29 @@ export function sightWalls(scene: Scene): readonly Wall[] {
  * while nothing changed (sight and light keep what they computed for a list), per list of plain
  * walls: the DM's view and the TV's are computed in turn.
  */
-const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+const lineWallsCache = new WeakMap<readonly Wall[], { lines: unknown; openings: unknown; paths: unknown; cave: unknown; open: unknown; cell: number; out: readonly Wall[] }>();
+/** No walls: always the same list ("unchanged" told by identity). */
+const NO_WALLS: readonly Wall[] = Object.freeze([]);
 function sightWithLines(scene: Scene): readonly Wall[] {
   // Walls drawn as lines and the walls of buildings (DC-154).
   const lines = allWallLines(scene.mapAside);
   const openings = scene.mapAside?.openings ?? [];
   const paths = scene.mapAside?.paths ?? [];
-  if (lines.length === 0 && openings.length === 0 && paths.length === 0) return scene.walls;
+  const cave = scene.caveWalls ?? NO_WALLS;
+  if (lines.length === 0 && openings.length === 0 && paths.length === 0 && cave.length === 0) return scene.walls;
   const cell = scene.map.grid.cellWidth;
   const hit = lineWallsCache.get(scene.walls);
-  if (hit && hit.lines === lines && hit.openings === openings && hit.paths === paths && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
+  if (hit && hit.lines === lines && hit.openings === openings && hit.paths === paths && hit.cave === cave && hit.open === scene.openingsOpen && hit.cell === cell) return hit.out;
   // Openings (DC-149) leave gaps; a door is open as the scene has it, else as the map starts it.
   // Cliffs block from below, paths that block light as walls (DC-156).
   const out = [
     ...scene.walls,
     ...sightWithOpenings(lines, openings, (l) => wallThickness(l, cell), cell, (o) => scene.openingsOpen[o.id] ?? o.open ?? false),
     ...pathSightWalls(paths, cell),
+    // The cave's edge (DC-155) blocks as a wall.
+    ...cave,
   ];
-  lineWallsCache.set(scene.walls, { lines, openings, paths, open: scene.openingsOpen, cell, out });
+  lineWallsCache.set(scene.walls, { lines, openings, paths, cave, open: scene.openingsOpen, cell, out });
   return out;
 }
 

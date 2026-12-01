@@ -17,6 +17,8 @@ import { caveSchema, type Cave } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
 import { caveEntry, nextCaveRevision, touchCave } from './caveState';
 import { checkpoint, emit, recomputeVision, setTool, shownTerrainKey, state } from './store';
+import { setCaveWallsSource } from './caveWallsSource';
+import type { Wall } from '../core/scene';
 
 /** The brush's diameter in cells. */
 export const CAVE_SIZE = { min: 0.5, max: 30 } as const;
@@ -214,9 +216,7 @@ export function caveEdgeShapes(): PathShape[] {
   const image = textureImage(cave.edgeTexture);
   const key = `${cave.edgeTexture}|${String(cave.edgeWidth)}`;
   if (edgeShapes.rings === rings && edgeShapes.key === key && edgeShapes.image === image) return edgeShapes.shapes;
-  const width = cave.edgeWidth;
-  const tile = image ? width * (image.width / Math.max(1, image.height)) : width;
-  const shapes = rings.map((edge, i) => ({ key: `cave~edge~${String(ringsMade)}~${String(i)}|${key}`, strip: pathStrip(edge.closed ? [...edge.points, edge.points[0]!] : edge.points, width, tile, 'hard', 'hard', edge.closed), image }));
+  const shapes = edgeStrips(rings, cave.edgeWidth, image, `${String(ringsMade)}|${key}`);
   edgeShapes = { rings, key, image, shapes };
   return shapes;
 }
@@ -238,4 +238,66 @@ export const CAVE_BIOME_IDS = TERRAIN_BIOME_IDS;
 export function applyCaveBiome(biome: TerrainBiome): void {
   lastLook = null;
   setCaveLook(CAVE_BIOMES[biome]);
+}
+
+/** The walls last made from the edge, kept while it is the same (sight compares them by identity). */
+let walls: { rings: CaveEdge[] | null; list: readonly Wall[] } = { rings: null, list: [] };
+const NONE: readonly Wall[] = Object.freeze([]);
+
+/**
+ * The cave's edge as walls (DC-155): every piece of the edge – rings, and runs ending at the map's
+ * border – blocks sight and light as a wall does. None without a cave.
+ */
+export function shownCaveWalls(): readonly Wall[] {
+  if (!shownCave() || !caveEntry(shownTerrainKey())) return NONE;
+  // Worked out now (sight after a stroke must not wait for the throttle).
+  ringsDone = ringsDone && ringsDone.revision === caveEntry(shownTerrainKey())!.revision ? ringsDone : null;
+  const rings = shownCaveRings();
+  if (walls.rings === rings) return walls.list;
+  const list: Wall[] = [];
+  rings.forEach((edge, i) => {
+    const pts = edge.closed ? [...edge.points, edge.points[0]!] : edge.points;
+    for (let j = 1; j < pts.length; j++) list.push({ id: `cave~${String(i)}~${String(j)}`, kind: 'wall', x1: pts[j - 1]!.x, y1: pts[j - 1]!.y, x2: pts[j]!.x, y2: pts[j]!.y });
+  });
+  walls = { rings, list };
+  return list;
+}
+
+setCaveWallsSource(shownCaveWalls);
+
+/** The edge strip along `rings`, `width` px wide, of `image` (its tiles as long as it is wide for its height). */
+export function edgeStrips(rings: readonly CaveEdge[], width: number, image: HTMLImageElement | null, key: string): PathShape[] {
+  const tile = image ? width * (image.width / Math.max(1, image.height)) : width;
+  return rings.map((edge, i) => ({ key: `cave~edge~${key}~${String(i)}`, strip: pathStrip(edge.closed ? [...edge.points, edge.points[0]!] : edge.points, width, tile, 'hard', 'hard', edge.closed), image }));
+}
+
+/** What the storey picture for the TV (DC-152) needs of the cave shown, as it is now (the mask copied); null: no cave. */
+export interface CavePicture {
+  readonly look: Omit<CaveLook, 'rockImage' | 'floorImage'>;
+  readonly floorTexture: string | null;
+  readonly edges: readonly CaveEdge[];
+  readonly edgeTexture: string | null;
+  readonly edgeWidth: number;
+}
+
+export function caveForPicture(): CavePicture | null {
+  const cave = shownCave();
+  const look = shownCaveLook();
+  if (!cave || !look) return null;
+  ringsDone = null;
+  const { rockImage: _r, floorImage: _f, ...rest } = look;
+  return {
+    // On the TV the rock is black (unexplored, E-108); the inside as painted.
+    look: { ...rest, mask: { ...look.mask, data: look.mask.data.slice() }, rock: [0, 0, 0], rim: 0 },
+    floorTexture: cave.floorTexture ?? null,
+    edges: shownCaveRings(),
+    edgeTexture: cave.edgeTexture && cave.edgeWidth > 0 ? cave.edgeTexture : null,
+    edgeWidth: cave.edgeWidth,
+  };
+}
+
+/** What changes the storey picture (its key): the cave's look and its mask's revision. */
+export function caveContentKey(): unknown {
+  const e = caveEntry(shownTerrainKey());
+  return [shownCave() ?? null, e?.revision ?? null];
 }

@@ -715,7 +715,7 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Strg+Ziehen verschiebt; im Eigenschaften-Panel bleiben Boden und Wände änderbar.
   Kartendatei Version 21 (`buildings` je Stockwerk; eine Öffnung darf auf `<gebäude>~<n>` verweisen). In der App geprüft.
   Offen: Prüfung durch den DM; das Dach (DC-160).
-- ◐ **DC-155 Höhle** (E-102, E-108): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung
+- ✓ **DC-155 Höhle** (E-102, E-108): Graben und Aufsprengen mit dem Pinsel, Wände entstehen aus der Fläche. Entscheidung
   (DM 2026-11-30): **wie Dungeondraft als gemalte Maske** (feines Raster neben der Kartendatei, wie die
   Untergrund-Gewichte); Rand, Boden und Sichtwände werden daraus berechnet; keine Punktbearbeitung. Einzelheiten E-108.
   Stand (a): Kartendatei Version 26 mit `cave` je Stockwerk, Maske `<stockwerk>.cave.png` (8 Punkte je Feld, gelesen
@@ -729,7 +729,11 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Felsfarbe, Fels- und Bodentextur aus dem Grundset). Die Kante wird aus der Maske berechnet (Marching Squares,
   vereinfacht; Ringe und an der Kartengrenze offen endende Züge, Krümel ausgelassen); an ihr läuft der Rand-Streifen
   (eine Pfad-Textur, Breite einstellbar), gezeichnet wie die Lava-Kruste unter den Pfaden. In der App geprüft (Dungeon-
-  und Winter-Biom, Rand-Streifen). Offen: (c) Sichtwände aus der Kante und TV (Fels schwarz).
+  und Winter-Biom, Rand-Streifen).
+  Stand (c): Die Kante blockiert Sicht und Licht wie Wände (als abgeleitete Wände der gezeigten Szene, nie
+  gespeichert; nach Graben, Rückgängig, Entfernen und Laden neu berechnet). Das Kartenbild für den TV (DC-152) enthält
+  die Höhle mit schwarzem Fels, Boden, Schatten und Rand-Streifen wie gemalt. In der App geprüft (Kartenbild nach dem
+  Speichern angesehen). Offen: Prüfung durch den DM; der Generator (DC-159) füllt die Maske später.
 - ◐ **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
   Klippen-Sicht. Entscheidungen (DM 2026-11-30): gezeichnet **wie Wände** (Punkte, Umschalt biegt, Enter/Doppel-/
   Rechtsklick beendet, Strg setzt fort) **plus Glättung** wie in Dungeondraft; Breite, Glättung und Übergänge bleiben

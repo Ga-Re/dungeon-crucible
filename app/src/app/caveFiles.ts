@@ -8,7 +8,7 @@ import { decodePng, encodePng } from '../core/png';
 import { terrainSize } from '../core/terrain';
 import { isDesktop, listFiles, writeMapData } from '../platform/bridge';
 import { caveEntriesOf, caveEntry, isCaveDirty, isCaveUnreadable, markCaveUnreadable, nextCaveRevision, setCaveEntry } from './caveState';
-import { emit, log, shownTerrainKey, state } from './store';
+import { emit, log, recomputeVision, shownTerrainKey, state } from './store';
 import { dataDir, deflate, inflate, readDataFile } from './terrainFiles';
 
 const loading = new Set<string>();
@@ -31,6 +31,8 @@ export async function loadShownCave(): Promise<void> {
       : emptyCave(size.width, size.height);
     const revision = nextCaveRevision();
     setCaveEntry(key, { mask, revision, saved: { mask, revision } });
+    // Its edge blocks sight (DC-155): once the mask is there, if this map is still the one shown.
+    if (shownTerrainKey() === key) recomputeVision();
   } catch (e) {
     markCaveUnreadable(key);
     log('log.caveUnreadable', { file: `${dir}/${name}`, error: String(e) });

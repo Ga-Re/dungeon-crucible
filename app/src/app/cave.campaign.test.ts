@@ -4,7 +4,7 @@ import { DEFAULT_GRID } from '../core/grid';
 import { decodePng } from '../core/png';
 import { dugAt } from '../core/cave';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
-import { setTool, shownTerrainKey, state, undo } from './store';
+import { setTool, shownTerrainKey, sightWalls, state, undo } from './store';
 import { applyCaveBiome, beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, removeCave, setCaveLook, shownCave, shownCaveLook, shownCaveRings } from './cave';
 import { loadShownCave } from './caveFiles';
 import { caveEntry, clearCaves } from './caveState';
@@ -133,5 +133,21 @@ describe('digging a cave', () => {
     expect(shapes).toHaveLength(1);
     // Asked again with nothing changed: the same shapes (the map view compares them).
     expect(caveEdgeShapes()).toBe(shapes);
+  });
+
+  it('its edge blocks sight as walls do; undone or removed, no more', async () => {
+    await openMap();
+    expect(state.scene.caveWalls ?? []).toEqual([]);
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    const walls = state.scene.caveWalls ?? [];
+    expect(walls.length).toBeGreaterThanOrEqual(4);
+    expect(sightWalls(state.scene).filter((w) => w.id.startsWith('cave~'))).toHaveLength(walls.length);
+    // A wall along the top of the dug square.
+    expect(walls.some((w) => Math.abs(w.y1 - 140) < 6 && Math.abs(w.y2 - 140) < 6 && Math.abs(w.x2 - w.x1) > 200)).toBe(true);
+    undo();
+    expect(state.scene.caveWalls ?? []).toEqual([]);
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    removeCave();
+    expect(sightWalls(state.scene).some((w) => w.id.startsWith('cave~'))).toBe(false);
   });
 });

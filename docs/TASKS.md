@@ -342,9 +342,10 @@ Branch `feature/settings-and-layouts`.
 
 Befunde der Code-Einschätzung vom 2026-12-01, vor dem Umbau der Bibliothek (E-104).
 
-- ✗ **DC-165 Speichern verliert keine Änderung:** Eine Änderung während eines laufenden Speicherns gilt danach nicht
-  mehr als gespeichert (`writeCampaign` setzt `dirty` erst nach den Schreibvorgängen zurück). Ein Änderungszähler
-  beim Start; `dirty` wird nur gelöscht, wenn er unverändert ist – auch für weggelegte Tabs.
+- ✓ **DC-165 Speichern verliert keine Änderung:** Eine Änderung während eines laufenden Speicherns galt danach als
+  gespeichert (`writeCampaign` setzte `dirty` erst nach den Schreibvorgängen zurück). Jetzt zählt der Store die
+  Änderungen; ein Speichern merkt sich den Stand beim Start, und ein Dokument, das danach geändert wurde, bleibt
+  ungespeichert – das gezeigte wie ein inzwischen weggelegter Tab – und wird vom nächsten Speichern geschrieben.
 - ✗ **DC-166 Tisch bleibt bei Fehlern schwarz:** Wirft beim Anwenden eines Frames ein Schritt, zeigt der TV Schwarz
   statt neuer Karte unter altem Nebel (`TableView`: Nebel zuerst, Anwenden abgesichert, `lastSeq` erst nach Erfolg);
   ein Zeichenfehler des Renderers blendet auch Bildkarten aus. Tests für `src/table/` (ungültiger Frame, Herzschlag

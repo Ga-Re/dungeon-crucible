@@ -159,14 +159,18 @@ void main(void) {
 }`;
 
 // Where the mask says water moves (its alpha: how strongly), what lies under it is read a little off
-// its place by waves: two drifting layers of smooth noise in map space (scaled by the cell, so the
-// waves keep their size at any zoom and line up on DM view and TV). Their slopes catch a little light
-// and shade, and the highest crests break into small white foam (DM 2026-12-01), here and there.
+// its place by waves, in map space (scaled by the cell: the same size at any zoom, lined up on DM view
+// and TV). Out on the water they are irregular – two drifting layers of smooth noise; towards the
+// shore they turn into fronts rolling in to it (DM 2026-12-01). Where the shore is and how far:
+// a heavily blurred mask of the water (`uInland`: 0.5 at the shore, 1 well inside), its slope
+// pointing inland. The waves' slopes catch a little light and shade; their crests break into small
+// white foam – rarely out on the water, more where the fronts roll in.
 const REFRACT_FRAGMENT = `in vec2 vTextureCoord;
 in vec2 vMaskUv;
 out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform sampler2D uMaskTexture;
+uniform sampler2D uInlandTexture;
 uniform vec4 uInputClamp;
 uniform highp vec4 uInputSize;
 uniform vec4 uMaskFrame;
@@ -185,10 +189,11 @@ float noise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-// The waves' height at p (in cells), about 0 … 1.5.
-float waves(vec2 p, float t) {
+// Out on the water: irregular, about 0 … 1.5.
+float open(vec2 p, float t) {
   return noise(p * 1.4 + vec2(t * 0.35, t * 0.21)) + 0.5 * noise(p * 3.1 - vec2(t * 0.42, -t * 0.28));
 }
+float inlandAt(vec2 uv) { return texture(uInlandTexture, uv).a; }
 void main(void) {
   float m = texture(uMaskTexture, vMaskUv).a;
   if (m <= 0.002) {
@@ -197,18 +202,33 @@ void main(void) {
   }
   vec2 p = (uMaskFrame.xy + vMaskUv * uMaskFrame.zw) / uCell;
   float t = uTime;
-  float h = waves(p, t);
-  // The slope: it shifts what lies under the water and catches light from the top left.
+  // Near the shore: fronts along the lines of equal distance from it, rolling in as time goes on.
+  float inland = inlandAt(vMaskUv);
+  vec2 du = vec2(0.3 * uCell / uMaskFrame.z, 0.0);
+  vec2 dv = vec2(0.0, 0.3 * uCell / uMaskFrame.w);
+  vec2 gradInland = vec2(inlandAt(vMaskUv + du) - inlandAt(vMaskUv - du), inlandAt(vMaskUv + dv) - inlandAt(vMaskUv - dv)) / 0.6;
+  float shore = 1.0 - smoothstep(0.55, 0.95, inland);
+  float phase = inland * 55.0 + t * 1.3 + noise(p * 0.6 + t * 0.04) * 2.6;
+  // Along the shore the fronts swell and fade, so they do not run round it like lines.
+  float amp = smoothstep(0.2, 0.75, noise(p * 0.4 + vec2(t * 0.03, -t * 0.02)));
+  float swell = 0.5 + 0.5 * sin(phase) * amp;
+  vec2 swellSlope = 0.5 * cos(phase) * amp * 55.0 * gradInland * 0.3;
+  // Out on the water: the slope of the noise, by small steps.
+  float h0 = open(p, t);
   float e = 0.06;
-  vec2 slope = vec2(waves(p + vec2(e, 0.0), t) - h, waves(p + vec2(0.0, e), t) - h) / e;
+  vec2 openSlope = vec2(open(p + vec2(e, 0.0), t) - h0, open(p + vec2(0.0, e), t) - h0) / e;
+  vec2 slope = mix(openSlope, swellSlope, shore);
+  // What lies under the water, shifted by the slope; the slope catches light from the top left.
   vec2 offset = slope * (0.05 * uCell * m) * uTexelsPerMapPx * uInputSize.zw;
   vec4 colour = texture(uTexture, clamp(vTextureCoord + offset, uInputClamp.xy, uInputClamp.zw));
   float light = clamp(-(slope.x + slope.y) * 0.05, -0.08, 0.1) * m;
-  // Foam on the highest crests, broken up finely and only in drifting patches.
-  float crest = smoothstep(1.08, 1.22, h);
-  float bits = smoothstep(0.5, 0.8, noise(p * 14.0 + vec2(t * 0.6, -t * 0.4)));
-  float patches = smoothstep(0.35, 0.7, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
-  float foam = crest * bits * patches * m * 0.85;
+  // Foam on the crests: out on the water rarely, in drifting patches; where the fronts roll in, along their tops.
+  // Broken up finely; turned, so the noise's grid does not show as squares.
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  float bits = smoothstep(0.5, 0.8, 0.6 * noise(q * 11.0 + vec2(t * 0.6, -t * 0.4)) + 0.4 * noise(mat2(0.6, 0.8, -0.8, 0.6) * p * 23.0 - t * 0.5));
+  float openFoam = smoothstep(1.08, 1.22, h0) * smoothstep(0.35, 0.7, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
+  float shoreFoam = smoothstep(0.86, 0.97, swell) * smoothstep(0.25, 0.6, noise(p * 1.1 + t * 0.08));
+  float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.85;
   vec3 rgb = colour.rgb + light * colour.a;
   rgb = mix(rgb, vec3(colour.a), foam);
   finalColor = vec4(rgb, colour.a);
@@ -238,7 +258,7 @@ const REFRACT_MASK_TEXELS = 1536;
 
 class RefractionFilter extends Filter {
   readonly uniforms: UniformGroup;
-  constructor(readonly maskSprite: Sprite) {
+  constructor(readonly maskSprite: Sprite, readonly inland: Texture) {
     const uniforms = new UniformGroup({
       uMaskMatrix: { value: new Matrix(), type: "mat3x3<f32>" },
       uMaskFrame: { value: new Float32Array(4), type: "vec4<f32>" },
@@ -249,7 +269,7 @@ class RefractionFilter extends Filter {
     super({
       // High precision: the waves are worked out in map cells, far from the origin on large maps.
       glProgram: GlProgram.from({ vertex: REFRACT_VERTEX, fragment: REFRACT_FRAGMENT, name: "water-refraction", preferredFragmentPrecision: "highp" }),
-      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source },
+      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source, uInlandTexture: inland.source },
       padding: 4,
     });
     this.uniforms = uniforms;
@@ -275,6 +295,7 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
     maskParent.removeChild(filter.maskSprite);
     filter.maskSprite.texture.destroy(true);
     filter.maskSprite.destroy();
+    filter.inland.destroy(true);
     filter.destroy();
     filter = null;
   };
@@ -287,23 +308,31 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
       key = next;
       drop();
       if (moving.length === 0) return;
-      const g = new Graphics();
-      for (const w of moving) drawShape(g, w.shape, () => g.fill({ color: 0xffffff, alpha: w.motion }));
-      const b = g.getLocalBounds();
-      const pad = cellPx;
+      const outline = new Graphics();
+      for (const w of moving) drawShape(outline, w.shape, () => outline.fill({ color: 0xffffff, alpha: w.motion }));
+      const b = outline.getLocalBounds();
+      outline.destroy();
+      const pad = cellPx * 2;
       const frame = new Rectangle(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
       const resolution = Math.min(0.5, REFRACT_MASK_TEXELS / Math.max(frame.width, frame.height));
+      /** The water drawn (`alpha`: its strength or opaque), blurred by `blur` px, as a texture over `frame`. */
+      const paint = (alpha: (w: MovingWater) => number, blur: number): Texture => {
+        const g = new Graphics();
+        for (const w of moving) drawShape(g, w.shape, () => g.fill({ color: 0xffffff, alpha: alpha(w) }));
+        g.filters = [new BlurFilter({ strength: blur * resolution, quality: 3, resolution })];
+        const holder = new Container();
+        holder.addChild(g);
+        const texture = renderer.generateTexture({ target: holder, frame, resolution, clearColor: [0, 0, 0, 0] });
+        holder.destroy({ children: true });
+        return texture;
+      };
       // Softened at the shore: the ground there wavers less.
-      g.filters = [new BlurFilter({ strength: cellPx * 0.15 * resolution, quality: 2, resolution })];
-      const holder = new Container();
-      holder.addChild(g);
-      const texture = renderer.generateTexture({ target: holder, frame, resolution, clearColor: [0, 0, 0, 0] });
-      holder.destroy({ children: true });
-      const sprite = new Sprite(texture);
+      const sprite = new Sprite(paint((w) => w.motion, cellPx * 0.15));
       sprite.position.set(frame.x, frame.y);
       sprite.renderable = false;
       maskParent.addChild(sprite);
-      filter = new RefractionFilter(sprite);
+      // How far inland: blurred over about two cells.
+      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.5));
       const u = filter.uniforms.uniforms as { uMaskFrame: Float32Array; uCell: number };
       u.uMaskFrame.set([frame.x, frame.y, frame.width, frame.height]);
       u.uCell = cellPx;

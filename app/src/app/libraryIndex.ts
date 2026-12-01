@@ -18,6 +18,8 @@ const STORE_KEY = 'dc.libraryIndex';
 const EMPTY: LibraryIndex = { byId: new Map(), byPath: new Map() };
 
 let index: LibraryIndex = EMPTY;
+/** The library's paths as last listed (maps, their pictures, assets, sounds, handouts); null: not listed yet. */
+let present: Set<string> | null = null;
 /** The root folder the index was last built from this session (none: built from the device's copy at most). */
 let scanned: string | null = null;
 
@@ -84,13 +86,19 @@ export async function noteListing(entries: readonly LibraryEntry[]): Promise<voi
   const root = state.root?.root;
   if (!root) return;
   const things: Identified[] = [];
+  const there = new Set<string>();
   for (const e of entries) {
     if (e.badName) continue;
+    there.add(`library/${e.name}`);
+    // A map's pictures are there too: another map may lie on one.
+    const dir = e.name.endsWith('/map.json') ? `library/${e.name.slice(0, -'map.json'.length)}` : null;
+    if (dir) for (const name of Object.keys(e.pictures ?? {})) there.add(`${dir}${name}`);
     const id = idIn(e.sidecar);
     if (id) things.push({ path: `library/${e.name}`, id, mtimeMs: e.sidecarMtimeMs ?? e.mtimeMs });
   }
   const { index: built, duplicates } = buildIndex(things, currentIndex());
   index = built;
+  present = there;
   scanned = root;
   for (const d of duplicates) {
     try {
@@ -152,6 +160,14 @@ export async function ensureIds(paths: readonly string[], except?: string): Prom
     }
   }
   if (changed) keep();
+}
+
+/**
+ * Whether `path` is in the library as last listed: a map file, a picture in a map's folder, an
+ * asset, sound or handout. Not listed yet: taken as there.
+ */
+export function isPresent(path: string): boolean {
+  return present === null || present.has(path);
 }
 
 /** The id of thing `path` (a map's `map.json`, a file) if it has one. */

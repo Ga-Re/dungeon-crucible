@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi, LibraryEntry } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
-import { closeCampaign, newCampaign, newSceneOnMap, openCampaign, openMapTab, saveCampaign } from './campaign';
+import { closeCampaign, newCampaign, newSceneOnMap, openCampaign, openMapTab, reassignSceneMap, saveCampaign } from './campaign';
+import { assignMissing, closeMissing } from './missing';
 import { checkpoint, placeAsset, state } from './store';
 import { rescanIndex } from './libraryIndex';
 
@@ -123,5 +124,74 @@ describe('references by id (E-107)', () => {
     expect(copy.id).not.toBe('l-turm');
     expect(copy.name).toBe('Kopie');
     expect(state.log.some((l) => l.key === 'log.duplicateId')).toBe(true);
+  });
+});
+
+describe('what the library lacks (E-107, DC-170 b)', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('an asset gone from the library is asked about when the map opens; assigned anew, every reference follows', async () => {
+    files.set('library/assets/objects/tonne.png', '');
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    placeAsset(FASS, { x: 70, y: 70 });
+    placeAsset(FASS, { x: 140, y: 70 });
+    await saveCampaign(true);
+    await closeCampaign();
+    files.delete(FASS);
+    files.delete(`${FASS}.dm.json`);
+    await openCampaign('c');
+    await openMapTab(MAP);
+    await settle();
+    expect(state.missing?.items).toEqual([{ path: FASS, kind: 'asset' }]);
+    // The placements stay, shown as placeholders.
+    expect(state.scene.map.assets.map((a) => a.assetPath)).toEqual([FASS, FASS]);
+    assignMissing(FASS, 'library/assets/objects/tonne.png');
+    expect(state.missing).toBeNull();
+    expect(state.scene.map.assets.map((a) => a.assetPath)).toEqual(['library/assets/objects/tonne.png', 'library/assets/objects/tonne.png']);
+    await saveCampaign(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[0].assets.map((a: { assetPath: { path: string } }) => a.assetPath.path)).toEqual(['library/assets/objects/tonne.png', 'library/assets/objects/tonne.png']);
+  });
+
+  it('"Später" leaves the placeholders; back in the library, the thing shows again', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    placeAsset(FASS, { x: 70, y: 70 });
+    await saveCampaign(true);
+    await closeCampaign();
+    const kept = [files.get(FASS)!, files.get(`${FASS}.dm.json`)!];
+    files.delete(FASS);
+    files.delete(`${FASS}.dm.json`);
+    await openCampaign('c');
+    await openMapTab(MAP);
+    await settle();
+    expect(state.missing).not.toBeNull();
+    closeMissing();
+    await saveCampaign(true);
+    await closeCampaign();
+    // Put back under another folder: found by its id.
+    files.set('library/assets/objects/back/fass.png', kept[0]!);
+    files.set('library/assets/objects/back/fass.png.dm.json', kept[1]!);
+    await openCampaign('c');
+    await openMapTab(MAP);
+    await settle();
+    expect(state.missing).toBeNull();
+    expect(state.scene.map.assets.map((a) => a.assetPath)).toEqual(['library/assets/objects/back/fass.png']);
+  });
+
+  it('a scene whose map is gone is not shown: its map is asked for, and with one assigned it opens', async () => {
+    files.set('library/maps/halle/map.json', mapFile({ name: 'Halle' }));
+    await newCampaign('C', false);
+    await newSceneOnMap(MAP);
+    const scenePath = state.scenePath!;
+    await saveCampaign(true);
+    await closeCampaign();
+    for (const k of [...files.keys()]) if (k.startsWith('library/maps/turm/')) files.delete(k);
+    await openCampaign('c');
+    expect(state.missing).toMatchObject({ items: [{ kind: 'map' }], scene: scenePath });
+    await reassignSceneMap(scenePath, 'library/maps/halle/map.json');
+    expect(state.missing).toBeNull();
+    expect(state.mapFile).toBe('library/maps/halle/map.json');
+    expect(sceneFile().map.path).toBe('library/maps/halle/map.json');
   });
 });

@@ -403,7 +403,13 @@ Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. Jede Stufe ist für sich nut
     Id: die bisher bekannte, sonst die ältere behält sie, die andere bekommt eine neue (Protokoll). Kampagnen-Import:
     was umbenannt wird, bekommt eine eigene Id, Verweise der Kampagne folgen. In der App geprüft (Kartenordner und
     Asset im Dateisystem verschoben, Kampagne neu geöffnet: Karte und Asset gefunden).
-  - ✗ **(b) Fehlendes:** Platzhalter; Dialog beim Öffnen mit „Zuordnen …“ aus der Bibliothek und „Später“.
+  - ✓ **(b) Fehlendes:** Platzhalter; Dialog beim Öffnen mit „Zuordnen …“ aus der Bibliothek und „Später“. Stand:
+    Öffnet eine Karte oder Szene, zählt als fehlend, was die Bibliothek (frisch gelistet) weder über die Id noch am
+    Pfad hat; der Dialog „Nicht in der Bibliothek“ nennt Art und letzten Pfad, „Zuordnen“ wählt aus den Karten,
+    Kartenbildern, Assets bzw. Klängen der Bibliothek und stellt alle Verweise der offenen Karte und Szene um
+    (gespeichert mit dem nächsten Speichern). Asset als Platzhalter (wie bisher), Klang stumm. Fehlt die Karte einer
+    Szene, öffnet die Szene erst mit einer zugeordneten Karte (ohne Raster und Größe lässt sie sich nicht zeigen). In
+    der App geprüft.
   - ✗ **(c) Verschieben:** Karten zwischen Kategorien (Katalog), Assets, Klänge, Handouts zwischen Unterordnern
     (Vault) – Menü „Verschieben nach …“ und Ziehen im Browser.
 - ✗ **DC-171 Kreaturen und Spieler:** `creatures/<…>/<kreatur>/creature.json` mit Token- und Porträtbild;

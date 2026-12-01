@@ -2,6 +2,7 @@
  * DM application state. A tiny external store: components subscribe via
  * `useStore`, actions mutate state and call `emit()`.
  */
+import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
@@ -241,6 +242,8 @@ export interface AppState {
   mapSelected: string | null;
   /** A question the map catalog asks when it shows (E-106): where a map picture to load goes. */
   mapCatalogAsk: 'import' | null;
+  /** What the open map or scene refers to that is not in the library (E-107): asked about once it opened. */
+  missing: MissingAsk | null;
   mapFilter: MapFilter;
   /** The scenes of the open campaign by the map sidecar they use. */
   mapScenes: MapScenes;
@@ -385,6 +388,7 @@ function initial(): AppState {
     forgeCatalog: false,
     mapSelected: null,
     mapCatalogAsk: null,
+    missing: null,
     mapFilter: {},
     mapScenes: {},
     mapDoc: null,

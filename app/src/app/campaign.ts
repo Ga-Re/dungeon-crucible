@@ -13,7 +13,8 @@
  */
 import { fileHash } from '../core/rescue';
 import { mapDataDirOf, mediaFromFile, mediaInFile } from '../platform/map-data';
-import { ensureIds, ensureIndex, libraryPathsIn, mapIdFor, pathsText, rescanIndex, withRefs } from './libraryIndex';
+import { ensureIds, ensureIndex, isPresent, libraryPathsIn, mapIdFor, pathsText, rescanIndex, withRefs } from './libraryIndex';
+import { askMissingMap, checkMissing, closeMissing } from './missing';
 import { keepRescue, offerRescue, savedOk } from './rescue';
 import { builtinMapFile, manifestFromState, mapSidecarFromScene, resetToStart, sceneFromDocuments, sceneIssues, sceneOverrideFromScene, startOf, tableFromManifest, BUILTIN_PREFIX } from '../core/persistence';
 import { CAMPAIGN_FILE, CampaignManifestSchema, CreatureSchema, MAP_VERSION, MapFileSchema, MapSidecarSchema, SceneFileSchema, SceneOverrideSchema, type Creature, type MapSidecar, type SceneOverride } from '../core/sidecar';
@@ -55,8 +56,11 @@ export function creaturePath(c: Pick<Creature, 'name'>): string {
   return `library/${slugId(c.name, 'creature')}${CREATURE_SUFFIX}`;
 }
 
-/** The URL the renderer loads a map picture from. */
-/** The picture's URL; a map built without a picture (E-102, DC-163) has none. */
+/** The URL the renderer loads a map picture from; a map built without a picture (E-102, DC-163) has none. */
+export async function pictureUrlOf(resource: string): Promise<string | null> {
+  return urlForResource(resource);
+}
+
 async function urlForResource(resource: string): Promise<string | null> {
   if (!resource) return null;
   if (resource.startsWith(BUILTIN_PREFIX)) return resource;
@@ -542,6 +546,17 @@ async function showDocs(map: MapSidecar, ov: SceneOverride, resource: string, op
   const scene = sceneFromDocuments(map, ov, url, table, layerFor(state.ws));
   scene.table = { ...state.scene.table, ...table, centerX: scene.table.centerX, centerY: scene.table.centerY, blackout: state.scene.table.blackout };
   replaceScene(scene, { resource, fileName: resource, scenePath: opts.scenePath, sceneName: ov.name, round: ov.combat.round, turn: ov.combat.turn, docs: { map, scene: ov } });
+  // What it refers to and the library lacks is asked about (E-107).
+  void checkMissing();
+}
+
+/** A scene whose map was missing, given map `mapFile` instead (E-107): saved, then shown. */
+export async function reassignSceneMap(scenePath: string, mapFile: string): Promise<void> {
+  const ov = await readDoc(campaignPath(scenePath), 'scene', SceneOverrideSchema);
+  if (!ov) return;
+  await writeDoc(campaignPath(scenePath), SceneOverrideSchema, { ...ov, map: mapFile });
+  closeMissing();
+  await switchScene(scenePath);
 }
 
 /**
@@ -583,8 +598,12 @@ function tvSettings(): Partial<Scene['table']> {
 export async function loadScene(scenePath: string, table: Partial<Scene['table']> = tvSettings()): Promise<void> {
   const ov = await readDoc(campaignPath(scenePath), 'scene', SceneOverrideSchema);
   if (!ov) return;
-  const read = await readDoc(ov.map, 'map', MapSidecarSchema);
-  if (!read) return;
+  const read = await readDoc(ov.map, 'map', MapSidecarSchema, { quiet: !isPresent(ov.map) });
+  if (!read) {
+    // Its map in the library neither by its id nor its path (E-107): asked about.
+    if (!isPresent(ov.map)) askMissingMap(scenePath, ov.map);
+    return;
+  }
   // A map open in another tab may have changes newer than its file.
   const map = latestMap(ov.map) ?? read;
   // Older scenes start where they are when first opened (E-3); saved with the next save.
@@ -882,6 +901,7 @@ export async function openMapTab(mapFile: string): Promise<void> {
   scene.table = { ...state.scene.table, centerX: scene.table.centerX, centerY: scene.table.centerY };
   replaceScene(scene, { resource: map.resource, fileName: map.resource, scenePath: null, sceneName: map.name, docs: { map, scene: null }, mapTab: true, mapFile });
   keepTabs();
+  void checkMissing();
 }
 
 /** "New scene on this map" (E-30): a new scene on library map `mapFile`, with its walls, areas and lights. */

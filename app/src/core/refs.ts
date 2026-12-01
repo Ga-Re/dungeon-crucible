@@ -64,6 +64,11 @@ export function libraryPathsIn(json: unknown): string[] {
   return [...out];
 }
 
+/** A document with every reference to `from` turned into one to `to` (something missing, assigned anew). */
+export function replacePath<T>(json: T, from: string, to: string): T {
+  return walk(json, (v) => (v === from ? to : v)) as T;
+}
+
 /**
  * What a path refers to by id: a map file itself, a picture in a map's folder its map (several maps
  * on one picture, E-32), any other file itself.

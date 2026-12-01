@@ -31,6 +31,7 @@ import { closeTable, moveTableTo, openTable, refreshMonitors, startFrameLoop } f
 import { importMapFile } from './importMap';
 import { startRunMarker } from './rescue';
 import { RescueDialog } from './RescueDialog';
+import { MissingDialog } from './MissingDialog';
 
 export function App() {
   const ws = useStore((s) => s.ws);
@@ -108,6 +109,7 @@ export function App() {
       </div>
       <StatusBar />
       <RescueDialog />
+      <MissingDialog />
       <SettingsDialog />
       <CheckSquarePanel />
     </div>

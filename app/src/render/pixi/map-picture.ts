@@ -21,7 +21,7 @@ export interface PictureInput {
   readonly patterns: readonly PatternShape[];
   readonly paths: readonly PathShape[];
   readonly walls: readonly WallGroup[];
-  /** Still: the TV refracts the picture where water moves (DC-157). */
+  /** Water and lava (DC-157), between the patterns and the paths. */
   readonly waters: readonly WaterShape[];
 }
 

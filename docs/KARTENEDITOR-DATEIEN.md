@@ -88,8 +88,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Stück, auf dem `at` liegt: nahe einer Ecke (Knick über 30°) oder einem Ende rückt sie nach innen, ist das Stück kürzer
   als sie, wird sie so breit wie das Stück. Frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne Rundung;
   Mitte, Drehung und Breite leiten sich daraus ab).
-- **paths:** auch Flüsse (`kind: "river"`, Version 22, E-105: ohne `texture`, mit `water` – Farben, `depth`, `shore`,
-  `motion` wie bei Wasser; fließt in Zeichenrichtung) und Klippen (`kind: "cliff"`; die höhere Seite liegt links der Zeichenrichtung). `texture` ist ein
+- **paths:** auch Klippen (`kind: "cliff"`; die höhere Seite liegt links der Zeichenrichtung). `texture` ist ein
   Pfad-Streifen im Format von Dungeondraft (entlang des Pfads wiederholt, über die Breite gestreckt), `width` in px
   (fehlt: ein Feld). Version 21 (DC-156): `smooth` (0–1, Ecken gerundet), `start`/`end` (`hard` | `fade` | `grow`:
   abgeschnitten, ausgeblendet, schmal zulaufend; fehlt: hart), `order` (`over` | `under` unter den Pfaden; fehlt:
@@ -104,12 +103,10 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Umriss berechnet. Eine Öffnung in einer Gebäudewand hat `"wall": "<gebäude-id>~<n>"`.
 - **waters** (Version 22, DC-157, E-104): Wasserflächen als Umriss (`shape`, Polygone mit Löchern wie bei den
   Mustern) mit `shallowColor` und `deepColor` (`#rrggbb`), `depth` (Übergangsbreite in px: am Ufer flach, nach
-  `depth` tief), `shore` (`{ "width": px, "color": "#rrggbb" }` oder `null`: keine Uferlinie), `motion` (0 ruhig
-  bis 1 kräftig), optional `kind` (`"lava"`: Lava – undurchsichtig, Kruste statt Uferlinie, brodelt, gibt Licht
-  (E-105), dazu `lightFt`: wie weit ihr Licht über sie hinaus reicht, fehlt: 10 ft, und `crust`: eine Pfad-Textur als Kruste
-  entlang des Randes, so breit wie `shore`, fehlt: die Farbe; fehlt `kind`: Wasser; nur gleiche Art
-  verschmilzt) und bei Wasser optional `effect` (`"bubbles"`: blubbert
-  vereinzelt wie ein Moor; fehlt: keine Blasen). Liegen über den Mustern, unter Pfaden und Wänden; nur Optik.
+  `depth` tief), `shore` (`{ "width": px, "color": "#rrggbb" }` oder `null`: keine Uferlinie), optional `kind` (`"lava"`: Lava –
+  undurchsichtig, Kruste statt Uferlinie (E-105), dazu optional `crust`: eine Pfad-Textur als Kruste entlang des
+  Randes, so breit wie `shore`, fehlt: die Farbe; fehlt `kind`: Wasser; nur gleiche Art verschmilzt). Liegen über den
+  Mustern, unter Pfaden und Wänden; nur Optik, vorerst still (DM 2026-12-01: keine Bewegung, kein Licht).
 - Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.

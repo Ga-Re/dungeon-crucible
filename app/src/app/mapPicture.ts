@@ -113,10 +113,8 @@ function contentKey(): string {
     m.widthPx, m.heightPx, m.grid.cellWidth, g.slots, g.blend, terrain?.revision ?? null,
     shownFloors(),
     shownPatterns(),
-    // Still water only: the TV refracts it.
-    shownWaters().map(({ motion: _m, ...still }) => still),
-    // Rivers (E-105) have no texture, but are painted as water.
-    shownPathLines().filter((p) => p.texture || p.kind === 'river'),
+    shownWaters(),
+    shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
     shownOpenings().filter((o) => o.wall !== undefined && o.kind !== 'secret-door').map((o) => [o.id, o.wall, o.at, o.width]),
@@ -128,7 +126,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture || p.kind === 'river') || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -237,7 +235,7 @@ async function paint(job: Job): Promise<void> {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
       patterns: shapesOfPatterns(job.patterns, job.cell),
-      waters: waterShapes(job.waters, job.paths, job.cell).shapes,
+      waters: waterShapes(job.waters),
       // Lava's textured crust (DM 2026-12-01) under the paths.
       paths: [...crustShapes(job.waters, job.cell), ...shapesOfPaths(job.paths, job.cell)],
       walls: pictureWallGroups(job.lines, job.openings, job.cell),

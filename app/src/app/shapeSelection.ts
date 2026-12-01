@@ -111,9 +111,8 @@ export function pickWater(p: Point): boolean {
   return true;
 }
 
-/** `final` false while dragging: the light of lava is a preview. */
-function setWater(next: Water | null, id: string, final = true): void {
-  setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id), final);
+function setWater(next: Water | null, id: string): void {
+  setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id));
 }
 
 const pathLines = (): readonly PathLine[] => state.scene.mapAside?.paths ?? [];
@@ -176,7 +175,7 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   const building = selectedBuilding();
   if (building) return { shape: building.shape, set: (shape) => setBuilding(shape ? { ...building, shape } : null, building.id, final) };
   const water = selectedWater();
-  if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id, final) };
+  if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
   const zone = selectedZone();
   if (zone) return { shape: zone.shape, set: (shape) => setZone(shape ? { ...zone, shape } : null, zone.id, final) };
   return null;
@@ -332,7 +331,7 @@ export function moveSelectedShape(base: Pattern | Building | Water | WallLine | 
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
     else if ('floor' in base) setBuilding({ ...base, shape }, base.id, done, true);
-    else if ('shallowColor' in base) setWater({ ...base, shape }, base.id, done);
+    else if ('shallowColor' in base) setWater({ ...base, shape }, base.id);
     else setZone({ ...base, shape }, base.id, done);
   } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
   else setWall(moveWall(base, dx, dy), base.id, done);
@@ -476,17 +475,15 @@ export function updateSelectedBuilding(patch: BuildingLookPatch): void {
 }
 
 /**
- * The chosen water's look changed (E-104): colours, depth, shore line, waves – in map px as stored.
+ * The chosen water's look changed (E-104): colours, depth, shore line, crust – in map px as stored.
  * Only what changed counts for the undo step, so a slider dragged (also the shore line's) is one.
  */
 export function updateSelectedWater(next: WaterLook): void {
   const w = selectedWater();
   if (!w) return;
   const changed: Record<string, unknown> = {};
-  for (const k of ['shallowColor', 'deepColor', 'depth', 'motion'] as const) if (next[k] !== w[k]) changed[k] = next[k];
-  if (next.effect !== w.effect) changed.effect = next.effect ?? 'none';
+  for (const k of ['shallowColor', 'deepColor', 'depth'] as const) if (next[k] !== w[k]) changed[k] = next[k];
   if (next.kind !== w.kind) changed.kind = next.kind ?? 'water';
-  if (next.lightFt !== w.lightFt) changed.lightFt = next.lightFt ?? 0;
   if (next.crust !== w.crust) changed.crust = next.crust ?? 'none';
   if (!next.shore !== !w.shore) changed.shore = !!next.shore;
   else if (next.shore && w.shore) {
@@ -496,15 +493,13 @@ export function updateSelectedWater(next: WaterLook): void {
   if (Object.keys(changed).length === 0) return;
   lookStep(w.id, changed);
   const updated: Water = { ...w, ...next };
-  if (!next.effect) delete updated.effect;
   if (!next.kind) delete updated.kind;
-  if (next.lightFt === undefined) delete updated.lightFt;
   if (next.crust === undefined) delete updated.crust;
   setWater(updated, w.id);
   emit();
 }
 
-export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight' | 'water'>>;
+export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight'>>;
 
 /** The chosen path's look changed (DC-156: kept changeable, unlike Dungeondraft): kind, texture, width (px), smoothing, ends, order, light. */
 export function updateSelectedPath(patch: PathLookPatch): void {

@@ -34,8 +34,6 @@ export interface LitSource {
   color: string;
   /** Flicker 0–1 (asset lights, DC-110). */
   flicker?: number;
-  /** How strongly its glow shows, 0–1; none: fully (E-105). */
-  glow?: number;
   /** Line of sight from the light ∩ its dim radius: light stops at walls. */
   area: Polygon[];
 }
@@ -171,10 +169,10 @@ function wallsKey(walls: readonly Wall[]): string {
 export function litSources(scene: Scene, extras: VisionExtras = {}): LitSource[] {
   const covers = extras.covers ?? NO_COVERS;
   const sources = [
-    ...[...scene.lights, ...(extras.lights ?? [])].filter((l) => l.on && l.dimFt > 0).map((l) => ({ x: l.x, y: l.y, bright: l.brightFt, dim: l.dimFt, color: l.color, flicker: l.flicker, glow: l.glow })),
+    ...[...scene.lights, ...(extras.lights ?? [])].filter((l) => l.on && l.dimFt > 0).map((l) => ({ x: l.x, y: l.y, bright: l.brightFt, dim: l.dimFt, color: l.color, flicker: l.flicker })),
     ...scene.tokens
       .filter((t) => (t.lightFt ?? 0) > 0 && t.hp > 0)
-      .map((t) => ({ x: t.x, y: t.y, bright: t.lightFt ?? 0, dim: (t.lightFt ?? 0) * 2, color: '#ffb14a', flicker: undefined, glow: undefined })),
+      .map((t) => ({ x: t.x, y: t.y, bright: t.lightFt ?? 0, dim: (t.lightFt ?? 0) * 2, color: '#ffb14a', flicker: undefined })),
   ];
   let byCovers = lightCache.get(scene.walls);
   if (!byCovers) lightCache.set(scene.walls, (byCovers = new WeakMap()));
@@ -190,7 +188,7 @@ export function litSources(scene: Scene, extras: VisionExtras = {}): LitSource[]
       if (cache.size > 500) cache.clear();
       cache.set(key, area);
     }
-    return { x: s.x, y: s.y, brightPx: feetToPx(scene, s.bright), dimPx, color: s.color, ...(s.flicker ? { flicker: s.flicker } : {}), ...(s.glow !== undefined ? { glow: s.glow } : {}), area };
+    return { x: s.x, y: s.y, brightPx: feetToPx(scene, s.bright), dimPx, color: s.color, ...(s.flicker ? { flicker: s.flicker } : {}), area };
   });
 }
 

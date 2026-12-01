@@ -3,10 +3,10 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { Water } from './sidecar';
-import { addWater, cutWaters, frayed, simplifyShape, lavaLights, LAVA_LIGHT_FT, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
+import { addWater, cutWaters, frayed, simplifyShape, presetLook, presetsFor, WATER_PRESETS, type WaterLook } from './waters';
 
-/** Water (DC-157, E-104): outlines like patterns, a look per area, waves where it can be seen. */
-const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, motion: 0.4, ...over });
+/** Water (DC-157, E-104): outlines like patterns, a look per area. */
+const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, ...over });
 const area = (shape: readonly Polygon[]) => shape.reduce((n, p) => n + Math.abs(ringArea(p.outer)) - p.holes.reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0);
 
 describe('drawing water', () => {
@@ -44,16 +44,15 @@ describe('drawing water', () => {
 });
 
 describe('presets', () => {
-  it('each sets both colours, the depth, shore and waves, sized by the cell', () => {
+  it('each sets both colours, the depth and shore, sized by the cell', () => {
     const l = presetLook('lake', 70);
     expect(l.depth).toBeCloseTo(WATER_PRESETS.lake.depthCells * 70);
     expect(l.shore?.width).toBeCloseTo(WATER_PRESETS.lake.shoreCells * 70);
     expect(l.shallowColor).toMatch(/^#[0-9a-f]{6}$/);
-    expect(presetLook('lava', 70).motion).toBeGreaterThan(0);
-    // Lava is its own kind (E-105), a swamp bubbles here and there, the rest is plain water.
+    // Lava is its own kind (E-105), the rest is plain water; all of it still (DM 2026-12-01).
     expect(presetLook('lava', 70).kind).toBe('lava');
-    expect(presetLook('swamp', 70).effect).toBe('bubbles');
-    expect(presetLook('lake', 70)).not.toHaveProperty('effect');
+    expect(presetLook('swamp', 70)).not.toHaveProperty('kind');
+    expect(presetLook('swamp', 70)).not.toHaveProperty('motion');
   });
 
   it('the first fits the map’s biome; all are offered once', () => {
@@ -64,59 +63,11 @@ describe('presets', () => {
   });
 });
 
-describe('the water the TV puts waves on', () => {
-  it('what lies above it (paths, walls) is left out; still water and water fully covered send nothing', () => {
-    const waters: Water[] = [
-      { id: 'w1', shape: [rectPolygon(0, 0, 280, 140)], ...look({ motion: 0.5 }) },
-      { id: 'w2', shape: [rectPolygon(400, 0, 500, 100)], ...look({ motion: 0 }) },
-      { id: 'w3', shape: [rectPolygon(600, 0, 700, 100)], ...look({ motion: 1 }) },
-    ];
-    const bridge = rectPolygon(100, -20, 170, 160);
-    const wall = rectPolygon(590, -10, 710, 110);
-    const out = visibleWater(waters, [bridge, wall]);
-    expect(out).toHaveLength(1);
-    expect(out[0]!.motion).toBe(0.5);
-    expect(area(out[0]!.shape)).toBeCloseTo((280 - 70) * 140, 0);
-    expect(out[0]).not.toHaveProperty('id');
-    expect(visibleWater(waters, [])).toHaveLength(2);
-    // Still but bubbling: it goes, with its effect.
-    const pond = { ...waters[1]!, effect: 'bubbles' as const };
-    expect(visibleWater([pond], [])).toEqual([{ shape: pond.shape, motion: 0, effect: 'bubbles' }]);
-    // Lava boils, even still.
-    expect(visibleWater([{ ...waters[1]!, kind: 'lava' as const }], [])[0]!.effect).toBe('boil');
-  });
-});
-
 describe('outlines thinned (frayed strokes would pile up points)', () => {
   it('points on a straight edge go, corners stay; a ring too small goes', () => {
     const square = { outer: [[0, 0], [50, 0], [100, 0.2], [100, 100], [0, 100]] as [number, number][], holes: [] };
     expect(simplifyShape([square])[0]!.outer).toEqual([[0, 0], [100, 0.2], [100, 100], [0, 100]]);
     expect(simplifyShape([{ outer: [[0, 0], [0.5, 0], [0.5, 0.4]], holes: [] }])).toEqual([]);
-  });
-});
-
-describe('the light of lava (E-105)', () => {
-  const lava = (over: Partial<Water> = {}): Water => ({ id: 'l1', shape: [rectPolygon(0, 0, 350, 210)], ...look({ kind: 'lava' }), ...over });
-  const grid = { cellWidth: 70, feetPerCell: 5 };
-
-  it('lights along its edge reaching its light beyond it, and inside it; water gives none', () => {
-    const lights = lavaLights([lava()], grid);
-    expect(lights.length).toBeGreaterThan(8);
-    expect(lights.every((l) => l.on && l.id.startsWith('lava~'))).toBe(true);
-    const edge = lights.filter((l) => l.dimFt === LAVA_LIGHT_FT);
-    expect(edge.length).toBeGreaterThan(4);
-    // Every edge light lies on the outline, every other inside.
-    expect(lights.every((l) => l.x >= 0 && l.x <= 350 && l.y >= 0 && l.y <= 210)).toBe(true);
-    expect(lavaLights([{ ...lava(), kind: undefined }], grid)).toEqual([]);
-  });
-
-  it('its own reach; none: no light beyond it, but it still shows in the dark', () => {
-    expect(lavaLights([lava({ lightFt: 20 })], grid).some((l) => l.dimFt === 20)).toBe(true);
-    const dark = lavaLights([lava({ lightFt: 0 })], grid);
-    expect(dark.length).toBeGreaterThan(0);
-    // Along the edge only the lava's own cell; inside they overlap so no darkness shows between them.
-    expect(dark.filter((l) => l.glow! > 0).every((l) => l.dimFt <= 5)).toBe(true);
-    expect(dark.filter((l) => l.glow === 0).every((l) => l.dimFt === 7.5)).toBe(true);
   });
 });
 

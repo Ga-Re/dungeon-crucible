@@ -29,7 +29,6 @@ import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
 import { allWallLines, withLineWalls, withOpenings, withPaths } from '../core/storeys';
-import { lavaLights, watersOf } from '../core/waters';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -79,10 +78,9 @@ export interface LogEntry {
   params?: Record<string, string | number>;
 }
 
-/** The water and lava tools' options (DC-157, E-104, E-105): shape, brush in cells, the preset chosen last, the look (depth and shore line in cells), the light of lava in feet. */
+/** The water and lava tools' options (DC-157, E-104, E-105): shape, brush in cells, the preset chosen last, the look (depth and shore line in cells). */
 export interface WaterToolOptions {
-  /** `river` (water only, E-105): drawn as a path, flowing the way it is drawn. */
-  shape: 'rect' | 'ellipse' | 'free' | 'brush' | 'river';
+  shape: 'rect' | 'ellipse' | 'free' | 'brush';
   brushSize: number;
   preset: string | null;
   shallowColor: string;
@@ -91,13 +89,7 @@ export interface WaterToolOptions {
   shore: boolean;
   shoreWidth: number;
   shoreColor: string;
-  motion: number;
   kind: 'water' | 'lava';
-  effect: 'none' | 'bubbles';
-  lightFt: number;
-  /** A river's width in cells and how round its bends are (0–1). */
-  riverWidth: number;
-  riverSmooth: number;
   /** Lava: its crust as a path texture; null: a colour. */
   crustTexture: string | null;
 }
@@ -107,7 +99,7 @@ export interface AppState {
   tool: ToolId;
   snap: boolean;
   showGrid: boolean;
-  /** Animations in the DM's view (DM 2026-12-01: the map's toolbar): off, water, light, fog and videos stand still. */
+  /** Animations in the DM's view (DM 2026-12-01: the map's toolbar): off, lights, fog and videos stand still. */
   animations: boolean;
   viewAsPlayer: boolean;
   dmSeeThrough: boolean;
@@ -174,10 +166,10 @@ export interface AppState {
    */
   /**
    * The water tool (DC-157, E-104): its shape, the brush's diameter in cells, the preset chosen last
-   * and the look – colours, depth and shore line width in cells, waves 0 (still) to 1.
+   * and the look – colours, depth and shore line width in cells.
    */
   waterOptions: WaterToolOptions;
-  /** The lava tool (E-105): the same options, its kind lava, with the reach of its light in feet. */
+  /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water'; id: string } | null;
   /**
@@ -345,9 +337,9 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
-    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6, crustTexture: null },
+    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
-    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', motion: 0.4, kind: 'lava', effect: 'none', lightFt: 10, riverWidth: 2, riverSmooth: 0.6, crustTexture: null },
+    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
@@ -1125,8 +1117,7 @@ export function setTool(tool: ToolId): void {
   if (state.forgeCatalog && state.activeTab) state.forgeCatalog = false;
   // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
-  // A river (E-105) is drawn as a path is, from the water tool.
-  const draws = tool === 'wall' ? 'wall' : tool === 'paths' || (tool === 'water' && state.waterOptions.shape === 'river') ? 'path' : null;
+  const draws = tool === 'wall' ? 'wall' : tool === 'paths' ? 'path' : null;
   if (state.wallCommand && state.wallCommand.target !== draws) {
     commitWallDraft();
     state.wallCommand = null;
@@ -1818,10 +1809,6 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
 /** The path drawn into the storey shown (DC-156): a path continued keeps its look and direction (a cliff's high side stays). */
 function commitPathDraft(c: WallDraft, closed: boolean): void {
   const paths = shownLines() as readonly PathLine[];
-  if (state.tool === 'water' && !c.continues) {
-    commitRiver(c, paths, closed);
-    return;
-  }
   // Without a path texture it could not be seen: none is drawn (the panel says how to get one).
   const texture = state.pathOptions.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null;
   if (!c.continues && !texture) {
@@ -1851,34 +1838,6 @@ function commitPathDraft(c: WallDraft, closed: boolean): void {
   setLines(before ? paths.map((w) => (w.id === before.id ? line : w)) : [...paths, line]);
   log('log.pathAdded');
   recomputeVision();
-}
-
-/** A river drawn (E-105): a path of kind river with the water tool's width, smoothing and look. */
-function commitRiver(c: WallDraft, paths: readonly PathLine[], closed: boolean): void {
-  const o = state.waterOptions;
-  const cell = state.scene.map.grid.cellWidth;
-  const line: PathLine = {
-    id: freshId('river'),
-    kind: 'river',
-    texture: null,
-    points: c.points,
-    width: o.riverWidth * cell,
-    ...(o.riverSmooth > 0 ? { smooth: o.riverSmooth } : {}),
-    ...(closed ? { closed: true } : {}),
-    water: { shallowColor: o.shallowColor, deepColor: o.deepColor, depth: o.depth * cell, shore: o.shore ? { width: o.shoreWidth * cell, color: o.shoreColor } : null, motion: o.motion },
-  };
-  setLines([...paths, line]);
-  log('log.riverAdded');
-}
-
-/** The water tool's shape changed: drawing a river runs as drawing a path does (E-105); another shape ends it. */
-export function syncRiverCommand(): void {
-  const river = state.tool === 'water' && state.waterOptions.shape === 'river' && state.layer === 'map';
-  if (river && !state.wallCommand) state.wallCommand = freshWallCommand('path');
-  if (!river && state.tool === 'water' && state.wallCommand) {
-    commitWallDraft();
-    state.wallCommand = null;
-  }
 }
 
 /** Escape: the wall being drawn goes; the tool stays. */
@@ -2130,27 +2089,21 @@ export function setAssetUrl(path: string, url: string): void {
 /** What the scene's shown placed assets add to sight and light: their masks and lights (DC-108). */
 export function assetExtras(scene: Scene): VisionExtras {
   const placed = allPlacements(scene);
-  // Lava lights its surroundings (E-105), as lights do.
-  const waters = watersOf(scene.mapAside);
-  const anyLava = waters.some((w) => w.kind === 'lava');
-  if (!placed.length && !anyLava) return {};
+  if (!placed.length) return {};
   // The same lists while nothing changed: sight and light keep what they built for them.
   const g = scene.map.grid;
-  const key = `${g.cellWidth},${g.cellHeight},${g.feetPerCell}|${placed.map((a) => `${a.assetPath},${a.x},${a.y},${a.rotation},${a.scale}`).join(';')}|${JSON.stringify(scene.assetLightsOn)}|${JSON.stringify(scene.interiorsOn)}`;
-  if (extrasCache && extrasCache.key === key && extrasCache.info === state.assetInfo && extrasCache.waters === waters) return extrasCache.extras;
+  const key = `${g.cellWidth},${g.cellHeight}|${placed.map((a) => `${a.assetPath},${a.x},${a.y},${a.rotation},${a.scale}`).join(';')}|${JSON.stringify(scene.assetLightsOn)}|${JSON.stringify(scene.interiorsOn)}`;
+  if (extrasCache && extrasCache.key === key && extrasCache.info === state.assetInfo) return extrasCache.extras;
   // An asset's light may be switched off in the scene (DC-110).
-  const lights = [
-    ...placementLights(placed, state.assetInfo, g).map((l) => ({ ...l, on: scene.assetLightsOn[l.id] ?? true })),
-    ...(anyLava ? lavaLights(waters, g) : []),
-  ];
+  const lights = placementLights(placed, state.assetInfo, g).map((l) => ({ ...l, on: scene.assetLightsOn[l.id] ?? true }));
   // A house showing its interior has no cover mask: its inner walls count instead (E-29).
   const covered = placed.filter((a) => !(scene.interiorsOn[a.id] && state.assetInfo[a.assetPath]?.interior));
   const extras = { covers: placementCovers(covered, state.assetInfo, g), lights };
-  extrasCache = { key, info: state.assetInfo, waters, extras };
+  extrasCache = { key, info: state.assetInfo, extras };
   return extras;
 }
 
-let extrasCache: { key: string; info: Record<string, AssetInfo>; waters: unknown; extras: VisionExtras } | null = null;
+let extrasCache: { key: string; info: Record<string, AssetInfo>; extras: VisionExtras } | null = null;
 
 /* ---------- Interiors (E-29, DC-042) ---------- */
 

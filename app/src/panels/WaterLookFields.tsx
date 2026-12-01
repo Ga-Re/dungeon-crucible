@@ -1,22 +1,16 @@
 /**
  * A water's or lava's look (E-104, E-105): shallow and deep colour, how far in it turns deep, the
- * waves and bubbles, the shore line (lava: its crust and how far its light reaches) – in cells, as the water tool's panel and the Properties panel of a chosen water show it.
+ * shore line (lava: its crust) – in cells, as the water tool's panel and the Properties panel of a
+ * chosen water show it.
  */
 import { useI18n } from '../i18n/i18n';
-import type { MessageKey } from '../i18n/en';
-import { LAVA_LIGHT, WATER_DEPTH, WATER_SHORE, type WaterLookInCells } from '../app/waters';
+import { WATER_DEPTH, WATER_SHORE, type WaterLookInCells } from '../app/waters';
 import { useStore } from '../app/store';
-const EFFECTS: { id: WaterLookInCells['effect']; label: MessageKey }[] = [
-  { id: 'none', label: 'water.effect.none' },
-  { id: 'bubbles', label: 'water.effect.bubbles' },
-];
 
-export function WaterLookFields({ idPrefix, look, onChange, river = false }: {
+export function WaterLookFields({ idPrefix, look, onChange }: {
   idPrefix: string;
   look: WaterLookInCells;
   onChange: (patch: Partial<WaterLookInCells>) => void;
-  /** A river's look (E-105): no bubbles. */
-  river?: boolean;
 }) {
   const { t } = useI18n();
   const id = (name: string) => `${idPrefix}-${name}`;
@@ -40,28 +34,6 @@ export function WaterLookFields({ idPrefix, look, onChange, river = false }: {
           <output htmlFor={id('depth')}>{t('ground.cells', { n: look.depth })}</output>
         </span>
       </div>
-      <div className="row">
-        <label htmlFor={id('motion')}>{t(lava ? 'lava.motion' : 'water.motion')}</label>
-        <span className="range-value">
-          <input id={id('motion')} type="range" min={0} max={1} step={0.05} value={look.motion} onChange={(e) => onChange({ motion: Number(e.target.value) })} />
-          <output htmlFor={id('motion')}>{look.motion > 0 ? `${Math.round(look.motion * 100)} %` : t('water.still')}</output>
-        </span>
-      </div>
-      {lava && <div className="row">
-        <label htmlFor={id('light')}>{t('lava.light')}</label>
-        <span className="range-value">
-          <input id={id('light')} type="range" min={LAVA_LIGHT.min} max={LAVA_LIGHT.max} step={5} value={look.lightFt} onChange={(e) => onChange({ lightFt: Number(e.target.value) })} />
-          <output htmlFor={id('light')}>{look.lightFt} ft</output>
-        </span>
-      </div>}
-      {!lava && !river && <div className="row">
-        <label id={id('effect')}>{t('water.effect')}</label>
-        <div className="seg" role="radiogroup" aria-labelledby={id('effect')}>
-          {EFFECTS.map((e) => (
-            <button key={e.id} type="button" role="radio" aria-checked={look.effect === e.id} className={look.effect === e.id ? 'on' : ''} onClick={() => onChange({ effect: e.id })}>{t(e.label)}</button>
-          ))}
-        </div>
-      </div>}
       <label className="cmd-check"><input type="checkbox" checked={look.shore} onChange={(e) => onChange({ shore: e.target.checked })} />{t(lava ? 'lava.crust' : 'water.shore')}</label>
       {lava && <div className="row">
         <label htmlFor={id('crust')}>{t('lava.crustTexture')}</label>

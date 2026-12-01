@@ -49,7 +49,7 @@ export function App() {
   useEffect(() => {
     if (toolPanel !== undefined) openToolPanel(toolPanel);
   }, [toolPanel]);
-  const command = useStore((s) => (layoutOf(s.ws, s.forgeCatalog) !== 'forge' ? null : s.wallCommand ? (s.tool === 'water' ? 'toolWater' : s.wallCommand.target === 'path' ? 'toolPaths' : 'toolWalls') : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
+  const command = useStore((s) => (layoutOf(s.ws, s.forgeCatalog) !== 'forge' ? null : s.wallCommand ? (s.wallCommand.target === 'path' ? 'toolPaths' : 'toolWalls') : s.areaCommand ? 'toolAreas' : s.calibration ? 'toolCalibrate' : s.pasteCommand ? 'toolSelect' : s.placing ? 'assets' : null));
   useEffect(() => {
     if (command) openToolPanel(command);
   }, [command]);

@@ -33,8 +33,7 @@ import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
-import { createRefraction, createWaterLayer, type Current, type MovingWater, type WaterShape } from "./water-layer";
-import { motionEffect } from "../../core/waters";
+import { createWaterLayer, type WaterShape } from "./water-layer";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -174,8 +173,6 @@ export interface LightGlow {
   readonly color: string;
   /** 0–1: how much the glow flickers (asset lights, DC-110). */
   readonly flicker?: number | undefined;
-  /** 0–1: how strongly the glow shows; none: fully (lava's many lights, E-105). */
-  readonly glow?: number | undefined;
   readonly area: readonly Polygon[];
 }
 
@@ -288,20 +285,14 @@ export interface Renderer {
   /** Paths (DC-156): drawn over the patterns, under the walls; the TV gets them through the storey picture. */
   setPaths(paths: readonly PathShape[]): void;
   /**
-   * Water (DC-157): see-through over the patterns, under the paths; moving water refracts the ground
-   * and patterns under it (drawn every frame while any moves). DM view only; the TV gets the still
-   * water in the storey picture and refracts that (`setWaves`).
+   * Water and lava (DC-157): over the patterns, under the paths, still (DM 2026-12-01). DM view only;
+   * the TV gets them in the storey picture.
    */
-  setWaters(waters: readonly WaterShape[], cellPx: number, currents?: readonly Current[]): void;
+  setWaters(waters: readonly WaterShape[]): void;
   /**
-   * The TV's waves (DC-157): the storey picture, which holds the still water, refracted where water
-   * shows (as the frame says); doors, grid, tokens and fog stay still. An empty list: none.
-   */
-  setWaves(waves: readonly MovingWater[], cellPx: number, currents?: readonly Current[]): void;
-  /**
-   * Animations on or off (DM 2026-12-01, the map's toolbar; the DM's view only): off, water, lava
-   * and rivers stand still, lights do not flicker, living fog does not drift, videos pause – and the
-   * view no longer draws every frame. On again, they go on from where they stood.
+   * Animations on or off (DM 2026-12-01, the map's toolbar; the DM's view only): off, lights do not
+   * flicker, living fog does not drift, videos pause – and the view no longer draws every frame. On
+   * again, they go on from where they stood.
    */
   setAnimations(on: boolean): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
@@ -366,31 +357,17 @@ export async function createRenderer(
 
   const world = new Container();
   app.stage.addChild(world);
-  // The storey's picture (DC-152; the TV): over the map (which goes in at index 0), under all else.
-  const pictureHolder = new Container();
-  pictureHolder.label = "storey-picture";
-  world.addChild(pictureHolder);
-  // What water lies on and refracts (DC-157): the painted ground, the patterns and the water itself.
-  const ground = new Container();
-  ground.label = "ground";
-  world.addChild(ground);
-  // The painted ground (DC-146): above the map, below the grid.
+  // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
   const terrainLayer = createTerrainLayer();
-  ground.addChild(terrainLayer.container);
+  world.addChild(terrainLayer.container);
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
-  ground.addChild(patternLayer.container);
-  // Water (DC-157): over the patterns, under the paths.
+  world.addChild(patternLayer.container);
+  // Water and lava (DC-157): over the patterns, under the paths.
   const waterLayer = createWaterLayer(app.renderer);
-  ground.addChild(waterLayer.container);
-  // Moving water refracts what lies under it: on the DM's view the ground, on the TV the picture.
-  const groundWaves = createRefraction(app.renderer, ground, world);
-  const pictureWaves = createRefraction(app.renderer, pictureHolder, world);
-  // The waves' clock: it runs only while animations are on (DM 2026-12-01).
-  let waterTime = 0;
-  let waterAt = now();
+  world.addChild(waterLayer.container);
+  // Animations on (DM 2026-12-01, the map's toolbar).
   let animate = true;
-  const moving = () => groundWaves.active() || pictureWaves.active();
   // Paths (DC-156): over the patterns, under the walls.
   const pathLayer = createPathLayer();
   world.addChild(pathLayer.container);
@@ -864,7 +841,7 @@ export async function createRenderer(
     if (lightInput.glows.length === 0) return;
     glowTexture ??= radialGlowTexture();
     for (const glow of lightInput.glows) {
-      if (glow.dimPx <= 0 || glow.area.length === 0 || glow.glow === 0) continue;
+      if (glow.dimPx <= 0 || glow.area.length === 0) continue;
       const sprite = new Sprite(glowTexture);
       sprite.anchor.set(0.5);
       sprite.position.set(glow.x, glow.y);
@@ -872,7 +849,7 @@ export async function createRenderer(
       sprite.tint = glow.color;
       sprite.blendMode = "add";
       // Brighter where the bright radius is a larger share of the dim one.
-      sprite.alpha = (0.22 + 0.25 * Math.min(1, glow.brightPx / glow.dimPx)) * (glow.glow ?? 1);
+      sprite.alpha = 0.22 + 0.25 * Math.min(1, glow.brightPx / glow.dimPx);
       if (glow.flicker) flickering.push({ sprite, base: sprite.alpha, amount: glow.flicker, seed: glow.x * 0.013 + glow.y * 0.029 });
       const mask = new Graphics();
       for (const polygon of glow.area) {
@@ -1140,20 +1117,13 @@ export async function createRenderer(
         stepGlides();
         stepFlicker();
         stepAssetFades();
-        const at = now();
-        if (animate) waterTime += (at - waterAt) / 1000;
-        waterAt = at;
-        if (moving()) {
-          groundWaves.setTime(waterTime);
-          pictureWaves.setTime(waterTime);
-        }
         applyCamera();
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
         gate.drawn();
         showVideo();
-        if (assetsFading() || (animate && (playingVideos > 0 || flickering.length > 0 || moving()))) requestDraw();
+        if (assetsFading() || (animate && (playingVideos > 0 || flickering.length > 0))) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1223,13 +1193,14 @@ export async function createRenderer(
     setPicture(image) {
       dropCuts();
       if (picture) {
-        pictureHolder.removeChild(picture.node);
+        world.removeChild(picture.node);
         picture.node.destroy({ children: true, texture: true, textureSource: true });
         picture = null;
       }
       if (image) {
         const node = mapSprites(image, maxTextureSize);
-        pictureHolder.addChild(node);
+        // Over the map (index 0 when there is one), under the painted ground and all else.
+        world.addChildAt(node, world.getChildIndex(terrainLayer.container));
         picture = { node, width: image.width, height: image.height };
         placePicture();
         applyCuts();
@@ -1311,9 +1282,8 @@ export async function createRenderer(
       pathLayer.set(paths);
       requestDraw();
     },
-    setWaters(waters, cellPx, currents = []) {
+    setWaters(waters) {
       waterLayer.set(waters);
-      groundWaves.set(waters.map((w) => ({ shape: w.water.shape, motion: w.water.motion, effect: motionEffect(w.water) })), cellPx, currents);
       requestDraw();
     },
     setAnimations(on) {
@@ -1325,10 +1295,6 @@ export async function createRenderer(
         if (on) void v.play().catch(() => undefined);
         else v.pause();
       }
-      requestDraw();
-    },
-    setWaves(next, cellPx, currents = []) {
-      pictureWaves.set(next, cellPx, currents);
       requestDraw();
     },
     paintPicture(input) {
@@ -1415,18 +1381,12 @@ export async function createRenderer(
       wallLayer.destroy();
       world.removeChild(pathLayer.container);
       pathLayer.destroy();
-      groundWaves.destroy();
-      pictureWaves.destroy();
-      ground.removeChild(waterLayer.container);
+      world.removeChild(waterLayer.container);
       waterLayer.destroy();
-      ground.removeChild(patternLayer.container);
+      world.removeChild(patternLayer.container);
       patternLayer.destroy();
-      ground.removeChild(terrainLayer.container);
+      world.removeChild(terrainLayer.container);
       terrainLayer.destroy();
-      world.removeChild(ground);
-      ground.destroy();
-      world.removeChild(pictureHolder);
-      pictureHolder.destroy();
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });
       drawTokens([]);

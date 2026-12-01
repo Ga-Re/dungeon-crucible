@@ -12,7 +12,7 @@ import { assetUrlFor } from '../platform/asset-url';
 import { createRenderer, type FogOptions } from '../render/pixi/renderer';
 import type { Size } from '../render/pixi/camera';
 import { createMapVideo, loadImageOnce } from '../render/mapImages';
-import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens, benchWater } from './bench-scene';
+import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
 import { MAX_MISSED_PERCENT, TARGET_FPS, summarize, verdict, type FrameStats } from './frame-stats';
 
 const WARM_UP_MS = 5_000;
@@ -139,9 +139,7 @@ async function main() {
     try {
       const picture = await loadImageOnce(assetUrlFor(PICTURE_PATH));
       renderer.setPicture(picture);
-      // Moving water refracts the picture every frame (DC-157).
-      renderer.setWaves(benchWater(), cell);
-      pictureNote = `${picture.naturalWidth}×${picture.naturalHeight} (${PICTURE_PATH}), refracted by ${benchWater().length} waters`;
+      pictureNote = `${picture.naturalWidth}×${picture.naturalHeight} (${PICTURE_PATH})`;
     } catch (error) {
       pictureNote = `none – ${PICTURE_PATH} could not be loaded (${String(error)})`;
     }

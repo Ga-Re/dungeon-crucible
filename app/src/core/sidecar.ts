@@ -178,11 +178,8 @@ const pathEnd = z.enum(['hard', 'fade', 'grow']);
 
 export const pathLineSchema = z.object({
   id,
-  /**
-   * A cliff is a path that blocks sight from below (its higher side on the left of the line drawn); a
-   * river (E-105) is water flowing the way it was drawn, with the look in `water`, no texture.
-   */
-  kind: z.enum(['path', 'cliff', 'river']),
+  /** A cliff is a path that blocks sight from below (its higher side on the left of the line drawn). */
+  kind: z.enum(['path', 'cliff']),
   /** A path strip (Dungeondraft's format: along the path, across its width); null: drawn as a line only. */
   texture: z.string().min(1).nullable().default(null),
   points: z.array(linePointSchema).min(2),
@@ -199,14 +196,6 @@ export const pathLineSchema = z.object({
   blockLight: z.boolean().optional(),
   /** Ended on its first point (Dungeondraft): a loop, rounded where it closes too; no ends. */
   closed: z.boolean().optional(),
-  /** A river's look (E-105), as water's (version 22): colours, depth and shore line in px, waves as its current. */
-  water: z.object({
-    shallowColor: color,
-    deepColor: color,
-    depth: z.number().min(0),
-    shore: z.object({ width: z.number().positive(), color }).nullable(),
-    motion: z.number().min(0).max(1),
-  }).optional(),
 });
 export type PathLine = z.infer<typeof pathLineSchema>;
 
@@ -249,9 +238,8 @@ export type Building = z.infer<typeof buildingSchema>;
 
 /**
  * Water (version 22, DC-157, E-104), as Dungeondraft's: an outline (polygons with holes) coloured
- * shallow at its shore and deep `depth` px in, with a shore line along its edge (`null`: none),
- * waves on it (`motion` 0: still, 1: strong) and perhaps bubbles (`effect`); or lava (`kind`). Only a
- * look, but lava gives light (E-105).
+ * shallow at its shore and deep `depth` px in, with a shore line along its edge (`null`: none);
+ * or lava (`kind`). Only a look, still for now (DM 2026-12-01: no waves, bubbles or light yet).
  */
 export const waterSchema = z.object({
   id,
@@ -260,15 +248,10 @@ export const waterSchema = z.object({
   deepColor: color,
   depth: z.number().min(0),
   shore: z.object({ width: z.number().positive(), color }).nullable(),
-  motion: z.number().min(0).max(1),
-  /** Lava (E-105): opaque, a crust for its shore line, boiling, giving light; none: water. Only the same kind melts. */
+  /** Lava (E-105): opaque, a crust for its shore line; none: water. Only the same kind melts. */
   kind: z.literal('lava').optional(),
-  /** Lava only: how far its dim light reaches beyond it, in feet; none: 10 ft. */
-  lightFt: z.number().min(0).optional(),
   /** Lava only: its crust drawn with this path texture along its edge, as wide as `shore` (DM 2026-12-01); none: a colour. */
   crust: z.string().min(1).optional(),
-  /** Water only: bubbles rising here and there (a swamp); none: no bubbles. */
-  effect: z.literal('bubbles').optional(),
 });
 export type Water = z.infer<typeof waterSchema>;
 

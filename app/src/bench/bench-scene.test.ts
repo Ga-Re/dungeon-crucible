@@ -5,7 +5,6 @@ import {
   benchCamera,
   benchFog,
   benchTokens,
-  benchWater,
 } from "./bench-scene";
 
 // The benchmark scene (T-105d): what ARCHITECTURE §11 budgets for.
@@ -54,20 +53,5 @@ describe("bench scene", () => {
     expect(seam.zoom).toBeCloseTo(start.zoom, 2);
     expect(Math.abs(seam.centerX - start.centerX)).toBeLessThan(5);
     expect(Math.abs(seam.centerY - start.centerY)).toBeLessThan(5);
-  });
-
-  test("moving water on the map: a lake with an island and a river", () => {
-    const water = benchWater();
-    expect(water.length).toBeGreaterThanOrEqual(2);
-    expect(water.every((w) => w.motion > 0)).toBe(true);
-    expect(water.some((w) => w.shape.some((area) => area.holes.length > 0))).toBe(true);
-    for (const w of water)
-      for (const area of w.shape)
-        for (const [x, y] of area.outer) {
-          expect(x).toBeGreaterThanOrEqual(0);
-          expect(y).toBeGreaterThanOrEqual(0);
-          expect(x).toBeLessThanOrEqual(BENCH_MAP.width);
-          expect(y).toBeLessThanOrEqual(BENCH_MAP.height);
-        }
   });
 });

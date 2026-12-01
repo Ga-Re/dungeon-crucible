@@ -375,12 +375,13 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   übernimmt schon gezeichnete Wände. Nachtrag DM 2026-12-01: im Karteneditor ist **nur das Panel des gewählten
   Werkzeugs** zu sehen, die übrigen Werkzeug-Panels sind ausgeblendet (nicht nur zugeklappt) und kommen mit ihrem
   Werkzeug an ihren Platz zurück; Werkzeuge ohne Panel (Auswählen in der Leiste, Verschieben, Messen) zeigen keines; ein
-  beendeter Befehl lässt sein Panel stehen (Assets nach dem Platzieren); „Texturen“ zählt nicht als Werkzeug-Panel.
+  beendeter Befehl lässt sein Panel stehen (Assets nach dem Platzieren); „Texturen“ zählt nicht als Werkzeug-Panel und
+  bleibt, bis der DM es ausblendet (DM 2026-12-01).
   **Zeichenmarkierung** wie in Dungeondraft (DM 2026-12-01): ein kleiner Ring mit Punkt zeigt, wo der nächste Punkt
   hinkommt (Wände, Pfade, Gebäude, Muster außer Pinsel, Bereiche außer Lasso, frei stehende Öffnungen), eingerastet wie
   das Werkzeug einrastet; orange zeichnen, rot wenn Alt ausschneidet (Gebäude, Muster, Bereich abziehen), weiß wenn Alt
-  frei setzt (Wände, Pfade, Bereiche, Öffnungen). Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die
-  Musterauswahl je Werkzeug mit den neuen Werkzeugen; die Farbe bei „Alt: frei“ bestätigt der DM.
+  frei setzt (Wände, Pfade, Bereiche, Öffnungen) – vom DM bestätigt. Offen: das Ebenen-Panel mit den Muster-Ebenen (DC-147), die
+  Musterauswahl je Werkzeug mit den neuen Werkzeugen.
 - ◐ **DC-146 Untergrund-Pinsel** (E-102): wie Dungeondrafts Terrain Brush – Panel „Untergrund“ (Ribbon TERRAIN):
   4 Slots bis 8 („Slots erweitern“), gewählter Slot hervorgehoben, Textur je Slot über die Rastertaste aus den
   Untergrund-Texturen der Bibliothek; Halten malt, je länger, desto mehr, Texturen ersetzen einander; Größe

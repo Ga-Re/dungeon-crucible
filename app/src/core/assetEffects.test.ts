@@ -27,3 +27,12 @@ describe('sound and tint', () => {
     expect(placementTint('a', undefined)).toBeNull();
   });
 });
+
+describe('a placement\'s own sound (DC-172)', () => {
+  it('its own volume and reach over the asset\'s; none here: no sound', () => {
+    const info = { 'a.png': { sound: { sound: 'library/audio/sfx/fire.ogg', radiusFt: 20, volume: 0.5, fade: true } } };
+    const at = { id: 'p', assetPath: 'a.png', x: 0, y: 0 };
+    expect(placementSounds([{ ...at, overrides: { sound: { volume: 0.9 } } }], info)[0]).toMatchObject({ volume: 0.9, radiusFt: 20 });
+    expect(placementSounds([{ ...at, overrides: { sound: null } }], info)).toEqual([]);
+  });
+});

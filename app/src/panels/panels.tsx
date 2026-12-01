@@ -5,7 +5,7 @@ import { FOG_BIOMES, type TableRotation, type Wall, type WallKind } from '../cor
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
-import type { Creature, InteriorTrigger } from '../core/sidecar';
+import type { AssetSidecar, Creature, InteriorTrigger, PlacementOverrides } from '../core/sidecar';
 import { folderPath } from '../core/assets';
 import { creatureCategory, creatureFolderOf, pickCreatureImage, setCreatureCategory } from '../app/creatureFiles';
 import { useI18n } from '../i18n/i18n';
@@ -19,7 +19,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -338,10 +338,75 @@ function PlacedAssetProperties({ id }: { id: string }) {
       <NumberRow id="pa-rot" label={t('placed.rotation')} value={a.rotation} step={15} onCommit={(v) => rotatePlacedAsset(id, v - a.rotation)} />
       <NumberRow id="pa-scale" label={t('placed.scale')} value={a.scale} step={0.25} min={0.25} max={8} onCommit={(v) => v > 0 && scalePlacedAsset(id, v / a.scale)} />
       {info?.interior && <PlacedInteriorTrigger id={id} own={a.interiorTrigger} fromAsset={info.interior.trigger} />}
+      {info?.light && <PlacedLight id={id} own={a.overrides?.light} asset={info.light} />}
+      {info?.sound && <PlacedSound id={id} own={a.overrides?.sound} asset={info.sound} />}
       <button className="btn sm" aria-pressed={!!a.flip} onClick={() => flipPlacedAsset(id)}><Icon name="flip" />{t('paste.flip')}</button>
       {hasVariants && <button className="btn sm" onClick={() => cycleAssetVariant(id)}><Icon name="next" />{t('placed.variant')}</button>}
       <button className="btn sm danger" onClick={() => deletePlacedAsset(id)}><Icon name="trash" />{t('placed.remove')}</button>
       <p className="hint">{t('picker.hint')}</p>
+    </>
+  );
+}
+
+/** Whether a placement keeps its asset's light or sound, has its own, or none here (DC-172). */
+type OwnChoice = 'asset' | 'own' | 'none';
+const choiceOf = (own: object | null | undefined): OwnChoice => (own === undefined ? 'asset' : own === null ? 'none' : 'own');
+
+/** A placed asset's light here (DC-172, L-11): the asset's, its own values, or none. */
+function PlacedLight({ id, own, asset }: { id: string; own: PlacementOverrides['light']; asset: NonNullable<AssetSidecar['light']> }) {
+  const { t } = useI18n();
+  const choice = choiceOf(own);
+  const l = { ...asset, ...(own ?? {}), animation: own?.animation === null ? undefined : (own?.animation ?? asset.animation) };
+  const set = (patch: NonNullable<PlacementOverrides['light']>) => setPlacementOverride(id, 'light', patch);
+  return (
+    <>
+      <div className="row">
+        <label htmlFor="pa-light">{t('placed.light')}</label>
+        <select id="pa-light" value={choice} onChange={(e) => {
+          const v = e.target.value as OwnChoice;
+          setPlacementOverride(id, 'light', v === 'asset' ? undefined : v === 'none' ? null : {});
+        }}>
+          <option value="asset">{t('placed.asAsset')}</option>
+          <option value="own">{t('placed.ownHere')}</option>
+          <option value="none">{t('placed.noneHere')}</option>
+        </select>
+      </div>
+      {choice === 'own' && (
+        <>
+          <NumberRow id="pa-lb" label={t('light.bright')} value={l.brightFt} step={5} min={0} onCommit={(v) => set({ brightFt: Math.max(0, v) })} />
+          <NumberRow id="pa-ld" label={t('light.dim')} value={l.dimFt} step={5} min={0} onCommit={(v) => set({ dimFt: Math.max(0, v) })} />
+          <div className="row"><label htmlFor="pa-lc">{t('light.color')}</label><input id="pa-lc" type="color" value={l.color} onChange={(e) => set({ color: e.target.value })} /></div>
+          <LightAnimationFields idPrefix="pa-la" value={l.animation} color={l.color} onChange={(animation) => set({ animation: animation ?? null })} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** A placed asset's sound here (DC-172, L-11): the asset's, its own volume and reach, or none. */
+function PlacedSound({ id, own, asset }: { id: string; own: PlacementOverrides['sound']; asset: NonNullable<AssetSidecar['sound']> }) {
+  const { t } = useI18n();
+  const choice = choiceOf(own);
+  const s = { ...asset, ...(own ?? {}) };
+  return (
+    <>
+      <div className="row">
+        <label htmlFor="pa-sound">{t('placed.sound')}</label>
+        <select id="pa-sound" value={choice} onChange={(e) => {
+          const v = e.target.value as OwnChoice;
+          setPlacementOverride(id, 'sound', v === 'asset' ? undefined : v === 'none' ? null : {});
+        }}>
+          <option value="asset">{t('placed.asAsset')}</option>
+          <option value="own">{t('placed.ownHere')}</option>
+          <option value="none">{t('placed.noneHere')}</option>
+        </select>
+      </div>
+      {choice === 'own' && (
+        <>
+          <div className="row"><label htmlFor="pa-sv">{t('sound.volume')}</label><input id="pa-sv" type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => setPlacementOverride(id, 'sound', { volume: Number(e.target.value) })} /></div>
+          <NumberRow id="pa-sr" label={t('sound.radius')} value={s.radiusFt} step={5} min={5} onCommit={(v) => v > 0 && setPlacementOverride(id, 'sound', { radiusFt: v })} />
+        </>
+      )}
     </>
   );
 }

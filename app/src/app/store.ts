@@ -3,6 +3,7 @@
  * `useStore`, actions mutate state and call `emit()`.
  */
 import { replacePath } from '../core/refs';
+import type { PlacementOverrides } from '../core/sidecar';
 import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
@@ -2194,6 +2195,24 @@ export function setPlacementInteriorTrigger(id: string, trigger: InteriorTrigger
   if (trigger) a.interiorTrigger = { ...trigger };
   else delete a.interiorTrigger;
   markDirty();
+  emit();
+}
+
+/**
+ * A placement's light or sound here (DC-172, L-11): `undefined` its asset's again, `null` none here,
+ * else the fields that differ (merged into what it had). One undoable step.
+ */
+export function setPlacementOverride<K extends 'light' | 'sound'>(id: string, part: K, value: NonNullable<PlacementOverrides[K]> | null | undefined): void {
+  const a = placed(id);
+  if (!a) return;
+  checkpoint();
+  const now = { ...(a.overrides ?? {}) };
+  if (value === undefined) delete now[part];
+  else now[part] = value === null ? null : ({ ...(now[part] ?? {}), ...value } as PlacementOverrides[K]);
+  if (Object.keys(now).length) a.overrides = now;
+  else delete a.overrides;
+  markDirty();
+  recomputeVision();
   emit();
 }
 

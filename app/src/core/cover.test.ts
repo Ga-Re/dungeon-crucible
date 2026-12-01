@@ -155,3 +155,15 @@ describe('a light near a wall corner (regression, DC-110)', () => {
     expect(playerLighting(s, lit, clearArea(s.fog, vis)).glows.length).toBeGreaterThan(0);
   });
 });
+
+describe('a placement\'s own light (DC-172)', () => {
+  it('its own values over the asset\'s; none here: no light; an animation switched off here: steady', () => {
+    const grid = { ...DEFAULT_GRID };
+    const info = { 'library/assets/objects/fackel.png': { sizeCells: { w: 1, h: 1 }, light: { x: 0.5, y: 0.5, brightFt: 20, dimFt: 40, color: '#ffaa00', animation: { kind: 'flicker' as const, strength: 0.5, speed: 1 } } } };
+    const at = { id: 'p', assetPath: 'library/assets/objects/fackel.png', x: 35, y: 35, rotation: 0, scale: 1 };
+    expect(placementLights([at], info, grid)[0]).toMatchObject({ brightFt: 20, animation: { kind: 'flicker' } });
+    expect(placementLights([{ ...at, overrides: { light: { brightFt: 5, color: '#00ff00' } } }], info, grid)[0]).toMatchObject({ brightFt: 5, dimFt: 40, color: '#00ff00', animation: { kind: 'flicker' } });
+    expect(placementLights([{ ...at, overrides: { light: null } }], info, grid)).toEqual([]);
+    expect(placementLights([{ ...at, overrides: { light: { animation: null } } }], info, grid)[0]!.animation).toBeUndefined();
+  });
+});

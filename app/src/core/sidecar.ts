@@ -92,7 +92,17 @@ export type InteriorTrigger = z.infer<typeof interiorTriggerSchema>;
  * An asset placed on a map or in a scene (DC-041, DC-110): its file, centre, turn and scale; a
  * house may trigger its interior differently from its asset (E-29).
  */
-export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
+/**
+ * What one placement does otherwise than its asset (DC-172, L-11): only the fields of its light and
+ * sound that differ here; `null`: none here.
+ */
+export const placementOverridesSchema = z.object({
+  light: z.object({ brightFt: z.number().min(0).optional(), dimFt: z.number().min(0).optional(), color: color.optional(), animation: lightAnimationSchema.nullable().optional() }).nullable().optional(),
+  sound: z.object({ volume: z.number().min(0).max(1).optional(), radiusFt: z.number().positive().optional(), fade: z.boolean().optional() }).nullable().optional(),
+});
+export type PlacementOverrides = z.infer<typeof placementOverridesSchema>;
+
+export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), /** Its light and sound here (DC-172); none: the asset's. */ overrides: placementOverridesSchema.optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
 
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),

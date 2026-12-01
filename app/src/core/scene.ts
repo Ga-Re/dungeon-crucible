@@ -1,4 +1,5 @@
 /** Runtime scene model used by the DM window. Never sent to the table as a whole. */
+import type { PlacementOverrides } from './sidecar';
 import type { LightAnimation } from './lightAnimation';
 import type { MapAside, SceneAside } from './sidecar';
 import type { Point, Segment } from './geometry';
@@ -186,6 +187,8 @@ export interface MapAssetPlacement {
   flip?: boolean;
   /** A house's own interior trigger (E-29); none: the asset's. */
   interiorTrigger?: InteriorTrigger;
+  /** Its light and sound here, where they differ from its asset's (DC-172). */
+  overrides?: PlacementOverrides;
 }
 
 /** Catalog defaults of a map that has none yet. */

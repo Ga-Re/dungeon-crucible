@@ -81,7 +81,8 @@ export interface LogEntry {
 
 /** The water and lava tools' options (DC-157, E-104, E-105): shape, brush in cells, the preset chosen last, the look (depth and shore line in cells), the light of lava in feet. */
 export interface WaterToolOptions {
-  shape: 'rect' | 'ellipse' | 'free' | 'brush';
+  /** `river` (water only, E-105): drawn as a path, flowing the way it is drawn. */
+  shape: 'rect' | 'ellipse' | 'free' | 'brush' | 'river';
   brushSize: number;
   preset: string | null;
   shallowColor: string;
@@ -94,6 +95,9 @@ export interface WaterToolOptions {
   kind: 'water' | 'lava';
   effect: 'none' | 'bubbles';
   lightFt: number;
+  /** A river's width in cells and how round its bends are (0–1). */
+  riverWidth: number;
+  riverSmooth: number;
 }
 
 export interface AppState {
@@ -336,9 +340,9 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
-    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0 },
+    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6 },
     // The lava preset (`core/waters.ts`) until the DM picks another.
-    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', motion: 0.4, kind: 'lava', effect: 'none', lightFt: 10 },
+    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', motion: 0.4, kind: 'lava', effect: 'none', lightFt: 10, riverWidth: 2, riverSmooth: 0.6 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
@@ -1116,7 +1120,8 @@ export function setTool(tool: ToolId): void {
   if (state.forgeCatalog && state.activeTab) state.forgeCatalog = false;
   // One command at a time: another tool ends "create area" and "draw walls" – walls drawn so far are kept.
   if (tool !== 'area') state.areaCommand = null;
-  const draws = tool === 'wall' ? 'wall' : tool === 'paths' ? 'path' : null;
+  // A river (E-105) is drawn as a path is, from the water tool.
+  const draws = tool === 'wall' ? 'wall' : tool === 'paths' || (tool === 'water' && state.waterOptions.shape === 'river') ? 'path' : null;
   if (state.wallCommand && state.wallCommand.target !== draws) {
     commitWallDraft();
     state.wallCommand = null;
@@ -1808,6 +1813,10 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
 /** The path drawn into the storey shown (DC-156): a path continued keeps its look and direction (a cliff's high side stays). */
 function commitPathDraft(c: WallDraft, closed: boolean): void {
   const paths = shownLines() as readonly PathLine[];
+  if (state.tool === 'water' && !c.continues) {
+    commitRiver(c, paths, closed);
+    return;
+  }
   // Without a path texture it could not be seen: none is drawn (the panel says how to get one).
   const texture = state.pathOptions.texture ?? state.textures.entries.find((e) => e.art === 'paths')?.ref ?? null;
   if (!c.continues && !texture) {
@@ -1837,6 +1846,34 @@ function commitPathDraft(c: WallDraft, closed: boolean): void {
   setLines(before ? paths.map((w) => (w.id === before.id ? line : w)) : [...paths, line]);
   log('log.pathAdded');
   recomputeVision();
+}
+
+/** A river drawn (E-105): a path of kind river with the water tool's width, smoothing and look. */
+function commitRiver(c: WallDraft, paths: readonly PathLine[], closed: boolean): void {
+  const o = state.waterOptions;
+  const cell = state.scene.map.grid.cellWidth;
+  const line: PathLine = {
+    id: freshId('river'),
+    kind: 'river',
+    texture: null,
+    points: c.points,
+    width: o.riverWidth * cell,
+    ...(o.riverSmooth > 0 ? { smooth: o.riverSmooth } : {}),
+    ...(closed ? { closed: true } : {}),
+    water: { shallowColor: o.shallowColor, deepColor: o.deepColor, depth: o.depth * cell, shore: o.shore ? { width: o.shoreWidth * cell, color: o.shoreColor } : null, motion: o.motion },
+  };
+  setLines([...paths, line]);
+  log('log.riverAdded');
+}
+
+/** The water tool's shape changed: drawing a river runs as drawing a path does (E-105); another shape ends it. */
+export function syncRiverCommand(): void {
+  const river = state.tool === 'water' && state.waterOptions.shape === 'river' && state.layer === 'map';
+  if (river && !state.wallCommand) state.wallCommand = freshWallCommand('path');
+  if (!river && state.tool === 'water' && state.wallCommand) {
+    commitWallDraft();
+    state.wallCommand = null;
+  }
 }
 
 /** Escape: the wall being drawn goes; the tool stays. */

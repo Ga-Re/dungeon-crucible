@@ -19,10 +19,11 @@ import { wallBody, wallThickness } from './wallLines';
 import { pathMiddle, pathWidth } from './pathLines';
 import { strokeArea } from './poly/shapes';
 import { visibleWater, watersOf } from './waters';
+import { riverParts } from './rivers';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 
-export const FRAME_VERSION = 15;
+export const FRAME_VERSION = 16;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -137,6 +138,8 @@ export const PlayerFrameSchema = z.object({
    * picture shows above it, how strong, and its bubbles; no ids, no colours (the picture has the still water).
    */
   water: z.array(z.object({ shape: z.array(polygonSchema), motion: z.number().min(0).max(1), effect: z.enum(['bubbles', 'boil']).optional() })).default([]),
+  /** Rivers' currents (E-105): their middle downstream, width and whether they run out into a lake. */
+  currents: z.array(z.object({ points: z.array(z.object({ x: z.number(), y: z.number() })), width: z.number().positive(), mouth: z.boolean() })).default([]),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });
@@ -180,31 +183,34 @@ function framePictureCuts(scene: Scene): Polygon[] {
   return pictureCuts(allWallLines(aside), aside.openings, (l) => wallThickness(l, cell), cell, (x) => scene.openingsOpen[x.id] ?? x.open ?? false);
 }
 
-let waterCache: { key: readonly unknown[]; out: PlayerFrame['water'] } | null = null;
+let waterCache: { key: readonly unknown[]; out: Pick<PlayerFrame, 'water' | 'currents'> } | null = null;
 
 /**
  * The waves of the TV (DC-157): only with the storey picture, which holds the still water; what the
  * picture shows over the water – textured paths, walls with a style – is left out. Worked out again
  * only when water, paths, walls or the cell change (clipping is costly; frames come often).
  */
-function frameWater(scene: Scene, o: ProjectionOptions): PlayerFrame['water'] {
+function frameWater(scene: Scene, o: ProjectionOptions): Pick<PlayerFrame, 'water' | 'currents'> {
   const aside = scene.mapAside;
-  const waters = watersOf(aside);
-  if (!o.pictureUrl || !aside || waters.length === 0) return [];
+  const lakes = watersOf(aside);
+  const none = { water: [], currents: [] };
+  if (!o.pictureUrl || !aside || (lakes.length === 0 && !aside.paths.some((p) => p.kind === 'river'))) return none;
   const cell = scene.map.grid.cellWidth;
   const lines = allWallLines(aside);
-  const key = [waters, aside.paths, lines, cell];
+  const key = [lakes, aside.paths, lines, cell];
   if (waterCache && waterCache.key.every((k, i) => k === key[i])) return waterCache.out;
   const covers = [
     ...aside.paths.filter((p) => p.texture).flatMap((p) => strokeArea(pathMiddle(p, cell).map((q) => [q.x, q.y] as [number, number]), pathWidth(p, cell) / 2) ?? []),
     ...lines.filter((l) => l.style).flatMap((l) => wallBody(l, wallThickness(l, cell))),
   ];
-  let out: PlayerFrame['water'];
+  let out: Pick<PlayerFrame, 'water' | 'currents'>;
   try {
-    out = visibleWater(waters, covers);
+    // Rivers (E-105) as water, their currents for the waves to follow.
+    const rivers = riverParts(aside.paths, lakes, cell);
+    out = { water: visibleWater([...lakes, ...rivers.waters], covers), currents: rivers.flows };
   } catch {
     // Clipping noise: no waves rather than waves over a path.
-    out = [];
+    out = none;
   }
   waterCache = { key, out };
   return out;
@@ -290,7 +296,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     checkSquarePx: o.checkSquarePx ?? null,
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
-    water: frameWater(scene, o),
+    ...frameWater(scene, o),
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
 }

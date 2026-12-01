@@ -13,7 +13,8 @@ import { openingWidth } from '../core/openings';
 import { OPENING_KINDS } from './OpeningToolPanel';
 import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
-import { lookInCells, lookWithPatch } from '../app/waters';
+import { lookInCells, lookWithPatch, RIVER_WIDTH } from '../app/waters';
+import type { PathLine } from '../core/sidecar';
 import { WaterLookFields } from './WaterLookFields';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
@@ -236,11 +237,45 @@ const PATH_ENDS: { id: 'hard' | 'fade' | 'grow'; label: MessageKey }[] = [
 ];
 
 /** A path chosen (DC-156): everything stays changeable, unlike Dungeondraft (DM 2026-11-30). */
+/** A river chosen (E-105): its water look, width and bends. */
+function RiverProperties({ p, cell }: { p: PathLine & { water: NonNullable<PathLine['water']> }; cell: number }) {
+  const { t } = useI18n();
+  const width = pathWidth(p, cell) / cell;
+  // A river's look is water's: edited with the same fields, its width and bends as a path's.
+  const look = lookInCells({ ...p.water }, cell);
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('water.river')}</span></div>
+      <div className="row">
+        <label htmlFor="sr-width">{t('water.riverWidth')}</label>
+        <span className="range-value">
+          <input id="sr-width" type="range" min={RIVER_WIDTH.min} max={RIVER_WIDTH.max} step={0.25} value={width} onChange={(e) => updateSelectedPath({ width: Number(e.target.value) * cell })} />
+          <output htmlFor="sr-width">{t('ground.cells', { n: Math.round(width * 100) / 100 })}</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="sr-smooth">{t('water.riverSmooth')}</label>
+        <span className="range-value">
+          <input id="sr-smooth" type="range" min={0} max={1} step={0.05} value={p.smooth ?? 0} onChange={(e) => updateSelectedPath({ smooth: Number(e.target.value) })} />
+          <output htmlFor="sr-smooth">{Math.round((p.smooth ?? 0) * 100)} %</output>
+        </span>
+      </div>
+      <WaterLookFields idPrefix="sr" look={look} river onChange={(patch) => {
+        const { shallowColor, deepColor, depth, shore, motion } = lookWithPatch({ ...p.water }, patch, cell);
+        updateSelectedPath({ water: { shallowColor, deepColor, depth, shore, motion } });
+      }} />
+      <p className="hint">{t('water.editHint')}</p>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('water.riverDelete')}</button>
+    </div>
+  );
+}
+
 function PathProperties() {
   const { t } = useI18n();
   const p = useStore(() => selectedPathLine());
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!p) return null;
+  if (p.kind === 'river' && p.water) return <RiverProperties p={{ ...p, water: p.water }} cell={cell} />;
   const width = pathWidth(p, cell) / cell;
   const cliff = p.kind === 'cliff';
   const order = p.order ?? 'over';

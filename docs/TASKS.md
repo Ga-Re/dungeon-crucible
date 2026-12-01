@@ -586,8 +586,13 @@ seit DC-148 nicht mehr gezeichnet werden können).
   mit eigenem Werkzeug und Panel „Lava“ (Vorlagen Lava, Magma; Kruste; weniger Blasen – DM 2026-12-01); (2) ✓ Licht der
   Lava: Lichter entlang des Randes reichen „Licht darüber hinaus“ (Standard 10 ft) weit, Lichter im Inneren machen sie im
   Dunkeln sichtbar; Wände halten es auf, es zählt für die Sicht (DM und TV); ihr Schein ist schwach, damit die vielen
-  Lichter nicht grell addieren; (3) Flüsse als Linie mit Strömung und Mündung. Offen bei Lava: treppiger heller Rand an
-  spitzen Ecken. Offen: Prüfung durch den DM; `npm run bench` am
+  Lichter nicht grell addieren; (3) ✓ Flüsse: Form „Fluss“ im Wasser-Panel, gezeichnet wie ein
+  Pfad (gespeichert als Pfad der Art `river` mit Wasser-Aussehen; Breite, Biegungen), Auswählen und Eigenschaften wie bei
+  Pfaden; die Wellen ziehen flussabwärts (Strömung je Stelle, auch in Kurven), Schaumstreifen; mündet er in einen See,
+  endet er an dessen Ufer, die Uferlinien beider sind dort ausgespart, die Strömung läuft zwei Felder in den See
+  hinein aus; auf dem TV mit. Lava flackert im Schein und kriecht langsam statt Wellen (DM 2026-12-01). Offen: Prüfung
+  durch den DM; an der Mündung ein Farbübergang, wenn Fluss und See verschieden aussehen; treppiger heller Rand der Lava
+  an spitzen Ecken; Wasserfälle an Klippen. Offen: Prüfung durch den DM; `npm run bench` am
   TV (DM); das Bild einer Bild- oder Videokarte unter dem Wasser bricht sich noch nicht (nur Gemaltes und das
   Kartenbild); die Durchsichtigkeit ist fest (Flach 55 %, Tief 80 % deckend).
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.

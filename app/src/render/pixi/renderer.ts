@@ -33,7 +33,7 @@ import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
-import { createRefraction, createWaterLayer, type MovingWater, type WaterShape } from "./water-layer";
+import { createRefraction, createWaterLayer, type Current, type MovingWater, type WaterShape } from "./water-layer";
 import { motionEffect } from "../../core/waters";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
@@ -292,12 +292,12 @@ export interface Renderer {
    * and patterns under it (drawn every frame while any moves). DM view only; the TV gets the still
    * water in the storey picture and refracts that (`setWaves`).
    */
-  setWaters(waters: readonly WaterShape[], cellPx: number): void;
+  setWaters(waters: readonly WaterShape[], cellPx: number, currents?: readonly Current[]): void;
   /**
    * The TV's waves (DC-157): the storey picture, which holds the still water, refracted where water
    * shows (as the frame says); doors, grid, tokens and fog stay still. An empty list: none.
    */
-  setWaves(waves: readonly MovingWater[], cellPx: number): void;
+  setWaves(waves: readonly MovingWater[], cellPx: number, currents?: readonly Current[]): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
   paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
@@ -1298,13 +1298,13 @@ export async function createRenderer(
       pathLayer.set(paths);
       requestDraw();
     },
-    setWaters(waters, cellPx) {
+    setWaters(waters, cellPx, currents = []) {
       waterLayer.set(waters);
-      groundWaves.set(waters.map((w) => ({ shape: w.water.shape, motion: w.water.motion, effect: motionEffect(w.water) })), cellPx);
+      groundWaves.set(waters.map((w) => ({ shape: w.water.shape, motion: w.water.motion, effect: motionEffect(w.water) })), cellPx, currents);
       requestDraw();
     },
-    setWaves(next, cellPx) {
-      pictureWaves.set(next, cellPx);
+    setWaves(next, cellPx, currents = []) {
+      pictureWaves.set(next, cellPx, currents);
       requestDraw();
     },
     paintPicture(input) {

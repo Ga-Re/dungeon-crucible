@@ -42,7 +42,7 @@ import { loadShownTerrain } from '../app/terrainFiles';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
-import { drawWaterPart, paintWaterStroke, previewWaterStroke, shapesOfWaters, shownWaters } from '../app/waters';
+import { drawWaterPart, paintWaterStroke, previewWaterStroke, shownWaters, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, previewPatternStroke, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
@@ -175,7 +175,7 @@ function DmMap() {
     let pushedTerrain = '';
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedPaths: { list: unknown; key: string } = { list: null, key: '' };
-    let pushedWaters: { list: unknown; cell: number } = { list: null, cell: 0 };
+    let pushedWaters: { list: unknown; paths: unknown; cell: number } = { list: null, paths: null, cell: 0 };
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
     const size = () => ({ width: Math.max(1, wrap.clientWidth), height: Math.max(1, wrap.clientHeight) });
@@ -329,9 +329,12 @@ function DmMap() {
         }
         const waters = dp?.kind === 'water-brush' && dp.preview ? dp.preview : shownWaters();
         const cellPx = state.scene.map.grid.cellWidth;
-        if (waters !== pushedWaters.list || cellPx !== pushedWaters.cell) {
-          pushedWaters = { list: waters, cell: cellPx };
-          r.setWaters(shapesOfWaters(waters), cellPx);
+        // Rivers (E-105) are paths of their own kind: they come along.
+        const pathsNow = shownPathLines();
+        if (waters !== pushedWaters.list || pathsNow !== pushedWaters.paths || cellPx !== pushedWaters.cell) {
+          pushedWaters = { list: waters, paths: pathsNow, cell: cellPx };
+          const drawnWater = waterShapes(waters, pathsNow, cellPx);
+          r.setWaters(drawnWater.shapes, cellPx, drawnWater.currents);
         }
         // Paths (DC-156): changed, their pictures loaded, the grid changed. A path being drawn shows as
         // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
@@ -455,7 +458,7 @@ function DmMap() {
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool())) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && !drawsRiver()) {
         // Dungeondraft: the last point of a freeform shape.
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
         return;
@@ -585,6 +588,7 @@ function DmMap() {
       case 'buildings':
       case 'water':
       case 'lava': {
+        if (drawsRiver()) return { p: wallTarget(p, alt), mode: alt ? 'free' : 'draw' };
         const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.buildingOptions.shape;
         // The brush shows its circle instead.
         if (shape === 'brush') return null;
@@ -629,9 +633,9 @@ function DmMap() {
     if (free) return p;
     const tol = HANDLE_PX / view.current.zoom;
     // Paths snap to path ends (so Ctrl finds the end it continues), walls to walls.
-    const others = (state.tool === 'paths' ? pathPointSegments() : [...state.scene.walls, ...wallLineSegments()]).filter((w) => !skip?.has(w.id));
+    const others = (state.tool === 'paths' || drawsRiver() ? pathPointSegments() : [...state.scene.walls, ...wallLineSegments()]).filter((w) => !skip?.has(w.id));
     // The wall being drawn closes on its first point: that point is a target too.
-    const first = state.tool === 'wall' || state.tool === 'paths' ? state.wallCommand?.points[0] : undefined;
+    const first = drawsLine() ? state.wallCommand?.points[0] : undefined;
     if (first && Math.hypot(first.x - p.x, first.y - p.y) <= tol) return { x: first.x, y: first.y };
     return nearestEnd(others, p, tol) ?? (state.snap ? snapCorner(p) : (pointOnWall(others, p, tol) ?? p));
   };
@@ -648,7 +652,7 @@ function DmMap() {
   };
 
   const areaDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
-    if ((state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && state.layer === 'map') return patternDraftOf(d);
+    if ((state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && state.layer === 'map') return drawsRiver() ? null : patternDraftOf(d);
     const c = state.areaCommand;
     if (!c) return null;
     const part = d?.kind === 'area-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(altHeld.current)) : null;
@@ -720,6 +724,16 @@ function DmMap() {
     else if (pts.length >= 3) applyFogArea({ outer: pts.map((p) => [p.x, p.y] as [number, number]), holes: [] }, state.fogMode);
   };
 
+  /** A click while drawing a wall, path or river: the next point; Ctrl goes on from an end or joins one (Dungeondraft). */
+  const lineClick = (p: Point, e: React.PointerEvent) => {
+    const target = wallTarget(p, e.altKey);
+    if (e.ctrlKey || e.metaKey) {
+      const tol = HANDLE_PX / view.current.zoom;
+      if (state.wallCommand?.points.length ? mergeWallAt(target, tol) : continueWallAt(target, tol)) return;
+    }
+    addWallPoint(target, HANDLE_PX / view.current.zoom);
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = toWorld(e);
@@ -735,7 +749,7 @@ function DmMap() {
       return;
     }
     // A right click finishes the wall being drawn (Dungeondraft).
-    if (e.button === 2 && (state.tool === 'wall' || state.tool === 'paths') && state.wallCommand?.points.length) {
+    if (e.button === 2 && drawsLine() && state.wallCommand?.points.length) {
       finishWallCommand();
       return;
     }
@@ -1029,6 +1043,11 @@ function DmMap() {
       case 'water':
       case 'lava': {
         const o = waterOptions();
+        // A river (E-105) is drawn as a path is.
+        if (drawsRiver()) {
+          lineClick(p, e);
+          return;
+        }
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'water' };
         else if (o.shape === 'brush') drag.current = { kind: 'water-brush', path: [p], cut: e.altKey, preview: null, previewOf: 0, previewAt: 0 };
         else {
@@ -1046,16 +1065,9 @@ function DmMap() {
       }
       // Paths are drawn as walls are (DC-156).
       case 'paths':
-      case 'wall': {
-        const target = wallTarget(p, e.altKey);
-        // Ctrl (Dungeondraft): go on from a wall's end, or join another wall's end and be done.
-        if (e.ctrlKey || e.metaKey) {
-          const tol = HANDLE_PX / view.current.zoom;
-          if (state.wallCommand?.points.length ? mergeWallAt(target, tol) : continueWallAt(target, tol)) return;
-        }
-        addWallPoint(target, HANDLE_PX / view.current.zoom);
+      case 'wall':
+        lineClick(p, e);
         return;
-      }
       case 'calibrate': {
         // Inside the box: move it with the grid; elsewhere: drag a new box.
         const b = state.calibration?.box;
@@ -1107,7 +1119,7 @@ function DmMap() {
     const d = drag.current;
     // A wall being drawn: Shift bends the section drawn last toward the pointer (Dungeondraft).
     const wd = state.wallCommand;
-    if (!d && e.shiftKey && (state.tool === 'wall' || state.tool === 'paths') && wd && wd.points.length >= 2) {
+    if (!d && e.shiftKey && drawsLine() && wd && wd.points.length >= 2) {
       bendLastWallSection(bendThrough(wd.points[wd.points.length - 2]!, wd.points[wd.points.length - 1]!, p));
     }
     // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
@@ -1380,7 +1392,7 @@ function DmMap() {
         }}
         onDoubleClick={(e) => {
           if (state.tool === 'fog-polygon' || state.tool === 'area') finishPolygon(e.altKey);
-          else if (state.tool === 'wall' || state.tool === 'paths') finishWallCommand();
+          else if (drawsLine()) finishWallCommand();
         }}
         onWheel={onWheel}
         onDragOver={(e) => {
@@ -1622,4 +1634,14 @@ function isWaterTool(): boolean {
 /** The options of the water or lava tool in use. */
 function waterOptions() {
   return state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
+}
+
+/** The water tool drawing a river (E-105): clicked as a path is. */
+function drawsRiver(): boolean {
+  return state.tool === 'water' && state.waterOptions.shape === 'river';
+}
+
+/** A wall, path or river being drawn point by point. */
+function drawsLine(): boolean {
+  return state.tool === 'wall' || state.tool === 'paths' || drawsRiver();
 }

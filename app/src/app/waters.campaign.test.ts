@@ -5,9 +5,10 @@ import { rectPolygon } from '../core/fogModel';
 import { MapFileSchema } from '../core/sidecar';
 import { WATER_PRESETS } from '../core/waters';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
-import { sightWalls, state, undo } from './store';
-import { applyWaterPreset, drawWaterPart, lookInCells, lookWithPatch, paintWaterStroke, setWaterOption, shownWaters, waterPresets } from './waters';
-import { beginShapeEdit, deleteSelectedShape, moveSelectedShape, pickWater, selectedWater, updateSelectedWater } from './shapeSelection';
+import { addWallPoint, finishWallCommand, sightWalls, state, undo } from './store';
+import { applyWaterPreset, drawWaterPart, lookInCells, lookWithPatch, paintWaterStroke, setWaterOption, shownWaters, waterPresets, waterShapes } from './waters';
+import { beginShapeEdit, deleteSelectedShape, moveSelectedShape, pickPathLine, pickWater, selectedPathLine, selectedWater, updateSelectedPath, updateSelectedWater } from './shapeSelection';
+import { shownPathLines } from './paths';
 
 /** The water tool (DC-157, E-104): outlines with their own look, drawn into the storey shown. */
 let files: Map<string, string>;
@@ -30,7 +31,7 @@ beforeEach(() => {
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
-  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0 };
+  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0, riverWidth: 2, riverSmooth: 0.6 };
 });
 afterEach(async () => {
   await closeCampaign();
@@ -157,5 +158,49 @@ describe('editing water with "Auswählen"', () => {
     deleteSelectedShape();
     expect(shownWaters()).toHaveLength(0);
     expect(pickWater({ x: 300, y: 300 })).toBe(false);
+  });
+});
+
+describe('rivers (E-105)', () => {
+  it('drawn with the water tool as a path is: a river path with the look set, flowing the way it was drawn, running out into a lake', async () => {
+    await openMap();
+    drawWaterPart(rectPolygon(700, 0, 1400, 700), false);
+    setWaterOption({ shape: 'river', riverWidth: 2, shallowColor: '#5e9fa6' });
+    expect(state.wallCommand?.target).toBe('path');
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 420, y: 300 });
+    addWallPoint({ x: 900, y: 350 });
+    finishWallCommand();
+    const river = shownPathLines().find((p) => p.kind === 'river')!;
+    expect(river).toMatchObject({ kind: 'river', texture: null, width: 140, smooth: 0.6, water: { shallowColor: '#5e9fa6', motion: 0.35 } });
+    // It blocks nothing.
+    expect(sightWalls(state.scene).some((w) => w.id.startsWith(river.id))).toBe(false);
+    const drawn = waterShapes(shownWaters(), shownPathLines());
+    expect(drawn.shapes.map((x) => x.water.id)).toContain(`${river.id}~river`);
+    expect(drawn.currents).toEqual([expect.objectContaining({ width: 140, mouth: true })]);
+    // Another shape ends the river drawing.
+    setWaterOption({ shape: 'rect' });
+    expect(state.wallCommand).toBeNull();
+    await saveCampaign(true);
+    const file = MapFileSchema.parse(JSON.parse(files.get(MAP)!));
+    expect(file.storeys[0]!.paths.find((p) => p.kind === 'river')?.water?.shallowColor).toBe('#5e9fa6');
+  });
+
+  it('chosen with "Auswählen" as a path: wider, a new look, deleted', async () => {
+    await openMap();
+    setWaterOption({ shape: 'river' });
+    addWallPoint({ x: 0, y: 350 });
+    addWallPoint({ x: 560, y: 350 });
+    finishWallCommand();
+    state.tool = 'select';
+    expect(pickPathLine({ x: 280, y: 380 }, 8)).toBe(true);
+    const cell = state.scene.map.grid.cellWidth;
+    updateSelectedPath({ width: 3 * cell });
+    const p = selectedPathLine()!;
+    const look = lookWithPatch({ ...p.water! }, { deepColor: '#000000' }, cell);
+    updateSelectedPath({ water: { shallowColor: look.shallowColor, deepColor: look.deepColor, depth: look.depth, shore: look.shore, motion: look.motion } });
+    expect(selectedPathLine()).toMatchObject({ width: 210, water: { deepColor: '#000000' } });
+    deleteSelectedShape();
+    expect(shownPathLines().some((x) => x.kind === 'river')).toBe(false);
   });
 });

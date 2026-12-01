@@ -502,7 +502,7 @@ export function updateSelectedWater(next: WaterLook): void {
   emit();
 }
 
-export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight'>>;
+export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight' | 'water'>>;
 
 /** The chosen path's look changed (DC-156: kept changeable, unlike Dungeondraft): kind, texture, width (px), smoothing, ends, order, light. */
 export function updateSelectedPath(patch: PathLookPatch): void {

@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { rectPolygon } from './fogModel';
+import { ringArea } from './poly/shapes';
+import type { Polygon } from './poly/types';
+import type { PathLine, Water } from './sidecar';
+import { riverParts, shoreBands, type RiverLook } from './rivers';
+
+/** Rivers (E-105): water drawn as a path flows the way it was drawn and runs out into a lake. */
+const look: RiverLook = { shallowColor: '#5e9fa6', deepColor: '#2b5e73', depth: 105, shore: { width: 6, color: '#dbe7e0' }, motion: 0.8 };
+const river = (points: { x: number; y: number }[], over: Partial<PathLine> = {}): PathLine => ({ id: 'r1', kind: 'river', texture: null, points, width: 140, water: look, ...over });
+const lake: Water = { id: 'l1', shape: [rectPolygon(700, 0, 1400, 700)], shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 210, shore: { width: 6, color: '#d7e3da' }, motion: 0.35 };
+const area = (shape: readonly Polygon[]) => shape.reduce((n, p) => n + Math.abs(ringArea(p.outer)) - p.holes.reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0);
+
+describe('river parts', () => {
+  it('a river is water along its line, as wide as it is, flowing the way it was drawn', () => {
+    const { waters, flows } = riverParts([river([{ x: 0, y: 350 }, { x: 560, y: 350 }])], [], 70);
+    expect(waters).toHaveLength(1);
+    expect(waters[0]).toMatchObject({ id: 'r1~river', shallowColor: '#5e9fa6', motion: 0.8 });
+    // 560 long, 140 wide, round ends.
+    expect(area(waters[0]!.shape)).toBeGreaterThan(560 * 140);
+    expect(flows).toEqual([expect.objectContaining({ width: 140, mouth: false })]);
+    expect(flows[0]!.points[0]).toEqual({ x: 0, y: 350 });
+    expect(flows[0]!.points.at(-1)).toEqual({ x: 560, y: 350 });
+  });
+
+  it('ending in a lake, it stops at its shore; its current runs on into the lake for two cells', () => {
+    const { waters, flows } = riverParts([river([{ x: 0, y: 350 }, { x: 900, y: 350 }])], [lake], 70);
+    // Nothing of it inside the lake.
+    expect(Math.max(...waters[0]!.shape.flatMap((p) => p.outer.map(([x]) => x)))).toBeCloseTo(700, 0);
+    expect(flows[0]!.mouth).toBe(true);
+    expect(flows[0]!.points.at(-1)!.x).toBeCloseTo(900 + 140, 0);
+  });
+
+  it('lava and paths of other kinds are no rivers, and a river is no cover', () => {
+    const lava: Water = { ...lake, kind: 'lava' };
+    const { waters } = riverParts([river([{ x: 0, y: 350 }, { x: 900, y: 350 }]), { ...river([{ x: 0, y: 0 }, { x: 100, y: 0 }]), id: 'p1', kind: 'path' }], [lava], 70);
+    expect(waters).toHaveLength(1);
+    // Lava does not cut it.
+    expect(Math.max(...waters[0]!.shape.flatMap((p) => p.outer.map(([x]) => x)))).toBeGreaterThan(900);
+  });
+});
+
+describe('shore lines where river and lake meet', () => {
+  it('a band along every edge, less where other water lies', () => {
+    const square = [rectPolygon(0, 0, 700, 700)];
+    const all = shoreBands(square, 10, []);
+    expect(area(all)).toBeGreaterThan(4 * 700 * 9);
+    const cut = shoreBands(square, 10, [rectPolygon(650, 300, 800, 400)]);
+    expect(area(cut)).toBeLessThan(area(all) - 100 * 9);
+  });
+});

@@ -88,7 +88,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Stück, auf dem `at` liegt: nahe einer Ecke (Knick über 30°) oder einem Ende rückt sie nach innen, ist das Stück kürzer
   als sie, wird sie so breit wie das Stück. Frei stehend: die beiden Endpunkte `from`, `to` (exakt, ohne Rundung;
   Mitte, Drehung und Breite leiten sich daraus ab).
-- **paths:** auch Klippen (`kind: "cliff"`; die höhere Seite liegt links der Zeichenrichtung). `texture` ist ein
+- **paths:** auch Flüsse (`kind: "river"`, Version 22, E-105: ohne `texture`, mit `water` – Farben, `depth`, `shore`,
+  `motion` wie bei Wasser; fließt in Zeichenrichtung) und Klippen (`kind: "cliff"`; die höhere Seite liegt links der Zeichenrichtung). `texture` ist ein
   Pfad-Streifen im Format von Dungeondraft (entlang des Pfads wiederholt, über die Breite gestreckt), `width` in px
   (fehlt: ein Feld). Version 21 (DC-156): `smooth` (0–1, Ecken gerundet), `start`/`end` (`hard` | `fade` | `grow`:
   abgeschnitten, ausgeblendet, schmal zulaufend; fehlt: hart), `order` (`over` | `under` unter den Pfaden; fehlt:

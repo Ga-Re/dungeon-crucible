@@ -26,7 +26,7 @@ import { shownGround, shownTerrainLook } from './terrain';
 import { terrainEntry } from './terrainState';
 import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
-import { shapesOfWaters, shownWaters } from './waters';
+import { shownWaters, waterShapes } from './waters';
 
 /** Paints a picture: its WebP bytes. Set by the map view, which has the GPU; none set: no picture is made. */
 export type PicturePainter = (input: PictureInput) => Promise<Uint8Array>;
@@ -115,7 +115,8 @@ function contentKey(): string {
     shownPatterns(),
     // Still water only: the TV refracts it.
     shownWaters().map(({ motion: _m, ...still }) => still),
-    shownPathLines().filter((p) => p.texture),
+    // Rivers (E-105) have no texture, but are painted as water.
+    shownPathLines().filter((p) => p.texture || p.kind === 'river'),
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
     shownOpenings().filter((o) => o.wall !== undefined && o.kind !== 'secret-door').map((o) => [o.id, o.wall, o.at, o.width]),
@@ -127,7 +128,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture || p.kind === 'river') || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -235,7 +236,7 @@ async function paint(job: Job): Promise<void> {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
       patterns: shapesOfPatterns(job.patterns, job.cell),
-      waters: shapesOfWaters(job.waters),
+      waters: waterShapes(job.waters, job.paths, job.cell).shapes,
       paths: shapesOfPaths(job.paths, job.cell),
       walls: pictureWallGroups(job.lines, job.openings, job.cell),
     };

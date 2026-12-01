@@ -301,6 +301,13 @@ describe('player projection (fail-closed)', () => {
     expect(frame.water[0]!.shape).toHaveLength(2);
     const json = JSON.stringify(frame);
     for (const word of ['secret-lake', 'pond', 'bog', '#5f9e9a', 'shallow']) expect(json).not.toContain(word);
+    // A river (E-105): its water and its current, no id, no colour.
+    scene.mapAside = { ...scene.mapAside, paths: [{ id: 'secret-river', kind: 'river', texture: null, width: 70, points: [{ x: 0, y: 500 }, { x: 600, y: 500 }], water: { ...look, motion: 0.8 } }] };
+    const withRiver = buildPlayerFrame(scene, { ...base, pictureUrl: 'dc-asset://file/pic?v=2' });
+    expect(withRiver.currents).toEqual([expect.objectContaining({ width: 70, mouth: false })]);
+    expect(withRiver.water.some((w) => w.motion === 0.8)).toBe(true);
+    expect(JSON.stringify(withRiver)).not.toContain('secret-river');
+    expect(parsePlayerFrame(withRiver, 0, 0).ok).toBe(true);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
   it('rejects stale, out-of-order and malformed frames', () => {

@@ -10,10 +10,12 @@ const EFFECTS: { id: WaterLookInCells['effect']; label: MessageKey }[] = [
   { id: 'bubbles', label: 'water.effect.bubbles' },
 ];
 
-export function WaterLookFields({ idPrefix, look, onChange }: {
+export function WaterLookFields({ idPrefix, look, onChange, river = false }: {
   idPrefix: string;
   look: WaterLookInCells;
   onChange: (patch: Partial<WaterLookInCells>) => void;
+  /** A river's look (E-105): no bubbles. */
+  river?: boolean;
 }) {
   const { t } = useI18n();
   const id = (name: string) => `${idPrefix}-${name}`;
@@ -49,7 +51,7 @@ export function WaterLookFields({ idPrefix, look, onChange }: {
           <output htmlFor={id('light')}>{look.lightFt} ft</output>
         </span>
       </div>}
-      {!lava && <div className="row">
+      {!lava && !river && <div className="row">
         <label id={id('effect')}>{t('water.effect')}</label>
         <div className="seg" role="radiogroup" aria-labelledby={id('effect')}>
           {EFFECTS.map((e) => (

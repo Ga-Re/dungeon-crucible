@@ -9,7 +9,7 @@ import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
-import { applyWaterPreset, setWaterOption, WATER_BRUSH, waterPresets, type WaterKind, type WaterOptions } from '../app/waters';
+import { applyWaterPreset, RIVER_WIDTH, setWaterOption, WATER_BRUSH, waterPresets, type WaterKind, type WaterOptions } from '../app/waters';
 import { WATER_PRESETS } from '../core/waters';
 import { WaterLookFields } from './WaterLookFields';
 
@@ -19,6 +19,8 @@ const SHAPES: { id: WaterOptions['shape']; icon: IconName; label: MessageKey }[]
   { id: 'free', icon: 'polygon', label: 'patterns.free' },
   { id: 'brush', icon: 'brush', label: 'patterns.brush' },
 ];
+/** Water only (E-105): a river drawn as a path is. */
+const RIVER = { id: 'river' as const, icon: 'line' as IconName, label: 'water.river' as MessageKey };
 
 export function WaterToolPanel({ kind }: { kind: WaterKind }) {
   const { t } = useI18n();
@@ -31,7 +33,7 @@ export function WaterToolPanel({ kind }: { kind: WaterKind }) {
   return (
     <div className="panel-body tool-panel">
       <div className="cmd-row" role="radiogroup" aria-label={t('patterns.shape')}>
-        {SHAPES.map((s) => {
+        {(kind === 'water' ? [...SHAPES, RIVER] : SHAPES).map((s) => {
           const on = o.shape === s.id;
           return (
             <button key={s.id} type="button" role="radio" aria-checked={on} className={`cmd-icon ${on ? 'on' : ''}`} title={t(s.label)} aria-label={t(s.label)} onClick={() => set({ shape: s.id })}>
@@ -40,7 +42,25 @@ export function WaterToolPanel({ kind }: { kind: WaterKind }) {
           );
         })}
       </div>
-      <p className="hint">{t(o.shape === 'free' ? 'patterns.freeHint' : o.shape === 'brush' ? 'patterns.brushHint' : 'buildings.dragHint')}</p>
+      <p className="hint">{t(o.shape === 'river' ? 'water.riverHint' : o.shape === 'free' ? 'patterns.freeHint' : o.shape === 'brush' ? 'patterns.brushHint' : 'buildings.dragHint')}</p>
+      {o.shape === 'river' && (
+        <>
+          <div className="row">
+            <label htmlFor="w-rwidth">{t('water.riverWidth')}</label>
+            <span className="range-value">
+              <input id="w-rwidth" type="range" min={RIVER_WIDTH.min} max={RIVER_WIDTH.max} step={0.25} value={o.riverWidth} onChange={(e) => set({ riverWidth: Number(e.target.value) })} />
+              <output htmlFor="w-rwidth">{t('ground.cells', { n: o.riverWidth })}</output>
+            </span>
+          </div>
+          <div className="row">
+            <label htmlFor="w-rsmooth">{t('water.riverSmooth')}</label>
+            <span className="range-value">
+              <input id="w-rsmooth" type="range" min={0} max={1} step={0.05} value={o.riverSmooth} onChange={(e) => set({ riverSmooth: Number(e.target.value) })} />
+              <output htmlFor="w-rsmooth">{Math.round(o.riverSmooth * 100)} %</output>
+            </span>
+          </div>
+        </>
+      )}
       {o.shape === 'brush' && (
         <div className="row">
           <label htmlFor="w-brush">{t('ground.size')}</label>

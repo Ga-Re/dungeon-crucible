@@ -178,8 +178,11 @@ const pathEnd = z.enum(['hard', 'fade', 'grow']);
 
 export const pathLineSchema = z.object({
   id,
-  /** A cliff is a path that blocks sight from below (its higher side on the left of the line drawn). */
-  kind: z.enum(['path', 'cliff']),
+  /**
+   * A cliff is a path that blocks sight from below (its higher side on the left of the line drawn); a
+   * river (E-105) is water flowing the way it was drawn, with the look in `water`, no texture.
+   */
+  kind: z.enum(['path', 'cliff', 'river']),
   /** A path strip (Dungeondraft's format: along the path, across its width); null: drawn as a line only. */
   texture: z.string().min(1).nullable().default(null),
   points: z.array(linePointSchema).min(2),
@@ -196,6 +199,14 @@ export const pathLineSchema = z.object({
   blockLight: z.boolean().optional(),
   /** Ended on its first point (Dungeondraft): a loop, rounded where it closes too; no ends. */
   closed: z.boolean().optional(),
+  /** A river's look (E-105), as water's (version 22): colours, depth and shore line in px, waves as its current. */
+  water: z.object({
+    shallowColor: color,
+    deepColor: color,
+    depth: z.number().min(0),
+    shore: z.object({ width: z.number().positive(), color }).nullable(),
+    motion: z.number().min(0).max(1),
+  }).optional(),
 });
 export type PathLine = z.infer<typeof pathLineSchema>;
 

@@ -24,6 +24,8 @@ export interface WaterShape {
   };
   /** The shape less half the depth, where the deep colour starts (worked out in the core). */
   readonly deepCore: readonly Polygon[];
+  /** Its shore line as an area, less where other water meets it (a river's mouth, E-105). */
+  readonly shoreBand: readonly Polygon[];
 }
 
 export interface WaterLayer {
@@ -101,9 +103,10 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       deepHolder.mask = sprite;
       node.addChild(deepHolder);
     }
-    if (w.shore) {
+    if (w.shore && input.shoreBand.length) {
       const line = new Graphics();
-      for (const polygon of w.shape) for (const ring of [polygon.outer, ...polygon.holes]) line.poly(flat(ring)).stroke({ color: w.shore.color, width: w.shore.width, alpha: 0.85, join: "round" });
+      const shore = w.shore;
+      drawShape(line, input.shoreBand, () => line.fill({ color: shore.color, alpha: 0.85 }));
       node.addChild(line);
     }
     return { input, node, mask };
@@ -127,7 +130,7 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       }
       waters.forEach((input, index) => {
         let b = built.get(input.water.id);
-        if (b && (b.input.water !== input.water || b.input.deepCore !== input.deepCore)) {
+        if (b && (b.input.water !== input.water || b.input.deepCore !== input.deepCore || b.input.shoreBand !== input.shoreBand)) {
           drop(b);
           b = undefined;
         }
@@ -176,6 +179,7 @@ uniform sampler2D uTexture;
 uniform sampler2D uMaskTexture;
 uniform sampler2D uInlandTexture;
 uniform sampler2D uEffectTexture;
+uniform sampler2D uFlowTexture;
 uniform vec4 uInputClamp;
 uniform highp vec4 uInputSize;
 uniform vec4 uMaskFrame;
@@ -199,6 +203,23 @@ float open(vec2 p, float t) {
   return noise(p * 0.7 + vec2(t * 0.25, t * 0.15)) + 0.5 * noise(p * 1.6 - vec2(t * 0.3, -t * 0.2));
 }
 float inlandAt(vec2 uv) { return texture(uInlandTexture, uv).a; }
+// A river's waves (E-105): noise carried downstream. Two copies, half a cycle apart, each drifting
+// along the current and starting over, are blended so neither start shows (a flow map); the drift
+// depends only on the current where it is, so bends stay steady.
+float riverAt(vec2 q) { return noise(q * 1.6) + 0.5 * noise(q * 3.4); }
+vec3 river(vec2 p, float t, vec2 dir, float speed) {
+  float ph0 = fract(t * 0.25);
+  float ph1 = fract(t * 0.25 + 0.5);
+  float w0 = 1.0 - abs(2.0 * ph0 - 1.0);
+  vec2 a0 = p - dir * ph0 * 4.0 * speed;
+  vec2 a1 = p - dir * ph1 * 4.0 * speed;
+  float e = 0.06;
+  float h0 = riverAt(a0);
+  float h1 = riverAt(a1);
+  vec2 s0 = vec2(riverAt(a0 + vec2(e, 0.0)) - h0, riverAt(a0 + vec2(0.0, e)) - h0) / e;
+  vec2 s1 = vec2(riverAt(a1 + vec2(e, 0.0)) - h1, riverAt(a1 + vec2(0.0, e)) - h1) / e;
+  return vec3(mix(s1, s0, w0), mix(h1, h0, w0));
+}
 // Bubbles in a grid of \`size\` cells, one in a cell at most: \`density\` of the cells have one, coming
 // up every \`rise\` seconds or so. x: its dome while it grows (1 at the middle); y: the ring it leaves
 // when it bursts; z: the light on its top left.
@@ -224,7 +245,9 @@ void main(void) {
   float m = texture(uMaskTexture, vMaskUv).a;
   // Where water bubbles (g, a swamp) or boils (r, lava).
   vec4 fx = texture(uEffectTexture, vMaskUv);
-  if (m <= 0.002 && fx.r + fx.g <= 0.01) {
+  // Where a river flows: its direction (rg), how strongly (b, fading at its banks and in a lake).
+  vec4 flow = texture(uFlowTexture, vMaskUv);
+  if (m <= 0.002 && fx.r + fx.g <= 0.01 && flow.b <= 0.01) {
     finalColor = texture(uTexture, vTextureCoord);
     return;
   }
@@ -235,7 +258,9 @@ void main(void) {
   vec2 du = vec2(0.3 * uCell / uMaskFrame.z, 0.0);
   vec2 dv = vec2(0.0, 0.3 * uCell / uMaskFrame.w);
   vec2 gradInland = vec2(inlandAt(vMaskUv + du) - inlandAt(vMaskUv - du), inlandAt(vMaskUv + dv) - inlandAt(vMaskUv - dv)) / 0.6;
-  float shore = 1.0 - smoothstep(0.55, 0.97, inland);
+  // A river has no fronts rolling in to its banks: it flows.
+  float fs = clamp(flow.b, 0.0, 1.0);
+  float shore = (1.0 - smoothstep(0.55, 0.97, inland)) * (1.0 - fs);
   // How densely the fronts follow each other (DM 2026-12-01: not too close).
   const float FRONTS = 40.0;
   const float TAU = 6.2831853;
@@ -259,6 +284,13 @@ void main(void) {
   float e = 0.06;
   vec2 openSlope = vec2(open(p + vec2(e, 0.0), t) - h0, open(p + vec2(0.0, e), t) - h0) / e;
   vec2 slope = mix(openSlope, swellSlope, shore);
+  vec3 rv = vec3(0.0);
+  if (fs > 0.01) {
+    vec2 dir = flow.rg / max(flow.a, 0.001) * 2.0 - 1.0;
+    dir = length(dir) > 0.01 ? normalize(dir) : vec2(1.0, 0.0);
+    rv = river(p, t, dir, 0.5 + 1.2 * m);
+    slope = mix(slope, rv.xy, fs);
+  }
   // Lava has no waves: it creeps slowly and thickly in large shapes (DM 2026-12-01).
   float creep = noise(p * 0.35 + vec2(t * 0.05, -t * 0.03)) + 0.5 * noise(p * 0.8 - vec2(t * 0.03, t * 0.04));
   vec2 lavaSlope = vec2(noise((p + vec2(0.1, 0.0)) * 0.35 + vec2(t * 0.05, -t * 0.03)), noise((p + vec2(0.0, 0.1)) * 0.35 + vec2(t * 0.05, -t * 0.03))) - noise(p * 0.35 + vec2(t * 0.05, -t * 0.03));
@@ -274,7 +306,9 @@ void main(void) {
   float openFoam = smoothstep(1.14, 1.26, h0) * smoothstep(0.45, 0.75, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
   float shoreFoam = smoothstep(0.8, 0.95, swell) * smoothstep(0.4, 0.7, noise(p * 1.1 + t * 0.08));
   // Lava has no white foam: it boils (below).
-  float foam = mix(openFoam, shoreFoam, shore) * bits * m * 0.6 * (1.0 - fx.r);
+  // A river's foam: small streaks carried along on its crests.
+  float riverFoam = smoothstep(1.1, 1.3, rv.z) * fs;
+  float foam = (mix(openFoam, shoreFoam, shore) * (1.0 - fs) + riverFoam) * bits * m * 0.6 * (1.0 - fx.r);
   vec3 rgb = colour.rgb + light * colour.a;
   rgb = mix(rgb, vec3(colour.a), foam);
   if (fx.g > 0.01) {
@@ -304,8 +338,15 @@ export interface MovingWater {
  * the water given only, back and forth with the time. A mask of the water in map space (alpha: how
  * strongly) is drawn once per change, coarse and softened at the shore. No water moving: no filter.
  */
+/** A river's current (E-105): its middle downstream, its width, and how far the last section runs on into a lake. */
+export interface Current {
+  readonly points: readonly { readonly x: number; readonly y: number }[];
+  readonly width: number;
+  readonly mouth?: boolean | undefined;
+}
+
 export interface Refraction {
-  set(waters: readonly MovingWater[], cellPx: number): void;
+  set(waters: readonly MovingWater[], cellPx: number, currents?: readonly Current[]): void;
   setTime(seconds: number): void;
   /** Whether water moves (the view then draws every frame). */
   active(): boolean;
@@ -317,7 +358,7 @@ const REFRACT_MASK_TEXELS = 1536;
 
 class RefractionFilter extends Filter {
   readonly uniforms: UniformGroup;
-  constructor(readonly maskSprite: Sprite, readonly inland: Texture, readonly effects: Texture) {
+  constructor(readonly maskSprite: Sprite, readonly inland: Texture, readonly effects: Texture, readonly flows: Texture) {
     const uniforms = new UniformGroup({
       uMaskMatrix: { value: new Matrix(), type: "mat3x3<f32>" },
       uMaskFrame: { value: new Float32Array(4), type: "vec4<f32>" },
@@ -328,7 +369,7 @@ class RefractionFilter extends Filter {
     super({
       // High precision: the waves are worked out in map cells, far from the origin on large maps.
       glProgram: GlProgram.from({ vertex: REFRACT_VERTEX, fragment: REFRACT_FRAGMENT, name: "water-refraction", preferredFragmentPrecision: "highp" }),
-      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source, uInlandTexture: inland.source, uEffectTexture: effects.source },
+      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source, uInlandTexture: inland.source, uEffectTexture: effects.source, uFlowTexture: flows.source },
       padding: 4,
     });
     this.uniforms = uniforms;
@@ -356,14 +397,15 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
     filter.maskSprite.destroy();
     filter.inland.destroy(true);
     filter.effects.destroy(true);
+    filter.flows.destroy(true);
     filter.destroy();
     filter = null;
   };
 
   return {
-    set(waters, cellPx) {
+    set(waters, cellPx, currents = []) {
       const moving = waters.filter((w) => w.motion > 0 || !!w.effect);
-      const next = JSON.stringify([moving, cellPx]);
+      const next = JSON.stringify([moving, cellPx, currents]);
       if (next === key) return;
       key = next;
       drop();
@@ -394,7 +436,33 @@ export function createRefraction(renderer: Renderer, host: Container, maskParent
       // How far inland: blurred over about two cells – where the waves begin to roll in (DM 2026-12-01).
       // Where it bubbles: green for a swamp's bubbles, red for boiling lava.
       const effects = paint((w) => (w.effect ? 1 : 0), cellPx * 0.15, (w) => (w.effect === "boil" ? 0xff0000 : 0x00ff00));
-      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.6), effects);
+      // The currents: each section of a river's middle as a band coloured by its direction (rg) and
+      // strength (b); the run-on into a lake weaker; softened, so bends and banks blend.
+      const flowG = new Graphics();
+      for (const c of currents) {
+        const pts = c.points;
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1]!;
+          const b = pts[i]!;
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          if (len === 0) continue;
+          const dx = (b.x - a.x) / len;
+          const dy = (b.y - a.y) / len;
+          const half = c.width / 2;
+          const strength = c.mouth && i === pts.length - 1 ? 0.45 : 1;
+          const colour = (Math.round((dx * 0.5 + 0.5) * 255) << 16) | (Math.round((dy * 0.5 + 0.5) * 255) << 8) | Math.round(strength * 255);
+          // A little longer than the section, so sections overlap at a bend.
+          const ex = dx * half * 0.5;
+          const ey = dy * half * 0.5;
+          flowG.poly([a.x - ex - dy * half, a.y - ey + dx * half, b.x + ex - dy * half, b.y + ey + dx * half, b.x + ex + dy * half, b.y + ey - dx * half, a.x - ex + dy * half, a.y - ey - dx * half]).fill({ color: colour });
+        }
+      }
+      flowG.filters = [new BlurFilter({ strength: cellPx * 0.3 * resolution, quality: 2, resolution })];
+      const flowHolder = new Container();
+      flowHolder.addChild(flowG);
+      const flowTexture = renderer.generateTexture({ target: flowHolder, frame, resolution, clearColor: [0, 0, 0, 0] });
+      flowHolder.destroy({ children: true });
+      filter = new RefractionFilter(sprite, paint(() => 1, cellPx * 1.6), effects, flowTexture);
       const u = filter.uniforms.uniforms as { uMaskFrame: Float32Array; uCell: number };
       u.uMaskFrame.set([frame.x, frame.y, frame.width, frame.height]);
       u.uCell = cellPx;

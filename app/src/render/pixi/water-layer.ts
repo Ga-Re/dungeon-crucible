@@ -158,9 +158,10 @@ void main(void) {
   vMaskUv = (uMaskMatrix * vec3(vTextureCoord, 1.0)).xy;
 }`;
 
-// Where the mask says water moves (its alpha: how strongly), what lies under it is read a little
-// off its place: two drifting layers of smooth noise in map space (scaled by the cell, so the waves
-// keep their size at any zoom and line up on DM view and TV). Nothing else changes.
+// Where the mask says water moves (its alpha: how strongly), what lies under it is read a little off
+// its place by waves: two drifting layers of smooth noise in map space (scaled by the cell, so the
+// waves keep their size at any zoom and line up on DM view and TV). Their slopes catch a little light
+// and shade, and the highest crests break into small white foam (DM 2026-12-01), here and there.
 const REFRACT_FRAGMENT = `in vec2 vTextureCoord;
 in vec2 vMaskUv;
 out vec4 finalColor;
@@ -172,24 +173,45 @@ uniform vec4 uMaskFrame;
 uniform float uTexelsPerMapPx;
 uniform float uTime;
 uniform float uCell;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// A hash without sin() of large numbers: steady on every GPU (no blocks far from the origin).
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
 float noise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
+// The waves' height at p (in cells), about 0 … 1.5.
+float waves(vec2 p, float t) {
+  return noise(p * 1.4 + vec2(t * 0.35, t * 0.21)) + 0.5 * noise(p * 3.1 - vec2(t * 0.42, -t * 0.28));
+}
 void main(void) {
   float m = texture(uMaskTexture, vMaskUv).a;
-  vec2 offset = vec2(0.0);
-  if (m > 0.002) {
-    vec2 p = (uMaskFrame.xy + vMaskUv * uMaskFrame.zw) / uCell;
-    float t = uTime;
-    vec2 d = vec2(noise(p * 1.4 + vec2(t * 0.35, t * 0.21)), noise(p * 1.4 + vec2(7.3 - t * 0.27, 3.1 + t * 0.33))) - 0.5;
-    d += 0.5 * (vec2(noise(p * 3.3 - vec2(t * 0.45, -t * 0.3)), noise(p * 3.3 + vec2(1.9 + t * 0.4, 5.7))) - 0.5);
-    offset = d * (0.09 * uCell * m) * uTexelsPerMapPx * uInputSize.zw;
+  if (m <= 0.002) {
+    finalColor = texture(uTexture, vTextureCoord);
+    return;
   }
-  finalColor = texture(uTexture, clamp(vTextureCoord + offset, uInputClamp.xy, uInputClamp.zw));
+  vec2 p = (uMaskFrame.xy + vMaskUv * uMaskFrame.zw) / uCell;
+  float t = uTime;
+  float h = waves(p, t);
+  // The slope: it shifts what lies under the water and catches light from the top left.
+  float e = 0.06;
+  vec2 slope = vec2(waves(p + vec2(e, 0.0), t) - h, waves(p + vec2(0.0, e), t) - h) / e;
+  vec2 offset = slope * (0.05 * uCell * m) * uTexelsPerMapPx * uInputSize.zw;
+  vec4 colour = texture(uTexture, clamp(vTextureCoord + offset, uInputClamp.xy, uInputClamp.zw));
+  float light = clamp(-(slope.x + slope.y) * 0.05, -0.08, 0.1) * m;
+  // Foam on the highest crests, broken up finely and only in drifting patches.
+  float crest = smoothstep(1.08, 1.22, h);
+  float bits = smoothstep(0.5, 0.8, noise(p * 14.0 + vec2(t * 0.6, -t * 0.4)));
+  float patches = smoothstep(0.35, 0.7, noise(p * 0.5 - vec2(t * 0.05, t * 0.03)));
+  float foam = crest * bits * patches * m * 0.85;
+  vec3 rgb = colour.rgb + light * colour.a;
+  rgb = mix(rgb, vec3(colour.a), foam);
+  finalColor = vec4(rgb, colour.a);
 }`;
 
 /** The water a refraction acts in: its outline and how strongly it moves (0 … 1). */
@@ -225,7 +247,8 @@ class RefractionFilter extends Filter {
       uCell: { value: 70, type: "f32" },
     });
     super({
-      glProgram: GlProgram.from({ vertex: REFRACT_VERTEX, fragment: REFRACT_FRAGMENT, name: "water-refraction" }),
+      // High precision: the waves are worked out in map cells, far from the origin on large maps.
+      glProgram: GlProgram.from({ vertex: REFRACT_VERTEX, fragment: REFRACT_FRAGMENT, name: "water-refraction", preferredFragmentPrecision: "highp" }),
       resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source },
       padding: 4,
     });

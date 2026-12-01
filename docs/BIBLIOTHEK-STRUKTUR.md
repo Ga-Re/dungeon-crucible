@@ -1,0 +1,279 @@
+# Bibliothek – neue Ordnerstruktur (Vorschlag)
+
+Stand: **Vorschlag vom 2026-12-01, vom DM noch nicht entschieden.** Nichts davon ist umgesetzt. Der Vorschlag
+ändert Ordneraufbau und Dateiformate der Bibliothek und löst damit Teile von E-1 („flach“), E-27, E-31 und E-102
+ab; die offenen Entscheidungen stehen in §10. Bis zur ersten Version gibt es keine Migration (E-103):
+Testinhalte werden neu angelegt.
+
+## 1. Ziele
+
+- Jeder Typ hat seinen Platz; man findet eine Sache im Finder/Explorer ohne die App.
+- **Hinzufügen** heißt: Datei oder Ordner an die richtige Stelle legen (oder in die App ziehen).
+- **Anpassen** heißt: eine Sache ist an einer Stelle – ihre Einstellungen liegen bei ihr.
+- **Exportieren** heißt: einen Ordner weitergeben; was die Sache braucht, kommt mit.
+- Ein Asset bringt mit, was zu ihm gehört: Bild, Varianten, Licht, Klang (die Fackel).
+- Kreaturen und Spielercharaktere sind getrennt.
+
+## 2. Drei Regeln, die für alles gelten
+
+**Regel 1 – Ein Ordner mit Hauptdatei ist ein Ding, ein Ordner ohne ist eine Kategorie.**
+Liegt in einem Ordner `map.json`, `asset.json`, `creature.json` oder `character.json`, ist der ganze Ordner eine
+Karte, ein Asset, eine Kreatur, ein Charakter – mit allem, was dazugehört. Jeder andere Ordner sortiert nur.
+
+**Regel 2 – Einfache Dinge bleiben einzelne Dateien.**
+Ein Bild in `assets/` ist ein Asset, eine Tondatei in `audio/` ein Klang, ein Bild in `textures/` eine Textur –
+ohne weitere Datei. Einstellungen, falls nötig, stehen in `<datei>.dm.json` daneben (wie heute). Erst wenn ein
+Ding eigene weitere Dateien bekommt (Varianten, eigener Klang), macht die App daraus einen Ordner nach Regel 1.
+
+**Regel 3 – Ordner geben Art und Unterart vor, alles Tiefere wird zu Tags.**
+Erste Ebene = Typ (fest, englisch, klein geschrieben), zweite Ebene = Unterart (Vorschlagsliste, in der App
+übersetzt, eigene erlaubt), tiefere Ebenen = frei, erscheinen als Tags. Was in der Datei selbst steht, hat Vorrang.
+Tags, Sammlungen und Favoriten bleiben für alles, was quer zu den Ordnern liegt.
+
+## 3. Überblick
+
+```
+<Wurzelordner>/
+  library/
+    maps/                      Karten: ein Ordner je Karte
+    assets/                    Platzierbares: Gegenstände, Gebäude, Effekte
+    audio/                     Klänge: ambient, music, sfx
+    textures/                  Texturen: terrain, patterns, walls, openings, paths, materials
+    creatures/                 Monster und NSC
+    players/                   Spieler mit ihren Charakteren
+    handouts/                  Bilder und Texte für die Spieler
+    packs/                     Fremde und fertige Sammlungen (jedes Pack: eine Bibliothek im Kleinen)
+  campaigns/                   unverändert
+  .trash/                      unverändert
+```
+
+## 4. Die Typen
+
+### 4.1 Karten – `maps/`
+
+```
+maps/
+  dungeons/                          Kategorie (frei, z. B. nach Kartentyp oder Region)
+    krypta-von-vhal/
+      map.json                       die Kartendatei (Inhalt wie heute, Version 21)
+      eg.ground.webp                 Bild oder Video eines Stockwerks (bei Bildkarten)
+      eg.weights.png                 gemalter Untergrund
+      eg.render.webp                 gerendertes Bild für TV und Katalog
+      og.ground.mp4 …                weitere Stockwerke
+```
+
+- Ersetzt `bild.png` + `bild.png.dm.json` + `bild.png.dm.data/` und `name.map.json` + `name.map.data/`: es gibt nur
+  noch **eine** Form von Karte. Eine Bildkarte ist eine Karte, deren Stockwerk ein `ground`-Bild hat.
+- Dasselbe Bild in zwei Karten wird zweimal abgelegt. Dafür ist jede Karte für sich vollständig.
+- Duplizieren, Papierkorb und Export sind „den Ordner kopieren/verschieben/packen“ – die Sonderregeln für
+  `.data`-Ordner entfallen.
+
+### 4.2 Assets – `assets/`
+
+Unterarten (Vorschlag): `objects/` (Möbel, Natur, Behälter, Lichtquellen …), `buildings/` (Häuser mit
+Innenansicht, Kartenteile), `effects/` (animiert).
+
+Einfach – ein Bild genügt:
+
+```
+assets/objects/furniture/fass.webp
+assets/objects/furniture/fass.webp.dm.json      nur, wenn etwas eingestellt wurde
+```
+
+Als Paket – das Asset bringt alles mit:
+
+```
+assets/objects/lighting/fackel/
+  asset.json
+  fackel.webp                  Hauptvariante
+  fackel-aus.webp              Variante „aus“
+  knistern.ogg                 eigener Klang
+```
+
+`asset.json` (Version 5) fasst die heutige Objekt-Datei (E-31) und die Sidecars der Varianten zusammen:
+
+```json
+{
+  "kind": "asset", "schemaVersion": 5, "id": "a-7k2m…", "name": "Fackel",
+  "subkind": "lighting", "tags": ["wand"], "environments": ["dungeon"],
+  "sizeCells": { "w": 1, "h": 1 },
+  "main": "fackel.webp",
+  "variants": [
+    { "file": "fackel.webp", "name": "Brennend" },
+    { "file": "fackel-aus.webp", "name": "Aus", "light": null, "sound": null }
+  ],
+  "anchor": { "x": 0.5, "y": 0.5, "wallSnap": true },
+  "light": {
+    "x": 0.5, "y": 0.5, "brightFt": 20, "dimFt": 40, "color": "#ffb060",
+    "animation": { "kind": "flicker", "strength": 0.4, "speed": 1 }
+  },
+  "sound": { "file": "knistern.ogg", "radiusFt": 15, "volume": 0.5, "fade": true }
+}
+```
+
+- **Licht:** heller und dämmriger Radius, Farbe, Lage im Asset; `animation.kind` = `steady` (durchgehend),
+  `flicker` (flackern), `pulse` (pulsieren) – weitere Arten (z. B. Kerze, Blitz) lassen sich ergänzen; `strength`
+  und `speed` stellen sie ein. Ersetzt das heutige `flicker: 0–1`.
+- **Klang:** eine eigene Datei im Paket (`file`) oder ein Verweis in die Klangbibliothek (`ref`).
+- **Varianten** erben alles vom Asset und überschreiben einzelne Felder (`null` = „hat keins“).
+- Deckungsmaske, Tür, Innenansicht, Effekt-Verhalten und Tönung bleiben, wie sie sind.
+
+**Je Platzierung anpassbar:** Eine Platzierung auf der Karte bekommt `overrides` – nur die Felder, die an dieser
+Stelle abweichen. So stellt man in den Asset-Einstellungen auf der Karte Radius, Farbe, Lichtart oder Lautstärke
+für *diese* Fackel um, ohne das Asset der Bibliothek zu ändern:
+
+```json
+{ "id": "p-…", "asset": "a-7k2m…", "x": 420, "y": 310, "rotation": 90,
+  "overrides": { "light": { "brightFt": 10, "dimFt": 20, "animation": { "kind": "pulse" } } } }
+```
+
+Ob Licht, Klang und Effekt einer Platzierung gerade an sind, bleibt Zustand der Szene (wie heute).
+
+### 4.3 Klänge – `audio/`
+
+```
+audio/
+  ambient/   hoehlenwind.ogg, taverne.ogg       Schleifen (Karten, Szenen, Soundboard)
+  music/     …
+  sfx/       tuer-knarrt.ogg                    einmalige Geräusche (Pads, Assets)
+```
+
+Einzeldateien; `<datei>.dm.json` nur für Name, Tags, Standard-Lautstärke. Eigene oberste Ebene statt unter
+`assets/`, weil Klänge von Karten, Szenen, Assets und Soundboard benutzt und nie selbst platziert werden
+(Entscheidung L-4).
+
+### 4.4 Texturen – `textures/`
+
+```
+textures/
+  terrain/     temperate/ desert/ swamp/ winter/ dungeon/        Biome
+  patterns/    floors/ water/ roofs/ cliff-faces/
+  walls/       stone/ wood/ brick/ natural/ fences/
+  openings/    doors/ windows/ gates/ rubble/
+  paths/       roads/ trails/ cliffs/ stairs/ bridges/ rivers/
+  materials/   shores/ decals/
+```
+
+- Erste Ebene wie heute (E-102), zweite Ebene neu als **Unterart**: Das Werkzeug-Panel filtert danach (das
+  Pfad-Werkzeug zeigt „Klippen“, „Treppen“ …). Eine Unterart kann eine Spielwirkung vorschlagen (`cliffs`: Klippe,
+  blockiert Sicht von unten).
+- Varianten bleiben `name.1.webp`, `name.2.webp`.
+- Hier liegen die **eigenen** Texturen des DM. Das Grundset und fremde Sammlungen bleiben Packs (§4.7).
+
+### 4.5 Kreaturen – `creatures/`
+
+```
+creatures/
+  monsters/undead/ghul/
+    creature.json            Werteblock (wie heute, Rolle monster oder npc)
+    token.webp               Token-Bild
+    portrait.webp            optional, zum Zeigen auf dem TV
+  npcs/vhal/wirtin-mara/ …
+```
+
+### 4.6 Spieler – `players/`
+
+```
+players/
+  anna/
+    player.json              { "kind": "player", "id": "pl-…", "name": "Anna" }
+    thorin/
+      character.json         Werteblock (Rolle pc)
+      token.webp
+    lyra/ …
+```
+
+- Spieler gibt es einmal für alle Kampagnen. Die Kampagne hält nur noch: welche Spieler mitspielen, welcher
+  Charakter je Spieler, wer heute anwesend ist.
+- Charakter und Kreatur teilen das Werteblock-Format; getrennt sind Ordner, Hauptdatei und Katalog.
+
+### 4.7 Packs – `packs/`
+
+- **Ein Pack ist eine Bibliothek im Kleinen:** Ein eigenes Pack hat denselben Aufbau (`textures/…`, `assets/…`,
+  `audio/…`, `creatures/…`, `maps/…`) plus `pack.json`. Was im Pack liegt, erscheint in der App beim jeweiligen
+  Typ, mit dem Pack als Herkunft.
+- **Fremde Packs** (Forgotten Adventures) behalten ihre Ordnung; `pack.json` ordnet per Regeln zu (wie heute,
+  erweitert um Unterart: `{ "folder": "**/Cliffs/**", "art": "paths", "subkind": "cliffs" }`).
+- Packs werden nur gelesen. Wer etwas ändern will, übernimmt es in die eigene Bibliothek („In Bibliothek
+  kopieren“). Packs außerhalb des Wurzelordners („Paket hinzufügen“) bleiben wie in E-102.
+- Das **Grundset** bleibt ein Pack, bekommt aber den neuen Aufbau (`packs/Grundset/textures/terrain/…`).
+- **Eigenes weitergeben:** „Als Pack exportieren“ kopiert die gewählten Dinge mit ihren Ordnern in ein neues Pack.
+
+### 4.8 Handouts – `handouts/`
+
+Bilder und Texte für die Spieler, als Einzeldateien; heute eine Asset-Art, aber nie platziert.
+
+## 5. Verweise: Id statt Pfad
+
+Heute verweisen Karten und Szenen auf **Pfade** (`library/fass.webp`). Mit Unterordnern, die der DM umsortiert,
+bricht das bei jedem Verschieben. Vorschlag:
+
+- Jedes Ding nach Regel 1 trägt eine feste **Id** in seiner Hauptdatei (wie Kreaturen seit DC-096).
+- Einzeldateien (Regel 2) bekommen ihre Id im Sidecar, sobald zum ersten Mal auf sie verwiesen wird.
+- Ein Verweis speichert **Id und zuletzt bekannten Pfad**: `{ "id": "a-7k2m…", "path": "assets/objects/lighting/fackel" }`.
+  Die App sucht über die Id (Index im Datenordner der App) und nimmt den Pfad als Rückfall und für Menschen lesbar.
+- Verschieben und Umbenennen im Finder kostet dann nichts. Fehlt ein Ding ganz: Platzhalter und Hinweis (wie bei
+  fehlenden Packs).
+- Pack-Inhalte bleiben bei `pack:<Pack>/<Pfad>` – Packs ändern ihre Ordnung nicht.
+
+## 6. Hinzufügen, anpassen, exportieren
+
+| Tun | Im Dateisystem | In der App |
+|---|---|---|
+| Bild als Asset | in `assets/<unterart>/…` legen | ziehen; die App fragt nur nach der Unterart |
+| Fackel mit Licht und Klang | Ordner mit `asset.json` | im Asset-Editor Licht und Klang setzen; die App legt den Ordner an |
+| Textur | in `textures/<art>/<unterart>/` legen | ziehen auf das Werkzeug-Panel |
+| Karte | – | „Neue Karte“ / Bild importieren legt den Ordner an |
+| Umsortieren | Ordner verschieben | ziehen im Katalog (verschiebt den Ordner) |
+| Karte exportieren | – | Ordner als `.zip`, dazu die benutzten Assets, Texturen, Klänge |
+| Asset, Kreatur, Charakter exportieren | Ordner kopieren | „Exportieren“ (`.zip` des Ordners) |
+| Sammlung weitergeben | – | „Als Pack exportieren“ |
+
+Der Kampagnen-Export bleibt, nimmt aber Ordner statt einzelner Dateien mit.
+
+## 7. Sicherheit
+
+- Alle Zugriffe bleiben im Wurzelordner; das Asset-Protokoll liefert weiter nur die Bibliothek.
+- Neu möglich und empfohlen: das Protokoll liefert **nur Medien** (Bilder, Videos, Klänge), nie `.json` – und
+  nichts aus `creatures/` und `players/` außer Token- und Porträtbildern. Werteblöcke erreichen so nie ein Fenster
+  über das Protokoll (Entscheidung L-7).
+- Die TV-Projektion ändert sich nicht.
+
+## 8. Was im Code betroffen ist
+
+| Bereich | Dateien | Umfang |
+|---|---|---|
+| Bibliothek lesen (rekursiv, Index) | `electron/library.ts`, `src/app/vault.ts`, `src/app/library.ts` | groß |
+| Karten als Ordner | `electron/mapData.ts`, `src/app/mapPicture.ts`, `terrainFiles.ts`, `core/mapCatalog.ts`, `core/mapCopy.ts` | mittel, wird einfacher |
+| Verweise per Id | `core/sidecar.ts`, `core/placement.ts`, `core/persistence.ts`, `src/app/campaign.ts` | groß |
+| Asset-Paket, Licht-Animation, `overrides` | `core/sidecar.ts`, `core/assets.ts`, `panels/AssetEditor.tsx`, Renderer (Glows) | mittel |
+| Kreaturen und Spieler | `src/app/campaign.ts`, `core/party.ts`, `panels/PartyPanel.tsx` | mittel |
+| Texturen mit Unterart, Packs im neuen Aufbau | `core/packs.ts`, `electron/packs.ts`, `src/app/textureLibrary.ts`, Grundset | mittel |
+| Export und Import | `electron/archive.ts` | mittel, wird einfacher |
+| Asset-Protokoll | `electron/rootFolder.ts` | klein |
+
+## 9. Reihenfolge
+
+1. **Gerüst und Karten:** oberste Ordner, Karten als Ordner, eine Kartenform (Version 21).
+2. **Verweise per Id** mit Index; Verschieben im Katalog.
+3. **Kreaturen und Spieler** getrennt, als Ordner.
+4. **Asset-Pakete:** `asset.json` Version 5, Licht-Animation, Klang im Paket, `overrides` je Platzierung.
+5. **Texturen:** eigene Texturen in `textures/`, Unterarten, Grundset und Pack-Regeln im neuen Aufbau.
+6. **Export** je Ding und „Als Pack exportieren“.
+
+Jede Stufe ist für sich nutzbar. Stufe 1 und 2 sind die Grundlage für alles Weitere.
+
+## 10. Offene Entscheidungen (DM)
+
+| Nr. | Frage | Empfehlung |
+|---|---|---|
+| L-1 | Ordner mit Hauptdatei = Ding, einfache Dinge als Einzeldatei (Regeln 1 und 2)? | Ja. Nur Ordner wäre bei 500 importierten Bildern zu schwer, nur Dateien trägt die Fackel nicht. |
+| L-2 | Verweise per Id mit Pfad als Rückfall (§5)? | Ja. Sonst bricht jedes Umsortieren im Finder Karten und Szenen. |
+| L-3 | Bildkarten: Bild in den Kartenordner kopieren (eine Kartenform)? | Ja. Kostet Platz bei doppelt benutzten Bildern, macht aber jede Karte vollständig. |
+| L-4 | Klänge als eigene oberste Ebene `audio/` statt unter `assets/`? | Eigene Ebene. |
+| L-5 | Spieler global in `library/players/`, Kampagne verweist nur? | Ja; „anwesend“ bleibt in der Kampagne. |
+| L-6 | Packs im selben Aufbau wie die Bibliothek; Grundset zieht um? | Ja. |
+| L-7 | Asset-Protokoll nur noch für Medien (§7)? | Ja (Sicherheit, DM-Freigabe nötig). |
+| L-8 | Ordnernamen der obersten zwei Ebenen englisch und fest, in der App übersetzt? | Ja, wie die Art-Ordner in E-102. |
+| L-9 | Welche Unterarten je Typ zum Start (§4)? | Die Listen aus §4 als Vorschlag; eigene jederzeit möglich. |
+| L-10 | Welche Lichtarten zum Start? | `steady`, `flicker`, `pulse`. |

@@ -150,8 +150,8 @@ const LAVA_GLOW = '#ff7a2a';
 /**
  * The light of lava (E-105): it lights its surroundings as light sources do – stopped by walls,
  * counting for what the characters see. Lights along its edge, about every 1.4 cells, reach its
- * `lightFt` beyond it (bright for half of that); lights inside, as far apart, a cell each, so the
- * lava itself shows in the dark. Water gives none.
+ * `lightFt` beyond it (bright for half of that); lights inside, as far apart, a cell and a half each
+ * (overlapping), so the lava itself shows in the dark. Water gives none.
  */
 export function lavaLights(waters: readonly Water[], grid: { cellWidth: number; feetPerCell: number }): LightSource[] {
   const step = grid.cellWidth * 1.4;
@@ -180,7 +180,8 @@ export function lavaLights(waters: readonly Water[], grid: { cellWidth: number; 
     }
     for (let y = minY + step / 2; y < maxY; y += step) {
       for (let x = minX + step / 2; x < maxX; x += step) {
-        if (isInside(w.shape, [x, y])) add(x, y, grid.feetPerCell, grid.feetPerCell / 2, 0);
+        // A cell and a half each, so they overlap: no darkness shows between them.
+        if (isInside(w.shape, [x, y])) add(x, y, grid.feetPerCell * 1.5, grid.feetPerCell / 2, 0);
       }
     }
   }

@@ -114,7 +114,9 @@ describe('the light of lava (E-105)', () => {
     expect(lavaLights([lava({ lightFt: 20 })], grid).some((l) => l.dimFt === 20)).toBe(true);
     const dark = lavaLights([lava({ lightFt: 0 })], grid);
     expect(dark.length).toBeGreaterThan(0);
-    expect(dark.every((l) => l.dimFt <= 5)).toBe(true);
+    // Along the edge only the lava's own cell; inside they overlap so no darkness shows between them.
+    expect(dark.filter((l) => l.glow! > 0).every((l) => l.dimFt <= 5)).toBe(true);
+    expect(dark.filter((l) => l.glow === 0).every((l) => l.dimFt === 7.5)).toBe(true);
   });
 });
 

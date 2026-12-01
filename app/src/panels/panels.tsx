@@ -301,7 +301,7 @@ function WallProperties({ walls }: { walls: readonly Wall[] }) {
   const { t } = useI18n();
   const grid = useStore((s) => s.scene.map.grid);
   const kinds = new Set(walls.map((w) => w.kind));
-  const kind = kinds.size === 1 ? walls[0].kind : '';
+  const kind = (kinds.size === 1 && walls[0]?.kind) || '';
   const one = walls.length === 1 ? walls[0] : null;
   return (
     <>

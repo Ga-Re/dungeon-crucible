@@ -656,7 +656,7 @@ export async function showTab(id: string): Promise<void> {
 
 /** A new library creature (a player character or a monster) from a template, with a new id; it opens as a tab. */
 export function newCreature(role: 'pc' | 'monster', name: string): void {
-  const tpl = structuredClone(SAMPLE_CREATURES.find((c) => c.role === role) ?? SAMPLE_CREATURES[0]);
+  const tpl = structuredClone(SAMPLE_CREATURES.find((c) => c.role === role) ?? SAMPLE_CREATURES[0]!);
   const taken = new Set(state.creatures.map((c) => c.id));
   tpl.id = newId(slugId(name, 'creature').slice(0, 40), (x) => taken.has(x));
   tpl.name = name;

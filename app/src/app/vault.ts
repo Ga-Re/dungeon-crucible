@@ -229,13 +229,14 @@ export function selectVariant(relPath: string): void {
 async function syncObjects(changed: readonly VaultItem[]): Promise<void> {
   const objects = [...state.vault.objects];
   for (let k = 0; k < objects.length; k++) {
-    const o = objects[k];
+    const o = objects[k]!;
     const mine = changed.filter((c) => o.doc.variants.some((v) => `library/${v.file}` === c.relPath));
-    if (!mine.length) continue;
+    const first = mine[0];
+    if (!first) continue;
     const variants = o.doc.variants.map((v) => ({ ...v, name: mine.find((c) => c.relPath === `library/${v.file}`)?.asset.name ?? v.name }));
-    const doc: AssetObject = { ...o.doc, ...sharedOf(mine[0].asset), variants };
-    if (!mine[0].asset.subkind) delete doc.subkind;
-    if (!mine[0].asset.sizeCells) delete doc.sizeCells;
+    const doc: AssetObject = { ...o.doc, ...sharedOf(first.asset), variants };
+    if (!first.asset.subkind) delete doc.subkind;
+    if (!first.asset.sizeCells) delete doc.sizeCells;
     if (JSON.stringify(doc) === JSON.stringify(o.doc)) continue;
     objects[k] = (await writeObject({ ...o, doc })) ?? o;
   }
@@ -319,7 +320,7 @@ export async function removeVariant(relPath: string): Promise<boolean> {
     emit();
     return true;
   }
-  const ok = await saveObject(o, { ...o.doc, variants, main: o.doc.main === file ? variants[0].file : o.doc.main });
+  const ok = await saveObject(o, { ...o.doc, variants, main: o.doc.main === file ? variants[0]!.file : o.doc.main });
   if (ok) state.vault.selected = state.vault.selected.filter((p) => p !== relPath);
   return ok;
 }
@@ -420,12 +421,13 @@ async function updateAssets(paths: readonly string[], change: (a: AssetSidecar) 
   const written: VaultItem[] = [];
   try {
     for (let k = 0; k < items.length; k++) {
-      const item = items[k];
+      const item = items[k]!;
       if (!wanted.has(item.relPath)) continue;
       const next = change(item.asset);
       if (next !== item.asset || item.raw === null) {
-        items[k] = await writeAsset(item, next);
-        written.push(items[k]);
+        const saved = await writeAsset(item, next);
+        items[k] = saved;
+        written.push(saved);
       }
     }
   } catch {

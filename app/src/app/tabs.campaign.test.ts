@@ -161,7 +161,7 @@ describe('scene tabs and the campaign files', () => {
     openCreatureTab(lyra.id);
     expect(state.ws).toBe('creatures');
     expect(state.tabs.map((t) => t.kind)).toEqual(['scene', 'creature']);
-    expect(state.creatures[state.selectedCreatureIdx].id).toBe(lyra.id);
+    expect(state.creatures[state.selectedCreatureIdx]!.id).toBe(lyra.id);
     expect(state.activeTab).toBe(a);
     expect(state.tvScenePath).toBe(a);
     // The scene's tab: back to the Orchestrator.
@@ -190,7 +190,7 @@ describe('scene tabs and the campaign files', () => {
     await newSceneOnMap('builtin:crypt');
     const b = state.scenePath!;
     await switchScene(a);
-    openCreatureTab(state.creatures[0].id);
+    openCreatureTab(state.creatures[0]!.id);
     const lyra = state.creatureTab!;
     await showTab(a);
     expect(state.ws).toBe('play');

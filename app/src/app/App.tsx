@@ -180,7 +180,8 @@ function Ribbon() {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const def = WORKSPACES[ws];
-  const activeTab = def.tabs[Math.min(tab, def.tabs.length - 1)];
+  // Every workspace has at least one ribbon tab.
+  const activeTab = def.tabs[Math.min(tab, def.tabs.length - 1)]!;
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setTab(0), [ws]);

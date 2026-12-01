@@ -22,7 +22,7 @@ describe('hiding map elements in a scene (DC-103)', () => {
 
   it('the Map Forge cannot hide anything', () => {
     setWorkspace('forge');
-    const wall = state.scene.walls[0];
+    const wall = state.scene.walls[0]!;
     toggleHidden(wall.id);
     expect(state.scene.hidden.walls).toEqual([]);
     setWorkspace('play');
@@ -30,7 +30,7 @@ describe('hiding map elements in a scene (DC-103)', () => {
 
   it('"reset to map" undoes a changed element', () => {
     setWorkspace('play');
-    const light = state.scene.lights[0];
+    const light = state.scene.lights[0]!;
     const dim = light.dimFt;
     light.dimFt = dim + 30;
     expect(currentChanges()).toContainEqual({ id: light.id, kind: 'lights', status: 'changed' });

@@ -35,7 +35,7 @@ describe('duplicating a map', () => {
     expect(c.sounds[0]).toMatchObject({ sound: 'library/brook.ogg' });
     expect(c.startFog!.revealed).toHaveLength(1);
     // The original is untouched.
-    expect(map.walls[0].id).toBe('w1');
+    expect(map.walls[0]!.id).toBe('w1');
   });
 
   it('a copy gets a free map file next to the pictures', () => {

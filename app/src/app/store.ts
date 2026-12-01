@@ -643,9 +643,10 @@ export function creatureTabId(creatureId: string): string {
  */
 export function openCreatureTab(creatureId: string): void {
   const i = state.creatures.findIndex((c) => c.id === creatureId);
-  if (i < 0) return;
+  const creature = state.creatures[i];
+  if (!creature) return;
   const id = creatureTabId(creatureId);
-  if (!state.tabs.some((x) => x.id === id)) state.tabs = [...state.tabs, { id, kind: 'creature', name: state.creatures[i].name }];
+  if (!state.tabs.some((x) => x.id === id)) state.tabs = [...state.tabs, { id, kind: 'creature', name: creature.name }];
   state.selectedCreatureIdx = i;
   state.creatureTab = id;
   if (state.ws !== 'creatures') setWorkspace('creatures');
@@ -2911,15 +2912,18 @@ export function initiativeOrder(): Token[] {
 }
 
 export function nextTurn(): void {
-  markDirty();
   const order = initiativeOrder();
+  // Nobody on the map: there is no turn to pass on.
+  if (!order.length) return;
+  markDirty();
   state.turn++;
   if (state.turn >= order.length) {
     state.turn = 0;
     state.round++;
     log('log.round', { n: state.round });
   }
-  log('log.turn', { name: order[state.turn].name });
+  const next = order[state.turn];
+  if (next) log('log.turn', { name: next.name });
   emit();
 }
 

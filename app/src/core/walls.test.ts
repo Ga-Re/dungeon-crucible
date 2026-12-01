@@ -55,7 +55,7 @@ describe('moveEnds', () => {
 
   it('does not change the walls it was given', () => {
     moveEnds(walls, [{ id: 'a', end: 1 }], { x: 9, y: 9 });
-    expect(walls[0].x1).toBe(0);
+    expect(walls[0]!.x1).toBe(0);
   });
 });
 

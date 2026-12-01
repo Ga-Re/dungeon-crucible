@@ -162,7 +162,7 @@ export function renameCollection(a: AssetSidecar, from: string, to: string): Ass
 export function commonValue<T>(assets: readonly AssetSidecar[], pick: (a: AssetSidecar) => T): T | 'mixed' {
   const values = assets.map(pick);
   const first = JSON.stringify(values[0]);
-  return values.every((v) => JSON.stringify(v) === first) ? values[0] : 'mixed';
+  return values.every((v) => JSON.stringify(v) === first) ? values[0]! : 'mixed';
 }
 
 /** A number at the end of a name (after the size suffix is gone): "oak_01", "wall 2", "door-3". */

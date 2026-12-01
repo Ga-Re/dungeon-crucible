@@ -14,8 +14,8 @@ describe('persistence', () => {
     scene.fog = rememberSeen(scene.fog, visiblePolygons(updateVision(scene)));
     scene.fogEffect = { biome: 'schnee', strength: 0.4 };
     scene.walls.find((w) => w.id === 'd-throne')!.open = true;
-    scene.tokens[0].hp = 7;
-    scene.tokens[0].conditions = ['prone'];
+    scene.tokens[0]!.hp = 7;
+    scene.tokens[0]!.conditions = ['prone'];
     scene.templates.push({ id: 't1', shape: 'cone', x: 10, y: 20, angle: 1, sizeFt: 15, color: '#e2554c' });
 
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(scene, 'builtin:crypt'))));
@@ -51,7 +51,7 @@ describe('persistence', () => {
     const drip = scene.sounds.find((x) => x.id === 'sound-drip')!;
     scene.sounds = scene.sounds.filter((x) => x !== drip);
     scene.hidden.sounds.push(drip);
-    scene.sounds[0].volume = 0.2;
+    scene.sounds[0]!.volume = 0.2;
     scene.sounds.push({ id: 'sound-own', sound: 'builtin:rain', x: 0, y: 0, radiusFt: 10, volume: 1, fade: true });
     const ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(sceneOverrideFromScene(scene, 'S', mapSidecarPath('builtin:crypt'), { round: 1, turn: 0 }, map))));
     expect(ov.hidden).toContain('sound-drip');
@@ -89,18 +89,18 @@ describe('persistence', () => {
     const map = MapSidecarSchema.parse(JSON.parse(JSON.stringify(mapSidecarFromScene(forge, 'builtin:crypt'))));
     const path = mapSidecarPath('builtin:crypt');
     const view = sceneFromDocuments(map, null, null);
-    view.sounds[0].level = 0.3;
+    view.sounds[0]!.level = 0.3;
     const start = sceneOverrideFromScene(view, 'S', path, { round: 1, turn: 0 }, map);
     expect(start.overrides).toEqual({});
     expect(start.soundLevels).toEqual({ 'sound-fire': 0.3 });
     let ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify(commitStart(sceneOverrideFromScene(sceneFromDocuments(map, null, null), 'S', path, { round: 1, turn: 0 }, map), start, []))));
     const play = sceneFromDocuments(map, ov, null);
-    play.sounds[0].level = 0.9;
+    play.sounds[0]!.level = 0.9;
     ov = SceneOverrideSchema.parse(JSON.parse(JSON.stringify({ ...sceneOverrideFromScene(play, 'S', path, { round: 1, turn: 0 }, map), start: ov.start })));
     expect(sceneFromDocuments(map, ov, null).sounds[0]).toMatchObject({ volume: 0.7, level: 0.9 });
-    expect(sceneFromDocuments(map, ov, null, undefined, 'start').sounds[0].level).toBe(0.3);
-    expect(sceneFromDocuments(map, resetToStart(ov), null).sounds[0].level).toBe(0.3);
-    expect(map.sounds[0].volume).toBe(0.7);
+    expect(sceneFromDocuments(map, ov, null, undefined, 'start').sounds[0]!.level).toBe(0.3);
+    expect(sceneFromDocuments(map, resetToStart(ov), null).sounds[0]!.level).toBe(0.3);
+    expect(map.sounds[0]!.volume).toBe(0.7);
   });
 
   it('a map\'s scene transition goes into the map file and back (DC-105)', () => {

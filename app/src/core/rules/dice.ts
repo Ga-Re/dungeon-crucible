@@ -84,8 +84,9 @@ export function rollDice(expr: string, rng: Rng = Math.random): RollResult {
     out.total += subtotal;
   }
   const dice = out.terms.filter((t) => t.term.kind === 'dice');
-  if (dice.length === 1 && (dice[0].term as DieTerm).sides === 20 && dice[0].kept.length === 1) {
-    out.natural20 = dice[0].kept[0];
+  const only = dice.length === 1 ? dice[0] : undefined;
+  if (only && (only.term as DieTerm).sides === 20 && only.kept.length === 1) {
+    out.natural20 = only.kept[0];
   }
   return out;
 }

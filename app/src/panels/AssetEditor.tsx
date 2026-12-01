@@ -141,7 +141,7 @@ export function AssetEditorView() {
       return;
     }
     if (tool === 'polygon') {
-      if (path.length >= 3 && near(path[0])) closePolygon();
+      if (path.length >= 3 && near(path[0]!)) closePolygon();
       else setPath([...path, p]);
       return;
     }
@@ -234,7 +234,7 @@ export function AssetEditorView() {
       g.drawImage(img, 0, 0, w, h);
       const data = g.getImageData(0, 0, w, h).data;
       const alpha = new Uint8ClampedArray(w * h);
-      for (let i = 0; i < w * h; i++) alpha[i] = data[i * 4 + 3];
+      for (let i = 0; i < w * h; i++) alpha[i] = data[i * 4 + 3]!;
       const outline = outlineFromAlpha(alpha, w, h);
       if (outline) setCover({ shape: 'polygon', points: pixelsToCells(simplifyPath(outline, Math.max(1, w / 64)), w, h, size) });
     } finally {
@@ -509,7 +509,7 @@ function InteriorFields({ inside, setInside, innerKind, setInnerKind }: { inside
     updateEditorDraft((a) => {
       const { interior: _i, ...rest } = a;
       if (!on || !group.length) return rest;
-      return { ...rest, interior: { asset: group[0].relPath, walls: [], trigger: { mode: 'enter', nearFt: 10, confirm: false, leaveOff: true } } };
+      return { ...rest, interior: { asset: group[0]!.relPath, walls: [], trigger: { mode: 'enter', nearFt: 10, confirm: false, leaveOff: true } } };
     });
   return (
     <>

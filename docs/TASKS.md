@@ -346,12 +346,16 @@ Befunde der Code-Einschätzung vom 2026-12-01, vor dem Umbau der Bibliothek (E-1
   gespeichert (`writeCampaign` setzte `dirty` erst nach den Schreibvorgängen zurück). Jetzt zählt der Store die
   Änderungen; ein Speichern merkt sich den Stand beim Start, und ein Dokument, das danach geändert wurde, bleibt
   ungespeichert – das gezeigte wie ein inzwischen weggelegter Tab – und wird vom nächsten Speichern geschrieben.
-- ✗ **DC-166 Tisch bleibt bei Fehlern schwarz:** Wirft beim Anwenden eines Frames ein Schritt, zeigt der TV Schwarz
-  statt neuer Karte unter altem Nebel (`TableView`: Nebel zuerst, Anwenden abgesichert, `lastSeq` erst nach Erfolg);
-  ein Zeichenfehler des Renderers blendet auch Bildkarten aus. Tests für `src/table/` (ungültiger Frame, Herzschlag
-  fehlt, Fehler beim Anwenden).
-- ✗ **DC-167 „Nächster Zug“ ohne Figuren** wirft nicht mehr; `noUncheckedIndexedAccess` im Typecheck, die
-  gefundenen Stellen behoben.
+- ✓ **DC-166 Tisch bleibt bei Fehlern schwarz:** Wirft beim Anwenden eines Frames ein Schritt, zeigt der TV Schwarz
+  statt neuer Karte unter altem Nebel, bis ein anderer Frame klappt (`TableView`: Nebel, Erinnerung und Licht zuerst,
+  Anwenden abgesichert, der Frame zählt erst nach Erfolg als gezeigt). Kann der Renderer einen Frame nicht zeichnen,
+  blendet er seine Zeichenfläche sofort aus, bis wieder einer gelingt – auch bei Bildkarten (`drawFailed`). Tests für
+  `src/table/` mit Ersatz-Renderer: kein Frame, Herzschlag fehlt, Blackout, ungültige Daten, Fehler in jedem Schritt,
+  Zeichenfehler.
+- ✓ **DC-167 „Nächster Zug“ ohne Figuren** wirft nicht mehr und ändert nichts; `noUncheckedIndexedAccess` im
+  Typecheck, die 169 gemeldeten Stellen behoben. Dabei abgesichert: Platzieren mit „zufällige Variante“ ohne Auswahl,
+  Kreatur-Tab einer fehlenden Kreatur, Wandeigenschaften ohne Wand; ein Katalogeintrag hat im Typ immer mindestens
+  eine Variante.
 - ✗ **DC-168 Muster-Pinsel flüssig:** Während des Malens zeigt die Karte nur den Strich mit der Textur; die genaue
   Fläche wird einmal beim Loslassen berechnet (heute alle 40 ms aus dem ganzen Strich: 20 ms bei 50 Punkten, 390 ms
   bei 2000).

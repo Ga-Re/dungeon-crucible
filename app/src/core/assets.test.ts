@@ -61,7 +61,7 @@ describe('the catalog', () => {
 
   it('lists collections; adds, renames and removes them on assets', () => {
     expect(collectionsOf(items)).toEqual(['Crypt set', 'Storm']);
-    const oak = items[0].asset;
+    const oak = items[0]!.asset;
     expect(addToCollection(oak, 'Storm').collections).toEqual(['Crypt set', 'Storm']);
     expect(addToCollection(oak, 'crypt SET').collections).toEqual(['Crypt set']);
     expect(renameCollection(oak, 'Crypt set', 'Vhal crypt').collections).toEqual(['Vhal crypt']);
@@ -71,8 +71,8 @@ describe('the catalog', () => {
   });
 
   it('a field shared by all selected assets, or "mixed"', () => {
-    expect(commonValue([items[0].asset, items[1].asset], (a) => a.assetKind)).toBe('prop');
-    expect(commonValue([items[0].asset, items[2].asset], (a) => a.assetKind)).toBe('mixed');
+    expect(commonValue([items[0]!.asset, items[1]!.asset], (a) => a.assetKind)).toBe('prop');
+    expect(commonValue([items[0]!.asset, items[2]!.asset], (a) => a.assetKind)).toBe('mixed');
   });
 });
 

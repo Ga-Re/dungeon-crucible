@@ -63,11 +63,12 @@ export function objectsFromGroups(items: readonly Item[], objects: readonly Obje
   for (const [name, members] of groups) {
     if (members.length < 2) continue;
     const sorted = [...members].sort((a, b) => a.relPath.localeCompare(b.relPath));
-    const first = sorted[0].asset;
+    const main = sorted[0]!;
+    const first = main.asset;
     out.push({
       kind: 'object', schemaVersion: OBJECT_VERSION, name,
       ...sharedOf(first),
-      main: fileOf(sorted[0].relPath),
+      main: fileOf(main.relPath),
       variants: sorted.map((m) => ({ file: fileOf(m.relPath), name: m.asset.name })),
     });
   }
@@ -90,7 +91,8 @@ export interface CatalogEntry<T extends Item> {
   key: string;
   name: string;
   object: ObjectFile | null;
-  variants: T[];
+  /** Never empty: the first is the main variant (the one shown and placed). */
+  variants: [T, ...T[]];
 }
 
 /** The catalog: each object once (with the variants whose files exist), each other asset by itself; by name. */
@@ -101,10 +103,11 @@ export function catalogEntries<T extends Item>(items: readonly T[], objects: rea
   for (const o of objects) {
     const variants = o.doc.variants.map((v) => byPath.get(`library/${v.file}`)).filter((v): v is T => !!v);
     for (const v of variants) inObject.add(v.relPath);
-    if (!variants.length) continue;
     const main = variants.findIndex((v) => v.relPath === `library/${o.doc.main}`);
     if (main > 0) variants.unshift(...variants.splice(main, 1));
-    out.push({ key: o.relPath, name: o.doc.name, object: o, variants });
+    const [first, ...others] = variants;
+    if (!first) continue;
+    out.push({ key: o.relPath, name: o.doc.name, object: o, variants: [first, ...others] });
   }
   for (const it of items) if (!inObject.has(it.relPath)) out.push({ key: it.relPath, name: it.asset.name, object: null, variants: [it] });
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
@@ -146,7 +149,8 @@ export interface PlaceOptions {
  */
 export function rollPlacement(o: PlaceOptions, choices: readonly string[], random: () => number): { path: string; rotation: number; scale: number; flip: boolean } {
   const pick = <T,>(xs: readonly T[]) => xs[Math.min(xs.length - 1, Math.floor(random() * xs.length))];
-  const path = o.variant === 'random' ? pick(choices) : o.variant;
+  // Nothing to choose from: the variant as set (the caller's own file).
+  const path = o.variant === 'random' ? (pick(choices) ?? o.variant) : o.variant;
   let rotation = o.rotation;
   if (o.randomRotation) {
     const step = o.rotationStep === 'free' ? 1 : o.rotationStep;

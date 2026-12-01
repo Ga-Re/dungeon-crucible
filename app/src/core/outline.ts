@@ -11,7 +11,7 @@ type Pt = [number, number];
  * with straight runs merged into single corners; null when nothing is opaque.
  */
 export function outlineFromAlpha(alpha: ArrayLike<number>, w: number, h: number, threshold = 128): Pt[] | null {
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && alpha[y * w + x] >= threshold;
+  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && alpha[y * w + x]! >= threshold;
   // Every edge between an opaque and a clear pixel, directed so that the opaque side is on the right.
   const from = new Map<string, Pt[]>();
   const add = (a: Pt, b: Pt) => {
@@ -55,8 +55,8 @@ export function outlineFromAlpha(alpha: ArrayLike<number>, w: number, h: number,
 function ringArea(p: readonly Pt[]): number {
   let a = 0;
   for (let i = 0; i < p.length; i++) {
-    const [x1, y1] = p[i];
-    const [x2, y2] = p[(i + 1) % p.length];
+    const [x1, y1] = p[i]!;
+    const [x2, y2] = p[(i + 1) % p.length]!;
     a += x1 * y2 - x2 * y1;
   }
   return a / 2;
@@ -65,8 +65,8 @@ function ringArea(p: readonly Pt[]): number {
 /** Drops points where the outline goes straight on. */
 function withoutStraightPoints(p: readonly Pt[]): Pt[] {
   return p.filter((cur, i) => {
-    const prev = p[(i - 1 + p.length) % p.length];
-    const next = p[(i + 1) % p.length];
+    const prev = p[(i - 1 + p.length) % p.length]!;
+    const next = p[(i + 1) % p.length]!;
     return (cur[0] - prev[0]) * (next[1] - cur[1]) - (cur[1] - prev[1]) * (next[0] - cur[0]) !== 0;
   });
 }
@@ -82,7 +82,7 @@ function distToSegment(p: Pt, a: Pt, b: Pt): number {
 /** A closed outline with fewer points: none moves the edge more than `tolerance` (Douglas–Peucker). */
 export function simplifyPath(ring: readonly Pt[], tolerance: number): Pt[] {
   if (ring.length <= 3) return [...ring];
-  const pts = [...ring, ring[0]];
+  const pts = [...ring, ring[0]!];
   const keep = new Array<boolean>(pts.length).fill(false);
   keep[0] = keep[pts.length - 1] = true;
   const stack: [number, number][] = [[0, pts.length - 1]];
@@ -91,7 +91,7 @@ export function simplifyPath(ring: readonly Pt[], tolerance: number): Pt[] {
     let far = -1;
     let farD = tolerance;
     for (let k = i + 1; k < j; k++) {
-      const d = distToSegment(pts[k], pts[i], pts[j]);
+      const d = distToSegment(pts[k]!, pts[i]!, pts[j]!);
       if (d > farD) {
         far = k;
         farD = d;

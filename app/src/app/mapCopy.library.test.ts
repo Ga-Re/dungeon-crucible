@@ -66,7 +66,7 @@ describe('map copies', () => {
     // "With everything": the walls too, under new ids.
     const all = flatOf(files.get((await duplicateLibraryMap('library/hall.png.dm.json', 'Hall 2', true))!)!);
     expect(all.walls).toHaveLength(1);
-    expect(all.walls[0].id).not.toBe('w1');
+    expect(all.walls[0]!.id).not.toBe('w1');
     // The original picture cannot go to the trash while copies use it; a copy no scene uses can.
     const original = state.libraryMaps.find((m) => !m.copy)!;
     expect(trashBlocked(original, [])).toBe('pictureShared');

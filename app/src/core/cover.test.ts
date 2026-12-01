@@ -16,14 +16,14 @@ describe('placed masks on the map', () => {
     const info = { 'library/pillar.png': { sizeCells: { w: 2, h: 2 }, cover: { shape: 'circle' as const, x: 1, y: 1, r: 0.5 } } };
     const [c] = placementCovers([placed({ scale: 2 })], info, grid);
     // Radius 0.5 cells × 70 px × scale 2 = 70 px around (1000, 800).
-    for (const [x, y] of c.outer) expect(Math.hypot(x - 1000, y - 800)).toBeCloseTo(70, 0);
+    for (const [x, y] of c!.outer) expect(Math.hypot(x - 1000, y - 800)).toBeCloseTo(70, 0);
   });
 
   it('a polygon turns with the asset', () => {
     // A 2×1 asset, mask over its right half; turned 90° clockwise that half points down.
     const info = { 'library/bench.png': { sizeCells: { w: 2, h: 1 }, cover: { shape: 'polygon' as const, points: [[1, 0], [2, 0], [2, 1], [1, 1]] as [number, number][] } } };
     const [c] = placementCovers([placed({ assetPath: 'library/bench.png', rotation: 90 })], info, grid);
-    const ys = c.outer.map(([, y]) => y);
+    const ys = c!.outer.map(([, y]) => y);
     expect(Math.min(...ys)).toBeCloseTo(800, 5);
     expect(Math.max(...ys)).toBeCloseTo(870, 5);
   });
@@ -62,18 +62,18 @@ describe('cover in sight and light', () => {
 
   it('a viewer inside the mask sees out', () => {
     const s = scene();
-    s.tokens[0].x = 1000;
+    s.tokens[0]!.x = 1000;
     const v = visiblePolygons(updateVision(s, { covers: pillar }));
     expect(isInside(v, [1300, 800])).toBe(true);
   });
 
   it('stops light: behind the pillar it stays dark', () => {
     const s = scene();
-    s.tokens[0].visionFt = 0;
-    s.tokens[0].x = 1000;
-    s.tokens[0].y = 400;
+    s.tokens[0]!.visionFt = 0;
+    s.tokens[0]!.x = 1000;
+    s.tokens[0]!.y = 400;
     s.lights = [{ id: 'l', x: 600, y: 800, brightFt: 40, dimFt: 80, color: '#ffaa00', on: true }];
-    const lit = litSources(s, { covers: pillar })[0].area;
+    const lit = litSources(s, { covers: pillar })[0]!.area;
     expect(isInside(lit, [1300, 800])).toBe(false);
     expect(isInside(lit, [1300, 1000])).toBe(true);
     // The lit side of the pillar is lit.

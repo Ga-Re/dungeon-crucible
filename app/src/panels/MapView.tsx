@@ -434,10 +434,11 @@ function DmMap() {
       }
       // Calibrating: arrow keys move the grid by 1 px (Shift: 10 px).
       const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      if (state.calibration && arrows[e.key]) {
+      const arrow = arrows[e.key];
+      if (state.calibration && arrow) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
-        moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
+        moveCalibration(arrow[0] * step, arrow[1] * step);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings')) {
         // Dungeondraft: the last point of a freeform shape.
@@ -847,10 +848,11 @@ function DmMap() {
           // the point chosen; Shift takes only the selected walls' ends.
           const walls = state.scene.walls;
           const ends = endsAt(walls, p, tol, e.shiftKey ? new Set(state.selectedWallIds) : undefined);
-          if (ends.length) {
-            if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWallChain(ends[0].id);
-            const w = walls.find((x) => x.id === ends[0].id)!;
-            const at = ends[0].end === 1 ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 };
+          const end = ends[0];
+          if (end) {
+            if (!ends.some((x) => state.selectedWallIds.includes(x.id))) selectWallChain(end.id);
+            const w = walls.find((x) => x.id === end.id)!;
+            const at = end.end === 1 ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 };
             chooseWallJoint(at);
             drag.current = { kind: 'wall-ends', ends, to: at, moved: false };
             return;
@@ -948,8 +950,9 @@ function DmMap() {
         return;
       case 'fog-polygon': {
         const pts = polygonDraft.current;
+        const first = pts[0];
         // Clicking the first point again closes the polygon.
-        if (pts.length >= 3 && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) * view.current.zoom < 10) finishPolygon();
+        if (first && pts.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) * view.current.zoom < 10) finishPolygon();
         else pts.push(p);
         return;
       }
@@ -963,7 +966,8 @@ function DmMap() {
         else if (c.tool === 'lasso') drag.current = { kind: 'area-path', path: [p] };
         else {
           const pts = polygonDraft.current;
-          if (pts.length >= 3 && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) * view.current.zoom < 10) finishPolygon(e.altKey);
+          const first = pts[0];
+          if (first && pts.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) * view.current.zoom < 10) finishPolygon(e.altKey);
           else pts.push(p);
         }
         return;
@@ -1189,7 +1193,7 @@ function DmMap() {
       const last = d.path[d.path.length - 1]!;
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'fog-path' || d.kind === 'area-path') {
-      const last = d.path[d.path.length - 1];
+      const last = d.path[d.path.length - 1]!;
       if (Math.hypot(last.x - p.x, last.y - p.y) * view.current.zoom > 4) d.path.push(p);
     } else if (d.kind === 'fog-rect' || d.kind === 'fog-ellipse') {
       d.b = p;

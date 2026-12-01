@@ -38,7 +38,7 @@ export function xpForCr(cr: ChallengeRating): number {
 
 export function crToNumber(cr: ChallengeRating): number {
   if (cr.includes('/')) {
-    const [a, b] = cr.split('/').map(Number);
+    const [a = 0, b = 1] = cr.split('/').map(Number);
     return a / b;
   }
   return Number(cr);

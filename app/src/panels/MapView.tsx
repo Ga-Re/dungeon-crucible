@@ -41,7 +41,7 @@ import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/r
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
 import { loadShownCave } from '../app/caveFiles';
-import { beginCaveStroke, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
+import { beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
 import { caveVersion } from '../app/caveState';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
@@ -182,7 +182,7 @@ function DmMap() {
     let pushedCave = '';
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedStroke = '';
-    let pushedPaths: { list: unknown; waters: unknown; key: string } = { list: null, waters: null, key: '' };
+    let pushedPaths: { list: unknown; waters: unknown; caveEdges: unknown; key: string } = { list: null, waters: null, caveEdges: null, key: '' };
     let pushedWaters: unknown = null;
     let pushedAnimations = true;
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
@@ -317,7 +317,7 @@ function DmMap() {
           r.setTerrain(shownTerrainLook());
         }
         // The cave (DC-155): another map or storey, dug, its look changed.
-        const caveKey = `${shownTerrainKey()}|${caveVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}`;
+        const caveKey = `${shownTerrainKey()}|${caveVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}|${state.scene.map.grid.cellWidth}|${textureImagesVersion()}`;
         if (caveKey !== pushedCave) {
           pushedCave = caveKey;
           r.setCave(shownCaveLook());
@@ -357,7 +357,9 @@ function DmMap() {
         // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
         const pathList = shownPathLines();
         // Lava's textured crust (DM 2026-12-01) comes with the paths, under them.
-        const crusts = crustShapes(waters, cellPx);
+        // The cave's edge strip (DC-155) under them too.
+        const caveEdges = caveEdgeShapes();
+        const crusts = [...caveEdges, ...crustShapes(waters, cellPx)];
         const withCrusts = (shapes: PathShape[]) => (crusts.length ? [...crusts, ...shapes] : shapes);
         const wc = state.wallCommand;
         const drawingPath = state.tool === 'paths' && wc?.target === 'path' && wc.points.length > 0;
@@ -367,11 +369,11 @@ function DmMap() {
           if (draftKey !== pushedPaths.key) {
             const shapes = draftPathShapes(to, HANDLE_PX / view.current.zoom);
             // Drawn again as it is once the drawing ends.
-            pushedPaths = { list: null, waters: null, key: draftKey };
+            pushedPaths = { list: null, waters: null, caveEdges: null, key: draftKey };
             r.setPaths(withCrusts(shapes ?? shownPathShapes()));
           }
-        } else if (pathList !== pushedPaths.list || waters !== pushedPaths.waters || patternKey !== pushedPaths.key) {
-          pushedPaths = { list: pathList, waters, key: patternKey };
+        } else if (pathList !== pushedPaths.list || waters !== pushedPaths.waters || caveEdges !== pushedPaths.caveEdges || patternKey !== pushedPaths.key) {
+          pushedPaths = { list: pathList, waters, caveEdges, key: patternKey };
           r.setPaths(withCrusts(shownPathShapes()));
         }
         // Walls drawn as lines (DC-148): changed, their pictures loaded, the grid changed, a door opened or closed.

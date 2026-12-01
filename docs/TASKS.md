@@ -723,8 +723,13 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Werkzeug und Panel „Höhle“ (Ribbon TERRAIN): Pinsel (Größe, Shift+Rad, [ ]), Rechteck, Ellipse, Vieleck; Alt füllt
   zurück; das erste Graben gibt dem Stockwerk seine Höhle; ein Zug oder eine Form ist ein Rückgängig-Schritt. Aussehen:
   Fels überall oder als Band (Breite), Felsfarbe, „Höhle entfernen“. Der Renderer zeichnet den Fels über dem Untergrund,
-  unter den Mustern, mit weicher Kante. In der App geprüft (Tunnel mit der Maus gegraben, Ellipse, Band). Offen: (b) Rand,
-  Saum, Schatten, Texturen, Biome; (c) Sichtwände und TV (Fels schwarz).
+  unter den Mustern, mit weicher Kante. In der App geprüft (Tunnel mit der Maus gegraben, Ellipse, Band).
+  Stand (b): Felstextur (mit der Felsfarbe getönt), Boden-Textur (sonst der Untergrund), Saum (Fels zur Kante dunkler),
+  Schatten des Felsens in die Höhle, Rauheit der Kante (Rauschen), Biom-Vorgaben (Gemäßigt, Wüste, Sumpf, Winter, Dungeon:
+  Felsfarbe, Fels- und Bodentextur aus dem Grundset). Die Kante wird aus der Maske berechnet (Marching Squares,
+  vereinfacht; Ringe und an der Kartengrenze offen endende Züge, Krümel ausgelassen); an ihr läuft der Rand-Streifen
+  (eine Pfad-Textur, Breite einstellbar), gezeichnet wie die Lava-Kruste unter den Pfaden. In der App geprüft (Dungeon-
+  und Winter-Biom, Rand-Streifen). Offen: (c) Sichtwände aus der Kante und TV (Fels schwarz).
 - ◐ **DC-156 Pfade** (E-102): Breite, Glättung, Übergänge, Ebene, über/unter, „blockiert Licht“; Klippen als Pfad-Art mit
   Klippen-Sicht. Entscheidungen (DM 2026-11-30): gezeichnet **wie Wände** (Punkte, Umschalt biegt, Enter/Doppel-/
   Rechtsklick beendet, Strg setzt fort) **plus Glättung** wie in Dungeondraft; Breite, Glättung und Übergänge bleiben

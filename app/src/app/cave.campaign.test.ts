@@ -5,7 +5,7 @@ import { decodePng } from '../core/png';
 import { dugAt } from '../core/cave';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { setTool, shownTerrainKey, state, undo } from './store';
-import { beginCaveStroke, digCave, digCaveShape, endCaveStroke, removeCave, setCaveLook, shownCave, shownCaveLook } from './cave';
+import { applyCaveBiome, beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, removeCave, setCaveLook, shownCave, shownCaveLook, shownCaveRings } from './cave';
 import { loadShownCave } from './caveFiles';
 import { caveEntry, clearCaves } from './caveState';
 import { inflate } from './terrainFiles';
@@ -116,5 +116,22 @@ describe('digging a cave', () => {
     removeCave();
     expect(shownCave()).toBeUndefined();
     expect(dugAtPx(350, 350)).toBe(0);
+  });
+
+  it('a biome sets the rock and the floor; the edge is a ring round what is dug, its strip drawn once a texture is chosen', async () => {
+    await openMap();
+    digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
+    applyCaveBiome('winter');
+    expect(shownCave()).toMatchObject({ rockColor: '#a9b0b8', rockTexture: 'pack:Grundset/textures/patterns/cliff-faces/cliff-face-scree.webp', floorTexture: 'pack:Grundset/textures/terrain/winter/winter-snow.webp' });
+    const rings = shownCaveRings();
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.closed).toBe(true);
+    for (const p of rings[0]!.points) expect(p.x > 120 && p.x < 580 && p.y > 120 && p.y < 580).toBe(true);
+    expect(caveEdgeShapes()).toEqual([]);
+    setCaveLook({ edgeTexture: 'pack:Grundset/textures/paths/trails/track.webp', edgeWidth: 20 });
+    const shapes = caveEdgeShapes();
+    expect(shapes).toHaveLength(1);
+    // Asked again with nothing changed: the same shapes (the map view compares them).
+    expect(caveEdgeShapes()).toBe(shapes);
   });
 });

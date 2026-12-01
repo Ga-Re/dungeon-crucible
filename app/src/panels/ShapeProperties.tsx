@@ -17,7 +17,7 @@ import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
-function TextureSelect({ id, art, value, sightOnly, noLook, none, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings' | 'paths'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
+export function TextureSelect({ id, art, value, sightOnly, noLook, none, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings' | 'paths' | 'terrain'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
   const { t } = useI18n();
   const entries = useStore((s) => s.textures.entries);
   const list = entries.filter((e) => e.art === art);
@@ -28,7 +28,7 @@ function TextureSelect({ id, art, value, sightOnly, noLook, none, onChange }: { 
       {noLook && <option value="">{t('openings.noLook')}</option>}
       {none && <option value="">{t(none)}</option>}
       {!known && value && <option value={value}>{value.slice(value.lastIndexOf('/') + 1)}</option>}
-      {list.map((e) => <option key={e.ref} value={e.ref}>{e.name} · {e.pack}</option>)}
+      {list.map((e) => <option key={e.ref} value={e.ref}>{e.name} · {e.pack || t('textures.own')}</option>)}
     </select>
   );
 }

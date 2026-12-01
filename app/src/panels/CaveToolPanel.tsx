@@ -1,13 +1,15 @@
 /**
  * Panel "Höhle" (DC-155, E-108), as Dungeondraft's cave tool: dig with a brush or a shape (rectangle,
- * ellipse, polygon), Alt fills back; the cave's look – rock over the whole storey or a band round the
- * cave, its colour – and removing it. Changing how it digs makes the tool active.
+ * ellipse, polygon), Alt fills back; the cave's look – a biome's, rock over the whole storey or a band
+ * round the cave, its colour and texture, the floor, the edge's strip, how rough the edge is, the
+ * rock's shadow and rim – and removing it. Changing how it digs makes the tool active.
  */
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
-import { CAVE_SIZE, removeCave, setCaveLook, setCaveOption, shownCave } from '../app/cave';
+import { applyCaveBiome, CAVE_BIOME_IDS, CAVE_SIZE, removeCave, setCaveLook, setCaveOption, shownCave } from '../app/cave';
+import { TextureSelect } from './ShapeProperties';
 import { shownCaveUnreadable } from '../app/caveFiles';
 
 const SHAPES: { id: 'brush' | 'rect' | 'ellipse' | 'polygon'; icon: IconName; label: MessageKey }[] = [
@@ -26,6 +28,7 @@ export function CaveToolPanel() {
   const cave = shownCave();
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const unreadable = useStore(() => shownCaveUnreadable());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('ground.noMap')}</p></div>;
   return (
     <div className="panel-body tool-panel cave-panel">
@@ -69,13 +72,35 @@ export function CaveToolPanel() {
               </span>
             </div>
           )}
+          <div className="chips cave-biomes" role="group" aria-label={t('cave.biome')}>
+            {CAVE_BIOME_IDS.map((b) => <button key={b} type="button" className="chip" onClick={() => applyCaveBiome(b)}>{t(`terrainBiome.${b}` as MessageKey)}</button>)}
+          </div>
           <div className="row">
             <label htmlFor="cv-color">{t('cave.rockColor')}</label>
             <input id="cv-color" type="color" value={cave.rockColor} onChange={(e) => setCaveLook({ rockColor: e.target.value })} />
           </div>
+          <div className="row"><label htmlFor="cv-rocktex">{t('cave.rockTexture')}</label><TextureSelect id="cv-rocktex" art="patterns" none="cave.noTexture" value={cave.rockTexture ?? null} onChange={(v) => setCaveLook({ rockTexture: v ?? undefined })} /></div>
+          <div className="row"><label htmlFor="cv-floor">{t('cave.floor')}</label><TextureSelect id="cv-floor" art="terrain" none="cave.groundBelow" value={cave.floorTexture ?? null} onChange={(v) => setCaveLook({ floorTexture: v ?? undefined })} /></div>
+          <div className="row"><label htmlFor="cv-edge">{t('cave.edge')}</label><TextureSelect id="cv-edge" art="paths" none="cave.noEdge" value={cave.edgeTexture ?? null} onChange={(v) => setCaveLook({ edgeTexture: v ?? undefined, ...(v && !cave.edgeWidth ? { edgeWidth: cell / 2 } : {}) })} /></div>
+          {cave.edgeTexture && <Slider id="cv-edgew" label={t('cave.edgeWidth')} min={0.1} max={2} step={0.05} value={cave.edgeWidth / cell} shown={t('ground.cells', { n: Math.round((cave.edgeWidth / cell) * 100) / 100 })} onChange={(v) => setCaveLook({ edgeWidth: v * cell })} />}
+          <Slider id="cv-rough" label={t('cave.roughness')} min={0} max={1} step={0.05} value={cave.roughness} shown={`${Math.round(cave.roughness * 100)} %`} onChange={(v) => setCaveLook({ roughness: v })} />
+          <Slider id="cv-shadow" label={t('cave.shadow')} min={0} max={1} step={0.05} value={cave.shadow} shown={`${Math.round(cave.shadow * 100)} %`} onChange={(v) => setCaveLook({ shadow: v })} />
+          <Slider id="cv-rim" label={t('cave.rim')} min={0} max={1} step={0.05} value={cave.rim} shown={`${Math.round(cave.rim * 100)} %`} onChange={(v) => setCaveLook({ rim: v })} />
           <button type="button" className="btn sm danger" onClick={removeCave}><Icon name="trash" />{t('cave.remove')}</button>
         </>
       )}
+    </div>
+  );
+}
+
+function Slider({ id, label, min, max, step, value, shown, onChange }: { id: string; label: string; min: number; max: number; step: number; value: number; shown: string; onChange: (v: number) => void }) {
+  return (
+    <div className="row">
+      <label htmlFor={id}>{label}</label>
+      <span className="range-value">
+        <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+        <output htmlFor={id}>{shown}</output>
+      </span>
     </div>
   );
 }

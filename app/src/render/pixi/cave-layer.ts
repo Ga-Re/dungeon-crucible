@@ -1,9 +1,11 @@
 /**
  * A storey's cave (DC-155, E-108), as Dungeondraft's: rock where nothing is dug – over the whole storey,
  * or only its band round the cave – drawn from the cave's mask (stretched over the map, R dug, G the
- * band) above the painted ground and below everything else; the dug part shows what lies below.
+ * band) above the painted ground and below everything else: the rock in its colour or tinted texture,
+ * darker toward the edge; the dug part its floor texture or the ground below, shadowed by the rock
+ * near it; the edge made rough by noise.
  */
-import { BufferImageSource, Container, Mesh, MeshGeometry, Shader, Texture, UniformGroup } from "pixi.js";
+import { BufferImageSource, Container, ImageSource, Mesh, MeshGeometry, Shader, Texture, UniformGroup } from "pixi.js";
 import type { CaveMask } from "../../core/cave";
 
 export interface CaveLook {
@@ -15,9 +17,21 @@ export interface CaveLook {
   readonly revision: string;
   /** Rock over the whole storey; false: only the band (G of the mask). */
   readonly rockAll: boolean;
-  /** The rock's colour, 0–1 each. */
+  /** The rock's colour, 0–1 each (tints its texture). */
   readonly rock: readonly [number, number, number];
+  /** The rock's and the floor's textures (null: the colour, the ground below); tiles of `tilePx` map px. */
+  readonly rockImage: CaveImage | null;
+  readonly floorImage: CaveImage | null;
+  readonly tilePx: number;
+  /** Map px per texel of the mask. */
+  readonly texelPx: number;
+  /** 0–1: the edge rough, the rock's shadow into the cave, the rock darker toward the edge. */
+  readonly roughness: number;
+  readonly shadow: number;
+  readonly rim: number;
 }
+
+export type CaveImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 export interface CaveLayer {
   readonly container: Container;
@@ -40,17 +54,58 @@ void main() {
 const FRAGMENT = `in vec2 vPos;
 out vec4 finalColor;
 uniform sampler2D uMask;
+uniform sampler2D uRockTex;
+uniform sampler2D uFloorTex;
 uniform vec2 uSize;
 uniform vec3 uRock;
 uniform float uAll;
-void main() {
-  vec4 m = texture(uMask, vPos / uSize);
+uniform float uHasRock;
+uniform float uHasFloor;
+uniform float uTile;
+uniform float uTexel;
+uniform float uRough;
+uniform float uShadow;
+uniform float uRim;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float dugAt(vec2 pos) {
   // The mask is soft by a texel: its middle is the edge, sharpened a little.
-  float dug = smoothstep(0.35, 0.65, m.r);
-  float cover = uAll > 0.5 ? 1.0 : m.g;
-  float alpha = (1.0 - dug) * cover;
-  if (alpha < 0.002) discard;
-  finalColor = vec4(uRock * alpha, alpha);
+  return smoothstep(0.35, 0.65, texture(uMask, pos / uSize).r);
+}
+void main() {
+  // Rough: the edge is sampled a little off, by noise of two sizes (up to about a cell).
+  vec2 q = vPos / (uTexel * 6.0);
+  vec2 n = vec2(noise(q), noise(q + 17.3)) - 0.5 + (vec2(noise(q * 3.0 + 5.1), noise(q * 3.0 + 9.7)) - 0.5) * 0.5;
+  vec2 sp = vPos + n * uRough * uTexel * 8.0;
+  float dug = dugAt(sp);
+  float cover = uAll > 0.5 ? 1.0 : texture(uMask, sp / uSize).g;
+  // How much of the nearby (about two thirds of a cell round) is dug: the rim and the shadow.
+  float r = uTexel * 5.0;
+  float near = 0.0;
+  near += dugAt(sp + vec2(r, 0.0));
+  near += dugAt(sp - vec2(r, 0.0));
+  near += dugAt(sp + vec2(0.0, r));
+  near += dugAt(sp - vec2(0.0, r));
+  near += dugAt(sp + vec2(r, r) * 0.7071);
+  near += dugAt(sp - vec2(r, r) * 0.7071);
+  near += dugAt(sp + vec2(r, -r) * 0.7071);
+  near += dugAt(sp - vec2(r, -r) * 0.7071);
+  near /= 8.0;
+  vec2 tuv = vPos / uTile;
+  vec3 rock = uHasRock > 0.5 ? texture(uRockTex, tuv).rgb * uRock * 2.0 : uRock;
+  rock *= 1.0 - uRim * 0.65 * near;
+  float rockA = (1.0 - dug) * cover;
+  // The floor: its texture, or the ground below; the rock's shadow on it.
+  float shade = uShadow * 0.75 * (1.0 - near);
+  vec4 under = uHasFloor > 0.5 ? vec4(texture(uFloorTex, tuv).rgb * (1.0 - shade), 1.0) * dug : vec4(0.0, 0.0, 0.0, shade) * dug;
+  vec4 colour = vec4(rock * rockA, rockA) + under * (1.0 - rockA);
+  if (colour.a < 0.002) discard;
+  finalColor = colour;
 }`;
 
 function maskSource(mask: CaveMask): BufferImageSource {
@@ -68,6 +123,24 @@ function maskSource(mask: CaveMask): BufferImageSource {
 export function createCaveLayer(): CaveLayer {
   const container = new Container();
   container.label = "cave";
+  // A texture per picture, kept while the cave uses it.
+  const tiles = new Map<CaveImage, ImageSource>();
+  const tileOf = (image: CaveImage): ImageSource => {
+    let src = tiles.get(image);
+    if (!src) {
+      src = new ImageSource({ resource: image, addressMode: "repeat", scaleMode: "linear", autoGenerateMipmaps: true });
+      tiles.set(image, src);
+    }
+    return src;
+  };
+  const forgetTiles = (keep: readonly (CaveImage | null)[]) => {
+    for (const [image, src] of tiles) {
+      if (!keep.includes(image)) {
+        src.destroy();
+        tiles.delete(image);
+      }
+    }
+  };
   let built: {
     mesh: Mesh<MeshGeometry, Shader>;
     shader: Shader;
@@ -78,6 +151,8 @@ export function createCaveLayer(): CaveLayer {
     revision: string;
     width: number;
     height: number;
+    rockImage: CaveImage | null;
+    floorImage: CaveImage | null;
   } | null = null;
 
   const drop = () => {
@@ -96,37 +171,55 @@ export function createCaveLayer(): CaveLayer {
     set(look) {
       if (!look) {
         drop();
+        forgetTiles([]);
         return;
       }
-      if (!built || built.mask !== look.mask || built.width !== look.width || built.height !== look.height) {
+      if (!built || built.mask !== look.mask || built.width !== look.width || built.height !== look.height || built.rockImage !== look.rockImage || built.floorImage !== look.floorImage) {
         drop();
         const source = maskSource(look.mask);
         const uniforms = new UniformGroup({
           uSize: { value: new Float32Array([look.width, look.height]), type: "vec2<f32>" },
           uRock: { value: new Float32Array(look.rock), type: "vec3<f32>" },
           uAll: { value: look.rockAll ? 1 : 0, type: "f32" },
+          uHasRock: { value: look.rockImage ? 1 : 0, type: "f32" },
+          uHasFloor: { value: look.floorImage ? 1 : 0, type: "f32" },
+          uTile: { value: Math.max(1, look.tilePx), type: "f32" },
+          uTexel: { value: look.texelPx, type: "f32" },
+          uRough: { value: look.roughness, type: "f32" },
+          uShadow: { value: look.shadow, type: "f32" },
+          uRim: { value: look.rim, type: "f32" },
         });
+        forgetTiles([look.rockImage, look.floorImage]);
+        const rockTex = look.rockImage ? tileOf(look.rockImage) : Texture.WHITE.source;
+        const floorTex = look.floorImage ? tileOf(look.floorImage) : Texture.WHITE.source;
         const geometry = new MeshGeometry({
           positions: new Float32Array([0, 0, look.width, 0, look.width, look.height, 0, look.height]),
           uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
           indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
         });
-        const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT, preferredFragmentPrecision: "highp" }, resources: { uMask: source, caveUniforms: uniforms } });
+        const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT, preferredFragmentPrecision: "highp" }, resources: { uMask: source, uRockTex: rockTex, uFloorTex: floorTex, caveUniforms: uniforms } });
         // Its texture is the shared white one: destroying the mesh must not reach it (see `drop`).
         const mesh = new Mesh({ geometry, shader, texture: Texture.WHITE });
         container.addChild(mesh);
-        built = { mesh, shader, geometry, uniforms, source, mask: look.mask, revision: look.revision, width: look.width, height: look.height };
+        built = { mesh, shader, geometry, uniforms, source, mask: look.mask, revision: look.revision, width: look.width, height: look.height, rockImage: look.rockImage, floorImage: look.floorImage };
         return;
       }
       if (built.revision !== look.revision) {
         built.source.update();
         built.revision = look.revision;
       }
-      built.uniforms.uniforms.uRock = new Float32Array(look.rock);
-      built.uniforms.uniforms.uAll = look.rockAll ? 1 : 0;
+      const u = built.uniforms.uniforms;
+      u.uRock = new Float32Array(look.rock);
+      u.uAll = look.rockAll ? 1 : 0;
+      u.uTile = Math.max(1, look.tilePx);
+      u.uTexel = look.texelPx;
+      u.uRough = look.roughness;
+      u.uShadow = look.shadow;
+      u.uRim = look.rim;
     },
     destroy() {
       drop();
+      forgetTiles([]);
       container.destroy();
     },
   };

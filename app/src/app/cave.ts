@@ -3,8 +3,14 @@
  * (rectangle, ellipse, polygon); Alt fills it back. The first dig gives the storey its cave look; the
  * look is changed in the panel. A stroke or a shape is one undo step, dug on a fresh copy of the mask.
  */
+import { caveEdges, type CaveEdge } from '../core/caveEdge';
+import { pathStrip } from '../core/pathLines';
+import type { PathShape } from '../render/pixi/path-layer';
 import { CAVE_TEXELS_PER_CELL, computeBand, copyCave, paintCave, paintCaveShape, type CaveMask } from '../core/cave';
 import type { CaveLook } from '../render/pixi/cave-layer';
+import { starterTerrainRef, TERRAIN_BIOME_IDS, TERRAIN_TILE_CELLS, type TerrainBiome } from '../core/terrain';
+import { STARTER_PACK, textureRef } from '../core/packs';
+import { textureImage } from './textureImages';
 import type { Point } from '../core/geometry';
 import type { Polygon } from '../core/poly/types';
 import { caveSchema, type Cave } from '../core/sidecar';
@@ -120,10 +126,11 @@ export function digCave(stroke: CaveStroke, from: Point, at: Point): boolean {
   return true;
 }
 
-/** The stroke ends: sight follows the new edge, the rock band too. */
+/** The stroke ends: sight follows the new edge, the rock band and the edge too. */
 export function endCaveStroke(stroke: CaveStroke): void {
   stroke.ended = true;
   bandDone = null;
+  ringsDone = null;
   touchCave();
   recomputeVision();
   emit();
@@ -136,6 +143,7 @@ export function digCaveShape(part: Polygon, fill: boolean): void {
   const rings = [part.outer, ...part.holes].map((ring) => ring.map(([x, y]) => toTexels({ x, y })));
   paintCaveShape(s.mask, rings, !fill);
   bandDone = null;
+  ringsDone = null;
   touchCave();
   recomputeVision();
   emit();
@@ -166,5 +174,68 @@ export function shownCaveLook(): CaveLook | null {
       bands++;
     }
   }
-  return { width: m.widthPx, height: m.heightPx, mask: e.mask, revision: `${String(e.revision)}:${String(bands)}`, rockAll: cave.rock === 'all', rock: rgb(cave.rockColor) };
+  const cell = m.grid.cellWidth;
+  return {
+    width: m.widthPx, height: m.heightPx, mask: e.mask, revision: `${String(e.revision)}:${String(bands)}`, rockAll: cave.rock === 'all', rock: rgb(cave.rockColor),
+    rockImage: cave.rockTexture ? textureImage(cave.rockTexture) : null, floorImage: cave.floorTexture ? textureImage(cave.floorTexture) : null,
+    tilePx: cell * TERRAIN_TILE_CELLS, texelPx: cell / CAVE_TEXELS_PER_CELL, roughness: cave.roughness, shadow: cave.shadow, rim: cave.rim,
+  };
+}
+
+/** The edge was last worked out for this mask and revision (a stroke works it out at most every few frames). */
+let ringsDone: { mask: CaveMask; revision: number; cell: number; at: number; rings: CaveEdge[] } | null = null;
+const RINGS_EVERY_MS = 200;
+/** Counts the edges worked out: strips of a new edge are built anew. */
+let ringsMade = 0;
+
+/** The edge of the cave of the storey shown in map px: rings, and runs ending at the map's border (none: no cave). */
+export function shownCaveRings(): CaveEdge[] {
+  const e = caveEntry(shownTerrainKey());
+  if (!shownCave() || !e) return [];
+  const cell = state.scene.map.grid.cellWidth;
+  const now = Date.now();
+  const same = ringsDone && ringsDone.mask === e.mask && ringsDone.cell === cell;
+  if (!same || (ringsDone!.revision !== e.revision && now - ringsDone!.at >= RINGS_EVERY_MS)) {
+    const k = cell / CAVE_TEXELS_PER_CELL;
+    ringsDone = { mask: e.mask, revision: e.revision, cell, at: now, rings: caveEdges(e.mask).map((r) => ({ closed: r.closed, points: r.points.map((p) => ({ x: p.x * k, y: p.y * k })) })) };
+    ringsMade++;
+  }
+  return ringsDone!.rings;
+}
+
+/** The edge strips last made, kept while nothing changed (the map view compares them by identity). */
+let edgeShapes: { rings: CaveEdge[]; key: string; image: unknown; shapes: PathShape[] } = { rings: [], key: '', image: null, shapes: [] };
+
+/** The cave's edge strip (DC-155): its texture along every ring of the edge, `edgeWidth` wide; none without either. */
+export function caveEdgeShapes(): PathShape[] {
+  const cave = shownCave();
+  if (!cave?.edgeTexture || cave.edgeWidth <= 0) return edgeShapes.shapes.length ? (edgeShapes = { rings: [], key: '', image: null, shapes: [] }).shapes : edgeShapes.shapes;
+  const rings = shownCaveRings();
+  const image = textureImage(cave.edgeTexture);
+  const key = `${cave.edgeTexture}|${String(cave.edgeWidth)}`;
+  if (edgeShapes.rings === rings && edgeShapes.key === key && edgeShapes.image === image) return edgeShapes.shapes;
+  const width = cave.edgeWidth;
+  const tile = image ? width * (image.width / Math.max(1, image.height)) : width;
+  const shapes = rings.map((edge, i) => ({ key: `cave~edge~${String(ringsMade)}~${String(i)}|${key}`, strip: pathStrip(edge.closed ? [...edge.points, edge.points[0]!] : edge.points, width, tile, 'hard', 'hard', edge.closed), image }));
+  edgeShapes = { rings, key, image, shapes };
+  return shapes;
+}
+
+/** A pattern texture of the starter set (DC-173 layout). */
+const starterPattern = (sub: string, name: string) => textureRef(STARTER_PACK, `textures/patterns/${sub}/${name}.webp`);
+
+/** The cave's look per biome (E-108): rock colour and texture, floor – as the ground brush's biomes. */
+export const CAVE_BIOMES: Record<TerrainBiome, Partial<Cave>> = {
+  temperate: { rockColor: '#5a5850', rockTexture: starterPattern('cliff-faces', 'cliff-face-rock'), floorTexture: starterTerrainRef('temperate-earth') },
+  desert: { rockColor: '#9a7a52', rockTexture: starterPattern('cliff-faces', 'cliff-face-earth'), floorTexture: starterTerrainRef('desert-ground') },
+  swamp: { rockColor: '#4a5240', rockTexture: starterPattern('floors', 'moss'), floorTexture: starterTerrainRef('swamp-earth') },
+  winter: { rockColor: '#a9b0b8', rockTexture: starterPattern('cliff-faces', 'cliff-face-scree'), floorTexture: starterTerrainRef('winter-snow') },
+  dungeon: { rockColor: '#4a423a', rockTexture: starterPattern('floors', 'cave-rock'), floorTexture: starterTerrainRef('dungeon-ground') },
+};
+export const CAVE_BIOME_IDS = TERRAIN_BIOME_IDS;
+
+/** A biome's look for the cave (one step); free to change afterwards. */
+export function applyCaveBiome(biome: TerrainBiome): void {
+  lastLook = null;
+  setCaveLook(CAVE_BIOMES[biome]);
 }

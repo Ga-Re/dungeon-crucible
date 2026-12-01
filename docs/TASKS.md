@@ -590,8 +590,10 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Pfad (gespeichert als Pfad der Art `river` mit Wasser-Aussehen; Breite, Biegungen), Auswählen und Eigenschaften wie bei
   Pfaden; die Wellen ziehen flussabwärts (Strömung je Stelle, auch in Kurven), Schaumstreifen; mündet er in einen See,
   endet er an dessen Ufer, die Uferlinien beider sind dort ausgespart, die Strömung läuft zwei Felder in den See
-  hinein aus; auf dem TV mit. Lava flackert im Schein und kriecht langsam statt Wellen (DM 2026-12-01). Offen: Prüfung
-  durch den DM; an der Mündung ein Farbübergang, wenn Fluss und See verschieden aussehen; treppiger heller Rand der Lava
+  hinein aus; auf dem TV mit. Lava flackert im Schein und kriecht langsam statt Wellen (DM 2026-12-01). An der Mündung läuft
+  die Flussfarbe über zwei Felder weich in den See aus (DM 2026-12-01: keine Farbkante). Beim Zeichnen von Wasser und
+  Lava erscheint zuerst eine gelbe Maske (mit Alt rot), das Wasser erst beim Loslassen (DM 2026-12-01, wie Dungeondraft).
+  Offen: Prüfung durch den DM (die Maske beim Ziehen ist in der App noch nicht gesehen); treppiger heller Rand der Lava
   an spitzen Ecken; Wasserfälle an Klippen. Offen: Prüfung durch den DM; `npm run bench` am
   TV (DM); das Bild einer Bild- oder Videokarte unter dem Wasser bricht sich noch nicht (nur Gemaltes und das
   Kartenbild); die Durchsichtigkeit ist fest (Flach 55 %, Tief 80 % deckend).

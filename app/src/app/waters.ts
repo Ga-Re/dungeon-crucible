@@ -9,7 +9,7 @@ import type { Point } from '../core/geometry';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
 import type { PathLine, Water } from '../core/sidecar';
-import { isRiver, riverOutline, riverParts, shoreBands, type RiverFlow } from '../core/rivers';
+import { isRiver, riverOutline, riverParts, shoreBands, type RiverFlow, type RiverMouth } from '../core/rivers';
 import { withWaters } from '../core/storeys';
 import { addWater, cutWaters, erodedShape, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
 import type { WaterShape } from '../render/pixi/water-layer';
@@ -159,12 +159,10 @@ export function paintWaterStroke(path: readonly Point[], cut: boolean): void {
   });
 }
 
-/** What a brush stroke along `path` would make, to show while it is painted (not kept); null: nothing yet. */
-export function previewWaterStroke(path: readonly Point[], cut: boolean): readonly Water[] | null {
+/** The area a brush stroke along `path` covers, shown as a mask while it is painted (DM 2026-12-01); null: nothing yet. */
+export function waterBrushMask(path: readonly Point[]): Polygon | null {
   try {
-    const part = strokePart(path);
-    if (!part) return null;
-    return cut ? cutWaters(shownWaters(), part) : addWater(shownWaters(), part, waterLookNow(), '__stroke').waters;
+    return strokePart(path);
   } catch {
     return null;
   }
@@ -207,11 +205,11 @@ let drawn: { waters: readonly Water[]; paths: readonly PathLine[]; cell: number;
  */
 export function waterShapes(waters: readonly Water[], paths: readonly PathLine[], cell = state.scene.map.grid.cellWidth): { shapes: WaterShape[]; currents: RiverFlow[] } {
   if (drawn && drawn.waters === waters && drawn.paths === paths && drawn.cell === cell) return drawn.out;
-  let rivers: { waters: Water[]; flows: RiverFlow[] };
+  let rivers: { waters: Water[]; flows: RiverFlow[]; mouths: RiverMouth[] };
   try {
     rivers = riverParts(paths, waters, cell);
   } catch {
-    rivers = { waters: [], flows: [] };
+    rivers = { waters: [], flows: [], mouths: [] };
   }
   const outlines = paths.flatMap((p) => (isRiver(p) ? (riverOutline(p, cell) ?? []) : []));
   // What a river's shore line leaves out: the water it ends in, and a band round it as wide as a shore line.
@@ -220,6 +218,11 @@ export function waterShapes(waters: readonly Water[], paths: readonly PathLine[]
   const shapes = [
     ...waters.map((water) => ({ water, deepCore: deepCoreOf(water), shoreBand: bandOf(water, water.kind === 'lava' ? [] : outlines) })),
     ...rivers.waters.map((water) => ({ water, deepCore: deepCoreOf(water), shoreBand: bandOf(water, lakeEdges) })),
+    // Over the lakes: each river's colour running on into the lake it flows into.
+    ...rivers.mouths.map((m) => ({
+      water: { id: m.id, shape: m.shape, shallowColor: m.color, deepColor: m.color, depth: 0, shore: null, motion: 0 },
+      deepCore: [], shoreBand: [], blend: { from: m.from, to: m.to },
+    })),
   ];
   const out = { shapes, currents: rivers.flows };
   drawn = { waters, paths, cell, out };

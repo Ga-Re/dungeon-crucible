@@ -31,6 +31,17 @@ describe('river parts', () => {
     expect(flows[0]!.points.at(-1)!.x).toBeCloseTo(900 + 140, 0);
   });
 
+  it('where it flows into the lake, its colour runs on into it for two cells, fading out', () => {
+    const { mouths } = riverParts([river([{ x: 0, y: 350 }, { x: 900, y: 350 }])], [lake], 70);
+    expect(mouths).toHaveLength(1);
+    expect(mouths[0]).toMatchObject({ id: 'r1~mouth', color: '#5e9fa6' });
+    expect(mouths[0]!.from.x).toBeCloseTo(700, -1);
+    expect(mouths[0]!.to.x).toBeCloseTo(mouths[0]!.from.x + 140, 0);
+    // Only inside the lake.
+    expect(Math.min(...mouths[0]!.shape.flatMap((p) => p.outer.map(([x]) => x)))).toBeGreaterThanOrEqual(699);
+    expect(riverParts([river([{ x: 0, y: 350 }, { x: 560, y: 350 }])], [lake], 70).mouths).toEqual([]);
+  });
+
   it('lava and paths of other kinds are no rivers, and a river is no cover', () => {
     const lava: Water = { ...lake, kind: 'lava' };
     const { waters } = riverParts([river([{ x: 0, y: 350 }, { x: 900, y: 350 }]), { ...river([{ x: 0, y: 0 }, { x: 100, y: 0 }]), id: 'p1', kind: 'path' }], [lava], 70);

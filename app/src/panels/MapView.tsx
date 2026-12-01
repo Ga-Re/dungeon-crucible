@@ -42,7 +42,7 @@ import { loadShownTerrain } from '../app/terrainFiles';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
-import { drawWaterPart, paintWaterStroke, previewWaterStroke, shownWaters, waterShapes } from '../app/waters';
+import { drawWaterPart, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, previewPatternStroke, shownPatterns, shownPatternShapes, shapesOfPatterns,
 } from '../app/patterns';
@@ -113,7 +113,8 @@ type Drag =
   | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
   | { kind: 'pattern-brush'; path: Point[]; cut: boolean; preview: readonly Pattern[] | null; previewOf: number; previewAt: number }
-  | { kind: 'water-brush'; path: Point[]; cut: boolean; preview: readonly Water[] | null; previewOf: number; previewAt: number }
+  /** A water or lava brush stroke (DC-157): shown as a mask until let go (DM 2026-12-01, as Dungeondraft). */
+  | { kind: 'water-brush'; path: Point[]; cut: boolean; mask: Polygon | null; maskOf: number }
   /** A free-standing opening dragged from one end to the other (DC-149). */
   | { kind: 'opening-free'; a: Point; b: Point }
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
@@ -321,13 +322,8 @@ function DmMap() {
           const shapes = patterns === shownPatterns() ? shownPatternShapes() : shapesOfPatterns(patterns);
           r.setPatterns(floors.length ? [...shapesOfPatterns(floors), ...shapes] : shapes);
         }
-        // Water (DC-157): changed or the grid changed; a brush stroke shows as what it makes, as patterns do.
-        if (dp?.kind === 'water-brush' && dp.path.length !== dp.previewOf && performance.now() - dp.previewAt > 40) {
-          dp.preview = previewWaterStroke(dp.path, dp.cut);
-          dp.previewOf = dp.path.length;
-          dp.previewAt = performance.now();
-        }
-        const waters = dp?.kind === 'water-brush' && dp.preview ? dp.preview : shownWaters();
+        // Water (DC-157): changed or the grid changed (a brush stroke shows as a mask until let go).
+        const waters = shownWaters();
         const cellPx = state.scene.map.grid.cellWidth;
         // Rivers (E-105) are paths of their own kind: they come along.
         const pathsNow = shownPathLines();
@@ -542,6 +538,7 @@ function DmMap() {
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
       fogDraft,
       areaDraft: areaDraftOf(d) ?? selectedPatternDraft(),
+      waterMask: waterMaskOf(d),
       lineEdit: selectedWallDraft(),
       assets: [
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
@@ -652,7 +649,9 @@ function DmMap() {
   };
 
   const areaDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
-    if ((state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && state.layer === 'map') return drawsRiver() ? null : patternDraftOf(d);
+    // Water and lava show as a mask instead (`waterMaskOf`).
+    if (isWaterTool()) return null;
+    if ((state.tool === 'patterns' || state.tool === 'buildings') && state.layer === 'map') return patternDraftOf(d);
     const c = state.areaCommand;
     if (!c) return null;
     const part = d?.kind === 'area-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(altHeld.current)) : null;
@@ -669,6 +668,32 @@ function DmMap() {
     const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' || d?.kind === 'water-brush' ? d.cut : altHeld.current;
     if (!part && path.length < 2) return null;
     return { shape: [], part, path, color: MAP_ACCENT, subtract: cut, editing: null };
+  };
+
+  /**
+   * Water or lava being drawn (DM 2026-12-01, as Dungeondraft): not the water yet but a mask of the
+   * shape or brush stroke – yellow, red while Alt cuts out; the water comes when it is let go.
+   */
+  const waterMaskOf = (d: Drag | null): OverlayState['waterMask'] => {
+    if (!isWaterTool() || drawsRiver() || state.layer !== 'map') return null;
+    if (d?.kind === 'pattern-drag' && d.target === 'water') {
+      const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
+      return part ? { shape: [part], cut: d.cut } : null;
+    }
+    if (d?.kind === 'water-brush') {
+      // Worked out again as the stroke grows (a brush stroke's area is cheap).
+      if (d.maskOf !== d.path.length) {
+        d.mask = waterBrushMask(d.path);
+        d.maskOf = d.path.length;
+      }
+      return d.mask ? { shape: [d.mask], cut: d.cut } : null;
+    }
+    const free = freeDraft.current;
+    if (free.length) {
+      const ring = [...freeformOutline(free), mouse.current].map((q) => [q.x, q.y] as [number, number]);
+      return ring.length >= 3 ? { shape: [{ outer: ring, holes: [] }], cut: altHeld.current } : null;
+    }
+    return null;
   };
 
   /** The pattern, building or area chosen with "Auswählen" (DC-150): its outline and corners, the corner chosen marked. */
@@ -1049,7 +1074,7 @@ function DmMap() {
           return;
         }
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'water' };
-        else if (o.shape === 'brush') drag.current = { kind: 'water-brush', path: [p], cut: e.altKey, preview: null, previewOf: 0, previewAt: 0 };
+        else if (o.shape === 'brush') drag.current = { kind: 'water-brush', path: [p], cut: e.altKey, mask: null, maskOf: 0 };
         else {
           const pts = freeDraft.current;
           const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
@@ -1094,11 +1119,11 @@ function DmMap() {
     altHeld.current = alt;
     const d = drag.current;
     if (d?.kind === 'pattern-drag') d.cut = alt;
-    else if (d?.kind === 'pattern-brush' || d?.kind === 'water-brush') {
+    else if (d?.kind === 'pattern-brush') {
       d.cut = alt;
       // Shown again as what it makes now.
       d.previewOf = -1;
-    } else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
+    } else if (d?.kind === 'water-brush') d.cut = alt; else if (d?.kind === 'fog-rect' || d?.kind === 'fog-ellipse' || d?.kind === 'fog-path') d.invert = alt;
     else if (d?.kind === 'ground' && d.stroke.erase !== alt) {
       // No eraser without a picture map: the stroke goes on as it was.
       const stroke = beginGroundStroke(alt);

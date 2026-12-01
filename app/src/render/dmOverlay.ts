@@ -59,6 +59,8 @@ export interface OverlayState {
   /** "Create area": the shape so far, the part being drawn and a polygon or lasso path (DC-013). */
   areaDraft: { shape: Polygon[]; part: Polygon | null; path: Point[]; color: string; subtract: boolean; editing: string | null; corner?: Point | null } | null;
   /** A wall drawn as a line, chosen with "Auswählen" (DC-150): its line, its points to drag, the point chosen. */
+  /** Water or lava being drawn (DC-157): a mask of the shape or stroke – yellow, red while it cuts out (as Dungeondraft). */
+  waterMask?: { shape: readonly Polygon[]; cut: boolean } | null;
   /** A line chosen: its drawn line, its points, the point chosen; `frame`: thin lines between the points (a smoothed path's, DC-156). */
   lineEdit?: { line: readonly Point[]; points: readonly Point[]; corner: Point | null; frame?: readonly Point[] } | null;
   /** Outline of a fog tool's shape while drawing. */
@@ -324,6 +326,17 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
       a.path.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
       g.stroke();
     }
+    g.restore();
+  }
+
+  if (o.waterMask) {
+    g.save();
+    const path = areaPath(o.waterMask.shape);
+    g.fillStyle = o.waterMask.cut ? 'rgba(226,85,76,.7)' : 'rgba(255,225,0,.9)';
+    g.fill(path, 'evenodd');
+    g.strokeStyle = 'rgba(0,0,0,.55)';
+    g.lineWidth = 1.5 * px;
+    g.stroke(path);
     g.restore();
   }
 

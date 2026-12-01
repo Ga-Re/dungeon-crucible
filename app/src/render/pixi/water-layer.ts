@@ -6,7 +6,7 @@
  * strong as the water's `motion`. The storey picture takes the still water. A water is built again
  * only when it changes.
  */
-import { BlurFilter, Container, Filter, GlProgram, Graphics, Matrix, Rectangle, Sprite, Texture, UniformGroup, type FilterSystem, type Renderer, type RenderSurface } from "pixi.js";
+import { BlurFilter, Container, FillGradient, Filter, GlProgram, Graphics, Matrix, Rectangle, Sprite, Texture, UniformGroup, type FilterSystem, type Renderer, type RenderSurface } from "pixi.js";
 import type { Polygon } from "../../core/poly/types";
 
 export interface WaterShape {
@@ -26,6 +26,8 @@ export interface WaterShape {
   readonly deepCore: readonly Polygon[];
   /** Its shore line as an area, less where other water meets it (a river's mouth, E-105). */
   readonly shoreBand: readonly Polygon[];
+  /** A river's colour running on into a lake (E-105): its shallow colour, fading from `from` to `to`. */
+  readonly blend?: { readonly from: { x: number; y: number }; readonly to: { x: number; y: number } };
 }
 
 export interface WaterLayer {
@@ -69,6 +71,15 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
   const build = (input: WaterShape): Built => {
     const w = input.water;
     const node = new Container();
+    if (input.blend) {
+      // A river's mouth: its colour as see-through as its shallows at the shore, nothing two cells on.
+      const { from, to } = input.blend;
+      const gradient = new FillGradient({ type: "linear", start: from, end: to, textureSpace: "global", colorStops: [{ offset: 0, color: w.shallowColor }, { offset: 1, color: `${w.shallowColor}00` }] });
+      const g = new Graphics();
+      drawShape(g, w.shape, () => g.fill({ fill: gradient, alpha: SHALLOW_ALPHA }));
+      node.addChild(g);
+      return { input, node, mask: null };
+    }
     const shallow = new Graphics();
     // Lava is opaque; water lets the ground show through.
     const lava = w.kind === "lava";

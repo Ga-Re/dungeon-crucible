@@ -33,7 +33,7 @@ import { createTerrainLayer, type TerrainLook } from "./terrain-layer";
 import { createPatternLayer, type PatternShape } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
-import { createWaterLayer, type WaterShape } from "./water-layer";
+import { createRefraction, createWaterLayer, type MovingWater, type WaterShape } from "./water-layer";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -285,10 +285,16 @@ export interface Renderer {
   /** Paths (DC-156): drawn over the patterns, under the walls; the TV gets them through the storey picture. */
   setPaths(paths: readonly PathShape[]): void;
   /**
-   * Water (DC-157): over the patterns, under the paths, with moving waves (drawn every frame while
-   * any moves). DM view only; the TV gets the still water in the storey picture.
+   * Water (DC-157): see-through over the patterns, under the paths; moving water refracts the ground
+   * and patterns under it (drawn every frame while any moves). DM view only; the TV gets the still
+   * water in the storey picture and refracts that (`setWaves`).
    */
   setWaters(waters: readonly WaterShape[], cellPx: number): void;
+  /**
+   * The TV's waves (DC-157): the storey picture, which holds the still water, refracted where water
+   * shows (as the frame says); doors, grid, tokens and fog stay still. An empty list: none.
+   */
+  setWaves(waves: readonly MovingWater[], cellPx: number): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
   paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
   /**
@@ -351,16 +357,28 @@ export async function createRenderer(
 
   const world = new Container();
   app.stage.addChild(world);
-  // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
+  // The storey's picture (DC-152; the TV): over the map (which goes in at index 0), under all else.
+  const pictureHolder = new Container();
+  pictureHolder.label = "storey-picture";
+  world.addChild(pictureHolder);
+  // What water lies on and refracts (DC-157): the painted ground, the patterns and the water itself.
+  const ground = new Container();
+  ground.label = "ground";
+  world.addChild(ground);
+  // The painted ground (DC-146): above the map, below the grid.
   const terrainLayer = createTerrainLayer();
-  world.addChild(terrainLayer.container);
+  ground.addChild(terrainLayer.container);
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
-  world.addChild(patternLayer.container);
+  ground.addChild(patternLayer.container);
   // Water (DC-157): over the patterns, under the paths.
   const waterLayer = createWaterLayer(app.renderer);
-  world.addChild(waterLayer.container);
+  ground.addChild(waterLayer.container);
+  // Moving water refracts what lies under it: on the DM's view the ground, on the TV the picture.
+  const groundWaves = createRefraction(app.renderer, ground, world);
+  const pictureWaves = createRefraction(app.renderer, pictureHolder, world);
   const waterStart = now();
+  const moving = () => groundWaves.active() || pictureWaves.active();
   // Paths (DC-156): over the patterns, under the walls.
   const pathLayer = createPathLayer();
   world.addChild(pathLayer.container);
@@ -1108,14 +1126,18 @@ export async function createRenderer(
         stepGlides();
         stepFlicker();
         stepAssetFades();
-        if (waterLayer.moving()) waterLayer.setTime((now() - waterStart) / 1000);
+        if (moving()) {
+          const seconds = (now() - waterStart) / 1000;
+          groundWaves.setTime(seconds);
+          pictureWaves.setTime(seconds);
+        }
         applyCamera();
         // Looping asset videos: their frames go to the GPU, and the next draw follows.
         if (playingVideos > 0) for (const t of assetTextures.values()) if (t.video) t.ready?.source.update();
         app.render();
         gate.drawn();
         showVideo();
-        if (playingVideos > 0 || flickering.length > 0 || assetsFading() || waterLayer.moving()) requestDraw();
+        if (playingVideos > 0 || flickering.length > 0 || assetsFading() || moving()) requestDraw();
       } catch (error) {
         // ADR-0010: on renderer errors the raw video must not stay visible.
         gate.renderFailed();
@@ -1185,14 +1207,13 @@ export async function createRenderer(
     setPicture(image) {
       dropCuts();
       if (picture) {
-        world.removeChild(picture.node);
+        pictureHolder.removeChild(picture.node);
         picture.node.destroy({ children: true, texture: true, textureSource: true });
         picture = null;
       }
       if (image) {
         const node = mapSprites(image, maxTextureSize);
-        // Over the map (index 0 when there is one), under the painted ground and all else.
-        world.addChildAt(node, world.getChildIndex(terrainLayer.container));
+        pictureHolder.addChild(node);
         picture = { node, width: image.width, height: image.height };
         placePicture();
         applyCuts();
@@ -1275,7 +1296,12 @@ export async function createRenderer(
       requestDraw();
     },
     setWaters(waters, cellPx) {
-      waterLayer.set(waters, cellPx);
+      waterLayer.set(waters);
+      groundWaves.set(waters.map((w) => w.water), cellPx);
+      requestDraw();
+    },
+    setWaves(next, cellPx) {
+      pictureWaves.set(next, cellPx);
       requestDraw();
     },
     paintPicture(input) {
@@ -1362,12 +1388,18 @@ export async function createRenderer(
       wallLayer.destroy();
       world.removeChild(pathLayer.container);
       pathLayer.destroy();
-      world.removeChild(waterLayer.container);
+      groundWaves.destroy();
+      pictureWaves.destroy();
+      ground.removeChild(waterLayer.container);
       waterLayer.destroy();
-      world.removeChild(patternLayer.container);
+      ground.removeChild(patternLayer.container);
       patternLayer.destroy();
-      world.removeChild(terrainLayer.container);
+      ground.removeChild(terrainLayer.container);
       terrainLayer.destroy();
+      world.removeChild(ground);
+      ground.destroy();
+      world.removeChild(pictureHolder);
+      pictureHolder.destroy();
       world.removeChild(gridLayer);
       gridLayer.destroy({ context: true });
       drawTokens([]);

@@ -15,11 +15,14 @@ import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { pictureCuts, tvOpenings } from './openings';
-import { wallThickness } from './wallLines';
+import { wallBody, wallThickness } from './wallLines';
+import { pathMiddle, pathWidth } from './pathLines';
+import { strokeArea } from './poly/shapes';
+import { visibleWater, watersOf } from './waters';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 
-export const FRAME_VERSION = 14;
+export const FRAME_VERSION = 15;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -129,6 +132,11 @@ export const PlayerFrameSchema = z.object({
   openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
   /** Gaps of open secret doors (DC-152): cut out of the storey picture, where it shows them as wall. */
   pictureCuts: z.array(polygonSchema).default([]),
+  /**
+   * Where the TV puts waves over the storey picture (DC-157, E-104): moving water less what the
+   * picture shows above it, and how strong; no ids, no colours (the picture has the still water).
+   */
+  water: z.array(z.object({ shape: z.array(polygonSchema), motion: z.number().min(0).max(1) })).default([]),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });
@@ -170,6 +178,36 @@ function framePictureCuts(scene: Scene): Polygon[] {
   if (!aside) return [];
   const cell = scene.map.grid.cellWidth;
   return pictureCuts(allWallLines(aside), aside.openings, (l) => wallThickness(l, cell), cell, (x) => scene.openingsOpen[x.id] ?? x.open ?? false);
+}
+
+let waterCache: { key: readonly unknown[]; out: PlayerFrame['water'] } | null = null;
+
+/**
+ * The waves of the TV (DC-157): only with the storey picture, which holds the still water; what the
+ * picture shows over the water – textured paths, walls with a style – is left out. Worked out again
+ * only when water, paths, walls or the cell change (clipping is costly; frames come often).
+ */
+function frameWater(scene: Scene, o: ProjectionOptions): PlayerFrame['water'] {
+  const aside = scene.mapAside;
+  const waters = watersOf(aside);
+  if (!o.pictureUrl || !aside || waters.length === 0) return [];
+  const cell = scene.map.grid.cellWidth;
+  const lines = allWallLines(aside);
+  const key = [waters, aside.paths, lines, cell];
+  if (waterCache && waterCache.key.every((k, i) => k === key[i])) return waterCache.out;
+  const covers = [
+    ...aside.paths.filter((p) => p.texture).flatMap((p) => strokeArea(pathMiddle(p, cell).map((q) => [q.x, q.y] as [number, number]), pathWidth(p, cell) / 2) ?? []),
+    ...lines.filter((l) => l.style).flatMap((l) => wallBody(l, wallThickness(l, cell))),
+  ];
+  let out: PlayerFrame['water'];
+  try {
+    out = visibleWater(waters, covers);
+  } catch {
+    // Clipping noise: no waves rather than waves over a path.
+    out = [];
+  }
+  waterCache = { key, out };
+  return out;
 }
 
 /** The door and window pictures the TV draws (DC-152), by URL; what `tvOpenings` leaves out never goes. */
@@ -252,6 +290,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     checkSquarePx: o.checkSquarePx ?? null,
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
+    water: frameWater(scene, o),
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
 }

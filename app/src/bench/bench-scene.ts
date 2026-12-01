@@ -50,6 +50,17 @@ export function benchFog(): BenchArea[] {
   ];
 }
 
+/**
+ * Moving water over the storey picture (DC-157): a lake with an island and a river across the map,
+ * as the TV refracts the picture where they lie.
+ */
+export function benchWater(): { shape: BenchArea[]; motion: number }[] {
+  return [
+    { shape: [{ outer: circle(2940, 770, 520, 48), holes: [circle(2940, 770, 140)] }], motion: 0.6 },
+    { shape: [{ outer: [[0, 1200], [1300, 1150], [2400, 1500], [3840, 1450], [3840, 1700], [2400, 1750], [1300, 1400], [0, 1450]], holes: [] }], motion: 1 },
+  ];
+}
+
 /** How soft the fog's edge is, in map pixels (the DM's "weiche Kanten"). */
 export const BENCH_SOFT_EDGE = 40;
 

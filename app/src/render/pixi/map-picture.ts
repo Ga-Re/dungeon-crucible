@@ -21,10 +21,8 @@ export interface PictureInput {
   readonly patterns: readonly PatternShape[];
   readonly paths: readonly PathShape[];
   readonly walls: readonly WallGroup[];
-  /** Still: the TV puts the waves over the picture (DC-157). */
+  /** Still: the TV refracts the picture where water moves (DC-157). */
   readonly waters: readonly WaterShape[];
-  /** A cell's width in map px. */
-  readonly cellPx: number;
 }
 
 /** Drawn this many pixels at a time: a size every GPU takes, and short enough not to be felt. */
@@ -47,7 +45,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   try {
     terrain.set(input.terrain);
     patterns.set(input.patterns);
-    waters.set(input.waters, input.cellPx, false);
+    waters.set(input.waters);
     paths.set(input.paths);
     walls.set(input.walls, []);
     const out = document.createElement("canvas");

@@ -113,7 +113,7 @@ function contentKey(): string {
     m.widthPx, m.heightPx, m.grid.cellWidth, g.slots, g.blend, terrain?.revision ?? null,
     shownFloors(),
     shownPatterns(),
-    // Still water only: the waves are the TV's.
+    // Still water only: the TV refracts it.
     shownWaters().map(({ motion: _m, ...still }) => still),
     shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
@@ -236,7 +236,6 @@ async function paint(job: Job): Promise<void> {
       terrain: { ...ground, textures: slots.map(textureImage) },
       patterns: shapesOfPatterns(job.patterns, job.cell),
       waters: shapesOfWaters(job.waters),
-      cellPx: job.cell,
       paths: shapesOfPaths(job.paths, job.cell),
       walls: pictureWallGroups(job.lines, job.openings, job.cell),
     };

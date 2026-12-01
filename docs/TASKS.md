@@ -566,11 +566,21 @@ seit DC-148 nicht mehr gezeichnet werden können).
   spitze Ecke biegt weiter aus (DM 2026-12-01): so weit, dass die Kurve an ihrer engsten Stelle Glättung × halbe Breite
   rund ist – sonst klappt ein breiter Streifen innen um; begrenzt durch die Länge der Abschnitte.
   Offen: Prüfung durch den DM; Ebenen.
-- **DC-157 Wasser** (E-102, E-104): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer; die Ebene „unter Wasser“ kommt
-  mit den Ebenen. Plan: (1) Datenmodell Version 22 und Geometrie (Verschmelzen, Ausschneiden, sichtbare Fläche für den
-  TV) mit Tests; (2) Werkzeug und Panel „Wasser“ (Ribbon TERRAIN) mit Vorlagen, Auswahl und Eigenschaften; (3)
-  Darstellung im Editor (Tiefe, Uferlinie, Bewegung) und im Kartenbild; (4) Wellen auf dem TV mit Projektionstest und
-  Bench (DM).
+- ◐ **DC-157 Wasser** (E-102, E-104): Pinsel und Formen, Flach-/Tiefwasserfarbe, Ufer; die Ebene „unter Wasser“ kommt
+  mit den Ebenen. Stand: Kartendatei Version 22 (`waters` je Stockwerk). Werkzeug und Panel „Wasser“ (Ribbon TERRAIN):
+  Rechteck, Kreis, Freiform, Pinsel (wächst sofort sichtbar), Alt schneidet aus; Vorlagen (Klar, Fluss, See, Meer, Moor,
+  Trüb, Lava – die erste nach dem Biom der Karte) setzen das Aussehen: Flach- und Tiefwasserfarbe, „Tief nach“ (Felder),
+  Wellen (ruhig bis kräftig), Uferlinie (Farbe, Breite, abschaltbar). Über anderes Wasser oder an seine Kante gezeichnet
+  verschmilzt es und übernimmt das zuletzt gewählte Aussehen. „Auswählen“ wählt Wasser (über Mustern, unter Pfaden;
+  Strg+Ziehen verschiebt), Punkte wie bei Mustern, Aussehen im Eigenschaften-Panel (ein gezogener Regler ein
+  Undo-Schritt). Darstellung wie Dungeondraft (DM 2026-12-01: kein Glitzern, der Untergrund bricht sich): Wasser ist
+  durchscheinend (flach mehr, tief weniger), bewegtes Wasser bricht Untergrund und Muster darunter (Filter mit
+  Wasser-Maske, Pfade und Wände darüber bleiben ruhig); das Kartenbild enthält das ruhende Wasser, der TV bricht das
+  Kartenbild dort, wo Wasser sichtbar ist (die Projektion schickt die Flächen ohne Ids und Farben, um texturierte Pfade
+  und Wände verkleinert, nur mit Kartenbild; Projektionstest). Bench-Szene mit See und Fluss über dem Kartenbild. In der
+  App geprüft (Editor: nur im Wasser bewegen sich Pixel; TV-Vorschau). Offen: Prüfung durch den DM; `npm run bench` am
+  TV (DM); das Bild einer Bild- oder Videokarte unter dem Wasser bricht sich noch nicht (nur Gemaltes und das
+  Kartenbild); die Durchsichtigkeit ist fest (Flach 55 %, Tief 80 % deckend).
 - **DC-158 Dungeondraft-Packs einlesen** (E-102): einmal in die Texturbibliothek entpacken, Herkunft in `pack.json`.
 
 **Stufe 3**

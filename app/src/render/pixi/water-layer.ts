@@ -1,11 +1,12 @@
 /**
- * Water (E-104, DC-157): each water its shallow colour, the deep colour coming in from `depth` px off
- * the shore (a blurred mask of the shape shrunk by half the depth), a shore line along its edge and
- * waves – light ripples drawn by a shader, as strong as its `motion`, moving with the layer's time.
- * The storey picture takes the still water (no waves); the TV puts waves over it (`createWaves`).
- * A water is built again only when it changes.
+ * Water (E-104, DC-157), as Dungeondraft draws it: each water see-through in its shallow colour, the
+ * deep colour coming in from `depth` px off the shore (a blurred mask of the shape shrunk by half the
+ * depth) and less see-through, and a shore line along its edge. What lies under the water – ground,
+ * patterns, or on the TV the storey picture – is refracted by moving waves (`createRefraction`), as
+ * strong as the water's `motion`. The storey picture takes the still water. A water is built again
+ * only when it changes.
  */
-import { BlurFilter, Container, Geometry, Graphics, Mesh, Rectangle, Shader, Sprite, Texture, type Renderer } from "pixi.js";
+import { BlurFilter, Container, Filter, GlProgram, Graphics, Matrix, Rectangle, Sprite, Texture, UniformGroup, type FilterSystem, type Renderer, type RenderSurface } from "pixi.js";
 import type { Polygon } from "../../core/poly/types";
 
 export interface WaterShape {
@@ -25,17 +26,16 @@ export interface WaterShape {
 
 export interface WaterLayer {
   readonly container: Container;
-  /** The water in drawing order; `waves` false: still (the storey picture). */
-  set(waters: readonly WaterShape[], cellPx: number, waves?: boolean): void;
-  /** Seconds the waves have moved on. */
-  setTime(seconds: number): void;
-  /** Whether any water shown has waves (the view then draws every frame). */
-  moving(): boolean;
+  /** The water in drawing order. */
+  set(waters: readonly WaterShape[]): void;
   destroy(): void;
 }
 
 /** The depth mask is made coarse: it is blurred over half the depth anyway. */
 const MASK_RESOLUTION = 0.25;
+/** How see-through water is: the ground shows through the shallows, less through the deep (Dungeondraft). */
+const SHALLOW_ALPHA = 0.55;
+const DEEP_ALPHA = 0.8;
 
 const flat = (ring: readonly (readonly [number, number])[]) => ring.flatMap(([x, y]) => [x, y]);
 
@@ -51,87 +51,8 @@ function drawShape(g: Graphics, shape: readonly Polygon[], fill: () => void): vo
   }
 }
 
-const VERTEX = `in vec2 aPosition;
-out vec2 vPos;
-uniform mat3 uProjectionMatrix;
-uniform mat3 uWorldTransformMatrix;
-uniform mat3 uTransformMatrix;
-void main() {
-  mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
-  gl_Position = vec4((mvp * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
-  vPos = aPosition;
-}`;
-
-// Caustics: a fine web of light where two drifting layers of value noise meet, shown only in slowly
-// drifting patches so it stays sparse; in map space, scaled by the cell (it lines up across waters and
-// keeps its size at any zoom). Premultiplied white.
-const FRAGMENT = `in vec2 vPos;
-out vec4 finalColor;
-uniform float uTime;
-uniform float uMotion;
-uniform float uCell;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-void main() {
-  vec2 p = vPos / uCell;
-  float t = uTime * (0.15 + 0.5 * uMotion);
-  float a1 = noise(p * 1.7 + vec2(t * 0.31, t * 0.19));
-  float a2 = noise(p * 2.9 - vec2(t * 0.23, -t * 0.29));
-  float web = smoothstep(0.07, 0.0, abs(a1 - a2));
-  float patch = smoothstep(0.5, 0.78, noise(p * 0.45 + vec2(t * 0.05, -t * 0.04)));
-  float a = web * patch * (0.06 + 0.22 * uMotion);
-  finalColor = vec4(a, a, a, a);
-}`;
-
-/** Waves over `shape`: a mesh over its bounds, cut to it by a mask. */
-export interface Waves {
-  readonly node: Container;
-  setTime(seconds: number): void;
-  destroy(): void;
-}
-
-export function createWaves(shape: readonly Polygon[], motion: number, cellPx: number): Waves | null {
-  const g = new Graphics();
-  drawShape(g, shape, () => g.fill({ color: 0xffffff }));
-  const b = g.getLocalBounds();
-  if (b.width <= 0 || b.height <= 0) {
-    g.destroy();
-    return null;
-  }
-  const geometry = new Geometry({
-    attributes: { aPosition: new Float32Array([b.x, b.y, b.x + b.width, b.y, b.x + b.width, b.y + b.height, b.x, b.y + b.height]) },
-    indexBuffer: new Uint32Array([0, 1, 2, 0, 2, 3]),
-  });
-  const shader = Shader.from({
-    gl: { vertex: VERTEX, fragment: FRAGMENT },
-    resources: { waveUniforms: { uTime: { value: 0, type: "f32" }, uMotion: { value: motion, type: "f32" }, uCell: { value: cellPx, type: "f32" } } },
-  });
-  const mesh = new Mesh({ geometry, shader, texture: Texture.WHITE });
-  const node = new Container();
-  node.addChild(mesh, g);
-  mesh.mask = g;
-  return {
-    node,
-    setTime(seconds) {
-      (shader.resources.waveUniforms as { uniforms: { uTime: number } }).uniforms.uTime = seconds;
-    },
-    destroy() {
-      shader.destroy();
-      node.destroy({ children: true });
-      geometry.destroy();
-    },
-  };
-}
-
 interface Built {
   readonly input: WaterShape;
-  readonly cellPx: number;
-  readonly waves: Waves | null;
   readonly node: Container;
   readonly mask: Texture | null;
 }
@@ -140,24 +61,23 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
   const container = new Container();
   container.label = "water";
   const built = new Map<string, Built>();
-  let time = 0;
 
-  const build = (input: WaterShape, cellPx: number, withWaves: boolean): Built => {
+  const build = (input: WaterShape): Built => {
     const w = input.water;
     const node = new Container();
     const shallow = new Graphics();
-    drawShape(shallow, w.shape, () => shallow.fill({ color: w.shallowColor }));
+    drawShape(shallow, w.shape, () => shallow.fill({ color: w.shallowColor, alpha: SHALLOW_ALPHA }));
     node.addChild(shallow);
     let mask: Texture | null = null;
     if (w.depth <= 0) {
       // No shallows: deep from the shore.
       const deep = new Graphics();
-      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor }));
+      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: DEEP_ALPHA }));
       node.addChild(deep);
     } else if (input.deepCore.length) {
       // The deep colour over a blurred copy of the core: half deep at half the depth, fully at the depth.
       const deep = new Graphics();
-      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor }));
+      drawShape(deep, w.shape, () => deep.fill({ color: w.deepColor, alpha: DEEP_ALPHA }));
       const core = new Graphics();
       drawShape(core, input.deepCore, () => core.fill({ color: 0xffffff }));
       const pad = Math.ceil(w.depth);
@@ -177,29 +97,23 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       deepHolder.mask = sprite;
       node.addChild(deepHolder);
     }
-    const waves = withWaves && w.motion > 0 ? createWaves(w.shape, w.motion, cellPx) : null;
-    if (waves) {
-      waves.setTime(time);
-      node.addChild(waves.node);
-    }
     if (w.shore) {
       const line = new Graphics();
       for (const polygon of w.shape) for (const ring of [polygon.outer, ...polygon.holes]) line.poly(flat(ring)).stroke({ color: w.shore.color, width: w.shore.width, alpha: 0.85, join: "round" });
       node.addChild(line);
     }
-    return { input, cellPx, waves, node, mask };
+    return { input, node, mask };
   };
 
   const drop = (b: Built) => {
     container.removeChild(b.node);
-    b.waves?.destroy();
     b.node.destroy({ children: true });
     b.mask?.destroy(true);
   };
 
   return {
     container,
-    set(waters, cellPx, waves = true) {
+    set(waters) {
       const keep = new Set(waters.map((w) => w.water.id));
       for (const [id, b] of built) {
         if (!keep.has(id)) {
@@ -209,29 +123,177 @@ export function createWaterLayer(renderer: Renderer): WaterLayer {
       }
       waters.forEach((input, index) => {
         let b = built.get(input.water.id);
-        if (b && (b.input.water !== input.water || b.input.deepCore !== input.deepCore || b.cellPx !== cellPx || !!b.waves !== (waves && input.water.motion > 0))) {
+        if (b && (b.input.water !== input.water || b.input.deepCore !== input.deepCore)) {
           drop(b);
           b = undefined;
         }
         if (!b) {
-          b = build(input, cellPx, waves);
+          b = build(input);
           built.set(input.water.id, b);
         }
         container.addChildAt(b.node, Math.min(index, container.children.length));
       });
     },
-    setTime(seconds) {
-      time = seconds;
-      for (const b of built.values()) b.waves?.setTime(seconds);
-    },
-    moving() {
-      for (const b of built.values()) if (b.waves) return true;
-      return false;
-    },
     destroy() {
       for (const b of built.values()) drop(b);
       built.clear();
       container.destroy();
+    },
+  };
+}
+
+const REFRACT_VERTEX = `in vec2 aPosition;
+out vec2 vTextureCoord;
+out vec2 vMaskUv;
+uniform vec4 uInputSize;
+uniform vec4 uOutputFrame;
+uniform vec4 uOutputTexture;
+uniform mat3 uMaskMatrix;
+void main(void) {
+  vec2 position = aPosition * uOutputFrame.zw + uOutputFrame.xy;
+  position.x = position.x * (2.0 / uOutputTexture.x) - 1.0;
+  position.y = position.y * (2.0 * uOutputTexture.z / uOutputTexture.y) - uOutputTexture.z;
+  gl_Position = vec4(position, 0.0, 1.0);
+  vTextureCoord = aPosition * (uOutputFrame.zw * uInputSize.zw);
+  vMaskUv = (uMaskMatrix * vec3(vTextureCoord, 1.0)).xy;
+}`;
+
+// Where the mask says water moves (its alpha: how strongly), what lies under it is read a little
+// off its place: two drifting layers of smooth noise in map space (scaled by the cell, so the waves
+// keep their size at any zoom and line up on DM view and TV). Nothing else changes.
+const REFRACT_FRAGMENT = `in vec2 vTextureCoord;
+in vec2 vMaskUv;
+out vec4 finalColor;
+uniform sampler2D uTexture;
+uniform sampler2D uMaskTexture;
+uniform vec4 uInputClamp;
+uniform highp vec4 uInputSize;
+uniform vec4 uMaskFrame;
+uniform float uTexelsPerMapPx;
+uniform float uTime;
+uniform float uCell;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+void main(void) {
+  float m = texture(uMaskTexture, vMaskUv).a;
+  vec2 offset = vec2(0.0);
+  if (m > 0.002) {
+    vec2 p = (uMaskFrame.xy + vMaskUv * uMaskFrame.zw) / uCell;
+    float t = uTime;
+    vec2 d = vec2(noise(p * 1.4 + vec2(t * 0.35, t * 0.21)), noise(p * 1.4 + vec2(7.3 - t * 0.27, 3.1 + t * 0.33))) - 0.5;
+    d += 0.5 * (vec2(noise(p * 3.3 - vec2(t * 0.45, -t * 0.3)), noise(p * 3.3 + vec2(1.9 + t * 0.4, 5.7))) - 0.5);
+    offset = d * (0.09 * uCell * m) * uTexelsPerMapPx * uInputSize.zw;
+  }
+  finalColor = texture(uTexture, clamp(vTextureCoord + offset, uInputClamp.xy, uInputClamp.zw));
+}`;
+
+/** The water a refraction acts in: its outline and how strongly it moves (0 … 1). */
+export interface MovingWater {
+  readonly shape: readonly Polygon[];
+  readonly motion: number;
+}
+
+/**
+ * Refraction by waves (E-104), as in Dungeondraft: a filter on `host` that shifts what it draws, in
+ * the water given only, back and forth with the time. A mask of the water in map space (alpha: how
+ * strongly) is drawn once per change, coarse and softened at the shore. No water moving: no filter.
+ */
+export interface Refraction {
+  set(waters: readonly MovingWater[], cellPx: number): void;
+  setTime(seconds: number): void;
+  /** Whether water moves (the view then draws every frame). */
+  active(): boolean;
+  destroy(): void;
+}
+
+/** The refraction's mask is coarse: at most this many texels along its longer side. */
+const REFRACT_MASK_TEXELS = 1536;
+
+class RefractionFilter extends Filter {
+  readonly uniforms: UniformGroup;
+  constructor(readonly maskSprite: Sprite) {
+    const uniforms = new UniformGroup({
+      uMaskMatrix: { value: new Matrix(), type: "mat3x3<f32>" },
+      uMaskFrame: { value: new Float32Array(4), type: "vec4<f32>" },
+      uTexelsPerMapPx: { value: 1, type: "f32" },
+      uTime: { value: 0, type: "f32" },
+      uCell: { value: 70, type: "f32" },
+    });
+    super({
+      glProgram: GlProgram.from({ vertex: REFRACT_VERTEX, fragment: REFRACT_FRAGMENT, name: "water-refraction" }),
+      resources: { refractUniforms: uniforms, uMaskTexture: maskSprite.texture.source },
+      padding: 4,
+    });
+    this.uniforms = uniforms;
+  }
+  override apply(filterManager: FilterSystem, input: Texture, output: RenderSurface, clearMode: boolean): void {
+    const u = this.uniforms.uniforms as { uMaskMatrix: Matrix; uTexelsPerMapPx: number };
+    filterManager.calculateSpriteMatrix(u.uMaskMatrix, this.maskSprite);
+    // Map px to the input's texels: the mask sprite's scale on screen (its texture is in map px) times the resolution.
+    const wt = this.maskSprite.worldTransform;
+    u.uTexelsPerMapPx = (Math.hypot(wt.a, wt.b) / this.maskSprite.scale.x) * input.source.resolution;
+    this.resources.uMaskTexture = this.maskSprite.texture.source;
+    filterManager.applyFilter(this, input, output, clearMode);
+  }
+}
+
+export function createRefraction(renderer: Renderer, host: Container, maskParent: Container): Refraction {
+  let filter: RefractionFilter | null = null;
+  let key = "";
+
+  const drop = () => {
+    if (!filter) return;
+    host.filters = (host.filters ?? []).filter((f) => f !== filter);
+    maskParent.removeChild(filter.maskSprite);
+    filter.maskSprite.texture.destroy(true);
+    filter.maskSprite.destroy();
+    filter.destroy();
+    filter = null;
+  };
+
+  return {
+    set(waters, cellPx) {
+      const moving = waters.filter((w) => w.motion > 0);
+      const next = JSON.stringify([moving, cellPx]);
+      if (next === key) return;
+      key = next;
+      drop();
+      if (moving.length === 0) return;
+      const g = new Graphics();
+      for (const w of moving) drawShape(g, w.shape, () => g.fill({ color: 0xffffff, alpha: w.motion }));
+      const b = g.getLocalBounds();
+      const pad = cellPx;
+      const frame = new Rectangle(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
+      const resolution = Math.min(0.5, REFRACT_MASK_TEXELS / Math.max(frame.width, frame.height));
+      // Softened at the shore: the ground there wavers less.
+      g.filters = [new BlurFilter({ strength: cellPx * 0.15 * resolution, quality: 2, resolution })];
+      const holder = new Container();
+      holder.addChild(g);
+      const texture = renderer.generateTexture({ target: holder, frame, resolution, clearColor: [0, 0, 0, 0] });
+      holder.destroy({ children: true });
+      const sprite = new Sprite(texture);
+      sprite.position.set(frame.x, frame.y);
+      sprite.renderable = false;
+      maskParent.addChild(sprite);
+      filter = new RefractionFilter(sprite);
+      const u = filter.uniforms.uniforms as { uMaskFrame: Float32Array; uCell: number };
+      u.uMaskFrame.set([frame.x, frame.y, frame.width, frame.height]);
+      u.uCell = cellPx;
+      host.filters = [...(host.filters ?? []), filter];
+    },
+    setTime(seconds) {
+      if (filter) (filter.uniforms.uniforms as { uTime: number }).uTime = seconds;
+    },
+    active() {
+      return filter !== null;
+    },
+    destroy() {
+      drop();
     },
   };
 }

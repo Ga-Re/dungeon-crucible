@@ -137,10 +137,10 @@ function WaterProperties() {
   if (!w) return null;
   return (
     <div className="shape-props">
-      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.water')}</span></div>
+      <div className="row"><label>{t('props.selection')}</label><span>{t(w.kind === 'lava' ? 'tool.lava' : 'tool.water')}</span></div>
       <WaterLookFields idPrefix="sw" look={lookInCells(w, cell)} onChange={(patch) => updateSelectedWater(lookWithPatch(w, patch, cell))} />
       <p className="hint">{t('water.editHint')}</p>
-      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('water.delete')}</button>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t(w.kind === 'lava' ? 'lava.delete' : 'water.delete')}</button>
     </div>
   );
 }

@@ -174,6 +174,8 @@ export interface LightGlow {
   readonly color: string;
   /** 0–1: how much the glow flickers (asset lights, DC-110). */
   readonly flicker?: number | undefined;
+  /** 0–1: how strongly the glow shows; none: fully (lava's many lights, E-105). */
+  readonly glow?: number | undefined;
   readonly area: readonly Polygon[];
 }
 
@@ -852,7 +854,7 @@ export async function createRenderer(
     if (lightInput.glows.length === 0) return;
     glowTexture ??= radialGlowTexture();
     for (const glow of lightInput.glows) {
-      if (glow.dimPx <= 0 || glow.area.length === 0) continue;
+      if (glow.dimPx <= 0 || glow.area.length === 0 || glow.glow === 0) continue;
       const sprite = new Sprite(glowTexture);
       sprite.anchor.set(0.5);
       sprite.position.set(glow.x, glow.y);
@@ -860,7 +862,7 @@ export async function createRenderer(
       sprite.tint = glow.color;
       sprite.blendMode = "add";
       // Brighter where the bright radius is a larger share of the dim one.
-      sprite.alpha = 0.22 + 0.25 * Math.min(1, glow.brightPx / glow.dimPx);
+      sprite.alpha = (0.22 + 0.25 * Math.min(1, glow.brightPx / glow.dimPx)) * (glow.glow ?? 1);
       if (glow.flicker) flickering.push({ sprite, base: sprite.alpha, amount: glow.flicker, seed: glow.x * 0.013 + glow.y * 0.029 });
       const mask = new Graphics();
       for (const polygon of glow.area) {

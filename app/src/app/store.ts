@@ -29,6 +29,7 @@ import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
 import { allWallLines, withLineWalls, withOpenings, withPaths } from '../core/storeys';
+import { lavaLights, watersOf } from '../core/waters';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -70,12 +71,29 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water';
+  | 'selection' | 'paste' | 'ground' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
 
 export interface LogEntry {
   at: number;
   key: MessageKey;
   params?: Record<string, string | number>;
+}
+
+/** The water and lava tools' options (DC-157, E-104, E-105): shape, brush in cells, the preset chosen last, the look (depth and shore line in cells), the light of lava in feet. */
+export interface WaterToolOptions {
+  shape: 'rect' | 'ellipse' | 'free' | 'brush';
+  brushSize: number;
+  preset: string | null;
+  shallowColor: string;
+  deepColor: string;
+  depth: number;
+  shore: boolean;
+  shoreWidth: number;
+  shoreColor: string;
+  motion: number;
+  kind: 'water' | 'lava';
+  effect: 'none' | 'bubbles';
+  lightFt: number;
 }
 
 export interface AppState {
@@ -150,7 +168,9 @@ export interface AppState {
    * The water tool (DC-157, E-104): its shape, the brush's diameter in cells, the preset chosen last
    * and the look – colours, depth and shore line width in cells, waves 0 (still) to 1.
    */
-  waterOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; brushSize: number; preset: string | null; shallowColor: string; deepColor: string; depth: number; shore: boolean; shoreWidth: number; shoreColor: string; motion: number; kind: 'water' | 'lava'; effect: 'none' | 'bubbles' };
+  waterOptions: WaterToolOptions;
+  /** The lava tool (E-105): the same options, its kind lava, with the reach of its light in feet. */
+  lavaOptions: WaterToolOptions;
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
@@ -316,7 +336,9 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
-    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none' },
+    waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0 },
+    // The lava preset (`core/waters.ts`) until the DM picks another.
+    lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', motion: 0.4, kind: 'lava', effect: 'none', lightFt: 10 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     openingOptions: { kind: 'door', look: 'pack:Grundset/openings/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
@@ -2066,21 +2088,27 @@ export function setAssetUrl(path: string, url: string): void {
 /** What the scene's shown placed assets add to sight and light: their masks and lights (DC-108). */
 export function assetExtras(scene: Scene): VisionExtras {
   const placed = allPlacements(scene);
-  if (!placed.length) return {};
+  // Lava lights its surroundings (E-105), as lights do.
+  const waters = watersOf(scene.mapAside);
+  const anyLava = waters.some((w) => w.kind === 'lava');
+  if (!placed.length && !anyLava) return {};
   // The same lists while nothing changed: sight and light keep what they built for them.
   const g = scene.map.grid;
-  const key = `${g.cellWidth},${g.cellHeight}|${placed.map((a) => `${a.assetPath},${a.x},${a.y},${a.rotation},${a.scale}`).join(';')}|${JSON.stringify(scene.assetLightsOn)}|${JSON.stringify(scene.interiorsOn)}`;
-  if (extrasCache && extrasCache.key === key && extrasCache.info === state.assetInfo) return extrasCache.extras;
+  const key = `${g.cellWidth},${g.cellHeight},${g.feetPerCell}|${placed.map((a) => `${a.assetPath},${a.x},${a.y},${a.rotation},${a.scale}`).join(';')}|${JSON.stringify(scene.assetLightsOn)}|${JSON.stringify(scene.interiorsOn)}`;
+  if (extrasCache && extrasCache.key === key && extrasCache.info === state.assetInfo && extrasCache.waters === waters) return extrasCache.extras;
   // An asset's light may be switched off in the scene (DC-110).
-  const lights = placementLights(placed, state.assetInfo, g).map((l) => ({ ...l, on: scene.assetLightsOn[l.id] ?? true }));
+  const lights = [
+    ...placementLights(placed, state.assetInfo, g).map((l) => ({ ...l, on: scene.assetLightsOn[l.id] ?? true })),
+    ...(anyLava ? lavaLights(waters, g) : []),
+  ];
   // A house showing its interior has no cover mask: its inner walls count instead (E-29).
   const covered = placed.filter((a) => !(scene.interiorsOn[a.id] && state.assetInfo[a.assetPath]?.interior));
   const extras = { covers: placementCovers(covered, state.assetInfo, g), lights };
-  extrasCache = { key, info: state.assetInfo, extras };
+  extrasCache = { key, info: state.assetInfo, waters, extras };
   return extras;
 }
 
-let extrasCache: { key: string; info: Record<string, AssetInfo>; extras: VisionExtras } | null = null;
+let extrasCache: { key: string; info: Record<string, AssetInfo>; waters: unknown; extras: VisionExtras } | null = null;
 
 /* ---------- Interiors (E-29, DC-042) ---------- */
 

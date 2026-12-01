@@ -111,8 +111,9 @@ export function pickWater(p: Point): boolean {
   return true;
 }
 
-function setWater(next: Water | null, id: string): void {
-  setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id));
+/** `final` false while dragging: the light of lava is a preview. */
+function setWater(next: Water | null, id: string, final = true): void {
+  setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id), final);
 }
 
 const pathLines = (): readonly PathLine[] => state.scene.mapAside?.paths ?? [];
@@ -175,7 +176,7 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   const building = selectedBuilding();
   if (building) return { shape: building.shape, set: (shape) => setBuilding(shape ? { ...building, shape } : null, building.id, final) };
   const water = selectedWater();
-  if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
+  if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id, final) };
   const zone = selectedZone();
   if (zone) return { shape: zone.shape, set: (shape) => setZone(shape ? { ...zone, shape } : null, zone.id, final) };
   return null;
@@ -331,7 +332,7 @@ export function moveSelectedShape(base: Pattern | Building | Water | WallLine | 
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
     else if ('floor' in base) setBuilding({ ...base, shape }, base.id, done, true);
-    else if ('shallowColor' in base) setWater({ ...base, shape }, base.id);
+    else if ('shallowColor' in base) setWater({ ...base, shape }, base.id, done);
     else setZone({ ...base, shape }, base.id, done);
   } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
   else setWall(moveWall(base, dx, dy), base.id, done);
@@ -485,6 +486,7 @@ export function updateSelectedWater(next: WaterLook): void {
   for (const k of ['shallowColor', 'deepColor', 'depth', 'motion'] as const) if (next[k] !== w[k]) changed[k] = next[k];
   if (next.effect !== w.effect) changed.effect = next.effect ?? 'none';
   if (next.kind !== w.kind) changed.kind = next.kind ?? 'water';
+  if (next.lightFt !== w.lightFt) changed.lightFt = next.lightFt ?? 0;
   if (!next.shore !== !w.shore) changed.shore = !!next.shore;
   else if (next.shore && w.shore) {
     if (next.shore.width !== w.shore.width) changed.shoreWidth = next.shore.width;
@@ -495,6 +497,7 @@ export function updateSelectedWater(next: WaterLook): void {
   const updated: Water = { ...w, ...next };
   if (!next.effect) delete updated.effect;
   if (!next.kind) delete updated.kind;
+  if (next.lightFt === undefined) delete updated.lightFt;
   setWater(updated, w.id);
   emit();
 }

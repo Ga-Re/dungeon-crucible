@@ -86,6 +86,8 @@ export interface LightSource {
   on: boolean;
   /** How much an asset's light flickers (0–1, DC-110); placed lights do not. */
   flicker?: number;
+  /** How strongly its glow shows (0–1); none: fully. Lava's many lights glow weakly together (E-105). */
+  glow?: number;
 }
 
 /** Ambient light of a map: dark (dungeon, night) or lit (daylight, well-lit hall). */

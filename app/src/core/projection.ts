@@ -99,7 +99,7 @@ export const PlayerFrameSchema = z.object({
   lighting: z.object({
     darkness: z.number().min(0).max(1),
     lit: z.array(polygonSchema),
-    glows: z.array(z.object({ x: z.number(), y: z.number(), brightPx: z.number().min(0), dimPx: z.number().min(0), color: z.string(), flicker: z.number().min(0).max(1).optional(), area: z.array(polygonSchema) })),
+    glows: z.array(z.object({ x: z.number(), y: z.number(), brightPx: z.number().min(0), dimPx: z.number().min(0), color: z.string(), flicker: z.number().min(0).max(1).optional(), glow: z.number().min(0).max(1).optional(), area: z.array(polygonSchema) })),
   }),
   tokens: z.array(
     z.object({
@@ -235,7 +235,7 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
       return [];
     }
   };
-  const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.flicker ? { flicker: l.flicker } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
+  const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.flicker ? { flicker: l.flicker } : {}), ...(l.glow !== undefined ? { glow: l.glow } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }
 

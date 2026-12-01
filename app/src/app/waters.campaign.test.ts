@@ -30,7 +30,7 @@ beforeEach(() => {
   };
   window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
   state.root = { root: '/root', suggested: '/root' };
-  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none' };
+  state.waterOptions = { shape: 'rect', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', motion: 0.35, kind: 'water', effect: 'none', lightFt: 0 };
 });
 afterEach(async () => {
   await closeCampaign();
@@ -102,23 +102,35 @@ describe('presets', () => {
   it('lava is its own kind (E-105): it does not melt into water; a swamp bubbles; kind and bubbles stay changeable and are saved', async () => {
     await openMap();
     applyWaterPreset('lava');
-    expect(state.waterOptions.kind).toBe('lava');
+    // The lava tool of its own (DM 2026-12-01).
+    expect(state.tool).toBe('lava');
+    expect(state.lavaOptions.kind).toBe('lava');
+    expect(waterPresets()).toEqual(['lava', 'magma']);
     drawWaterPart(rectPolygon(0, 0, 280, 280), false);
-    expect(shownWaters()[0]!.kind).toBe('lava');
+    expect(shownWaters()[0]).toMatchObject({ kind: 'lava', lightFt: 10 });
+    // It lights its surroundings (E-105).
+    expect(state.lights.some((l) => l.color === '#ff7a2a')).toBe(true);
     applyWaterPreset('swamp');
+    expect(state.tool).toBe('water');
     expect(state.waterOptions).toMatchObject({ kind: 'water', effect: 'bubbles' });
+    expect(waterPresets()).not.toContain('lava');
     // Against the lava's edge: water of its own.
     drawWaterPart(rectPolygon(280, 0, 560, 280), false);
     expect(shownWaters().map((w) => [w.kind ?? 'water', w.effect ?? '-'])).toEqual([['lava', '-'], ['water', 'bubbles']]);
     expect(pickWater({ x: 100, y: 100 })).toBe(true);
     const cell = state.scene.map.grid.cellWidth;
-    updateSelectedWater(lookWithPatch(selectedWater()!, { kind: 'water' }, cell));
-    expect(selectedWater()).not.toHaveProperty('kind');
+    updateSelectedWater(lookWithPatch(selectedWater()!, { lightFt: 30 }, cell));
+    expect(selectedWater()!.lightFt).toBe(30);
+    expect(state.lights.some((l) => l.dimPx === 420)).toBe(true);
     undo();
-    expect(selectedWater()!.kind).toBe('lava');
+    expect(selectedWater()!.lightFt).toBe(10);
     await saveCampaign(true);
     const file = MapFileSchema.parse(JSON.parse(files.get(MAP)!));
     expect(file.storeys[0]!.waters.map((w) => w.kind ?? w.effect)).toEqual(['lava', 'bubbles']);
+    // Lava gone, its light goes.
+    pickWater({ x: 100, y: 100 });
+    deleteSelectedShape();
+    expect(state.lights.some((l) => l.color === '#ff7a2a')).toBe(false);
   });
 });
 

@@ -1,34 +1,41 @@
 /**
- * The water tool (E-102, E-104, DC-157), as Dungeondraft's: a rectangle, circle, freeform shape or
- * brush strokes of water with the look set in the panel – from a preset, then changed freely. A
- * shape meeting water melts into it and gives the whole its look; Alt cuts out of every water it
- * touches. Corners are edited through the selection (DC-150). Every shape and stroke is one undo
- * step. Water lives in the storey shown; it is only a look.
+ * The water and lava tools (E-102, E-104, E-105, DC-157), as Dungeondraft's water tool: a rectangle,
+ * circle, freeform shape or brush strokes with the look set in the tool's panel – from a preset, then
+ * changed freely. A shape meeting water of its kind melts into it and gives the whole its look; Alt
+ * cuts out of every water it touches. Corners are edited through the selection (DC-150). Every shape
+ * and stroke is one undo step. Water lives in the storey shown; it is only a look, but lava gives light.
  */
 import type { Point } from '../core/geometry';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
 import type { Water } from '../core/sidecar';
 import { withWaters } from '../core/storeys';
-import { addWater, cutWaters, erodedShape, presetLook, presetsFor, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
+import { addWater, cutWaters, erodedShape, LAVA_LIGHT_FT, presetLook, presetsFor, WATER_PRESETS, watersOf, type WaterLook, type WaterPresetId } from '../core/waters';
 import type { WaterShape } from '../render/pixi/water-layer';
-import { checkpoint, emit, freshId, log, setTool, state } from './store';
+import { checkpoint, emit, freshId, log, recomputeVision, setTool, state, type WaterToolOptions } from './store';
 
-export type WaterOptions = typeof state.waterOptions;
+export type WaterOptions = WaterToolOptions;
+export type WaterKind = WaterOptions['kind'];
+
+/** What the tool in use draws: lava with the lava tool (E-105), else water. */
+export const activeKind = (): WaterKind => (state.tool === 'lava' ? 'lava' : 'water');
+const optionsOf = (kind: WaterKind): WaterOptions => (kind === 'lava' ? state.lavaOptions : state.waterOptions);
 
 /** The brush's diameter in cells. */
 export const WATER_BRUSH = { min: 0.5, max: 20 } as const;
 /** Depth (shallow to deep) and shore line in cells. */
 export const WATER_DEPTH = { min: 0, max: 10 } as const;
 export const WATER_SHORE = { min: 0.02, max: 0.5 } as const;
+/** How far lava's light reaches beyond it, in feet. */
+export const LAVA_LIGHT = { min: 0, max: 60 } as const;
 
 export function shownWaters(): readonly Water[] {
   return watersOf(state.scene.mapAside);
 }
 
-/** The look of the next water, in map px. */
-export function waterLookNow(): WaterLook {
-  const o = state.waterOptions;
+/** The look of the next water or lava, in map px. */
+export function waterLookNow(kind: WaterKind = activeKind()): WaterLook {
+  const o = optionsOf(kind);
   const cell = state.scene.map.grid.cellWidth;
   return {
     shallowColor: o.shallowColor,
@@ -36,46 +43,50 @@ export function waterLookNow(): WaterLook {
     depth: o.depth * cell,
     shore: o.shore ? { width: o.shoreWidth * cell, color: o.shoreColor } : null,
     motion: o.motion,
-    ...(o.kind === 'lava' ? { kind: 'lava' as const } : o.effect !== 'none' ? { effect: o.effect } : {}),
+    ...(kind === 'lava' ? { kind: 'lava' as const, lightFt: o.lightFt } : o.effect !== 'none' ? { effect: o.effect } : {}),
   };
 }
 
-/** The presets in the panel's order: the one fitting the map's biome first. */
-export function waterPresets(): WaterPresetId[] {
-  return presetsFor(state.scene.map.mapBiome);
+/** The presets of a tool's panel: lava's for lava; for water the one fitting the map's biome first. */
+export function waterPresets(kind: WaterKind = activeKind()): WaterPresetId[] {
+  return presetsFor(state.scene.map.mapBiome).filter((id) => ((WATER_PRESETS[id] as { kind?: string }).kind ?? 'water') === kind);
 }
 
-/** Changes an option; any change makes the water tool the one in use (E-102). */
-export function setWaterOption(patch: Partial<WaterOptions>): void {
-  if (state.tool !== 'water') setTool('water');
-  const o = { ...state.waterOptions, ...patch };
+/** Changes an option of the water or lava tool; any change makes that tool the one in use (E-102). */
+export function setWaterOption(patch: Partial<WaterOptions>, kind: WaterKind = activeKind()): void {
+  const tool = kind === 'lava' ? 'lava' : 'water';
+  if (state.tool !== tool) setTool(tool);
+  const o = { ...optionsOf(kind), ...patch, kind };
   o.brushSize = Math.max(WATER_BRUSH.min, Math.min(WATER_BRUSH.max, o.brushSize));
   o.depth = Math.max(WATER_DEPTH.min, Math.min(WATER_DEPTH.max, o.depth));
   o.shoreWidth = Math.max(WATER_SHORE.min, Math.min(WATER_SHORE.max, o.shoreWidth));
   o.motion = Math.max(0, Math.min(1, o.motion));
-  state.waterOptions = o;
+  o.lightFt = Math.max(LAVA_LIGHT.min, Math.min(LAVA_LIGHT.max, o.lightFt));
+  if (kind === 'lava') state.lavaOptions = o;
+  else state.waterOptions = o;
   emit();
 }
 
-/** A preset chosen: it sets colours, depth, shore line and waves (the shape stays). */
+/** A preset chosen: it sets colours, depth, shore line, waves and bubbles of its tool (the shape and light stay). */
 export function applyWaterPreset(id: WaterPresetId): void {
   const l = presetLook(id, 1);
   setWaterOption({
     preset: id, shallowColor: l.shallowColor, deepColor: l.deepColor, depth: l.depth, motion: l.motion,
-    shore: !!l.shore, ...(l.shore ? { shoreWidth: l.shore.width, shoreColor: l.shore.color } : {}), kind: l.kind ?? 'water', effect: l.effect ?? 'none',
-  });
+    shore: !!l.shore, ...(l.shore ? { shoreWidth: l.shore.width, shoreColor: l.shore.color } : {}), effect: l.effect ?? 'none',
+  }, l.kind ?? 'water');
 }
 
 /** A water's look as the panels show it: depth and shore line in cells, the shore line switched on or off. */
-export type WaterLookInCells = Pick<WaterOptions, 'shallowColor' | 'deepColor' | 'depth' | 'shore' | 'shoreWidth' | 'shoreColor' | 'motion' | 'kind' | 'effect'>;
+export type WaterLookInCells = Pick<WaterOptions, 'shallowColor' | 'deepColor' | 'depth' | 'shore' | 'shoreWidth' | 'shoreColor' | 'motion' | 'kind' | 'effect' | 'lightFt'>;
 
-/** A stored water's look in cells (a water without a shore line offers the tool's for when it is switched on). */
+/** A stored water's look in cells (one without a shore line offers its tool's for when it is switched on). */
 export function lookInCells(look: WaterLook, cellPx: number): WaterLookInCells {
-  const o = state.waterOptions;
+  const kind = look.kind ?? 'water';
+  const o = optionsOf(kind);
   return {
     shallowColor: look.shallowColor, deepColor: look.deepColor, depth: look.depth / cellPx, motion: look.motion,
     shore: !!look.shore, shoreWidth: look.shore ? look.shore.width / cellPx : o.shoreWidth, shoreColor: look.shore?.color ?? o.shoreColor,
-    kind: look.kind ?? 'water', effect: look.effect ?? 'none',
+    kind, effect: look.effect ?? 'none', lightFt: kind === 'lava' ? (look.lightFt ?? LAVA_LIGHT_FT) : 0,
   };
 }
 
@@ -85,13 +96,15 @@ export function lookWithPatch(look: WaterLook, patch: Partial<WaterLookInCells>,
   return {
     shallowColor: c.shallowColor, deepColor: c.deepColor, depth: c.depth * cellPx, motion: c.motion,
     shore: c.shore ? { width: c.shoreWidth * cellPx, color: c.shoreColor } : null,
-    // Lava has no bubbles of its own: it boils.
-    ...(c.kind === 'lava' ? { kind: 'lava' as const } : c.effect !== 'none' ? { effect: c.effect } : {}),
+    // Lava has no bubbles of its own: it boils; it has its light.
+    ...(c.kind === 'lava' ? { kind: 'lava' as const, lightFt: c.lightFt } : c.effect !== 'none' ? { effect: c.effect } : {}),
   };
 }
 
-export function setWaters(waters: readonly Water[]): void {
+/** The water of the storey shown replaced; lava lights its surroundings, so sight is worked out again (`final` false: while dragging). */
+export function setWaters(waters: readonly Water[], final = true): void {
   state.scene = { ...state.scene, mapAside: withWaters(state.scene.mapAside, waters) };
+  recomputeVision(final);
 }
 
 /**
@@ -109,7 +122,7 @@ function changeWaters(change: (before: readonly Water[]) => readonly Water[] | n
     return;
   }
   if (!after || after === before) return;
-  checkpoint('tool.water');
+  checkpoint(activeKind() === 'lava' ? 'tool.lava' : 'tool.water');
   setWaters(after);
   emit();
 }
@@ -126,7 +139,7 @@ export function drawWaterPart(part: Polygon, cut: boolean): void {
 }
 
 function strokePart(path: readonly Point[]): Polygon | null {
-  return strokeArea(path.map((p) => [p.x, p.y] as [number, number]), (state.waterOptions.brushSize * state.scene.map.grid.cellWidth) / 2);
+  return strokeArea(path.map((p) => [p.x, p.y] as [number, number]), (optionsOf(activeKind()).brushSize * state.scene.map.grid.cellWidth) / 2);
 }
 
 /** A brush stroke along `path` (map px): water melted into what it meets – or, with `cut`, erased. */

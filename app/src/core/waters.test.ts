@@ -3,7 +3,7 @@ import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { Water } from './sidecar';
-import { addWater, cutWaters, erodedShape, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
+import { addWater, cutWaters, erodedShape, lavaLights, LAVA_LIGHT_FT, presetLook, presetsFor, visibleWater, WATER_PRESETS, type WaterLook } from './waters';
 
 /** Water (DC-157, E-104): outlines like patterns, a look per area, waves where it can be seen. */
 const look = (over: Partial<WaterLook> = {}): WaterLook => ({ shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 140, shore: { width: 6, color: '#d7e3da' }, motion: 0.4, ...over });
@@ -95,5 +95,28 @@ describe('the depth', () => {
     expect(area(erodedShape(ring, 10))).toBeCloseTo(260 * 260 - (80 * 80 + 4 * 80 * 10 + Math.PI * 100), -1);
     expect(erodedShape([rectPolygon(0, 0, 50, 50)], 30)).toEqual([]);
     expect(erodedShape([rectPolygon(0, 0, 50, 50)], 0)).toEqual([rectPolygon(0, 0, 50, 50)]);
+  });
+});
+
+describe('the light of lava (E-105)', () => {
+  const lava = (over: Partial<Water> = {}): Water => ({ id: 'l1', shape: [rectPolygon(0, 0, 350, 210)], ...look({ kind: 'lava' }), ...over });
+  const grid = { cellWidth: 70, feetPerCell: 5 };
+
+  it('lights along its edge reaching its light beyond it, and inside it; water gives none', () => {
+    const lights = lavaLights([lava()], grid);
+    expect(lights.length).toBeGreaterThan(8);
+    expect(lights.every((l) => l.on && l.id.startsWith('lava~'))).toBe(true);
+    const edge = lights.filter((l) => l.dimFt === LAVA_LIGHT_FT);
+    expect(edge.length).toBeGreaterThan(4);
+    // Every edge light lies on the outline, every other inside.
+    expect(lights.every((l) => l.x >= 0 && l.x <= 350 && l.y >= 0 && l.y <= 210)).toBe(true);
+    expect(lavaLights([{ ...lava(), kind: undefined }], grid)).toEqual([]);
+  });
+
+  it('its own reach; none: no light beyond it, but it still shows in the dark', () => {
+    expect(lavaLights([lava({ lightFt: 20 })], grid).some((l) => l.dimFt === 20)).toBe(true);
+    const dark = lavaLights([lava({ lightFt: 0 })], grid);
+    expect(dark.length).toBeGreaterThan(0);
+    expect(dark.every((l) => l.dimFt <= 5)).toBe(true);
   });
 });

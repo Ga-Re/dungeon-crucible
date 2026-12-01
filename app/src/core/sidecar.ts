@@ -252,6 +252,8 @@ export const waterSchema = z.object({
   motion: z.number().min(0).max(1),
   /** Lava (E-105): opaque, a crust for its shore line, boiling, giving light; none: water. Only the same kind melts. */
   kind: z.literal('lava').optional(),
+  /** Lava only: how far its dim light reaches beyond it, in feet; none: 10 ft. */
+  lightFt: z.number().min(0).optional(),
   /** Water only: bubbles rising here and there (a swamp); none: no bubbles. */
   effect: z.literal('bubbles').optional(),
 });

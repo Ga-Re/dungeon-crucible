@@ -279,9 +279,10 @@ void main(void) {
     rgb = mix(rgb, rgb * 0.8, b.x * 0.6) + vec3(colour.a) * (b.z * 0.5 + b.y * 0.3);
   }
   if (fx.r > 0.01) {
-    // Lava: its glow churns slowly; bubbles everywhere swell up bright, burst and leave a glowing ring.
+    // Lava: its glow churns slowly; bubbles here and there swell up bright, burst and leave a glowing ring.
     rgb *= mix(1.0, 0.8 + 0.4 * noise(p * 0.9 + vec2(t * 0.15, -t * 0.1)), fx.r);
-    vec3 b = bubbles(p, t, 0.45, 0.6, 1.8, 23.0) * fx.r;
+    // Fewer than at first (DM 2026-12-01): a quarter of the cells.
+    vec3 b = bubbles(p, t, 0.45, 0.22, 1.8, 23.0) * fx.r;
     rgb += vec3(1.0, 0.72, 0.3) * colour.a * (b.x * 0.35 + b.y * 0.45) + vec3(colour.a) * b.z * 0.4;
   }
   finalColor = vec4(min(rgb, vec3(colour.a)), colour.a);

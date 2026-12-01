@@ -105,7 +105,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Mustern) mit `shallowColor` und `deepColor` (`#rrggbb`), `depth` (Übergangsbreite in px: am Ufer flach, nach
   `depth` tief), `shore` (`{ "width": px, "color": "#rrggbb" }` oder `null`: keine Uferlinie), `motion` (0 ruhig
   bis 1 kräftig), optional `kind` (`"lava"`: Lava – undurchsichtig, Kruste statt Uferlinie, brodelt, gibt Licht
-  (E-105); fehlt: Wasser; nur gleiche Art verschmilzt) und bei Wasser optional `effect` (`"bubbles"`: blubbert
+  (E-105), dazu `lightFt`: wie weit ihr Licht über sie hinaus reicht, fehlt: 10 ft; fehlt `kind`: Wasser; nur gleiche Art
+  verschmilzt) und bei Wasser optional `effect` (`"bubbles"`: blubbert
   vereinzelt wie ein Moor; fehlt: keine Blasen). Liegen über den Mustern, unter Pfaden und Wänden; nur Optik.
 - Höhlen, Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum

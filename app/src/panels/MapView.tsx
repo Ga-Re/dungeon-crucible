@@ -77,7 +77,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -255,7 +255,7 @@ function DmMap() {
       r.setLighting(
         sc.ambient === 'lit'
           ? null
-          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, area: l.area })), softEdge: cell * 0.35 },
+          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, glow: l.glow, area: l.area })), softEdge: cell * 0.35 },
       );
       const editMode = state.ws === 'forge';
       if (editMode || state.dmFogHidden) {
@@ -455,7 +455,7 @@ function DmMap() {
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrows[e.key][0] * step, arrows[e.key][1] * step);
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'water')) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool())) {
         // Dungeondraft: the last point of a freeform shape.
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
         return;
@@ -530,7 +530,7 @@ function DmMap() {
       wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2 } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2 }
-        : state.tool === 'water' && state.waterOptions.shape === 'brush' ? { p: mouse.current, r: (state.waterOptions.brushSize * cell) / 2 }
+        : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2 }
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
         : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2 } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
@@ -583,8 +583,9 @@ function DmMap() {
         return { p: wallTarget(p, alt), mode: alt ? 'free' : 'draw' };
       case 'patterns':
       case 'buildings':
-      case 'water': {
-        const shape = state.tool === 'patterns' ? state.patternOptions.shape : state.tool === 'water' ? state.waterOptions.shape : state.buildingOptions.shape;
+      case 'water':
+      case 'lava': {
+        const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.buildingOptions.shape;
         // The brush shows its circle instead.
         if (shape === 'brush') return null;
         // Alt cuts here, so snapping follows only the grid switch.
@@ -642,12 +643,12 @@ function DmMap() {
     freeDraft.current = [];
     if (!part) return;
     if (state.tool === 'buildings') drawBuildingPart(part, cut);
-    else if (state.tool === 'water') drawWaterPart(part, cut);
+    else if (isWaterTool()) drawWaterPart(part, cut);
     else drawPatternPart(part, cut);
   };
 
   const areaDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
-    if ((state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'water') && state.layer === 'map') return patternDraftOf(d);
+    if ((state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && state.layer === 'map') return patternDraftOf(d);
     const c = state.areaCommand;
     if (!c) return null;
     const part = d?.kind === 'area-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(altHeld.current)) : null;
@@ -750,7 +751,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns' && state.tool !== 'buildings' && state.tool !== 'water' && state.tool !== 'scatter' && state.tool !== 'sounds') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns' && state.tool !== 'buildings' && !isWaterTool() && state.tool !== 'scatter' && state.tool !== 'sounds') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -1024,8 +1025,10 @@ function DmMap() {
         return;
       }
       // Water is drawn as patterns are (DC-157).
-      case 'water': {
-        const o = state.waterOptions;
+      // Lava is drawn as water is (E-105).
+      case 'water':
+      case 'lava': {
+        const o = waterOptions();
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'water' };
         else if (o.shape === 'brush') drag.current = { kind: 'water-brush', path: [p], cut: e.altKey, preview: null, previewOf: 0, previewAt: 0 };
         else {
@@ -1109,7 +1112,7 @@ function DmMap() {
     }
     // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
     const free = freeDraft.current;
-    if (!d && e.shiftKey && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'water') && free.length >= 2) {
+    if (!d && e.shiftKey && (state.tool === 'patterns' || state.tool === 'buildings' || isWaterTool()) && free.length >= 2) {
       const a = free[free.length - 2]!;
       const b = free[free.length - 1]!;
       freeDraft.current = [...free.slice(0, -1), { x: b.x, y: b.y, bend: bendThrough(a, b, p) }];
@@ -1609,4 +1612,14 @@ function TvMapPending() {
 /** The direction from `pivot` to `p` in degrees, clockwise from up (as an asset's turn). */
 function angleOf(pivot: Point, p: Point): number {
   return (Math.atan2(p.x - pivot.x, pivot.y - p.y) * 180) / Math.PI;
+}
+
+/** The water and lava tools draw the same way (E-105). */
+function isWaterTool(): boolean {
+  return state.tool === 'water' || state.tool === 'lava';
+}
+
+/** The options of the water or lava tool in use. */
+function waterOptions() {
+  return state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
 }

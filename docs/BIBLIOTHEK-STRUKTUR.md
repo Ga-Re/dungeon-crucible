@@ -1,6 +1,6 @@
-# Bibliothek – neue Ordnerstruktur (E-104)
+# Bibliothek – neue Ordnerstruktur (E-106)
 
-Stand: **vom DM entschieden am 2026-12-01 (Interview, E-104 in `docs/TASKS.md`); noch nicht umgesetzt.** Ändert
+Stand: **vom DM entschieden am 2026-12-01 (Interview, E-106 in `docs/TASKS.md`); noch nicht umgesetzt.** Ändert
 Ordneraufbau und Dateiformate der Bibliothek und löst damit Teile von E-1 („flach“), E-27, E-31 und E-102 ab; die
 Entscheidungen im Einzelnen stehen in §10, die Tasks in `docs/TASKS.md` (DC-169 ff.). Bis zur ersten Version gibt
 es keine Migration (E-103): Testinhalte werden neu angelegt.

@@ -21,7 +21,7 @@ mit vergleichbaren Tools, Architekturvorschlag und Roadmap. Offene Entscheidunge
 | Kreaturdaten | Werden von der SL selbst eingegeben (2024-Werteblock); Berechnungen (Mod, RW, ÜB, EP) automatisch |
 | Sprache | Folgt der Systemsprache (Deutsch oder Englisch) |
 | Speicherort | Ein **Wurzelordner** (beim ersten Start gewählt, gern in iCloud/Dropbox) mit globaler **Bibliothek** `library/` und `campaigns/`; siehe §5 |
-| Bibliothek | Karten, Assets, Klänge, Texturen, Kreaturen und Spieler global für alle Kampagnen; **Ordner je Typ** mit Unterarten, ein Ordner mit Hauptdatei ist ein Ding, Verweise per Id (E-104, `docs/BIBLIOTHEK-STRUKTUR.md`; noch nicht umgesetzt – bis dahin flach); Löschen benutzter Dateien warnt und legt in den Papierkorb |
+| Bibliothek | Karten, Assets, Klänge, Texturen, Kreaturen und Spieler global für alle Kampagnen; **Ordner je Typ** mit Unterarten, ein Ordner mit Hauptdatei ist ein Ding, Verweise per Id (E-106, `docs/BIBLIOTHEK-STRUKTUR.md`; noch nicht umgesetzt – bis dahin flach); Löschen benutzter Dateien warnt und legt in den Papierkorb |
 | Karte und Szene | Szene verweist auf die Karte und überschreibt einzelne Elemente per ID; Start- und Spielzustand getrennt, „Szene zurücksetzen“; Sessions und Unterszenen; mehrere Szenen als Tabs, der TV wechselt nur auf Befehl |
 | Raster | Nur Quadrat; Einmessen per N×N-Box; Rastermodus je Szene, Kampfschalter, Belegungsregeln wie Dungeon-Manager |
 | Werkzeuge | Zeichnen und Spielen direkt auf der Karte; Befehls-Panels mit OK/Abbrechen für Werkzeuge mit Optionen |

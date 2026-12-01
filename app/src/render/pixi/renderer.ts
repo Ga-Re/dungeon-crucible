@@ -34,6 +34,7 @@ import { createPatternLayer, type PatternShape, type PatternStroke } from "./pat
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
+import { lightAt, mixColor, type LightAnimation } from "../../core/lightAnimation";
 import { paintMapPicture, type PictureInput } from "./map-picture";
 import {
   coarseSpreadOrder,
@@ -173,8 +174,8 @@ export interface LightGlow {
   readonly brightPx: number;
   readonly dimPx: number;
   readonly color: string;
-  /** 0–1: how much the glow flickers (asset lights, DC-110). */
-  readonly flicker?: number | undefined;
+  /** How the light moves (DC-172): flickers, pulses, sways, flashes, shifts colour; none: steady. */
+  readonly animation?: LightAnimation | undefined;
   readonly area: readonly Polygon[];
 }
 
@@ -387,14 +388,15 @@ export async function createRenderer(
   const gridLayer = new Graphics();
   world.addChild(gridLayer);
   let gridInput: GridLines | null = null;
-  // Flickering glows (DC-110): their brightness wavers each frame, each light differently.
-  let flickering: { sprite: Sprite; base: number; amount: number; seed: number }[] = [];
+  // Moving glows (DC-110, DC-172): brightness and colour change each frame, each light differently.
+  let flickering: { sprite: Sprite; base: number; animation: LightAnimation; color: string; seed: number }[] = [];
   const stepFlicker = () => {
     if (!animate) return;
     const t = now() / 1000;
     for (const f of flickering) {
-      const wave = Math.sin(t * 9.1 + f.seed) * 0.5 + Math.sin(t * 23.7 + f.seed * 2.3) * 0.3 + Math.sin(t * 3.3 + f.seed * 5.1) * 0.2;
-      f.sprite.alpha = f.base * (1 - f.amount * 0.5 * (0.5 + 0.5 * wave));
+      const { level, mix } = lightAt(f.animation, t, f.seed);
+      f.sprite.alpha = f.base * level;
+      if (f.animation.kind === 'shift' && f.animation.color2) f.sprite.tint = mixColor(f.color, f.animation.color2, mix);
     }
   };
   // Placed assets (Dungeon Crucible): above the grid, below light, tokens and fog.
@@ -888,7 +890,7 @@ export async function createRenderer(
       sprite.blendMode = "add";
       // Brighter where the bright radius is a larger share of the dim one.
       sprite.alpha = 0.22 + 0.25 * Math.min(1, glow.brightPx / glow.dimPx);
-      if (glow.flicker) flickering.push({ sprite, base: sprite.alpha, amount: glow.flicker, seed: glow.x * 0.013 + glow.y * 0.029 });
+      if (glow.animation && glow.animation.kind !== 'steady') flickering.push({ sprite, base: sprite.alpha, animation: glow.animation, color: glow.color, seed: glow.x * 0.013 + glow.y * 0.029 });
       const mask = new Graphics();
       for (const polygon of glow.area) {
         mask.poly(flat(polygon.outer)).fill({ color: 0xffffff });

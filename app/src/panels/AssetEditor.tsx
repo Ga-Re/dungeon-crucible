@@ -5,6 +5,7 @@
  * sound and tint.
  * A command panel holds the options; nothing is saved before OK.
  */
+import { LightAnimationFields } from './LightAnimationFields';
 import { useEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { pixelsToCells } from '../core/assets';
 import { outlineFromAlpha, simplifyPath } from '../core/outline';
@@ -346,7 +347,7 @@ function EditorPanel(props: { busy: boolean; canSuggest: boolean; onSuggest: () 
   const toggleLight = (on: boolean) =>
     updateEditorDraft((a) => {
       const { light: _l, ...rest } = a;
-      return on ? { ...rest, light: { x: size.w / 2, y: size.h / 2, brightFt: 10, dimFt: 20, color: '#ffb14a', flicker: 0 } } : rest;
+      return on ? { ...rest, light: { x: size.w / 2, y: size.h / 2, brightFt: 10, dimFt: 20, color: '#ffb14a' } } : rest;
     });
   return (
     <form
@@ -420,11 +421,8 @@ function EditorPanel(props: { busy: boolean; canSuggest: boolean; onSuggest: () 
                 <span>{t('light.color')}</span>
                 <input type="color" value={l.color} onChange={(e) => setLight({ color: e.target.value })} />
               </label>
-              <label className="cmd-field">
-                <span>{t('editor.flicker')}</span>
-                <input type="range" min={0} max={1} step={0.05} value={l.flicker} onChange={(e) => setLight({ flicker: Number(e.target.value) })} />
-              </label>
             </div>
+            <LightAnimationFields idPrefix="ed-light" value={l.animation} color={l.color} onChange={(animation) => setLight({ animation })} />
             <button type="button" className={`btn sm ${tool === 'light' ? 'pri' : ''}`} aria-pressed={tool === 'light'} onClick={() => setEditorTool(tool === 'light' ? 'select' : 'light')}><Icon name="light" />{t('editor.placeLight')}</button>
           </>
         )}

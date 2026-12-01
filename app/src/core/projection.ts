@@ -5,6 +5,7 @@
  * whitelist of fields. The table validates every frame with `parsePlayerFrame`; anything invalid,
  * stale or missing fog results in black.
  */
+import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
 import { clearArea, openArea } from './fogModel';
@@ -19,7 +20,7 @@ import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 
-export const FRAME_VERSION = 18;
+export const FRAME_VERSION = 19;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -96,7 +97,7 @@ export const PlayerFrameSchema = z.object({
   lighting: z.object({
     darkness: z.number().min(0).max(1),
     lit: z.array(polygonSchema),
-    glows: z.array(z.object({ x: z.number(), y: z.number(), brightPx: z.number().min(0), dimPx: z.number().min(0), color: z.string(), flicker: z.number().min(0).max(1).optional(), area: z.array(polygonSchema) })),
+    glows: z.array(z.object({ x: z.number(), y: z.number(), brightPx: z.number().min(0), dimPx: z.number().min(0), color: z.string(), animation: lightAnimationSchema.optional(), area: z.array(polygonSchema) })),
   }),
   tokens: z.array(
     z.object({
@@ -201,7 +202,7 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
       return [];
     }
   };
-  const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.flicker ? { flicker: l.flicker } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
+  const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }
 

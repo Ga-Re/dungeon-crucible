@@ -260,7 +260,7 @@ function DmMap() {
       r.setLighting(
         sc.ambient === 'lit'
           ? null
-          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, flicker: l.flicker, area: l.area })), softEdge: cell * 0.35 },
+          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, animation: l.animation, area: l.area })), softEdge: cell * 0.35 },
       );
       const editMode = state.ws === 'forge';
       if (editMode || state.dmFogHidden) {

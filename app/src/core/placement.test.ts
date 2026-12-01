@@ -93,11 +93,11 @@ describe('effects in a scene (DC-110)', () => {
 });
 
 describe('flicker reaches the TV (DC-110)', () => {
-  it('a flickering light keeps its flicker in the frame', () => {
+  it('a moving light keeps its animation in the frame (DC-172)', () => {
     const scene = createSampleScene();
-    const lights = [{ x: 315, y: 875, brightPx: 70, dimPx: 140, color: '#ffaa00', flicker: 0.4, area: [rectPolygonForTest(0, 600, 700, 1200)] }];
+    const lights = [{ x: 315, y: 875, brightPx: 70, dimPx: 140, color: '#ffaa00', animation: { kind: 'candle' as const, strength: 0.4, speed: 1 }, area: [rectPolygonForTest(0, 600, 700, 1200)] }];
     const frame = buildPlayerFrame(scene, { seq: 1, now: 0, showGrid: true, memoryOpacity: 0.6, movementLocked: false, zoom: 1, look: { softEdges: true, fadeSeconds: 0.65, quality: 'medium' as const, edge: 1.2, motion: 1, speed: 5, coverFrom: 'middle' as const }, visible: [rectPolygonForTest(0, 600, 700, 1200)], quick: false, activeTokenId: null, seedKey: 'k', lights });
-    expect(frame.lighting.glows[0]!.flicker).toBe(0.4);
+    expect(frame.lighting.glows[0]!.animation).toEqual({ kind: 'candle', strength: 0.4, speed: 1 });
   });
 });
 

@@ -661,7 +661,7 @@ export function openAssetEditor(relPath: string): void {
   const draft: AssetSidecar = {
     ...a,
     sizeCells: size,
-    ...(a.assetKind === 'light' && !a.light ? { light: { x: size.w / 2, y: size.h / 2, brightFt: 20, dimFt: 40, color: '#ffb14a', flicker: 0.3 } } : {}),
+    ...(a.assetKind === 'light' && !a.light ? { light: { x: size.w / 2, y: size.h / 2, brightFt: 20, dimFt: 40, color: '#ffb14a', animation: { kind: 'flicker' as const, strength: 0.3, speed: 1 } } } : {}),
     ...(a.assetKind === 'effect' && !a.effect ? { effect: { loop: true, trigger: false } } : {}),
   };
   state.vault.editor = { relPath, draft, tool: 'select', base: JSON.stringify(draft) };

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { CHALLENGE_RATINGS, CONDITIONS } from './rules/rules2024';
 import { fogEffectSchema, levelFogSchema, polygonSchema } from './poly/types';
 import { idSchema } from './documents';
+import { lightAnimationSchema } from './lightAnimation';
 
 export const SIDECAR_SUFFIX = '.dm.json';
 export const SCENE_SUFFIX = '.scene.json';
@@ -52,7 +53,8 @@ export const mapAreaSchema = z.object({
   color,
   biome: biome.optional(),
 });
-export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color });
+/** A light source of the map; `animation` how it moves (DC-172, version 25), none: steady. */
+export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, animation: lightAnimationSchema.optional() });
 
 /** A sound: a library audio file (relative to the root folder) or a built-in one (`builtin:<key>`). */
 const soundRef = z.string().min(1);
@@ -68,10 +70,10 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107). */
-export const MAP_VERSION = 24;
-/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107). */
-export const SCENE_VERSION = 18;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172). */
+export const MAP_VERSION = 25;
+/** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172). */
+export const SCENE_VERSION = 19;
 
 /**
  * When a house's interior is shown (E-29): by the DM's click only, when a player character steps
@@ -311,8 +313,8 @@ export interface MapAside {
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107). */
-export const ASSET_VERSION = 5;
+/** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107); version 6: a light's animation instead of its flicker (DC-172). */
+export const ASSET_VERSION = 6;
 
 /**
  * Sidecar of a library file other than a map (E-27, DC-040): props, map pieces, textures,
@@ -344,8 +346,8 @@ export const AssetSidecarSchema = z.object({
       z.object({ shape: z.literal('polygon'), points: z.array(z.tuple([z.number(), z.number()])).min(3) }),
     ])
     .optional(),
-  /** The light a light source (or an effect) brings: position in cells, radii in ft, flicker 0–1. */
-  light: z.object({ x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, flicker: z.number().min(0).max(1).default(0) }).optional(),
+  /** The light a light source (or an effect) brings: position in cells, radii in ft, how it moves (version 6, DC-172). */
+  light: z.object({ x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, animation: lightAnimationSchema.optional() }).optional(),
   /**
    * Anchor (E-29, DC-042): in cells from the footprint's top left corner; the placed asset turns and
    * scales about it and it snaps to the grid – or, with `wallSnap`, onto a near wall.

@@ -44,6 +44,9 @@ export const fogLookSchema = z.object({
 });
 export type FogLookWire = z.infer<typeof fogLookSchema>;
 
+/** A placed asset as the TV draws it: a picture or video by URL, where and how. */
+const frameAssetSchema = z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() });
+
 /** What the TV shows. */
 export const PlayerFrameSchema = z.object({
   version: z.literal(FRAME_VERSION),
@@ -77,7 +80,7 @@ export const PlayerFrameSchema = z.object({
       imageUrl: z.string().nullable(),
       pictureUrl: z.string().nullable(),
       /** Its placed assets and door pictures in a hole that players have seen (DC-179), drawn under the storey above. */
-      assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
+      assets: z.array(frameAssetSchema).default([]),
       openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
     }).nullable().default(null),
     widthPx: z.number().positive(),
@@ -160,7 +163,7 @@ export const PlayerFrameSchema = z.object({
   /** Where the light comes from for the roofs, degrees clockwise from north. */
   sun: z.number().finite().default(DEFAULT_SUN),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
-  assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
+  assets: z.array(frameAssetSchema.extend({ once: z.number().optional() })).default([]),
 });
 
 export type PlayerFrame = z.infer<typeof PlayerFrameSchema>;
@@ -285,6 +288,15 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }
 
+/** The box round `areas`, or null for none. */
+function boxOf(areas: readonly Polygon[]): { x0: number; y0: number; x1: number; y1: number } | null {
+  const pts = areas.flatMap((p) => p.outer);
+  if (!pts.length) return null;
+  const xs = pts.map(([x]) => x);
+  const ys = pts.map(([, y]) => y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
 /** What of the storey below shows through the holes (DC-179): its assets and doors in a hole and seen, its light in the holes seen now. */
 function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon[], clear: readonly Polygon[]): { assets: NonNullable<PlayerFrame['map']['below']>['assets']; openings: PlayerFrame['openings']; lighting: PlayerFrame['lighting'] | null } {
   const b = o.below;
@@ -294,10 +306,13 @@ function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon
   const openings = b.scene ? frameOpenings(b.scene, o).filter(shows) : [];
   // Its light only within the holes seen now; a failure of the clipping library: none.
   let lighting: PlayerFrame['lighting'] | null = null;
-  if (b.lights?.length && b.areas?.length && clear.length) {
+  // A lit map needs no light; a light whose reach misses every hole gives none.
+  const box = boxOf(b.areas ?? []);
+  const reaching = scene.ambient === 'lit' || !box ? [] : (b.lights ?? []).filter((l) => l.x + l.dimPx >= box.x0 && l.x - l.dimPx <= box.x1 && l.y + l.dimPx >= box.y0 && l.y - l.dimPx <= box.y1);
+  if (reaching.length && b.areas?.length && clear.length) {
     try {
       const inHoles = fromClip(intersection(asGeom(clear), asGeom(b.areas)));
-      if (inHoles.length) lighting = playerLighting(scene, b.lights, inHoles);
+      if (inHoles.length) lighting = playerLighting(scene, reaching, inHoles);
     } catch {
       lighting = null;
     }

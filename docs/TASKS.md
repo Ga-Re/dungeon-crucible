@@ -891,8 +891,9 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Lichter an/aus, seine Höhlenwände; neu nur nach Änderungen). Zum TV gehen seine Assets und Türbilder, deren Mitte in
   einem Loch liegt und gesehen oder erinnert ist – der TV legt sie über dessen Bilder, unter das obere Stockwerk –, und
   sein Licht (mit seinen Wänden berechnet) nur in den Löchern, die die Figuren oben jetzt sehen; die Löcher dafür als
-  Flächen aus der Maske (einmal je Bild). Ein Asset oben deckt: darunter kein Loch. Ein Video von unten zeigt sein
-  erstes Bild. In der App geprüft (Kohlebecken der Gruft leuchten durch die Löcher, ein Asset unten sichtbar); den
+  Flächen aus der Maske (einmal je Bild, etwa auf ein Zweihundertstel der Kartenbreite genau). Ein Asset oben deckt:
+  darunter kein Loch, auch kein Licht von unten. Video-Assets von unten werden weggelassen (sie liefen ungesehen mit).
+  Offen: eine offene Geheimtür unten zeigt ihr Türbild über der gemalten Wand (die Lücke im unteren Bild fehlt noch). In der App geprüft (Kohlebecken der Gruft leuchten durch die Löcher, ein Asset unten sichtbar); den
   Bench habe ich nicht laufen lassen (öffnet ein Fenster) – ohne Stockwerk darunter bleibt die neue Ebene leer.
 - ✓ **DC-181 Pfad schließen durch Ziehen** (DM 2026-12-02): Wird mit „Auswählen“ das Ende eines offenen Pfads (ab vier
   Punkten) auf seinen Anfang gezogen (oder der Anfang aufs Ende, bis ein Fünftel Feld daneben), schließt er sich; der

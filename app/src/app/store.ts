@@ -1055,6 +1055,7 @@ function snapshotTvMap(): void {
   state.tvMapPending = false;
   tvCache = null;
   backgroundTv = null;
+  lowerCache = null;
 }
 
 /** Counts the maps the TV took over: what is drawn from them is rebuilt then. */
@@ -3790,10 +3791,12 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
   return {
     imageUrl: media,
     pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
-    // A figure without a storey stands on the first.
-    tokens: view?.scene.tokens ?? (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
-    ...(view ? { scene: view.scene, assets: view.assets, lights: view.lights } : {}),
-    ...(mask ? { areas: holeAreasOf(mask, widthPx, heightPx) } : {}),
+    // Its figures live (they move without a new undo step); a figure without a storey stands on the first.
+    tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
+    // A video below would play unseen on the TV: left out.
+    ...(view ? { scene: view.scene, assets: view.assets.filter((a) => !a.video), lights: view.lights } : {}),
+    // Its light only where no asset above covers it either.
+    ...(mask ? { areas: holeAreasOf(mask, widthPx, heightPx, above) } : {}),
     // An asset above (a bridge, a rug) counts as built (DC-179): no hole under it.
     inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p) && !onAsset(above, p),
   };
@@ -3806,7 +3809,8 @@ let lowerCache: { key: string; view: { scene: Scene; assets: AssetDraw[]; lights
  * something was changed. Null: no documents, or its cave not read yet (nothing from it then).
  */
 function lowerView(tv: TvView, lowerId: string): { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null {
-  const key = `${tv.mapFile}|${tv.resource}|${tv.scene.mapAside?.storey}|${lowerId}|${viewVersion}|${caveVersion()}|${Object.keys(state.assetInfo).length}`;
+  // Which scene, which of its map's snapshots on the TV, which edits: another one, built again.
+  const key = `${state.tvScenePath ?? ''}|${tvMapVersion}|${tv.mapFile}|${tv.resource}|${tv.scene.mapAside?.storey}|${lowerId}|${viewVersion}|${caveVersion()}`;
   if (lowerCache?.key === key) return lowerCache.view;
   const docs = tv.docs();
   let view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null = null;
@@ -3823,21 +3827,29 @@ function lowerView(tv: TvView, lowerId: string): { scene: Scene; assets: AssetDr
   return view;
 }
 
-/** The holes of a mask as areas, once per mask and map size. */
+/** The holes of a mask as areas, without what assets above cover – once per mask, map size and those assets. */
 const holeAreaCache = new WeakMap<HoleMask, { key: string; areas: Polygon[] }>();
-function holeAreasOf(mask: HoleMask, w: number, h: number): Polygon[] {
-  const key = `${w}x${h}`;
+function holeAreasOf(mask: HoleMask, w: number, h: number, above: readonly AssetDraw[]): Polygon[] {
+  const key = `${w}x${h}|${above.map((a) => `${a.x},${a.y},${a.width},${a.height},${a.rotation}`).join(';')}`;
   const had = holeAreaCache.get(mask);
   if (had?.key === key) return had.areas;
   let areas: Polygon[] = [];
   try {
     areas = holeAreas(mask, w, h);
+    if (areas.length && above.length) areas = fromClip(difference(asGeom(areas), ...above.map((a) => asGeom([assetArea(a)]))));
   } catch {
     // The clipping library failed: no light from below (nothing more shown).
     areas = [];
   }
   holeAreaCache.set(mask, { key, areas });
   return areas;
+}
+
+/** Where an asset lies (centred, turned), as an area. */
+function assetArea(a: AssetDraw): Polygon {
+  const r = (a.rotation * Math.PI) / 180;
+  const corner = (dx: number, dy: number): [number, number] => [a.x + dx * Math.cos(r) - dy * Math.sin(r), a.y + dx * Math.sin(r) + dy * Math.cos(r)];
+  return { outer: [corner(-a.width / 2, -a.height / 2), corner(a.width / 2, -a.height / 2), corner(a.width / 2, a.height / 2), corner(-a.width / 2, a.height / 2)], holes: [] };
 }
 
 interface TvView {

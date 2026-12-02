@@ -503,7 +503,10 @@ export async function createRenderer(
   // The storey below's assets (DC-179): plain pictures, by what they show.
   const belowAssets = new Map<string, Sprite>();
   let belowAssetKeys: string[] = [];
+  // The assets in their order, the door pictures over them.
+  const belowAssetLayer = new Container();
   const belowDoors = createWallLayer(app.renderer);
+  belowExtras.addChild(belowAssetLayer, belowDoors.container);
   const drawBelowExtras = (assets: readonly AssetShape[], openings: readonly OpeningPicture[]) => {
     const keyOf = (a: AssetShape) => `${assetKey(a)}|${a.x}|${a.y}|${a.rotation}|${a.width}|${a.height}|${a.flip ? 1 : 0}`;
     const keep = new Set(assets.map(keyOf));
@@ -520,7 +523,6 @@ export async function createRenderer(
       sprite.position.set(a.x, a.y);
       sprite.angle = a.rotation;
       belowAssets.set(k, sprite);
-      belowExtras.addChild(sprite);
       void loadAssetTexture(assetKey(a), a.video).then((texture) => {
         if (destroyed || belowAssets.get(k) !== sprite || !texture) return;
         sprite.texture = texture;
@@ -529,9 +531,10 @@ export async function createRenderer(
         requestDraw();
       });
     }
+    // In the order given, as the storey below has them.
+    assets.forEach((a, i) => belowAssetLayer.addChildAt(belowAssets.get(keyOf(a))!, Math.min(i, belowAssetLayer.children.length)));
     belowAssetKeys = assets.map(assetKey);
     belowDoors.set([], openings);
-    if (belowDoors.container.parent !== belowExtras) belowExtras.addChild(belowDoors.container);
     requestDraw();
   };
   const drawAssets = (next: readonly AssetShape[]) => {

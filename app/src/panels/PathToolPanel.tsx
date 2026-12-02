@@ -4,13 +4,10 @@
  * its look: a path texture of the library (Dungeondraft's format). Paths are drawn as walls are.
  * Changing anything makes the tool active. While a path is drawn: done and discard.
  */
-import { useMemo, useState } from 'react';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
-import { Icon } from '../ui/Icon';
 import { cancelWallCommand, finishWallCommand, setPathOption, useStore, type PathOptions } from '../app/store';
-import { textureUrl } from '../app/textureLibrary';
-import { SubkindSelect } from './TextureSubkind';
+import { TextureField } from './TextureField';
 
 const ENDS: { id: PathOptions['start']; label: MessageKey }[] = [
   { id: 'hard', label: 'paths.hard' },
@@ -24,12 +21,6 @@ export function PathToolPanel() {
   const drawing = useStore((s) => (s.wallCommand?.target === 'path' ? s.wallCommand.points.length : 0));
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const entries = useStore((s) => s.textures.entries);
-  const [query, setQuery] = useState('');
-  const [sub, setSub] = useState('');
-  const textures = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'paths' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query, sub]);
   // None chosen yet: the first path texture of the library.
   const chosen = o.texture ?? entries.find((e) => e.art === 'paths')?.ref ?? null;
   const cliff = o.kind === 'cliff';
@@ -90,29 +81,10 @@ export function PathToolPanel() {
       {/* A cliff always blocks sight from below. */}
       {!cliff && <label className="cmd-check"><input type="checkbox" checked={o.blockLight} onChange={(e) => setPathOption({ blockLight: e.target.checked })} />{t('paths.blockLight')}</label>}
 
-      <div className="sec">{t('paths.textures')}</div>
-      <div className="library-tools">
-        <input type="search" value={query} placeholder={t('paths.search')} aria-label={t('paths.search')} onChange={(e) => setQuery(e.target.value)} />
-        <SubkindSelect art="paths" entries={entries} value={sub} onChange={setSub} />
-      </div>
-      {textures.length === 0 ? (
-        <p className="hint">{t('paths.none')}</p>
-      ) : (
-        <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('paths.textures')}>
-          {textures.map((e) => {
-            const url = textureUrl(e);
-            const on = chosen === e.ref;
-            return (
-              <li key={e.ref} role="option" aria-selected={on}>
-                <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} title={`${e.pack} · ${e.path}`} onClick={() => setPathOption({ texture: e.ref })}>
-                  <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="line" />}</span>
-                  <span>{e.name}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {/* The texture (DC-176): a field – a click opens the texture window. */}
+      {chosen ? (
+        <div className="row"><label htmlFor="pa-tex">{t('paths.textures')}</label><TextureField id="pa-tex" fieldKey="tool:paths" label="paths.textures" art="paths" value={chosen} onChange={(ref) => ref && setPathOption({ texture: ref })} /></div>
+      ) : <p className="hint">{t('paths.none')}</p>}
     </div>
   );
 }

@@ -15,7 +15,7 @@
  */
 import { z } from 'zod';
 
-export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'player' | 'asset' | 'session' | 'pack';
+export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'player' | 'asset' | 'session' | 'pack' | 'library';
 
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
@@ -27,6 +27,7 @@ export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   asset: 6,
   session: 1,
   pack: 1,
+  library: 1,
 };
 
 type Raw = Record<string, unknown>;

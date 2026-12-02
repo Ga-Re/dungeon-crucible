@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
+import type { TextureTarget } from './textureChoice';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
 import { inHole } from '../core/holes';
 import { holeMask } from './holes';
@@ -295,6 +296,8 @@ export interface AppState {
   assetMore: string[];
   /** The element pointed at in the Map Forge's browser (DC-177): marked on the map. */
   browserHover: { kind: BrowserKind; id: string } | null;
+  /** The texture field asking the texture window for a texture (DC-176): the next one clicked goes there. */
+  textureTarget: TextureTarget | null;
   /** Play-once effects started in this session, by placement id → when (DC-110; not saved). */
   effectRuns: Record<string, number>;
   /** The placing mode while on (E-31, DC-116): an asset placed with each click, previewed under the pointer. */
@@ -448,6 +451,7 @@ function initial(): AppState {
     selectedAssetId: null,
     assetMore: [],
     browserHover: null,
+    textureTarget: null,
     effectRuns: {},
     interiorAsks: [],
     placing: null,

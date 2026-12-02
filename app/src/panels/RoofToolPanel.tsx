@@ -3,24 +3,17 @@
  * building roofs it, a rectangle dragged gets a roof of its own –, and the map's sun lighting every
  * roof. Changing an option makes the tool active. A roof chosen is changed in the Properties.
  */
-import { useMemo } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { useStore } from '../app/store';
 import { setRoofOption, setSun } from '../app/roofs';
 import { DEFAULT_SUN } from '../core/roofs';
 import { ROOF_FORMS, type RoofForm } from '../core/sidecar';
-import type { PackEntry } from '../core/packs';
-import { TextureGrid } from './BuildingToolPanel';
+import { TextureField } from './TextureField';
 import { Icon } from '../ui/Icon';
 
 export const ROOF_FORM_LABELS: Record<RoofForm, MessageKey> = { gable: 'roofs.gable', hip: 'roofs.hip', flat: 'roofs.flat', cone: 'roofs.cone' };
 
-/** The textures to roof with: those of the subkind "roofs" first. */
-export function roofTextures(entries: readonly PackEntry[]): PackEntry[] {
-  const patterns = entries.filter((e) => e.art === 'patterns');
-  return [...patterns.filter((e) => e.subkind === 'roofs'), ...patterns.filter((e) => e.subkind !== 'roofs')];
-}
 
 /** The form as buttons. */
 export function RoofFormButtons({ value, onChange }: { value: RoofForm; onChange: (f: RoofForm) => void }) {
@@ -54,8 +47,6 @@ export function RoofToolPanel() {
   const { t } = useI18n();
   const o = useStore((s) => s.roofOptions);
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
-  const entries = useStore((s) => s.textures.entries);
-  const textures = useMemo(() => roofTextures(entries), [entries]);
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('buildings.noMap')}</p></div>;
   return (
@@ -77,11 +68,8 @@ export function RoofToolPanel() {
         </span>
       </div>
       <SunRow />
-      <TextureGrid
-        label="roofs.textures" search="patterns.search" entries={textures} chosen={o.texture}
-        none={{ label: 'roofs.tiles', hint: 'roofs.tilesHint', icon: 'home' }}
-        onPick={(ref) => setRoofOption({ texture: ref === 'none' ? null : ref })}
-      />
+      {/* The texture (DC-176): a field – a click opens the texture window; none: tiles in the colour. */}
+      <div className="row"><label htmlFor="roof-tex">{t('roofs.textures')}</label><TextureField id="roof-tex" fieldKey="tool:roofs" label="roofs.textures" art="patterns" none="roofs.tiles" subkind="roofs" value={o.texture} onChange={(texture) => setRoofOption({ texture })} /></div>
     </div>
   );
 }

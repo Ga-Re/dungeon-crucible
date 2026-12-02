@@ -845,10 +845,18 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Skalieren, Spiegeln (auch R, +, −, F) und Löschen gemeinsam; Licht, Klang und Variante nur bei einem. Bereiche und
   Übergänge einzeln. Nicht dabei: Strg+Ziehen verschiebt nur das erste; verschiedene Arten zusammen. In der App
   geprüft (zwei Dächer).
-- **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
+- ✓ **DC-176 Texturauswahl als Fenster** (E-110): In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel
   „Texturen“.
+  Stand: Werkzeuge (Muster, Wände, Öffnungen, Pfade, Gebäude, Dach, Lava-Kruste, Untergrund-Plätze, Höhle) und
+  Eigenschaften zeigen Texturfelder (Bild und Name, „keine“ wo erlaubt). Ein Klick öffnet das Texturfenster – schwebend
+  als eigenes Fenster, oder wo der DM es angedockt hat – auf die Art des Felds (Dach: Unterart „Dächer“, wenn vorhanden);
+  es bleibt offen und setzt die angeklickte Textur ins zuletzt fragende Feld (ein anderes Element gewählt: ein anderes
+  Feld). Im Fenster: Suche, „n von m Texturen“, Kachelgröße, Filter Art, Unterart, Paket und Favoriten, „Zuletzt
+  benutzt“, ein Stern je Kachel, Rechtsklick (Favorit, Art ändern), die Pakete (hinzufügen, entfernen) zum Aufklappen.
+  Favoriten und zuletzt benutzte Texturen in `library/library.json` (neue Datei, Art `library` Version 1). In der App
+  geprüft.
 - ✓ **DC-177 Browser der Kartenschmiede** (E-110): listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
   Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
   zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,

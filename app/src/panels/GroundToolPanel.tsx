@@ -3,7 +3,7 @@
  * painted with; the grid button picks its texture), "Fill", more slots, brush size and intensity,
  * smooth blending, the biome sets. Changing anything makes the brush active.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { TERRAIN_BIOME_IDS, TERRAIN_SLOTS, type TerrainBiome } from '../core/terrain';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
@@ -14,7 +14,8 @@ import {
 } from '../app/terrain';
 import { shownTerrainUnreadable } from '../app/terrainFiles';
 import { textureUrl } from '../app/textureLibrary';
-import { SubkindSelect } from './TextureSubkind';
+import { showTextureWindow } from './TextureField';
+import { askTexture, forgetTextureTarget } from '../app/textureChoice';
 
 const biomeLabel = (b: TerrainBiome): MessageKey => `terrainBiome.${b}` as MessageKey;
 
@@ -33,16 +34,17 @@ export function GroundToolPanel() {
   const unreadable = useStore(() => shownTerrainUnreadable());
   // Read once the map shows; until then "Fill" has nothing to fill.
   const ready = useStore(() => shownTerrainReady());
-  const [picking, setPicking] = useState<number | null>(null);
-  const [query, setQuery] = useState('');
-  const [sub, setSub] = useState('');
+  // The slot asking the texture window (DC-176).
+  const asking = useStore((s) => (s.textureTarget?.key.startsWith('tool:ground:') ? Number(s.textureTarget.key.slice('tool:ground:'.length)) : null));
   // The slots as the map has them (or Dungeondraft's start); `aside` changes with every change of them.
   const ground = useMemo(() => shownGround(), [aside]);
   const byRef = useMemo(() => new Map(entries.map((e) => [e.ref, e])), [entries]);
-  const terrain = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'terrain' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query, sub]);
+  const hasTerrain = entries.some((e) => e.art === 'terrain');
+  // The panel gone: the texture window no longer fills a slot.
+  useEffect(() => () => {
+    const key = state.textureTarget?.key;
+    if (key?.startsWith('tool:ground:')) forgetTextureTarget(key);
+  }, []);
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('ground.noMap')}</p></div>;
   const slot = Math.min(o.slot, ground.slots.length - 1);
@@ -64,36 +66,17 @@ export function GroundToolPanel() {
               <span className="ground-thumb">{thumb(ref)}</span>
               <span className="ground-name">{t('ground.slot', { n: k + 1 })} · {nameOf(ref)}</span>
             </button>
-            <button type="button" className={`btn sm icon ${picking === k ? 'on' : ''}`} aria-pressed={picking === k} title={t('ground.chooseTexture', { n: k + 1 })} aria-label={t('ground.chooseTexture', { n: k + 1 })} onClick={() => setPicking(picking === k ? null : k)}>
+            <button type="button" className={`btn sm icon ${asking === k ? 'on' : ''}`} aria-pressed={asking === k} title={t('ground.chooseTexture', { n: k + 1 })} aria-label={t('ground.chooseTexture', { n: k + 1 })} onClick={() => {
+              // The texture window (DC-176): what is clicked there fills this slot.
+              askTexture({ key: `tool:ground:${k}`, label: 'ground.slotTexture', art: 'terrain', value: ref, set: (r) => r && act(() => setGroundSlot(k, r)) });
+              showTextureWindow();
+            }}>
               <Icon name="grid" />
             </button>
           </li>
         ))}
       </ul>
-      {picking !== null && picking < ground.slots.length && (
-        <div className="ground-picker" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPicking(null); } }}>
-          <div className="library-tools">
-            <input type="search" autoFocus value={query} placeholder={t('textures.search')} aria-label={t('ground.texturesOf', { n: picking + 1 })} onChange={(e) => setQuery(e.target.value)} />
-            <SubkindSelect art="terrain" entries={entries} value={sub} onChange={setSub} />
-          </div>
-          {terrain.length === 0 ? <p className="hint">{t('ground.noTextures')}</p> : (
-            <ul className="picker-grid">
-              {terrain.map((e) => {
-                const url = textureUrl(e);
-                const on = ground.slots[picking] === e.ref;
-                return (
-                  <li key={e.ref}>
-                    <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} aria-pressed={on} title={`${e.pack} · ${e.path}`} onClick={() => { act(() => setGroundSlot(picking, e.ref)); setPicking(null); }}>
-                      <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</span>
-                      <span>{e.name}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+      {!hasTerrain && <p className="hint">{t('ground.noTextures')}</p>}
       <div className="tool-start">
         <button type="button" className="btn" disabled={!ready} title={t('ground.fillHint')} onClick={() => act(() => fillGround(slot))}><Icon name="terrain" />{t('ground.fill')}</button>
         {ground.slots.length < TERRAIN_SLOTS.max && (

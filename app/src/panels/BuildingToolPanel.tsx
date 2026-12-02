@@ -4,65 +4,19 @@
  * then the wall styles and floor textures to pick from ("only a floor" and "no floor" among them).
  * Changing anything makes the tool active. Points are edited with "Auswählen".
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { TextureField } from './TextureField';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { setBuildingOption, type BuildingOptions } from '../app/buildings';
-import { textureUrl } from '../app/textureLibrary';
-import type { PackEntry } from '../core/packs';
 
 const SHAPES: { id: BuildingOptions['shape']; icon: IconName; label: MessageKey }[] = [
   { id: 'rect', icon: 'rect', label: 'patterns.rect' },
   { id: 'ellipse', icon: 'circle', label: 'patterns.ellipse' },
   { id: 'free', icon: 'polygon', label: 'patterns.free' },
 ];
-
-/** A grid of textures to pick one from; the first tile picks none. */
-export function TextureGrid({ label, search, entries, chosen, none, onPick }: {
-  label: MessageKey;
-  search: MessageKey;
-  entries: readonly PackEntry[];
-  chosen: string | null;
-  none: { label: MessageKey; hint: MessageKey; icon: IconName };
-  onPick: (ref: string | 'none') => void;
-}) {
-  const { t } = useI18n();
-  const [query, setQuery] = useState('');
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((e) => !q || e.path.toLowerCase().includes(q));
-  }, [entries, query]);
-  return (
-    <>
-      <div className="sec">{t(label)}</div>
-      <div className="library-tools">
-        <input type="search" value={query} placeholder={t(search)} aria-label={t(search)} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-      <ul className="picker-grid pattern-grid" role="listbox" aria-label={t(label)}>
-        <li role="option" aria-selected={chosen === null}>
-          <button type="button" className={`picker-tile texture-tile ${chosen === null ? 'on' : ''}`} title={t(none.hint)} onClick={() => onPick('none')}>
-            <span className="vault-thumb"><Icon name={none.icon} /></span>
-            <span>{t(none.label)}</span>
-          </button>
-        </li>
-        {shown.map((e) => {
-          const url = textureUrl(e);
-          const on = chosen === e.ref;
-          return (
-            <li key={e.ref} role="option" aria-selected={on}>
-              <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} title={`${e.pack} · ${e.path}`} onClick={() => onPick(e.ref)}>
-                <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</span>
-                <span>{e.name}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
-}
 
 export function BuildingToolPanel() {
   const { t } = useI18n();
@@ -124,16 +78,10 @@ export function BuildingToolPanel() {
         </span>
       </div>
 
-      <TextureGrid
-        label="walls.styles" search="walls.search" entries={walls} chosen={wall}
-        none={{ label: 'buildings.noWalls', hint: 'buildings.noWallsHint', icon: 'grid' }}
-        onPick={(ref) => setBuildingOption({ wall: ref })}
-      />
-      <TextureGrid
-        label="buildings.floors" search="patterns.search" entries={floors} chosen={floor}
-        none={{ label: 'buildings.noFloor', hint: 'buildings.noFloorHint', icon: 'wall' }}
-        onPick={(ref) => setBuildingOption({ floor: ref })}
-      />
+      {/* Walls and floor (DC-176): fields – a click opens the texture window; each may be none while the other is not. */}
+      <div className="sec">{t('buildings.looks')}</div>
+      <div className="row"><label htmlFor="b-wall">{t('walls.styles')}</label><TextureField id="b-wall" fieldKey="tool:buildings:wall" label="walls.styles" art="walls" {...(floor ? { none: 'buildings.noWalls' as const } : {})} value={wall} onChange={(ref) => setBuildingOption({ wall: ref ?? 'none' })} /></div>
+      <div className="row"><label htmlFor="b-floor">{t('buildings.floors')}</label><TextureField id="b-floor" fieldKey="tool:buildings:floor" label="buildings.floors" art="patterns" {...(wall ? { none: 'buildings.noFloor' as const } : {})} value={floor} onChange={(ref) => setBuildingOption({ floor: ref ?? 'none' })} /></div>
 
       <p className="hint">{t('toolHint.buildings')}</p>
     </div>

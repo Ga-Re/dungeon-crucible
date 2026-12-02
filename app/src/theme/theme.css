@@ -643,3 +643,26 @@ fieldset.plain:disabled { opacity: 0.55; }
 .shape-props select { min-width: 0; width: 100%; }
 .shape-props input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }
 .shape-props > .btn { margin-top: 6px; }
+
+/* The texture window (DC-176): search, count and tile size on top; the tiles as large as chosen. */
+.texture-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.texture-top input[type="search"] { flex: 1; min-width: 120px; }
+.texture-top input[type="range"] { width: 110px; }
+.texture-target { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 6px; margin-bottom: 8px; border-radius: 3px; background: var(--sel-soft); }
+.texture-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.texture-packs-box { margin-bottom: 8px; }
+.texture-packs-box summary { cursor: pointer; color: var(--fg-dim); font-size: 11.5px; }
+.texture-grid { grid-template-columns: repeat(auto-fill, minmax(var(--tile, 96px), 1fr)); }
+.texture-tile { position: relative; }
+.texture-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.texture-pick { display: flex; flex-direction: column; width: 100%; text-align: left; color: inherit; }
+.texture-fav { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 3px; background: rgba(0, 0, 0, 0.45); color: var(--fg-dim); opacity: 0; }
+.texture-tile:hover .texture-fav, .texture-fav:focus-visible, .texture-fav.on { opacity: 1; }
+.texture-fav.on { color: var(--accent); }
+/* A texture field (DC-176): its picture and name; a click opens the texture window. */
+.texture-field { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 2px 6px 2px 2px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel-2); text-align: left; }
+.texture-field:hover:not(:disabled), .texture-field.on { border-color: var(--accent); }
+.texture-field:disabled { opacity: 0.5; }
+.texture-field-thumb { width: 26px; height: 26px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 2px; background: var(--panel); }
+.texture-field-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.texture-field-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

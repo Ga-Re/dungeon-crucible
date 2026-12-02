@@ -12,13 +12,17 @@ import { assetUrlFor } from '../platform/asset-url';
 import { createRenderer, type FogOptions } from '../render/pixi/renderer';
 import type { Size } from '../render/pixi/camera';
 import { createMapVideo, loadImageOnce } from '../render/mapImages';
-import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
+import { fitCamera } from '../render/pixi/camera';
+import { benchDrag, DRAG_EXPLORE_STEPS, DRAG_EXPLORE_STRIDE } from './bench-drag';
+import { BENCH_CELL, BENCH_MAP, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
 import { MAX_MISSED_PERCENT, TARGET_FPS, summarize, verdict, type FrameStats } from './frame-stats';
 import { checkMasks } from './mask-check';
 
 const WARM_UP_MS = 5_000;
 const MEASURE_MS = Number(import.meta.env.VITE_BENCH_SECONDS ?? '30') * 1000;
 const REFRESH_SAMPLE_MS = 2_000;
+/** How long the dragged figure is measured (DC-183); 0 leaves it out. */
+const DRAG_MS = Number(import.meta.env.VITE_BENCH_DRAG_SECONDS ?? '15') * 1000;
 const STABLE_MS = 1_500;
 /** Absolute path of the 4K video map inside the root folder's library (served through the dc-asset protocol). */
 const VIDEO_PATH: string = import.meta.env.VITE_BENCH_VIDEO ?? '';
@@ -99,10 +103,75 @@ interface BenchReport {
   /** The fog masks from this graphics card against the reference (DC-182). */
   readonly masks: string;
   readonly frames: FrameStats;
+  /** A figure dragged across a widely explored map (DC-183); null: left out. */
+  readonly drag: DragReport | null;
   readonly missedAtMs: readonly number[];
   readonly droppedVideoFrames: number | null;
   readonly warnings: readonly string[];
   readonly verdict: string;
+}
+
+/** What a dragged figure costs (DC-183), per step: one animation frame. */
+interface DragReport {
+  readonly steps: number;
+  readonly walls: number;
+  /** Corners of the explored area at the end. */
+  readonly fogVertices: number;
+  /** Sight, light and what is remembered (the DM's window), ms. */
+  readonly sightMs: FrameStats;
+  /** Fog, memory, light and the figure set and drawn (each window), ms. */
+  readonly drawMs: FrameStats;
+  readonly frames: FrameStats;
+  readonly verdict: string;
+}
+
+/**
+ * Drags a character across a widely explored map: with every animation frame its sight is worked
+ * out and remembered, and fog, memory, light and the figure are set and drawn – as the DM's window
+ * and the TV do while a figure moves, here in one window.
+ */
+async function measureDrag(renderer: Awaited<ReturnType<typeof createRenderer>>, fog: FogOptions, refreshMs: number): Promise<DragReport> {
+  const drag = benchDrag();
+  const cell = BENCH_CELL;
+  for (let n = 0; n < DRAG_EXPLORE_STEPS; n += DRAG_EXPLORE_STRIDE) {
+    drag.step(n);
+    if (n % (DRAG_EXPLORE_STRIDE * 10) === 0) {
+      say(`Dragged figure: exploring the map first (${Math.round((n / DRAG_EXPLORE_STEPS) * 100)} %) …`);
+      await sleep(0);
+    }
+  }
+  say(`Dragged figure: measuring (${DRAG_MS / 1000} s) – don't touch the windows …`);
+  // Without a video map the size comes from here.
+  renderer.setMapSize(BENCH_MAP);
+  renderer.setCamera(fitCamera(BENCH_MAP, viewSize(), 0));
+  const sight: number[] = [];
+  const draw: number[] = [];
+  let n = DRAG_EXPLORE_STEPS;
+  const { intervals } = await recordFrames(DRAG_MS, () => {
+    const t0 = performance.now();
+    const step = drag.step(n++);
+    const t1 = performance.now();
+    // As a change that follows a figure is shown (`fogOptions` with `quick`).
+    renderer.setFog(step.open, { ...fog, fade: 150, follow: true });
+    renderer.setMemory(step.clear, { opacity: 0.6, softEdge: cell * 0.25 });
+    renderer.setLighting({ darkness: 0.45, lit: step.lights.flatMap((l) => l.area), glows: step.lights, softEdge: cell * 0.35 });
+    renderer.setTokens([{ id: 'bench-pc', name: 'Aria', x: step.token.x - cell / 2, y: step.token.y - cell / 2, width: cell, height: cell }]);
+    renderer.flush();
+    sight.push(t1 - t0);
+    draw.push(performance.now() - t1);
+  });
+  const threshold = refreshMs * 1.5;
+  const frames = summarize(intervals, threshold);
+  return {
+    steps: sight.length,
+    walls: drag.scene.walls.length,
+    fogVertices: drag.vertices(),
+    // Counted as missed: a step that alone takes longer than one refresh.
+    sightMs: summarize(sight, refreshMs),
+    drawMs: summarize(draw, refreshMs),
+    frames,
+    verdict: verdict(frames, 1000 / refreshMs),
+  };
 }
 
 async function main() {
@@ -184,12 +253,14 @@ async function main() {
     picture: pictureNote,
     masks: await checkMasks(),
     frames,
+    drag: DRAG_MS > 0 ? await measureDrag(renderer, fog, refreshMs) : null,
     missedAtMs: at.filter((_, i) => (intervals[i] ?? 0) > threshold).slice(0, MISSED_LISTED).map((ms) => Math.round(ms)),
     droppedVideoFrames: before === null || after === null ? null : after - before,
     warnings,
     verdict: verdict(frames, refreshHz),
   };
   video?.pause();
+  const dragged = result.drag;
   window.removeEventListener('resize', onResize);
   say(
     [
@@ -206,6 +277,14 @@ async function main() {
       `Intervals ms: p50 ${frames.p50.toFixed(1)}, p95 ${frames.p95.toFixed(1)}, p99 ${frames.p99.toFixed(1)}, max ${frames.max.toFixed(1)}`,
       `Missed refreshes: ${frames.missed} (${frames.missedPercent.toFixed(2)} %)`,
       `Dropped video frames: ${result.droppedVideoFrames === null ? '–' : result.droppedVideoFrames}`,
+      ...(dragged
+        ? [
+            `Dragged figure (${dragged.walls} walls, ${dragged.fogVertices} fog corners, ${dragged.steps} steps): ${dragged.verdict}`,
+            `  Frames: ${dragged.frames.averageFps.toFixed(1)} FPS average, missed refreshes ${dragged.frames.missedPercent.toFixed(2)} %, max ${dragged.frames.max.toFixed(1)} ms`,
+            `  Sight and memory ms: p50 ${dragged.sightMs.p50.toFixed(1)}, p95 ${dragged.sightMs.p95.toFixed(1)}, max ${dragged.sightMs.max.toFixed(1)}`,
+            `  Fog, light and figure set and drawn ms: p50 ${dragged.drawMs.p50.toFixed(1)}, p95 ${dragged.drawMs.p95.toFixed(1)}, max ${dragged.drawMs.max.toFixed(1)}`,
+          ]
+        : []),
       'Saved by the dev server in app/bench-results/.',
     ].join('\n'),
   );

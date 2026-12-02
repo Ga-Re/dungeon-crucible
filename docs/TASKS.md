@@ -1727,6 +1727,37 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Beispiel-Gruft: ~17-mal schneller als bisher, gleiche Flächen. Die Kartenschmiede und das Merken des Erkundeten
   bleiben bei `polyclip-ts`. Sichtberechnung je Schritt jetzt ~1,8 ms (anfangs ~27 ms), das TV-Bild ~0,5 ms
   (~4,4 ms). Dazu: „Erkundet %“ der Statusleiste prüft je Punkt erst den Rahmen der Flächen.
+- ◐ **DC-183 Flüssiger beim Ziehen und Zeichnen: schnelle Gewinne („Block A“)** (DM 2026-12-02, nach einer
+  Durchsicht des ganzen Codes auf Geschwindigkeit): Die App fühlte sich zäh an – im Editor beim Zeichnen, im Spiel
+  beim Ziehen von Figuren, der TV kam mit Sicht und Nebel hinterher. Gefunden: alles läuft in einem Thread; Nebel und
+  Sicht sind Polygone, die auf der CPU geschnitten werden; der TV bekam mit jeder Änderung das ganze Bild; jede
+  Änderung zeichnete alle Panels neu. Erledigt, ohne Dateiformat und ohne neue Abhängigkeit:
+  (1) **Erkundetes merken** (`rememberSeen`) rechnet `clipper2-ts` statt `polyclip-ts` (`core/poly/fast-clip.ts`,
+  neu `subtractAreas`) – gemessen an der Beispiel-Gruft ~43 ms → ~0,5 ms je Aufruf; DC-182 hatte das noch bei
+  `polyclip-ts` gelassen. (2) **Store:** eine gezogene Figur und der verschobene TV-Ausschnitt melden nur einen
+  „Zug“ (`emit('move')`): Bausteine, die nur einfache Werte lesen, werden dabei nicht neu gezeichnet; die Liste der
+  Szenen-Änderungen, der Baum der Kartenschmiede und „Erkundet %“ werden erst beim Loslassen neu berechnet. Jede
+  andere Änderung zeichnet alles wie bisher. (3) **TV:** ein Bild, das dasselbe zeigt wie das davor, geht nicht noch
+  einmal hinaus – dazwischen nur ein Lebenszeichen (`{ beat }`), das ganze Bild trotzdem alle 1,5 s (ein TV, der
+  eines verpasst hat, holt auf, bevor er schwarz wird). TV und Vorschau geben dem Renderer nur die Teile, die sich
+  geändert haben (`core/sameData.ts`). (4) Bilder werden nur gebaut, solange das TV-Fenster offen ist oder eine
+  Vorschau sichtbar danach fragt (`wantFrame`). (5) **Speichern** wartet, solange eine Maustaste gehalten wird, und
+  bis 1,5 s nach dem Loslassen (kein Ruckeln mitten im nächsten Strich); der Rückgängig-Schritt einer Figur beginnt
+  mit der ersten Bewegung, nicht mit dem Klick. (6) **Zeichnen:** DM-Fenster und TV zeichnen im selben
+  Animationsbild statt eines später (`Renderer.flush`); die Spieleransicht zeichnet bei gleicher Kamera nicht mehr
+  jedes Bild neu; die DM-Überlagerung wird nur neu gezeichnet, wenn sich etwas geändert hat (Zustand, Ansicht,
+  Eingabe, laufender Ping), sonst viermal je Sekunde. Dazu misst `npm run bench` jetzt auch den **gezogenen
+  Spielercharakter** auf einer weit erkundeten 4K-Karte mit ~800 Wänden (`bench/bench-drag.ts`): Bildrate beim
+  Ziehen, Zeit je Schritt für Sicht und Merken und für das Setzen und Zeichnen von Nebel, Licht und Figur.
+  Geprüft: Tests (Store, TV-Ansicht, Bildschleife, Schnitte, Zugszene), Typprüfung, Build, Tisch-Bundle; im Browser
+  (Beispiel-Gruft, Software-Grafik) gehen im Leerlauf 2 statt 15 ganze Bilder in 3 s zum TV, beim Ziehen über 40
+  Schritte 41 statt 91, ohne Fehler in beiden Fenstern; die Bench-Seite läuft durch. Offen: Abnahme in der echten App
+  und am TV durch den DM, `npm run bench` auf dem Gerät. In Node kostet die Sicht in der Zugszene ~50 ms je Schritt
+  (jeder Strahl gegen jede Wand) – das und der Rest folgen als eigene Aufgaben: **Block B** Nebel, Erinnerung und
+  Licht als Masken auf der Grafikkarte statt als Polygone (Dateiformat des Nebels ändert sich: vorher fragen),
+  Sicht mit Winkel-Sweep; **Block C** getrennte Kanäle zum TV und ein direkter Kanal zwischen den Fenstern;
+  **Block D** Worker für Sicht, PNG, Höhlenrand und das Stockwerksbild, Pinsel auf der Grafikkarte; **Block E**
+  Elemente nach Kennung mit Versionszähler, Rückgängig als Änderungsliste.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

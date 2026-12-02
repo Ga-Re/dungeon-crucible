@@ -107,6 +107,14 @@ while the DM window is open. Budget: at most 1 % missed refreshes at 4K/60 Hz.
    `VITE_BENCH_SECONDS` the measurement length, `VITE_BENCH_PICTURE` the absolute path of a storey
    picture (DC-152, e.g. `<root folder>/library/<map>.data/eg.render.webp`) drawn over the video.
 
-4. After about 40 s the verdict appears on the TV and in the terminal between
+4. After about a minute the verdict appears on the TV and in the terminal between
    `===== BENCH RESULTS` and `===== END`; it is also saved in `app/bench-results/`.
+
+After the moving camera the benchmark **drags a figure** (DC-183): a character with darkvision and a light
+walks across a dark 4K map with ~800 short walls that is already widely explored. With every animation
+frame its sight and light are worked out and remembered, and fog, memory, light and the figure are set
+and drawn – what the DM's window and the TV do while a figure is dragged, here in one window. The report
+lists the frame rate during the drag and, per step, the time for "sight and memory" (the DM's window)
+and for "fog, light and figure set and drawn". `VITE_BENCH_DRAG_SECONDS` sets its length (15 by default,
+`0` leaves it out).
 

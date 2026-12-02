@@ -4,8 +4,7 @@ import { pointInPolygon, visibilityPolygon, type Point, type Segment, type Visib
 import { circleArea } from './poly/shapes';
 import { seenNow, sightPolygon } from './fogModel';
 import type { LevelFog, Polygon } from './poly/types';
-import { intersection, union } from 'polyclip-ts';
-import { asGeom, fromClip } from './poly/polygon-clip';
+import { intersectAreas, uniteAreas } from './poly/fast-clip';
 import { feetToPx, sightBlockers, type LightSource, type Scene, type Token, type Wall } from './scene';
 
 export interface ViewerVision {
@@ -234,9 +233,9 @@ export function updateVision(scene: Scene, extras: VisionExtras = {}): ViewerVis
         const seen = reachWithCovers(scene, origin, reach, covers, show);
         if (scene.ambient === 'lit') return { outline: seen.outline, sight: seen.area };
         // Darkvision: what is seen within its range (without masks: one clip as always).
-        const dark = radius <= 0 ? [] : covers.length ? fromClip(intersection(asGeom(seen.area), asGeom([circleArea([origin.x, origin.y], radius, 64)]))) : sightPolygon(origin, radius, seen.outline);
-        const seenLit = lit.length ? fromClip(intersection(asGeom(seen.area), asGeom(lit))) : [];
-        return { outline: seen.outline, sight: dark.length && seenLit.length ? fromClip(union(asGeom(dark), asGeom(seenLit))) : [...dark, ...seenLit] };
+        const dark = radius <= 0 ? [] : covers.length ? intersectAreas(seen.area, [circleArea([origin.x, origin.y], radius, 64)]) : sightPolygon(origin, radius, seen.outline);
+        const seenLit = intersectAreas(seen.area, lit);
+        return { outline: seen.outline, sight: dark.length && seenLit.length ? uniteAreas(dark, seenLit) : [...dark, ...seenLit] };
       },
       { outline: [], sight: [] },
     );

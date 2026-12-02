@@ -518,6 +518,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'panel.history': 'Verlauf',
   'panel.textures': 'Texturen',
   'tab.design': 'DESIGN',
+  'tab.buildings': 'GEBÄUDE',
   'tab.objects': 'OBJEKTE',
   'tab.terrain': 'TERRAIN',
   'tool.generator': 'Generator',

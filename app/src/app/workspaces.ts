@@ -147,12 +147,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             label: 'group.tools',
             buttons: [
               { id: 'tool:selection', icon: 'selection', label: 'tool.select', tool: 'selection', panel: 'toolSelect' },
-              { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
-              { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
-              { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
               { id: 'tool:transitions', icon: 'up', label: 'tool.transitions', tool: 'transitions', panel: 'toolTransitions' },
-              { id: 'tool:roofs', icon: 'roof', label: 'tool.roof', tool: 'roofs', panel: 'toolRoofs' },
             ],
           },
           {
@@ -162,6 +158,21 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
               { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
               { id: 'edit:paste', icon: 'paste', label: 'tool.paste', panel: 'toolSelect' },
+            ],
+          },
+        ],
+      },
+      {
+        // E-110: what makes a building has a tab of its own.
+        label: 'tab.buildings',
+        groups: [
+          {
+            label: 'group.tools',
+            buttons: [
+              { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
+              { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
+              { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
+              { id: 'tool:roofs', icon: 'roof', label: 'tool.roof', tool: 'roofs', panel: 'toolRoofs' },
             ],
           },
         ],

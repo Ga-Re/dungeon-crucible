@@ -518,6 +518,7 @@ export const en = {
   'panel.history': 'History',
   'panel.textures': 'Textures',
   'tab.design': 'DESIGN',
+  'tab.buildings': 'BUILDINGS',
   'tab.objects': 'OBJECTS',
   'tab.terrain': 'TERRAIN',
   'tool.generator': 'Generator',

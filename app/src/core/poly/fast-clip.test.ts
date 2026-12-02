@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { intersection, union } from 'polyclip-ts';
 import { createSampleScene } from '../../sample/crypt';
 import { litAreas, updateVision } from '../vision';
-import { intersectAreas, subtractAreas, uniteAreas } from './fast-clip';
+import { intersectAreas, subtractAreas, uniteAreas, withoutHoles } from './fast-clip';
 import { asGeom, fromClip } from './polygon-clip';
 import type { Polygon, Ring } from './types';
 
@@ -77,6 +77,23 @@ describe('fast cuts and unions (DC-182)', () => {
       expect(Math.abs(area(intersectAreas(seen, lit)) - cut)).toBeLessThan(Math.max(1, cut * 1e-4));
       expect(Math.abs(area(uniteAreas(seen, lit)) - united)).toBeLessThan(Math.max(1, united * 1e-4));
     }
+  });
+});
+
+describe('areas without holes, for drawing', () => {
+  it('cuts polygons with holes into pieces without any that cover the same', () => {
+    // A frame with three cells (a wall round three rooms), a hole touching the outline at a corner, and a plain one.
+    const ladder: Polygon = { outer: rect(0, 0, 100, 310), holes: [rect(10, 10, 80, 90), rect(10, 110, 80, 90), rect(10, 210, 80, 90)] };
+    const touching: Polygon = { outer: rect(200, 0, 100, 100), holes: [[[200, 0], [250, 20], [220, 60]]] };
+    const plain: Polygon = { outer: rect(400, 0, 50, 50), holes: [] };
+    for (const input of [[ladder], [touching], [ladder, touching, plain]]) {
+      const pieces = withoutHoles(input);
+      expect(pieces.every((p) => p.holes.length === 0)).toBe(true);
+      expect(area(pieces)).toBeCloseTo(area(input), 1);
+      // The same area, nothing twice: united again they are what went in.
+      expect(area(uniteAreas(pieces, []))).toBeCloseTo(area(input), 1);
+    }
+    expect(withoutHoles([plain])).toEqual([plain]);
   });
 });
 

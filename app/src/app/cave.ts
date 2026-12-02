@@ -3,7 +3,7 @@
  * (rectangle, ellipse, polygon); Alt fills it back. The first dig gives the storey its cave look; the
  * look is changed in the panel. A stroke or a shape is one undo step, dug on a fresh copy of the mask.
  */
-import { caveEdges, type CaveEdge } from '../core/caveEdge';
+import { caveEdges, roughCaveEdges, type CaveEdge } from '../core/caveEdge';
 import { pathStrip } from '../core/pathLines';
 import type { PathShape } from '../render/pixi/path-layer';
 import { CAVE_TEXELS_PER_CELL, computeBand, copyCave, paintCave, paintCaveShape, type CaveMask } from '../core/cave';
@@ -181,10 +181,15 @@ export function digCaveShape(part: Polygon, fill: boolean): void {
 }
 
 /** The band was last worked out for this mask, revision and width (a stroke works it out at most every few frames). */
-let bandDone: { mask: CaveMask; revision: number; cells: number; at: number } | null = null;
+let bandDone: { mask: CaveMask; revision: number; cells: number; at: number; cost: number } | null = null;
 /** Counts the bands worked out: the mask changed in place, so it is uploaded again. */
 let bands = 0;
-const BAND_EVERY_MS = 250;
+/**
+ * While digging, the band and the edge follow as often as they can be afforded: again once `REST`
+ * times what the last one took has passed – with every frame on most maps, every few on a huge one.
+ * (They followed every quarter of a second whatever they cost: the cave showed only then.)
+ */
+const REST = 3;
 
 /** "#rrggbb" → 0–1 each. */
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -199,9 +204,10 @@ export function shownCaveLook(): CaveLook | null {
     const now = Date.now();
     const stale = !bandDone || bandDone.mask !== e.mask || bandDone.revision !== e.revision || bandDone.cells !== cave.bandCells;
     // While digging, the band follows every few frames; once a stroke ends, at once.
-    if (stale && (!bandDone || bandDone.mask !== e.mask || bandDone.cells !== cave.bandCells || now - bandDone.at >= BAND_EVERY_MS)) {
+    if (stale && (!bandDone || bandDone.mask !== e.mask || bandDone.cells !== cave.bandCells || now - bandDone.at >= bandDone.cost * REST)) {
+      const started = performance.now();
       computeBand(e.mask, (cave.bandCells * m.grid.cellWidth) / maskScale(e.mask, m.widthPx, m.heightPx).x);
-      bandDone = { mask: e.mask, revision: e.revision, cells: cave.bandCells, at: now };
+      bandDone = { mask: e.mask, revision: e.revision, cells: cave.bandCells, at: Date.now(), cost: performance.now() - started };
       bands++;
     }
   }
@@ -214,8 +220,9 @@ export function shownCaveLook(): CaveLook | null {
 }
 
 /** The edge was last worked out for this mask and revision (a stroke works it out at most every few frames). */
-let ringsDone: { mask: CaveMask; revision: number; cell: number; at: number; rings: CaveEdge[] } | null = null;
-const RINGS_EVERY_MS = 300;
+let ringsDone: { mask: CaveMask; revision: number; cell: number; rough: number; at: number; cost: number; rings: CaveEdge[] } | null = null;
+/** Masks up to this many texels have their rough edge traced twice as fine as the mask. */
+const FINE_EDGE_TEXELS = 400_000;
 /** Counts the edges worked out: strips of a new edge are built anew. */
 let ringsMade = 0;
 
@@ -225,10 +232,14 @@ export function shownCaveRings(): CaveEdge[] {
   if (!shownCave() || !e) return [];
   const cell = state.scene.map.grid.cellWidth;
   const now = Date.now();
-  const same = ringsDone && ringsDone.mask === e.mask && ringsDone.cell === cell;
-  if (!same || (ringsDone!.revision !== e.revision && now - ringsDone!.at >= RINGS_EVERY_MS)) {
+  // As the edge is drawn: rough, with the pockets and islands that makes (DC-188).
+  const rough = shownCave()?.roughness ?? 0;
+  const same = ringsDone && ringsDone.mask === e.mask && ringsDone.cell === cell && ringsDone.rough === rough;
+  if (!same || (ringsDone!.revision !== e.revision && now - ringsDone!.at >= ringsDone!.cost * REST)) {
+    const started = performance.now();
     const k = maskScale(e.mask, state.scene.map.widthPx, state.scene.map.heightPx);
-    ringsDone = { mask: e.mask, revision: e.revision, cell, at: now, rings: caveEdges(e.mask).map((r) => ({ closed: r.closed, points: r.points.map((p) => ({ x: p.x * k.x, y: p.y * k.y })) })) };
+    const rings = roughCaveEdges(e.mask, rough, e.mask.width * e.mask.height <= FINE_EDGE_TEXELS ? 2 : 1).map((r) => ({ closed: r.closed, points: r.points.map((p) => ({ x: p.x * k.x, y: p.y * k.y })) }));
+    ringsDone = { mask: e.mask, revision: e.revision, cell, rough, at: Date.now(), cost: performance.now() - started, rings };
     ringsMade++;
   }
   return ringsDone!.rings;

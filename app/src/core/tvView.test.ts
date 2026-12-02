@@ -23,6 +23,19 @@ describe("the TV's view on the map (DC-055)", () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBe(1920);
   });
 
+  it('is what the screen of the table window really shows: more along the longer side of a wider screen', () => {
+    // The display fitted into 3440 × 1440: by height (two thirds), so 5160 display pixels show across.
+    const wide = tvViewCorners(table, 2, { width: 3440, height: 1440 });
+    expect(wide[2]!.x - wide[0]!.x).toBeCloseTo(5160 / 2);
+    expect(wide[2]!.y - wide[0]!.y).toBeCloseTo(2160 / 2);
+    // A smaller screen of the same shape (or the TV itself at a scale factor) shows the same.
+    const same = tvViewCorners(table, 2, { width: 1920, height: 1080 });
+    expect(same[0]!.x).toBeCloseTo(1000 - 960);
+    expect(same[2]!.y).toBeCloseTo(800 + 540);
+    // No screen known: the display.
+    expect(tvViewCorners(table, 2, null)).toEqual(tvViewCorners(table, 2));
+  });
+
   it('keeps its centre on the map', () => {
     const map = { widthPx: 2000, heightPx: 1000 };
     expect(clampToMap(map, { x: -50, y: 400 })).toEqual({ x: 0, y: 400 });

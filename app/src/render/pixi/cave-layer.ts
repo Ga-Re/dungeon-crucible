@@ -7,6 +7,7 @@
  */
 import { BufferImageSource, Container, ImageSource, Mesh, MeshGeometry, Shader, Texture, UniformGroup } from "pixi.js";
 import type { CaveMask } from "../../core/cave";
+import { CAVE_NOISE_SIZE, caveNoiseTable } from "../../core/caveNoise";
 
 export interface CaveLook {
   /** The map's size in map pixels: the mask is stretched over it. */
@@ -66,7 +67,9 @@ uniform float uTexel;
 uniform float uRough;
 uniform float uShadow;
 uniform float uRim;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+uniform sampler2D uNoise;
+// From a table, not worked out: the same numbers as core/caveNoise.ts, which traces the rough edge.
+float hash(vec2 p) { return texture(uNoise, (mod(p, ${String(CAVE_NOISE_SIZE)}.0) + 0.5) / ${String(CAVE_NOISE_SIZE)}.0).r; }
 float noise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -124,6 +127,19 @@ function maskSource(mask: CaveMask): BufferImageSource {
 
 export function createCaveLayer(): CaveLayer {
   const container = new Container();
+  // The noise table as a texture, made when a cave is first drawn.
+  let noise: BufferImageSource | null = null;
+  const noiseSource = (): BufferImageSource => {
+    if (noise) return noise;
+    const table = caveNoiseTable();
+    const pixels = new Uint8Array(table.length * 4);
+    for (let i = 0; i < table.length; i++) {
+      pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = table[i]!;
+      pixels[i * 4 + 3] = 255;
+    }
+    noise = new BufferImageSource({ resource: pixels, width: CAVE_NOISE_SIZE, height: CAVE_NOISE_SIZE, format: "rgba8unorm", alphaMode: "no-premultiply-alpha", scaleMode: "nearest" });
+    return noise;
+  };
   container.label = "cave";
   // A texture per picture, kept while the cave uses it.
   const tiles = new Map<CaveImage, ImageSource>();
@@ -199,7 +215,7 @@ export function createCaveLayer(): CaveLayer {
           uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
           indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
         });
-        const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT, preferredFragmentPrecision: "highp" }, resources: { uMask: source, uRockTex: rockTex, uFloorTex: floorTex, caveUniforms: uniforms } });
+        const shader = Shader.from({ gl: { vertex: VERTEX, fragment: FRAGMENT, preferredFragmentPrecision: "highp" }, resources: { uMask: source, uNoise: noiseSource(), uRockTex: rockTex, uFloorTex: floorTex, caveUniforms: uniforms } });
         // Its texture is the shared white one: destroying the mesh must not reach it (see `drop`).
         const mesh = new Mesh({ geometry, shader, texture: Texture.WHITE });
         container.addChild(mesh);
@@ -221,6 +237,8 @@ export function createCaveLayer(): CaveLayer {
     },
     destroy() {
       drop();
+      noise?.destroy();
+      noise = null;
       forgetTiles([]);
       container.destroy();
     },

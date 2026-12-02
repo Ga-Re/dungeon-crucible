@@ -6,6 +6,7 @@
 import { shownInEditor, withoutHiddenBuildings } from './editorFlags';
 import { union } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
+import { uniteAreas, withoutHoles } from '../core/poly/fast-clip';
 import type { Polygon } from '../core/poly/types';
 import type { WallLine } from '../core/sidecar';
 import { flattenWall, lineSightWalls, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
@@ -108,6 +109,28 @@ export function pictureWallGroups(lines: readonly WallLine[] = shownWallLines(),
   return wallGroups(lines, openingsByWall(openings.filter((o) => o.kind !== 'secret-door')), cell, new Map());
 }
 
+/**
+ * Wall bodies as one shape to draw: united – with the fast union first (it runs with every step of a
+ * dragged wall point), the slow one should that fail – and cut into pieces without holes: a wall
+ * that closes a room is a polygon with a hole touching its outline here and there, which the
+ * triangles drawn for it got wrong (a wedge across the room).
+ */
+function joinedBodies(bodies: readonly Polygon[]): Polygon[] {
+  if (!bodies.length) return [];
+  let united: Polygon[];
+  try {
+    united = uniteAreas(bodies, []);
+  } catch {
+    united = [];
+  }
+  if (!united.length) united = fromClip(union(asGeom([bodies[0]!]), ...bodies.slice(1).map((b) => asGeom([b]))));
+  try {
+    return withoutHoles(united);
+  } catch {
+    return united;
+  }
+}
+
 /** Walls joined by look, under walls first; `cache` keeps joined shapes while their walls do not change. */
 function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, cell: number, cache: Map<string, Polygon[]>): WallGroup[] {
   const byLook = new Map<string, WallLine[]>();
@@ -127,7 +150,7 @@ function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, 
     let shape = cache.get(shapeKey);
     if (!shape) {
       const bodies = walls.flatMap((w) => bodyWithGaps(w, cell, byWall.get(w.id) ?? []));
-      shape = bodies.length ? fromClip(union(asGeom([bodies[0]!]), ...bodies.slice(1).map((b) => asGeom([b])))) : [];
+      shape = joinedBodies(bodies);
       cache.set(shapeKey, shape);
     }
     used.add(shapeKey);

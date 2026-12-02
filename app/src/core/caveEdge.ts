@@ -5,6 +5,7 @@
  */
 import type { Point } from './geometry';
 import type { CaveMask } from './cave';
+import { caveRoughReach, caveRoughSpot } from './caveNoise';
 
 const LEVEL = 127.5;
 
@@ -58,10 +59,91 @@ export interface CaveEdge {
  * rings round less than `minArea` texels² and runs shorter than two texels (specks) are left out.
  */
 export function caveEdges(m: CaveMask, tol = 0.5, minArea = 4): CaveEdge[] {
-  const { width: w, height: h } = m;
-  const v = (x: number, y: number) => m.data[(y * w + x) * 4]!;
+  const { width: w, data } = m;
+  return fieldEdges(w, m.height, (x, y) => data[(y * w + x) * 4]!, tol, minArea);
+}
+
+/**
+ * The cave's edge as it is drawn with a rough edge (DC-188): the shader looks every spot's mask up a
+ * little off (`caveRoughSpot`), which bends the edge and, when rough enough, opens pockets and
+ * leaves islands the plain mask does not have. Worked out the same way here, on a grid `fine` times
+ * as fine as the mask – only near the mask's edge, the rest is as the mask –, then traced like the
+ * plain edge. In texel units of the mask. `roughness` 0: the plain edge.
+ */
+export function roughCaveEdges(m: CaveMask, roughness: number, fine = 2, tol = 0.5, minArea = 4): CaveEdge[] {
+  if (!(roughness > 0)) return caveEdges(m, tol, minArea);
+  const { width: w, height: h, data } = m;
+  const dug = (x: number, y: number) => data[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4]!;
+  // Texels within reach of the mask's edge: where a spot may look up another value than its own.
+  const reach = Math.ceil(caveRoughReach(roughness)) + 2;
+  const near = nearEdge(w, h, (x, y) => data[(y * w + x) * 4]! > LEVEL, reach);
+  const fw = w * fine;
+  const fh = h * fine;
+  const field = new Uint8Array(fw * fh);
+  const spot = new Float64Array(2);
+  for (let fy = 0; fy < fh; fy++) {
+    const ty = Math.min(h - 1, Math.floor(fy / fine));
+    for (let fx = 0; fx < fw; fx++) {
+      const tx = Math.min(w - 1, Math.floor(fx / fine));
+      if (!near[ty * w + tx]) {
+        field[fy * fw + fx] = data[(ty * w + tx) * 4]!;
+        continue;
+      }
+      caveRoughSpot((fx + 0.5) / fine, (fy + 0.5) / fine, roughness, spot);
+      // The mask between its texel centres, as the graphics card reads it.
+      const u = spot[0]! - 0.5;
+      const v = spot[1]! - 0.5;
+      const x0 = Math.floor(u);
+      const y0 = Math.floor(v);
+      const ax = u - x0;
+      const ay = v - y0;
+      const top = dug(x0, y0) + (dug(x0 + 1, y0) - dug(x0, y0)) * ax;
+      const bottom = dug(x0, y0 + 1) + (dug(x0 + 1, y0 + 1) - dug(x0, y0 + 1)) * ax;
+      field[fy * fw + fx] = top + (bottom - top) * ay;
+    }
+  }
+  return fieldEdges(fw, fh, (x, y) => field[y * fw + x]!, tol * fine, minArea * fine * fine).map((e) => ({ closed: e.closed, points: e.points.map((p) => ({ x: p.x / fine, y: p.y / fine })) }));
+}
+
+/** Per texel whether one of another kind (dug or not) lies within `reach` texels of it (a square round it). */
+function nearEdge(w: number, h: number, isDug: (x: number, y: number) => boolean, reach: number): Uint8Array {
+  // Along the rows, then down the columns: how many dug texels a window holds tells all, none or some.
+  const rows = new Uint8Array(w * h);
+  const count = new Int32Array(Math.max(w, h) + 1);
+  for (let y = 0; y < h; y++) {
+    count[0] = 0;
+    for (let x = 0; x < w; x++) count[x + 1] = count[x]! + (isDug(x, y) ? 1 : 0);
+    for (let x = 0; x < w; x++) {
+      const a = Math.max(0, x - reach);
+      const b = Math.min(w, x + reach + 1);
+      const n = count[b]! - count[a]!;
+      rows[y * w + x] = n === 0 ? 0 : n === b - a ? 2 : 1;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  const none = new Int32Array(h + 1);
+  const all = new Int32Array(h + 1);
+  for (let x = 0; x < w; x++) {
+    none[0] = 0;
+    all[0] = 0;
+    for (let y = 0; y < h; y++) {
+      none[y + 1] = none[y]! + (rows[y * w + x] === 0 ? 1 : 0);
+      all[y + 1] = all[y]! + (rows[y * w + x] === 2 ? 1 : 0);
+    }
+    for (let y = 0; y < h; y++) {
+      const a = Math.max(0, y - reach);
+      const b = Math.min(h, y + reach + 1);
+      const same = none[b]! - none[a]! === b - a || all[b]! - all[a]! === b - a;
+      out[y * w + x] = same ? 0 : 1;
+    }
+  }
+  return out;
+}
+
+/** The edge of a field of values 0…255 (`v` at whole `x`, `y`; texel centres at x + 0.5) where it crosses half, as `caveEdges` says. */
+function fieldEdges(w: number, h: number, v: (x: number, y: number) => number, tol: number, minArea: number): CaveEdge[] {
   // Edge points keyed by the grid edge between texel centres they lie on: horizontal or vertical.
-  const key = (x: number, y: number, vertical: boolean) => `${x},${y},${vertical ? 1 : 0}`;
+  const key = (x: number, y: number, vertical: boolean) => (y * w + x) * 2 + (vertical ? 1 : 0);
   const point = (x: number, y: number, vertical: boolean): Point => {
     const a = v(x, y);
     const b = vertical ? v(x, y + 1) : v(x + 1, y);
@@ -69,9 +151,9 @@ export function caveEdges(m: CaveMask, tol = 0.5, minArea = 4): CaveEdge[] {
     return vertical ? { x: x + 0.5, y: y + 0.5 + t } : { x: x + 0.5 + t, y: y + 0.5 };
   };
   // Each crossing linked to the next, walking with the dug side on the left.
-  const next = new Map<string, string>();
-  const prev = new Set<string>();
-  const at = new Map<string, Point>();
+  const next = new Map<number, number>();
+  const prev = new Set<number>();
+  const at = new Map<number, Point>();
   const link = (from: [number, number, boolean], to: [number, number, boolean]) => {
     const kf = key(...from);
     const kt = key(...to);
@@ -110,11 +192,11 @@ export function caveEdges(m: CaveMask, tol = 0.5, minArea = 4): CaveEdge[] {
     }
   }
   const out: CaveEdge[] = [];
-  const seen = new Set<string>();
-  const walk = (start: string): Point[] => {
+  const seen = new Set<number>();
+  const walk = (start: number): Point[] => {
     const pts: Point[] = [];
-    let k: string | undefined = start;
-    while (k && !seen.has(k)) {
+    let k: number | undefined = start;
+    while (k !== undefined && !seen.has(k)) {
       seen.add(k);
       pts.push(at.get(k)!);
       k = next.get(k);

@@ -1835,6 +1835,26 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Stockwerksbild beim Speichern, der Rückgängig-Schritt als ganzes JSON), zeigt sie nicht; dafür braucht es eine
   große Testkarte oder die Rückmeldung des DM, welches Werkzeug auf seinen Karten hakt. Beim ersten Benutzen eines
   Werkzeugs werden dessen Shader übersetzt (einmalig, im Profil sichtbar).
+- ◐ **DC-188 Rückmeldungen des DM zum Editor und zum TV-Ausschnitt** (DM 2026-12-02, Zweig
+  `claude/editor-performance-block-d`): (1) **Höhle erscheint verzögert:** Band und Rand folgten beim Graben nur alle
+  250/300 ms, egal was sie kosten. Jetzt so oft, wie es die Karte erlaubt (wieder nach dem Dreifachen der letzten
+  Rechenzeit – auf üblichen Karten mit jedem Bild). (2) **Rand bei hoher Rauheit:** der Shader liest die Maske je
+  Punkt etwas versetzt (Rauschen) – das verbiegt den Rand und öffnet Taschen und Inseln –, der Randstreifen folgte
+  aber der glatten Maske (dem Pinsel). Jetzt wird der Rand so nachgerechnet, wie er gezeichnet wird
+  (`roughCaveEdges`, doppelt so fein wie die Maske, nur nahe am Rand); damit beide dasselbe Rauschen haben, kommt es
+  aus einer festen Tabelle (`core/caveNoise.ts`), die der Shader als Textur liest – der raue Rand bestehender Höhlen
+  sieht dadurch im Detail anders aus (gleiche Art, andere Zacken). Die Sichtlinien der Höhle folgen weiter der
+  glatten Maske. (3) **Keil quer durch geschlossene Wände:** Wände, die einen Raum schließen, sind ein Polygon mit
+  Loch, das die Außenlinie berührt; die Dreiecke dafür gingen schief. Jetzt werden die Wandkörper mit der schnellen
+  Bibliothek vereinigt und in Stücke ohne Löcher geschnitten (`withoutHoles`), im Editor und im Stockwerksbild.
+  (4) **TV-Ausschnitt hatte die falsche Größe:** der Rahmen zeigte den eingerichteten Bildschirm (z. B. 3840×2160);
+  das TV-Fenster passt diesen aber in den gewählten Monitor ein, ein breiterer Monitor zeigt an der langen Seite
+  mehr. Der Rahmen rechnet jetzt mit dem Monitor des TV-Fensters (`shownDisplay`, `core/tvView.ts`). Geprüft:
+  Tests (Rand am gezeichneten Verlauf, Stücke ohne Löcher, Rahmen), Typprüfung, Build; in der App erscheint die
+  Höhle schon beim Halten mit rauem Rand. Offen: Abnahme durch den DM (Wand-Keil am eigenen Fall, Rahmen am TV,
+  Randstreifen mit Textur bei hoher Rauheit). **Noch nicht gemacht (Wunsch):** geschlossene Bereiche aus Wand- und
+  Gebäudewerkzeug wahlweise gleich als Raum anlegen – dazu sind Fragen offen (was zählt als geschlossen, Name,
+  Voreinstellung).
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

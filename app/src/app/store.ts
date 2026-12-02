@@ -3904,7 +3904,10 @@ export function tvFrame(): Point[] | null {
   const shownOnTv = state.tvScenePath ? state.tvScenePath === state.scenePath : untabbed;
   // While the TV's map waits for the DM (E-30), the TV still has the map before: no frame that may not fit it.
   if (!state.tableOpen || state.ws !== 'play' || !shownOnTv || state.checkSquare || tvMapWaits(state.mapFile)) return null;
-  return tvViewCorners(state.scene.table, tableZoom());
+  // The screen the table window fills (in its own pixels): of another shape than the display set up, it shows more.
+  const monitor = state.monitors.find((m) => m.index === state.tableMonitor);
+  const screen = monitor ? { width: monitor.width / (monitor.scaleFactor || 1), height: monitor.height / (monitor.scaleFactor || 1) } : null;
+  return tvViewCorners(state.scene.table, tableZoom(), screen);
 }
 
 /** The TV's view moved so its centre is at `p` (kept on the map). Per open scene, not stored – as the centre always was. */

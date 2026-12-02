@@ -66,3 +66,47 @@ export function subtractAreas(a: readonly Polygon[], b: readonly Polygon[]): Pol
   if (!a.length) return [];
   return b.length ? clip(ClipType.Difference, a, b) : clip(ClipType.Union, a, []);
 }
+
+/**
+ * `polygons` as areas without holes that cover the same: a polygon with holes is cut along a line
+ * through its first hole until none is left. For drawing – cutting a polygon with holes into
+ * triangles goes wrong where a hole touches the outline (a wall that closes a room), and a wedge
+ * shows across it; a polygon without holes has no such case. The pieces meet exactly along the cuts.
+ */
+export function withoutHoles(polygons: readonly Polygon[]): Polygon[] {
+  const out: Polygon[] = [];
+  const todo = [...polygons];
+  // Every cut opens at least one hole; the limit is for input that is not what it should be.
+  for (let rounds = 0; todo.length && rounds < 10_000; rounds++) {
+    const p = todo.pop()!;
+    const hole = p.holes[0];
+    if (!hole) {
+      out.push(p);
+      continue;
+    }
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (const [x, y] of p.outer) {
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    let h0 = Infinity;
+    let h1 = -Infinity;
+    for (const [, y] of hole) {
+      h0 = Math.min(h0, y);
+      h1 = Math.max(h1, y);
+    }
+    const cut = (h0 + h1) / 2;
+    const upper: Polygon = { outer: [[x0 - 1, y0 - 1], [x1 + 1, y0 - 1], [x1 + 1, cut], [x0 - 1, cut]], holes: [] };
+    const lower: Polygon = { outer: [[x0 - 1, cut], [x1 + 1, cut], [x1 + 1, y1 + 1], [x0 - 1, y1 + 1]], holes: [] };
+    const pieces = [...clip(ClipType.Intersection, [p], [upper]), ...clip(ClipType.Intersection, [p], [lower])];
+    // A cut that changed nothing (a hole without height): drawn as it is rather than cut for ever.
+    if (pieces.some((q) => q.holes.length >= p.holes.length && pieces.length <= 2)) out.push(...pieces.map((q) => ({ outer: q.outer, holes: [] })));
+    else todo.push(...pieces);
+  }
+  return out;
+}

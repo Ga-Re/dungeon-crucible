@@ -39,7 +39,12 @@ const SHAPE_KINDS: ReadonlySet<string> = new Set<ShapeKind>(['pattern', 'wall', 
 export function chosenRefs(): ChosenRef[] {
   if (state.chosenMixed.length) return [...state.chosenMixed];
   const s = state.shapeSelection;
-  if (s) return [s, ...state.shapeMore.map((id) => ({ kind: s.kind, id }))];
+  // A piece of the cave is no element with an id: it is not among what is chosen as elements.
+  if (s?.kind === 'cave') return [];
+  if (s) {
+    const kind = s.kind;
+    return [{ kind, id: s.id }, ...state.shapeMore.map((id) => ({ kind, id }))];
+  }
   if (state.selectedAssetId) return [state.selectedAssetId, ...state.assetMore.filter((x) => x !== state.selectedAssetId)].map((id) => ({ kind: 'asset', id }));
   if (state.selectedLightId) return [{ kind: 'light', id: state.selectedLightId }];
   if (state.selectedSoundId) return [{ kind: 'sound', id: state.selectedSoundId }];

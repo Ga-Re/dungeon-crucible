@@ -13,6 +13,9 @@ import { STARTER_PACK, textureRef } from '../core/packs';
 import { textureImage } from './textureImages';
 import type { Point } from '../core/geometry';
 import type { Polygon } from '../core/poly/types';
+import { growAreas } from '../core/poly/fast-clip';
+import { isInside } from '../core/poly/fog';
+import { ringArea } from '../core/caveEdge';
 import { caveSchema, type Cave } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
 import { caveEntry, nextCaveRevision, touchCave } from './caveState';
@@ -351,4 +354,92 @@ export function caveForPicture(): CavePicture | null {
 export function caveContentKey(): unknown {
   const e = caveEntry(shownTerrainKey());
   return [shownCave() ?? null, e?.revision ?? null];
+}
+
+/* ---------- a piece of the cave chosen as a shape (DC-192) ---------- */
+
+/**
+ * A piece of the cave lifted off its mask to be worked on as a shape – its edge as points, moved whole
+ * or point by point like an area: the mask without the piece (`without`), the piece as it is now
+ * (`shape`, map px: the edge and, as holes, the rock left standing in it) and the mask shown with it.
+ * A mask shown that is another one (undone, dug with the brush) ends it.
+ */
+let lift: { key: string; without: CaveMask; shown: CaveMask; shape: Polygon[] } | null = null;
+
+const dist2 = (p: Point, a: Point, b: Point) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))) : 0;
+  return (p.x - a.x - t * dx) ** 2 + (p.y - a.y - t * dy) ** 2;
+};
+
+/**
+ * Lifts the piece of the cave whose edge runs within `tol` (map px) of `p`: the dug place that edge
+ * belongs to – also when the edge clicked is that of rock left standing inside it. False: no edge
+ * there (or the cave reaches the map's border there: such a run is not a shape of its own).
+ */
+export function liftCaveAt(p: Point, tol: number): boolean {
+  const key = shownTerrainKey();
+  const e = caveEntry(key);
+  if (!e || !shownCave() || state.layer !== 'map') return false;
+  const m = state.scene.map;
+  const k = maskScale(e.mask, m.widthPx, m.heightPx);
+  const rings = caveEdges(e.mask, 1, 16)
+    .filter((r) => r.closed)
+    .map((r) => r.points.map((q) => ({ x: q.x * k.x, y: q.y * k.y })));
+  const near = (ring: readonly Point[]) => ring.some((a, i) => dist2(p, a, ring[(i + 1) % ring.length]!) <= tol * tol);
+  const hit = rings.find(near);
+  if (!hit) return false;
+  const poly = (ring: readonly Point[]): Polygon => ({ outer: ring.map((q) => [q.x, q.y] as [number, number]), holes: [] });
+  const dugAtPx = (x: number, y: number) => e.mask.data[(Math.min(e.mask.height - 1, Math.max(0, Math.floor(y / k.y))) * e.mask.width + Math.min(e.mask.width - 1, Math.max(0, Math.floor(x / k.x)))) * 4]! > 127;
+  // Rings round something dug (not round rock left standing): just inside their edge it is dug.
+  const roundDug = (ring: readonly Point[]) => {
+    const inside = ring.map((a, i) => {
+      const b = ring[(i + 1) % ring.length]!;
+      const c = ring[(i + 2) % ring.length]!;
+      return { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 };
+    }).filter((q) => isInside([poly(ring)], [q.x, q.y]));
+    return inside.filter((q) => dugAtPx(q.x, q.y)).length * 2 > inside.length;
+  };
+  const holds = (outer: readonly Point[], inner: readonly Point[]) => outer !== inner && isInside([poly(outer)], [inner[0]!.x, inner[0]!.y]);
+  // The smallest dug place the edge clicked lies in or is.
+  const places = rings.filter((r) => (r === hit || holds(r, hit)) && roundDug(r)).sort((a, b) => Math.abs(ringArea(a)) - Math.abs(ringArea(b)));
+  const outer = places[0];
+  if (!outer) return false;
+  const shape: Polygon[] = [{ outer: poly(outer).outer, holes: rings.filter((r) => holds(outer, r)).map((r) => poly(r).outer) }];
+  // The mask without the piece: rock again inside its edge and a little beyond (the edge is soft by a texel).
+  const without = copyCave(e.mask);
+  let cover: Polygon[];
+  try {
+    cover = growAreas([poly(outer)], 2 * k.x);
+  } catch {
+    cover = [poly(outer)];
+  }
+  for (const c of cover) paintCaveShape(without, [c.outer.map(([x, y]) => ({ x: x / k.x, y: y / k.y }))], false);
+  lift = { key, without, shown: e.mask, shape };
+  return true;
+}
+
+/** The piece lifted, if it is still what the mask shows: its shape, and how a changed one is put back (null: the piece goes). */
+export function liftedCave(final = true): { shape: readonly Polygon[]; set: (shape: Polygon[] | null) => void } | null {
+  const l = lift;
+  const e = l ? caveEntry(l.key) : undefined;
+  if (!l || !e || e.mask !== l.shown || l.key !== shownTerrainKey() || state.layer !== 'map') return null;
+  return {
+    shape: l.shape,
+    set: (shape) => {
+      const m = state.scene.map;
+      const k = maskScale(l.without, m.widthPx, m.heightPx);
+      const mask = copyCave(l.without);
+      for (const piece of shape ?? []) paintCaveShape(mask, [piece.outer, ...piece.holes].map((ring) => ring.map(([x, y]) => ({ x: x / k.x, y: y / k.y }))), true);
+      e.mask = mask;
+      e.revision = nextCaveRevision();
+      lift = shape ? { ...l, shown: mask, shape } : null;
+      bandDone = null;
+      ringsDone = null;
+      touchCave();
+      // Sight follows the new edge once the piece is let go.
+      if (final) recomputeVision();
+    },
+  };
 }

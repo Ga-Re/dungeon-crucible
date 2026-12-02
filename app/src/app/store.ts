@@ -216,7 +216,8 @@ export interface AppState {
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material'; id: string } | null;
+  /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'cave'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
   /** Elements of several kinds chosen at once (DC-150: a frame drawn with "Auswählen"); empty: none. */
@@ -1745,7 +1746,13 @@ function keepShapeSelectionValid(): void {
   // A mixed choice (DC-150) keeps what is still there.
   state.chosenMixed = state.chosenMixed.filter((r) => elementThere(r.kind, r.id));
   if (!sel) return;
-  const there = (id: string) => elementThere(sel.kind, id);
+  // A piece of the cave is what the mask showed when it was lifted: after an undo it is let go.
+  if (sel.kind === 'cave') {
+    dropShapeSelection();
+    return;
+  }
+  const kind = sel.kind;
+  const there = (id: string) => elementThere(kind, id);
   if (!there(sel.id)) dropShapeSelection();
   else state.shapeMore = state.shapeMore.filter((id) => there(id));
 }

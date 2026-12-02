@@ -1896,6 +1896,27 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Typprüfung, Build; in der App: Raum anlegen, auswählen, ausschalten. Offen: Abnahme durch den DM; Räume in
   Szenen (Start- und Spielzustand) haben die Form, die die Karte beim Speichern hatte – sie folgen nur beim
   Bearbeiten der Karte.
+- ◐ **DC-191 Räume im Browser; Wandhöhe für den Schattenwurf** (DM 2026-12-02): (1) Im Browser der Kartenschmiede
+  stehen Bereiche, die Räume sind (DC-190), in einer eigenen Gruppe „Räume“, getrennt von den von Hand gezeichneten
+  Bereichen; ein offener Raum ist mit „◌“, ein ausgeschalteter mit „○“ markiert (das Zeichen gehört nicht zum
+  Namen). (2) Wände haben eine **Höhe** in Fuß (`WallLine.height`, optional): eine Wand mit Höhe wirft ihren
+  Schatten von der Sonne der Karte weg, 0,3 ihrer Höhe weit (`shadowCast`, `core/wallLines.ts`); ohne Höhe liegt
+  der Schatten wie bisher gleichmäßig um die Wand. Einstellbar im Wandwerkzeug (neue Wände: 10 ft; 0 = gleichmäßig)
+  und in den Eigenschaften einer Wand; Wände gleicher Höhe werfen ihren Schatten gemeinsam. Das Feld ist neu und
+  optional, die Dateiversion bleibt (wie DC-190). Geprüft: Tests (`shadowCast`), Typprüfung, Build; gezeichnet
+  im Vergleich (gleichmäßig / geworfen). Offen: Abnahme durch den DM; Gebäudewände haben noch keine Höhe.
+- ◐ **DC-192 Höhlenwand auswählbar und verschiebbar** (DM 2026-12-02): Mit „Auswählen“ (Auswahlart Pfade) wählt ein
+  Klick auf den Rand der Höhle das Höhlenstück, zu dem er gehört – auch über den Rand von Fels, der darin
+  stehen geblieben ist (der gehört als Loch dazu). Das Stück zeigt seinen Rand als Punkte wie ein Bereich: Punkt
+  ziehen, auf einer Kante einen neuen setzen, einen löschen, mit Strg das Ganze verschieben, Entf entfernt das
+  Stück. Umsetzung (`app/cave.ts`): beim Auswählen wird das Stück von der Maske „abgehoben“ – die Maske ohne es
+  wird gemerkt, sein Rand (nachgezeichnet, vereinfacht) ist die Form; jede Änderung der Form gräbt sie neu in die
+  Maske ohne das Stück. In `shapeSelection.ts` läuft es über dieselbe Stelle wie Muster und Bereiche
+  (`chosenArea`), Rückgängig je Schritt wie beim Pinsel; nach einem Rückgängig ist das Stück losgelassen und wird
+  neu gewählt. Geprüft: Tests (`cave.campaign.test.ts`: abheben, verschieben, Punkt ziehen, löschen, rückgängig,
+  Fels im Inneren), Typprüfung, Build; in der App gewählt und mit Strg verschoben. Offen: Abnahme durch den DM;
+  Höhlenstücke, die bis an den Kartenrand reichen, sind noch nicht wählbar (ihr Rand ist kein geschlossener Ring);
+  der weiche Pinselrand wird beim ersten Bearbeiten zur gezeichneten Kante (im Rahmen der Vereinfachung, ~1 Texel).
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

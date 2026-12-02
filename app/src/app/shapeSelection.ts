@@ -26,6 +26,7 @@ import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { closedByEnd, insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
 import { checkpoint, emit, freshId, pickable, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
+import { liftCaveAt, liftedCave } from './cave';
 
 const patterns = () => patternsOf(state.scene.mapAside);
 
@@ -258,8 +259,30 @@ export function pickZone(p: Point): boolean {
   return true;
 }
 
+/** A piece of the cave chosen (DC-192), as the element it stands for when moved whole. */
+export interface CavePiece {
+  readonly id: 'cave';
+  readonly cavePiece: true;
+  readonly shape: readonly Polygon[];
+}
+
+export function selectedCavePiece(): CavePiece | null {
+  const cave = state.shapeSelection?.kind === 'cave' ? liftedCave() : null;
+  return cave ? { id: 'cave', cavePiece: true, shape: cave.shape } : null;
+}
+
+/** The cave's edge under the pointer: the piece of the cave it belongs to is chosen, as a shape with points. */
+export function pickCaveEdge(p: Point, tol: number): boolean {
+  if (!liftCaveAt(p, tol)) return false;
+  selectShape({ kind: 'cave', id: 'cave' });
+  emit();
+  return true;
+}
+
 /** The pattern, building or area chosen: its shape, and how a changed one is put back (null: it goes). */
 function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Polygon[] | null) => void } | null {
+  // A piece of the cave (DC-192): its edge as a shape, put back into the mask.
+  if (state.shapeSelection?.kind === 'cave') return liftedCave(final);
   const pattern = selectedPattern();
   if (pattern) return { shape: pattern.shape, set: (shape) => setPattern(shape ? { ...pattern, shape } : null, pattern.id) };
   const building = selectedBuilding();
@@ -488,7 +511,13 @@ export function chosenSummary(): { count: number; differing: string[] } {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Zone | CavePiece, dx: number, dy: number, done = false): void {
+  // A piece of the cave: dug where it is moved to, rock where it was.
+  if ('cavePiece' in base) {
+    liftedCave(done)?.set(base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })));
+    emit();
+    return;
+  }
   // A material (DC-161): its outline moved.
   if ('edgeSide' in base) {
     setMaterial({ ...base, shape: base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })) }, base.id);
@@ -522,8 +551,8 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Stor
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Opening | Zone | CavePiece | null {
+  return selectedCavePiece() ?? selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */

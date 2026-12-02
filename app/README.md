@@ -116,5 +116,8 @@ frame its sight and light are worked out and remembered, and fog, memory, light 
 and drawn – what the DM's window and the TV do while a figure is dragged, here in one window. The report
 lists the frame rate during the drag and, per step, the time for "sight and memory" (the DM's window)
 and for "fog, light and figure set and drawn". `VITE_BENCH_DRAG_SECONDS` sets its length (15 by default,
-`0` leaves it out).
+`0` leaves it out). The figure is put down every 1.5 s, as drags are short. When the drag misses the budget
+(or with `VITE_BENCH_DRAG_PARTS=always`; `never` leaves it out), the same drag follows part by part –
+only the figure, only the fog, only the memory, only the light – with the frame rate of each and what a
+step takes until the graphics card is done: the lines "Only …" say which part costs the frames.
 

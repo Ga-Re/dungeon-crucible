@@ -875,6 +875,9 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des
   Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen als gebaut, Figuren von unten liegen
   nicht darüber.
+- ✓ **DC-181 Pfad schließen durch Ziehen** (DM 2026-12-02): Wird mit „Auswählen“ das Ende eines offenen Pfads (ab vier
+  Punkten) auf seinen Anfang gezogen (oder der Anfang aufs Ende, bis ein Fünftel Feld daneben), schließt er sich; der
+  doppelte Punkt fällt weg, eine Biegung bleibt. Im Test geprüft.
 - ✓ **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): mit DC-177 (b) – F2 und Rechtsklick im
   Browser.
 

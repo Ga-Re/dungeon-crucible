@@ -23,7 +23,7 @@ import { snappedOpeningSpot } from './openings';
 import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../core/openings';
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
-import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
+import { closedByEnd, insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
 import { checkpoint, emit, freshId, pickable, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
 
 const patterns = () => patternsOf(state.scene.mapAside);
@@ -308,7 +308,13 @@ export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
     const wall = selectedWallLine();
     if (wall) setWall(moveWallPoint(wall, at.index, to), wall.id, done);
     const path = selectedPathLine();
-    if (path) setPath(moveWallPoint(path, at.index, to), path.id, done);
+    if (path) {
+      const moved = moveWallPoint(path, at.index, to);
+      // An end let go on the other end closes the path (DM 2026-12-02).
+      const closed = done ? closedByEnd(moved, at.index, state.scene.map.grid.cellWidth * 0.2) : null;
+      setPath(closed ?? moved, path.id, done);
+      if (closed) state.shapePoint = null;
+    }
   }
   emit();
 }

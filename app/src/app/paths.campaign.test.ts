@@ -84,6 +84,19 @@ describe('drawing paths', () => {
     expect(sightWalls(state.scene).some((w) => w.kind === 'cliff' && w.id.startsWith(paths()[0]!.id))).toBe(true);
   });
 
+  it('its last point dragged onto its first closes it (DM 2026-12-02)', async () => {
+    await openMap();
+    setPathOption({ kind: 'path', width: 1, smooth: 0 });
+    for (const q of [{ x: 0, y: 0 }, { x: 700, y: 0 }, { x: 700, y: 700 }, { x: 140, y: 560 }]) addWallPoint(q);
+    finishWallCommand();
+    setTool('select');
+    expect(pickPathLine({ x: 350, y: 0 }, 5)).toBe(true);
+    const at = shapePointAt({ x: 140, y: 560 }, 5)!;
+    beginShapeEdit();
+    moveShapePoint(at, { x: 3, y: 2 }, true);
+    expect(selectedPathLine()).toMatchObject({ closed: true, points: [{ x: 0, y: 0 }, { x: 700, y: 0 }, { x: 700, y: 700 }] });
+  });
+
   it('chosen with "Auswählen": its points dragged, added, removed; moved whole; width, smoothing and ends changed; deleted – each one step', async () => {
     await openMap();
     setPathOption({ kind: 'path', width: 1, smooth: 0 });

@@ -202,6 +202,25 @@ export function moveWallPoint<T extends Line>(line: T, i: number, to: Point): T 
 }
 
 /**
+ * An open line whose end `i` was let go within `tol` of its other end (DM 2026-12-02, as Dungeondraft):
+ * closed – the end dropped, the line runs back to its first point. Null: not closed so (too few points,
+ * already closed, not an end, too far).
+ */
+export function closedByEnd<T extends Line & { closed?: boolean }>(line: T, i: number, tol: number): T | null {
+  const n = line.points.length;
+  if (line.closed || n < 4 || (i !== 0 && i !== n - 1)) return null;
+  const other = line.points[i === 0 ? n - 1 : 0]!;
+  const moved = line.points[i]!;
+  if (Math.hypot(moved.x - other.x, moved.y - other.y) > tol) return null;
+  if (i === n - 1) return { ...line, closed: true, points: line.points.slice(0, -1) };
+  // The first one dropped: its section (its bend) now runs from the last point round to the second.
+  const rest = line.points.slice(1);
+  const bend = line.points[0]!.bend;
+  const last = { ...rest[rest.length - 1]!, ...(bend !== undefined ? { bend } : {}) };
+  return { ...line, closed: true, points: [...rest.slice(0, -1), last] };
+}
+
+/**
  * The wall with a point at `point` in section `index`. A bent section is split in two bent halves:
  * half of a curve bows about a quarter as far, so the wall keeps its look.
  */

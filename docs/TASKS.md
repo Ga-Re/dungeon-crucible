@@ -832,7 +832,12 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Stockwerks-Eigenschaften (mit DC-177). Mehrfachauswahl gibt es nur bei einfachen Wänden.
   Stand (a): Ist etwas gewählt, zeigt das Panel nur das Gewählte, sonst die Karte (mit Hinweis); es ist immer nur eine
   Art gewählt (Licht, Klang, Asset, Wände, Bereich, Form – eine neue Wahl beendet die andere). In der App geprüft.
-  Offen: (b) die Lücken oben, (c) Mehrfachauswahl mit gemeinsamen Feldern.
+  Stand (b): Muster bekommen eine Reihenfolge (ganz unten, eins runter, eins hoch, ganz oben – statt der Zahl
+  `drawLayer`); Wandlinien und Pfade „Geschlossen“; Bereiche werden in den Eigenschaften bearbeitet (Name, Farbe,
+  Nebel-Art, geheim, löschen; die Form weiter mit „Bereich bearbeiten …“); Assets: „Zum Rand leiser“ beim eigenen Klang
+  und die Variante als Auswahl nach Namen. Übergänge sind mit „Auswählen“ wählbar (Filter „Übergänge“), werden
+  gezogen (das andere Ende bleibt), zeigen Ziel, „Anderes Ende zeigen“ und „Paar löschen“. In der App geprüft
+  (Bereich), Übergänge im Test. Offen: (c) Mehrfachauswahl mit gemeinsamen Feldern.
 - **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel

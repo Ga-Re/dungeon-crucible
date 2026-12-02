@@ -15,7 +15,9 @@ import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
 import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
-import { selectedRoof, updateSelectedRoof } from '../app/shapeSelection';
+import { reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
+import { showStorey } from '../app/storeys';
+import { selectShape } from '../app/store';
 import { RoofFormButtons, SunRow } from './RoofToolPanel';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
@@ -43,6 +45,24 @@ function ColorRow({ id, value, onChange }: { id: string; value: string | null; o
       <span className="range-value">
         <input id={id} type="color" value={value ?? '#ffffff'} onChange={(e) => onChange(e.target.value)} />
         <button type="button" className="btn sm icon" disabled={!value} title={t('patterns.colorReset')} aria-label={t('patterns.colorReset')} onClick={() => onChange(null)}><Icon name="reset" /></button>
+      </span>
+    </div>
+  );
+}
+
+/** The chosen pattern drawn earlier or later among the patterns (E-110). */
+function PatternOrder() {
+  const { t } = useI18n();
+  const place = useStore(() => selectedPatternPlace());
+  if (!place) return null;
+  return (
+    <div className="row">
+      <span className="label">{t('patterns.order')}</span>
+      <span className="cmd-row">
+        <button type="button" className="btn sm" disabled={place.first} onClick={() => reorderSelectedPattern('bottom')}>{t('patterns.toBottom')}</button>
+        <button type="button" className="btn sm icon" disabled={place.first} title={t('patterns.down')} aria-label={t('patterns.down')} onClick={() => reorderSelectedPattern(-1)}><Icon name="down" /></button>
+        <button type="button" className="btn sm icon" disabled={place.last} title={t('patterns.up')} aria-label={t('patterns.up')} onClick={() => reorderSelectedPattern(1)}><Icon name="up" /></button>
+        <button type="button" className="btn sm" disabled={place.last} onClick={() => reorderSelectedPattern('top')}>{t('patterns.toTop')}</button>
       </span>
     </div>
   );
@@ -80,6 +100,7 @@ function PatternProperties() {
         </span>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={p.outline} onChange={(e) => updateSelectedPattern({ outline: e.target.checked })} />{t('patterns.outline')}</label>
+      <PatternOrder />
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('patterns.delete')}</button>
     </div>
   );
@@ -188,6 +209,7 @@ function WallLineProperties() {
       </div>
       <label className="cmd-check"><input type="checkbox" checked={!!w.shadow} onChange={(e) => updateSelectedWall({ shadow: e.target.checked })} />{t('walls.shadow')}</label>
       <label className="cmd-check"><input type="checkbox" checked={!!w.rounded} onChange={(e) => updateSelectedWall({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
+      <label className="cmd-check"><input type="checkbox" checked={!!w.closed} onChange={(e) => updateSelectedWall({ closed: e.target.checked })} />{t('props.closed')}</label>
       <label className="cmd-check"><input type="checkbox" checked={w.sight !== 'none'} onChange={(e) => updateSelectedWall({ sight: e.target.checked ? 'block' : 'none' })} />{t('walls.sight')}</label>
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('walls.delete')}</button>
     </div>
@@ -292,7 +314,30 @@ function PathProperties() {
         </div>
       </div>
       {!cliff && <label className="cmd-check"><input type="checkbox" checked={!!p.blockLight} onChange={(e) => updateSelectedPath({ blockLight: e.target.checked })} />{t('paths.blockLight')}</label>}
+      <label className="cmd-check"><input type="checkbox" checked={!!p.closed} onChange={(e) => updateSelectedPath({ closed: e.target.checked })} />{t('props.closed')}</label>
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('paths.delete')}</button>
+    </div>
+  );
+}
+
+/** A transition chosen (DC-160, E-110): where it leads; its other end shown; the pair deleted. Dragged to move it. */
+function TransitionProperties() {
+  const { t } = useI18n();
+  const tr = useStore(() => selectedTransition());
+  const storeys = useStore((s) => s.scene.mapAside?.storeys);
+  if (!tr) return null;
+  const target = storeys?.find((s) => s.id === tr.to)?.name ?? tr.to;
+  const other = async () => {
+    await showStorey(tr.to);
+    selectShape({ kind: 'transition', id: tr.toId });
+  };
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.transitions')}</span></div>
+      <div className="row"><label>{t('transitions.target')}</label><span>{target}</span></div>
+      <p className="hint">{t('transitions.moveHint')}</p>
+      <button type="button" className="btn sm" onClick={() => void other()}><Icon name="up" />{t('transitions.otherEnd')}</button>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('transitions.delete')}</button>
     </div>
   );
 }
@@ -335,5 +380,5 @@ function RoofProperties() {
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
 }

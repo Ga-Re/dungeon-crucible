@@ -9,11 +9,11 @@ import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } fr
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
 import type { Polygon } from '../core/poly/types';
-import type { Building, PathLine, Pattern, Roof, WallLine, Water } from '../core/sidecar';
+import type { Building, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { pathMiddle, pathWidth } from '../core/pathLines';
 import type { Wall, Zone } from '../core/scene';
 import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } from '../core/walls';
-import { allWallLines, buildingsOf, patternsOf, withLineWalls, withOpenings, withPaths, withPatterns } from '../core/storeys';
+import { allWallLines, buildingsOf, patternsOf, transitionsOf, withLineWalls, withOpenings, withoutTransition, withPaths, withPatterns, withTransitionMoved } from '../core/storeys';
 import { setBuildings } from './buildings';
 import { setWaters, shownWaters } from './waters';
 import { roofAt, setRoofs, shownRoofs } from './roofs';
@@ -143,6 +143,21 @@ export function updateSelectedRoof(patch: RoofLookPatch): void {
   else if (color !== undefined) next.color = color;
   setRoof(next, r.id);
   emit();
+}
+
+export function selectedTransition(): StoreyTransition | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'transition' ? (transitionsOf(state.scene.mapAside).find((t) => t.id === s.id) ?? null) : null;
+}
+
+/** The transition under the pointer (its ring, DC-160): chosen (E-110). */
+export function pickTransition(p: Point): boolean {
+  const r = state.scene.map.grid.cellWidth * 0.35;
+  const hit = transitionsOf(state.scene.mapAside).find((t) => Math.hypot(t.x - p.x, t.y - p.y) <= r);
+  if (!hit) return false;
+  selectShape({ kind: 'transition', id: hit.id });
+  emit();
+  return true;
 }
 
 const pathLines = (): readonly PathLine[] => state.scene.mapAside?.paths ?? [];
@@ -341,9 +356,12 @@ export function deleteSelectedShape(): void {
   const path = selectedPathLine();
   // A roof on a building is no area of its own: it goes by itself.
   const roof = area ? null : selectedRoof();
-  if (!area && !wall && !opening && !path && !roof) return;
+  const transition = selectedTransition();
+  if (!area && !wall && !opening && !path && !roof && !transition) return;
   checkpoint('history.delete');
   if (roof) setRoof(null, roof.id);
+  // A transition goes with its other end (a pair leads both ways).
+  if (transition && state.scene.mapAside) state.scene = { ...state.scene, mapAside: withoutTransition(state.scene.mapAside, transition.id) };
   if (path) setPath(null, path.id);
   if (area) area.set(null);
   if (wall) {
@@ -357,7 +375,13 @@ export function deleteSelectedShape(): void {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | Water | Roof | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+  // A transition: its point (the other end stays where it is).
+  if ('toId' in base) {
+    if (state.scene.mapAside) state.scene = { ...state.scene, mapAside: withTransitionMoved(state.scene.mapAside, base.id, base.x + dx, base.y + dy) };
+    emit();
+    return;
+  }
   // A roof moves with its own outline; one on a building stays on it.
   if ('form' in base) {
     if (base.shape) setRoof({ ...base, shape: base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })) }, base.id);
@@ -379,8 +403,8 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Wall
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | Water | Roof | WallLine | PathLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedRoof() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Opening | Zone | null {
+  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */
@@ -473,7 +497,48 @@ export function updateSelectedPattern(patch: PatternLookPatch): void {
   emit();
 }
 
-export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight'>> & { color?: string | null };
+/**
+ * The chosen pattern drawn earlier or later among the patterns (E-110): one step (`-1`, `1`) or to
+ * the bottom or top. One undo step; nothing at the end it already is.
+ */
+export function reorderSelectedPattern(to: -1 | 1 | 'bottom' | 'top'): void {
+  const p = selectedPattern();
+  if (!p) return;
+  const list = [...patterns()];
+  const at = list.findIndex((x) => x.id === p.id);
+  const target = to === 'bottom' ? 0 : to === 'top' ? list.length - 1 : Math.max(0, Math.min(list.length - 1, at + to));
+  if (target === at) return;
+  checkpoint('history.order');
+  list.splice(at, 1);
+  list.splice(target, 0, p);
+  state.scene = { ...state.scene, mapAside: withPatterns(state.scene.mapAside, list) };
+  emit();
+}
+
+/** Where the chosen pattern stands among the patterns: first, last, or between (for the order buttons). */
+export function selectedPatternPlace(): { first: boolean; last: boolean } | null {
+  const p = selectedPattern();
+  if (!p) return null;
+  const list = patterns();
+  return { first: list[0]?.id === p.id, last: list.at(-1)?.id === p.id };
+}
+
+export type ZonePatch = Partial<Pick<Zone, 'name' | 'secret' | 'color'>> & { biome?: Zone['biome'] | null };
+
+/** Area `id` changed in the Properties (E-110): name (not empty), secret, colour, fog biome (null: the map's). */
+export function updateZone(id: string, patch: ZonePatch): void {
+  const z = state.scene.zones.find((x) => x.id === id);
+  if (!z || (patch.name !== undefined && !patch.name.trim())) return;
+  lookStep(z.id, patch);
+  const { biome, ...rest } = patch;
+  const next: Zone = { ...z, ...rest };
+  if (biome === null) delete next.biome;
+  else if (biome !== undefined) next.biome = biome;
+  setZone(next, z.id);
+  emit();
+}
+
+export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight' | 'closed'>> & { color?: string | null };
 
 /** The chosen wall's look changed: its style (null: sight only), thickness (px), position, colour, shadow, corners, order, sight. */
 export function updateSelectedWall(patch: WallLookPatch): void {
@@ -486,6 +551,7 @@ export function updateSelectedWall(patch: WallLookPatch): void {
   else if (color !== undefined) next.color = color;
   if (align === 'center') delete next.align;
   else if (align !== undefined) next.align = align;
+  if (!next.closed) delete next.closed;
   // Sight, thickness and position change what it blocks.
   setWall(next, w.id);
   emit();
@@ -539,7 +605,7 @@ export function updateSelectedWater(next: WaterLook): void {
   emit();
 }
 
-export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight'>>;
+export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' | 'smooth' | 'start' | 'end' | 'order' | 'blockLight' | 'closed'>>;
 
 /** The chosen path's look changed (DC-156: kept changeable, unlike Dungeondraft): kind, texture, width (px), smoothing, ends, order, light. */
 export function updateSelectedPath(patch: PathLookPatch): void {
@@ -553,6 +619,7 @@ export function updateSelectedPath(patch: PathLookPatch): void {
   if (next.end === 'hard') delete next.end;
   if (next.order === 'over') delete next.order;
   if (!next.blockLight || next.kind === 'cliff') delete next.blockLight;
+  if (!next.closed) delete next.closed;
   setPath(next, path.id);
   emit();
 }

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LightAnimationFields } from './LightAnimationFields';
 import { sceneIssues, type ElementChange } from '../core/persistence';
-import { FOG_BIOMES, type TableRotation, type Wall, type WallKind } from '../core/scene';
+import { FOG_BIOMES, type FogBiome, type TableRotation, type Wall, type WallKind } from '../core/scene';
+import { updateZone } from '../app/shapeSelection';
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
@@ -19,7 +20,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -298,13 +299,47 @@ function MapProperties() {
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />
       ) : zone ? (
-        <>
-          <div className="row"><label>{t('props.name')}</label><span><span className="swatch" style={{ background: zone.color }} /> {zone.name}</span></div>
-          <div className="row"><label>{t('area.cmd.biome')}</label><span>{zone.biome ? t(`biome.${zone.biome}` as MessageKey) : t('area.cmd.biomeMap')}{zone.secret ? ` · ${t('area.secret')}` : ''}</span></div>
-          <button className="btn sm" onClick={() => startAreaCommand(zone.id)}><Icon name="zone" />{t('area.edit')} …</button>
-        </>
+        <ZoneProperties id={zone.id} editable={editable} />
       ) : null}
     </div>
+  );
+}
+
+/** An area chosen (E-110): its name, colour, fog look and "secret" changed here; its shape with "Bearbeiten …". */
+function ZoneProperties({ id, editable }: { id: string; editable: boolean }) {
+  const { t } = useI18n();
+  const zone = useStore((s) => s.scene.zones.find((z) => z.id === id));
+  const [name, setName] = useState<string | null>(null);
+  if (!zone) return null;
+  if (!editable) {
+    return (
+      <>
+        <div className="row"><label>{t('props.name')}</label><span><span className="swatch" style={{ background: zone.color }} /> {zone.name}</span></div>
+        <div className="row"><label>{t('area.cmd.biome')}</label><span>{zone.biome ? t(`biome.${zone.biome}` as MessageKey) : t('area.cmd.biomeMap')}{zone.secret ? ` · ${t('area.secret')}` : ''}</span></div>
+      </>
+    );
+  }
+  // The name is taken when the field is left (one undo step, never empty).
+  const commitName = () => {
+    if (name !== null) updateZone(id, { name });
+    setName(null);
+  };
+  return (
+    <>
+      <div className="row"><label htmlFor="z-name">{t('props.name')}</label>
+        <input id="z-name" value={name ?? zone.name} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === 'Enter') commitName(); if (e.key === 'Escape') setName(null); }} />
+      </div>
+      <div className="row"><label htmlFor="z-color">{t('area.color')}</label><input id="z-color" type="color" value={zone.color} onChange={(e) => updateZone(id, { color: e.target.value })} /></div>
+      <div className="row"><label htmlFor="z-biome">{t('area.cmd.biome')}</label>
+        <select id="z-biome" value={zone.biome ?? ''} onChange={(e) => updateZone(id, { biome: (e.target.value || null) as FogBiome | null })}>
+          <option value="">{t('area.cmd.biomeMap')}</option>
+          {FOG_BIOMES.map((b) => <option key={b} value={b}>{t(`biome.${b}` as MessageKey)}</option>)}
+        </select>
+      </div>
+      <label className="cmd-check"><input type="checkbox" checked={zone.secret} onChange={(e) => updateZone(id, { secret: e.target.checked })} />{t('area.cmd.secret')}</label>
+      <button className="btn sm" onClick={() => startAreaCommand(id)}><Icon name="zone" />{t('area.edit')} …</button>
+      <button className="btn sm danger" onClick={() => deleteArea(id)}><Icon name="trash" />{t('area.delete')}</button>
+    </>
   );
 }
 
@@ -349,7 +384,13 @@ function PlacedAssetProperties({ id }: { id: string }) {
       {info?.light && <PlacedLight id={id} own={a.overrides?.light} asset={info.light} />}
       {info?.sound && <PlacedSound id={id} own={a.overrides?.sound} asset={info.sound} />}
       <button className="btn sm" aria-pressed={!!a.flip} onClick={() => flipPlacedAsset(id)}><Icon name="flip" />{t('paste.flip')}</button>
-      {hasVariants && <button className="btn sm" onClick={() => cycleAssetVariant(id)}><Icon name="next" />{t('placed.variant')}</button>}
+      {hasVariants && (
+        <div className="row"><label htmlFor="pa-var">{t('placed.variant')}</label>
+          <select id="pa-var" value={a.assetPath} onChange={(e) => setAssetVariant(id, e.target.value)}>
+            {assetVariants(a.assetPath).map((path) => <option key={path} value={path}>{state.assetInfo[path]?.name ?? path.slice(path.lastIndexOf('/') + 1)}</option>)}
+          </select>
+        </div>
+      )}
       <button className="btn sm danger" onClick={() => deletePlacedAsset(id)}><Icon name="trash" />{t('placed.remove')}</button>
       <p className="hint">{t('picker.hint')}</p>
     </>
@@ -413,6 +454,7 @@ function PlacedSound({ id, own, asset }: { id: string; own: PlacementOverrides['
         <>
           <div className="row"><label htmlFor="pa-sv">{t('sound.volume')}</label><input id="pa-sv" type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => setPlacementOverride(id, 'sound', { volume: Number(e.target.value) })} /></div>
           <NumberRow id="pa-sr" label={t('sound.radius')} value={s.radiusFt} step={5} min={5} onCommit={(v) => v > 0 && setPlacementOverride(id, 'sound', { radiusFt: v })} />
+          <label className="cmd-check"><input type="checkbox" checked={!!s.fade} onChange={(e) => setPlacementOverride(id, 'sound', { fade: e.target.checked })} />{t('sound.fade')}</label>
         </>
       )}
     </>

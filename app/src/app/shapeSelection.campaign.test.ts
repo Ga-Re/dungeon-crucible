@@ -8,7 +8,7 @@ import { drawPatternPart, shownPatterns } from './patterns';
 import {
   addShapePoint, beginShapeEdit, chooseWallJoint, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveSelectedWalls, moveShapePoint, pickPattern, pickWallLine, pickZone,
   removeSelectedWallJoint, removeShapePoint, selectedPattern, selectedShape, selectedWallLine, selectedZone, shapeEdgeAt, shapePointAt, splitSelectedWall, updateSelectedPattern,
-  updateSelectedWall, wallJointAt,
+  updateSelectedWall, wallJointAt, reorderSelectedPattern, selectedPatternPlace, updateZone,
 } from './shapeSelection';
 import { addWallPoint, finishWallCommand, selectToken, selectWallChain, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
@@ -274,5 +274,54 @@ describe('simple walls of earlier maps (DC-150: a chain, point by point)', () =>
     undo();
     undo();
     expect(state.scene.walls.map((w) => w.id).sort()).toEqual(['a', 'b', 'frei']);
+  });
+});
+
+describe('more in the Properties (E-110)', () => {
+  it('a pattern goes up and down among the patterns, each one step', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    drawPatternPart(rectPolygon(280, 0, 140, 140), false);
+    drawPatternPart(rectPolygon(560, 0, 140, 140), false);
+    const [a, b, c] = shownPatterns().map((p) => p.id);
+    setTool('select');
+    pickPattern({ x: 70, y: 70 });
+    expect(selectedPatternPlace()).toEqual({ first: true, last: false });
+    reorderSelectedPattern(1);
+    expect(shownPatterns().map((p) => p.id)).toEqual([b, a, c]);
+    reorderSelectedPattern('top');
+    expect(shownPatterns().map((p) => p.id)).toEqual([b, c, a]);
+    expect(selectedPatternPlace()).toEqual({ first: false, last: true });
+    // Already on top: no step.
+    reorderSelectedPattern('top');
+    undo();
+    expect(shownPatterns().map((p) => p.id)).toEqual([b, a, c]);
+  });
+
+  it('an area is renamed (never empty), coloured, given a fog look and made secret here', async () => {
+    await openMap();
+    state.scene.zones = [{ id: 'z1', name: 'Halle', shape: [rectPolygon(0, 0, 140, 140)], secret: false, color: '#ff0000' }];
+    updateZone('z1', { name: '  ' });
+    expect(state.scene.zones[0]!.name).toBe('Halle');
+    updateZone('z1', { name: 'Thronsaal', secret: true, biome: 'asche' });
+    expect(state.scene.zones[0]).toMatchObject({ name: 'Thronsaal', secret: true, biome: 'asche' });
+    updateZone('z1', { biome: null });
+    expect(state.scene.zones[0]!.biome).toBeUndefined();
+  });
+
+  it('a wall drawn as a line is closed and opened again; open, it stores nothing', async () => {
+    await openMap();
+    setTool('wall');
+    startWallCommand();
+    addWallPoint({ x: 0, y: 0 }, 5);
+    addWallPoint({ x: 140, y: 0 }, 5);
+    addWallPoint({ x: 140, y: 140 }, 5);
+    finishWallCommand();
+    setTool('select');
+    pickWallLine({ x: 70, y: 0 }, 5);
+    updateSelectedWall({ closed: true });
+    expect(selectedWallLine()!.closed).toBe(true);
+    updateSelectedWall({ closed: false });
+    expect('closed' in selectedWallLine()!).toBe(false);
   });
 });

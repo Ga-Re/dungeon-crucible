@@ -48,7 +48,7 @@ export interface OverlayState {
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
   /** Transitions of the storey shown (DC-160): where they lead; `draft`: a first end waiting for its other. */
-  transitions?: readonly { x: number; y: number; label: string; draft?: boolean }[];
+  transitions?: readonly { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[];
   /** A brush's circle; `cut`: Alt cuts out or erases with it – drawn red (DM 2026-12-01). */
   brush: { p: Point; r: number; cut?: boolean } | null;
   /**
@@ -161,8 +161,9 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.arc(tr.x, tr.y, r, 0, Math.PI * 2);
     g.fillStyle = tr.draft ? 'rgba(232, 160, 64, 0.35)' : 'rgba(20, 24, 32, 0.55)';
     g.fill();
-    g.lineWidth = 2 * px;
-    g.strokeStyle = '#e8a040';
+    // The one chosen: a thicker, light ring.
+    g.lineWidth = (tr.selected ? 3.5 : 2) * px;
+    g.strokeStyle = tr.selected ? '#ffffff' : '#e8a040';
     g.setLineDash(tr.draft ? [5 * px, 4 * px] : []);
     g.stroke();
     g.setLineDash([]);

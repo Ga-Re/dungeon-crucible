@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  commitView, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, placedPivot, turnPlacedAssetTo, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset, setAssetInfo, setWorkspace, state, toggleHidden, undo,
+  assetVariants, commitView, cycleAssetVariant, deletePlacedAsset, setAssetVariant, moveAssetTo, placeAsset, placedAssetAt, placedPivot, turnPlacedAssetTo, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset, setAssetInfo, setWorkspace, state, toggleHidden, undo,
 } from './store';
 
 /** Placing assets in the Map Forge (DC-041). The sample crypt has 70 px cells. */
@@ -28,6 +28,13 @@ describe('placed assets', () => {
     expect(a().scale).toBe(1.25);
     cycleAssetVariant(id);
     expect(a().assetPath).toBe('library/oak_02.png');
+    // Chosen by name in the Properties (E-110): only a variant of its group.
+    expect(assetVariants('library/oak_02.png').sort()).toEqual(['library/oak_01.png', 'library/oak_02.png']);
+    setAssetVariant(id, 'library/elsewhere.png');
+    expect(a().assetPath).toBe('library/oak_02.png');
+    setAssetVariant(id, 'library/oak_01.png');
+    expect(a().assetPath).toBe('library/oak_01.png');
+    setAssetVariant(id, 'library/oak_02.png');
     commitView();
     expect(state.mapDoc!.assets.find((x) => x.id === id)).toMatchObject({ assetPath: 'library/oak_02.png', rotation: 345 });
     deletePlacedAsset(id);

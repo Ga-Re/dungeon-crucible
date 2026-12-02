@@ -6,6 +6,7 @@ import { MAP_VERSION, MapFileSchema, MapSidecarSchema } from '../core/sidecar';
 import { mapFromFile } from '../core/storeys';
 import { addLight, answerTransitionAsk, moveToken, produceFrame, setTool, setWorkspace, sightWalls, state, undo } from './store';
 import { transitionClick } from './transitions';
+import { deleteSelectedShape, moveSelectedShape, pickTransition, selectedTransition } from './shapeSelection';
 import { transitionsOf } from '../core/storeys';
 import { addStorey, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
 
@@ -191,6 +192,25 @@ describe('transitions between storeys (DC-160)', () => {
     await saveCampaign(true);
     const saved = JSON.parse(files.get(SCENE)!);
     expect(saved.tokens[0]).toMatchObject({ id: 't1', storey: 'og', x: 315, y: 315 });
+  });
+});
+
+describe('transitions in the Properties (E-110)', () => {
+  it('chosen with "Auswählen", moved (the other end stays) and deleted as a pair', async () => {
+    const withPair = { ...mapFile, storeys: [{ ...mapFile.storeys[0], transitions: [{ id: 'ta', x: 105, y: 105, to: 'og', toId: 'tb' }] }, { ...mapFile.storeys[1], transitions: [{ id: 'tb', x: 315, y: 315, to: 'eg', toId: 'ta' }] }] };
+    files.set(MAP, JSON.stringify(withPair));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setTool('select');
+    expect(pickTransition({ x: 110, y: 100 })).toBe(true);
+    expect(selectedTransition()?.id).toBe('ta');
+    moveSelectedShape(selectedTransition()!, 70, 0, true);
+    expect(transitionsOf(state.scene.mapAside)[0]).toMatchObject({ id: 'ta', x: 175, y: 105 });
+    deleteSelectedShape();
+    expect(transitionsOf(state.scene.mapAside)).toEqual([]);
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(MAP)!);
+    expect(saved.storeys.map((s: { transitions: unknown[] }) => s.transitions)).toEqual([[], []]);
   });
 });
 

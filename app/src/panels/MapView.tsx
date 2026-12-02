@@ -57,9 +57,9 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
-  selectedOpening, frameOf, pickRoof,
+  selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition,
 } from '../app/shapeSelection';
-import type { Building, Opening, PathLine, Pattern, Roof, WallLine, Water } from '../core/sidecar';
+import type { Building, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -132,7 +132,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -980,6 +980,12 @@ function DmMap() {
             drag.current = { kind: 'shape-point', at, ox: q.x - p.x, oy: q.y - p.y, moved: false, to: q };
             return;
           }
+          // A transition's ring (DC-160, the DM's only) lies over everything: chosen and dragged (E-110).
+          if (selectable('transitions') && pickTransition(p)) {
+            selectPlacedAsset(null);
+            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
+            return;
+          }
           // A roof shown full (DC-160) lies over everything: chosen first, its own outline dragged with Ctrl.
           if (roofsPickable() && !shapeEdgeAt(p, tol) && pickRoof(p)) {
             selectWall(null);
@@ -1720,10 +1726,11 @@ function templateDraft(shape: TemplateShape, a: Point, b: Point) {
 }
 
 /** The transitions of the storey shown and the first end being set (DC-160), for the overlay. */
-function transitionMarks(): { x: number; y: number; label: string; draft?: boolean }[] {
+function transitionMarks(): { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] {
   const aside = state.scene.mapAside;
   const name = (id: string) => aside?.storeys.find((s) => s.id === id)?.name ?? id;
-  const out: { x: number; y: number; label: string; draft?: boolean }[] = transitionsOf(aside).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}` }));
+  const chosen = state.tool === 'select' ? selectedTransition()?.id : undefined;
+  const out: { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] = transitionsOf(aside).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}`, ...(t.id === chosen ? { selected: true } : {}) }));
   const d = state.transitionDraft;
   if (d && d.storey === aside?.storey) out.push({ x: d.x, y: d.y, label: '…', draft: true });
   return out;

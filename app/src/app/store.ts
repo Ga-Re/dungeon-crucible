@@ -74,7 +74,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -195,7 +195,7 @@ export interface AppState {
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -1508,6 +1508,7 @@ function keepShapeSelectionValid(): void {
     : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === sel.id)
     : sel.kind === 'water' ? shown?.waters.some((x) => x.id === sel.id)
     : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === sel.id)
+    : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === sel.id)
     : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }
@@ -2730,9 +2731,19 @@ export function cycleAssetVariant(id: string): void {
   const a = placed(id);
   const group = a && state.assetInfo[a.assetPath]?.group;
   if (!a || !group) return;
-  const files = Object.entries(state.assetInfo).filter(([, i]) => i.group === group).map(([path]) => path);
-  const next = nextVariant(files, a.assetPath);
-  if (next === a.assetPath) return;
+  setAssetVariant(id, nextVariant(assetVariants(a.assetPath), a.assetPath));
+}
+
+/** The assets of `assetPath`'s group (its variants, itself included), or just it. */
+export function assetVariants(assetPath: string): string[] {
+  const group = state.assetInfo[assetPath]?.group;
+  return group ? Object.entries(state.assetInfo).filter(([, i]) => i.group === group).map(([path]) => path) : [assetPath];
+}
+
+/** Placement `id` shows variant `next` of its asset's group (E-110: chosen in the Properties). */
+export function setAssetVariant(id: string, next: string): void {
+  const a = placed(id);
+  if (!a || next === a.assetPath || !assetVariants(a.assetPath).includes(next)) return;
   checkpoint();
   a.assetPath = next;
   rememberRecentAsset(next);

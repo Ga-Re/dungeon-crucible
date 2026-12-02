@@ -394,6 +394,11 @@ export function withoutTransition(aside: MapAside, id: string): MapAside {
   return { ...aside, storeys: aside.storeys.map((s) => (s.transitions?.some((t) => gone.has(t.id)) ? { ...s, transitions: s.transitions.filter((t) => !gone.has(t.id)) } : s)) };
 }
 
+/** `aside` with transition `id` of the storey shown moved to (`x`, `y`); its other end stays. */
+export function withTransitionMoved(aside: MapAside, id: string, x: number, y: number): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, transitions: (s.transitions ?? []).map((t) => (t.id === id ? { ...t, x, y } : t)) }));
+}
+
 /** The other end of transition `t`: where a figure stands after taking it. */
 export function transitionEnd(aside: MapAside | undefined, t: Transition): Transition | null {
   return aside?.storeys.find((s) => s.id === t.to)?.transitions?.find((x) => x.id === t.toId) ?? null;

@@ -4,13 +4,11 @@
  * under other walls, whether it blocks sight – then its style: a wall texture, or a sight line without
  * a picture. Changing anything makes the tool active. While a wall is drawn: done and discard.
  */
-import { useMemo, useState } from 'react';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { cancelWallCommand, finishWallCommand, setWallOption, useStore, type WallOptions } from '../app/store';
-import { textureUrl } from '../app/textureLibrary';
-import { SubkindSelect } from './TextureSubkind';
+import { TextureField } from './TextureField';
 
 const ALIGNS: { id: WallOptions['align']; label: MessageKey }[] = [
   { id: 'left', label: 'walls.alignLeft' },
@@ -24,12 +22,6 @@ export function WallCommandPanel() {
   const drawing = useStore((s) => (s.wallCommand?.target === 'wall' ? s.wallCommand.points.length : 0));
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const entries = useStore((s) => s.textures.entries);
-  const [query, setQuery] = useState('');
-  const [sub, setSub] = useState('');
-  const textures = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'walls' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query, sub]);
   // No style chosen yet: the first wall texture of the library (DM 2026-11-30: new walls always with a texture).
   const chosen = o.style ?? entries.find((e) => e.art === 'walls')?.ref ?? null;
 
@@ -79,31 +71,8 @@ export function WallCommandPanel() {
       <label className="cmd-check"><input type="checkbox" checked={o.rounded} onChange={(e) => setWallOption({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
       <label className="cmd-check"><input type="checkbox" checked={o.sight} onChange={(e) => setWallOption({ sight: e.target.checked })} />{t('walls.sight')}</label>
 
-      <div className="sec">{t('walls.styles')}</div>
-      <div className="library-tools">
-        <input type="search" value={query} placeholder={t('walls.search')} aria-label={t('walls.search')} onChange={(e) => setQuery(e.target.value)} />
-        <SubkindSelect art="walls" entries={entries} value={sub} onChange={setSub} />
-      </div>
-      <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('walls.styles')}>
-        <li role="option" aria-selected={o.style === 'sight'}>
-          <button type="button" className={`picker-tile texture-tile ${o.style === 'sight' ? 'on' : ''}`} title={t('walls.sightOnlyHint')} onClick={() => setWallOption({ style: 'sight' })}>
-            <span className="vault-thumb"><Icon name="eye" /></span>
-            <span>{t('walls.sightOnly')}</span>
-          </button>
-        </li>
-        {textures.map((e) => {
-          const url = textureUrl(e);
-          const on = o.style !== 'sight' && chosen === e.ref;
-          return (
-            <li key={e.ref} role="option" aria-selected={on}>
-              <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} title={`${e.pack} · ${e.path}`} onClick={() => setWallOption({ style: e.ref })}>
-                <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="wall" />}</span>
-                <span>{e.name}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {/* The style (DC-176): a field – a click opens the texture window; "sight only" is its "none". */}
+      <div className="row"><label htmlFor="wc-style">{t('walls.style')}</label><TextureField id="wc-style" fieldKey="tool:walls" label="walls.style" art="walls" none="walls.sightOnly" value={o.style === 'sight' ? null : chosen} onChange={(ref) => setWallOption({ style: ref ?? 'sight' })} /></div>
     </div>
   );
 }

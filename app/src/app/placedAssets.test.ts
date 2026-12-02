@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  commitView, cycleAssetVariant, deletePlacedAsset, moveAssetTo, placeAsset, placedAssetAt, placedPivot, turnPlacedAssetTo, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset, setAssetInfo, setWorkspace, state, toggleHidden, undo,
+  assetVariants, changeChosenAssets, chosenAssetIds, deleteChosenAssets, toggleChosenAsset, commitView, cycleAssetVariant, deletePlacedAsset, setAssetVariant, moveAssetTo, placeAsset, placedAssetAt, placedPivot, turnPlacedAssetTo, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset, setAssetInfo, setWorkspace, state, toggleHidden, undo,
 } from './store';
 
 /** Placing assets in the Map Forge (DC-041). The sample crypt has 70 px cells. */
@@ -9,6 +9,29 @@ describe('placed assets', () => {
     'library/oak_01.png': { name: 'oak 01', kind: 'prop' as const, sizeCells: { w: 2, h: 2 }, group: 'P: oak', url: 'dc-asset://file/oak_01.png', video: false },
     'library/oak_02.png': { name: 'oak 02', kind: 'prop' as const, sizeCells: { w: 2, h: 2 }, group: 'P: oak', url: 'dc-asset://file/oak_02.png', video: false },
   };
+
+  it('several chosen with Shift (E-110): turned, scaled, mirrored and deleted together, each one step', () => {
+    setWorkspace('forge');
+    setAssetInfo(info);
+    const a1 = placeAsset('library/oak_01.png', { x: 150, y: 120 })!;
+    const a2 = placeAsset('library/oak_02.png', { x: 450, y: 120 })!;
+    const before = state.scene.map.assets.length;
+    expect(state.selectedAssetId).toBe(a2);
+    toggleChosenAsset(a1);
+    expect(chosenAssetIds()).toEqual([a2, a1]);
+    const rot = () => [a1, a2].map((id) => state.scene.map.assets.find((x) => x.id === id)!.rotation);
+    changeChosenAssets({ delta: 90 });
+    expect(rot()).toEqual([90, 90]);
+    changeChosenAssets({ factor: 2 });
+    expect(state.scene.map.assets.filter((x) => x.id === a1 || x.id === a2).map((x) => x.scale)).toEqual([2, 2]);
+    undo();
+    expect(rot()).toEqual([90, 90]);
+    deleteChosenAssets();
+    expect(state.scene.map.assets.length).toBe(before - 2);
+    expect(chosenAssetIds()).toEqual([]);
+    undo();
+    expect(state.scene.map.assets.length).toBe(before);
+  });
 
   it('places, moves, turns, scales, changes the variant and deletes – each undoable – in the map', () => {
     setWorkspace('forge');
@@ -28,6 +51,13 @@ describe('placed assets', () => {
     expect(a().scale).toBe(1.25);
     cycleAssetVariant(id);
     expect(a().assetPath).toBe('library/oak_02.png');
+    // Chosen by name in the Properties (E-110): only a variant of its group.
+    expect(assetVariants('library/oak_02.png').sort()).toEqual(['library/oak_01.png', 'library/oak_02.png']);
+    setAssetVariant(id, 'library/elsewhere.png');
+    expect(a().assetPath).toBe('library/oak_02.png');
+    setAssetVariant(id, 'library/oak_01.png');
+    expect(a().assetPath).toBe('library/oak_01.png');
+    setAssetVariant(id, 'library/oak_02.png');
     commitView();
     expect(state.mapDoc!.assets.find((x) => x.id === id)).toMatchObject({ assetPath: 'library/oak_02.png', rotation: 345 });
     deletePlacedAsset(id);

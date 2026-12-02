@@ -4,6 +4,7 @@
  * tool) or filling a round brush to a density. Alt erases the chosen assets under the brush. A
  * stroke is one step of undo.
  */
+import { sparedByTools } from '../core/scene';
 import type { Point } from '../core/geometry';
 import { stampSteps } from '../core/assetObjects';
 import { areaSpots, inCircle, rollScatter, type ScatterOptions } from '../core/scatter';
@@ -75,7 +76,8 @@ function at(p: Point): void {
   if (!stroke) return;
   const chosen = new Set(state.scatterPaths);
   if (stroke.erase) {
-    const gone = inCircle(editableAssets().filter((a) => chosen.has(a.assetPath)), p, brushRadius());
+    // Hidden or locked in the editor (E-110): not erased.
+    const gone = inCircle(editableAssets().filter((a) => chosen.has(a.assetPath) && !sparedByTools(a)), p, brushRadius());
     if (!gone.length) return;
     begin();
     stroke.erased += gone.length;

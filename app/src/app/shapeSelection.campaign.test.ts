@@ -8,8 +8,9 @@ import { drawPatternPart, shownPatterns } from './patterns';
 import {
   addShapePoint, beginShapeEdit, chooseWallJoint, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveSelectedWalls, moveShapePoint, pickPattern, pickWallLine, pickZone,
   removeSelectedWallJoint, removeShapePoint, selectedPattern, selectedShape, selectedWallLine, selectedZone, shapeEdgeAt, shapePointAt, splitSelectedWall, updateSelectedPattern,
-  updateSelectedWall, wallJointAt,
+  updateSelectedWall, wallJointAt, reorderSelectedPattern, selectedPatternPlace, updateZone, chosenSummary, chosenMoreMarks,
 } from './shapeSelection';
+import { choosingMore } from './store';
 import { addWallPoint, finishWallCommand, selectToken, selectWallChain, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
 
@@ -21,7 +22,7 @@ const WOOD = 'pack:Grundset/patterns/floor-wood.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 27, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 28, name: 'Halle', widthPx: 1400, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'Erdgeschoss', ground: { slots: [], blend: 'organic' } }],
   })]]);
   const api: Partial<DcApi> = {
@@ -274,5 +275,100 @@ describe('simple walls of earlier maps (DC-150: a chain, point by point)', () =>
     undo();
     undo();
     expect(state.scene.walls.map((w) => w.id).sort()).toEqual(['a', 'b', 'frei']);
+  });
+});
+
+describe('more in the Properties (E-110)', () => {
+  it('a pattern goes up and down among the patterns, each one step', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    drawPatternPart(rectPolygon(280, 0, 420, 140), false);
+    drawPatternPart(rectPolygon(560, 0, 700, 140), false);
+    const [a, b, c] = shownPatterns().map((p) => p.id);
+    setTool('select');
+    pickPattern({ x: 70, y: 70 });
+    expect(selectedPatternPlace()).toEqual({ first: true, last: false });
+    reorderSelectedPattern(1);
+    expect(shownPatterns().map((p) => p.id)).toEqual([b, a, c]);
+    reorderSelectedPattern('top');
+    expect(shownPatterns().map((p) => p.id)).toEqual([b, c, a]);
+    expect(selectedPatternPlace()).toEqual({ first: false, last: true });
+    // Already on top: no step.
+    reorderSelectedPattern('top');
+    undo();
+    expect(shownPatterns().map((p) => p.id)).toEqual([b, a, c]);
+  });
+
+  it('an area is renamed (never empty), coloured, given a fog look and made secret here', async () => {
+    await openMap();
+    state.scene.zones = [{ id: 'z1', name: 'Halle', shape: [rectPolygon(0, 0, 140, 140)], secret: false, color: '#ff0000' }];
+    updateZone('z1', { name: '  ' });
+    expect(state.scene.zones[0]!.name).toBe('Halle');
+    updateZone('z1', { name: 'Thronsaal', secret: true, biome: 'asche' });
+    expect(state.scene.zones[0]).toMatchObject({ name: 'Thronsaal', secret: true, biome: 'asche' });
+    updateZone('z1', { biome: null });
+    expect(state.scene.zones[0]!.biome).toBeUndefined();
+  });
+
+  it('a wall drawn as a line is closed and opened again; open, it stores nothing', async () => {
+    await openMap();
+    setTool('wall');
+    startWallCommand();
+    addWallPoint({ x: 0, y: 0 }, 5);
+    addWallPoint({ x: 140, y: 0 }, 5);
+    addWallPoint({ x: 140, y: 140 }, 5);
+    finishWallCommand();
+    setTool('select');
+    pickWallLine({ x: 70, y: 0 }, 5);
+    updateSelectedWall({ closed: true });
+    expect(selectedWallLine()!.closed).toBe(true);
+    updateSelectedWall({ closed: false });
+    expect('closed' in selectedWallLine()!).toBe(false);
+  });
+});
+
+describe('a wall line closed by dragging (DM 2026-12-02)', () => {
+  it('its last point let go on its first closes it', async () => {
+    await openMap();
+    setTool('wall');
+    startWallCommand();
+    for (const q of [{ x: 0, y: 0 }, { x: 280, y: 0 }, { x: 280, y: 280 }, { x: 70, y: 210 }]) addWallPoint(q, 5);
+    finishWallCommand();
+    setTool('select');
+    expect(pickWallLine({ x: 140, y: 0 }, 5)).toBe(true);
+    const at = shapePointAt({ x: 70, y: 210 }, 5)!;
+    beginShapeEdit();
+    moveShapePoint(at, { x: 2, y: 3 }, true);
+    expect(selectedWallLine()).toMatchObject({ closed: true });
+    expect(selectedWallLine()!.points).toHaveLength(3);
+  });
+});
+
+describe('several chosen (E-110)', () => {
+  it('Shift adds patterns to the one chosen (and takes one away); a change goes to all, one step; differing values are named; Delete takes all', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    drawPatternPart(rectPolygon(280, 0, 420, 140), false);
+    drawPatternPart(rectPolygon(560, 0, 700, 140), false);
+    setTool('select');
+    pickPattern({ x: 70, y: 70 });
+    updateSelectedPattern({ rotation: 90 });
+    choosingMore(() => pickPattern({ x: 350, y: 70 }));
+    choosingMore(() => pickPattern({ x: 630, y: 70 }));
+    expect(state.shapeMore).toHaveLength(2);
+    expect(chosenSummary()).toEqual({ count: 3, differing: ['rotation'] });
+    expect(chosenMoreMarks()!.areas).toHaveLength(2);
+    // Taken away again with Shift.
+    choosingMore(() => pickPattern({ x: 630, y: 70 }));
+    expect(state.shapeMore).toHaveLength(1);
+    updateSelectedPattern({ texture: WOOD, rotation: 45 });
+    expect(shownPatterns().map((p) => [p.texture, p.rotation])).toEqual([[WOOD, 45], [WOOD, 45], [STONE, 0]]);
+    undo();
+    expect(shownPatterns().map((p) => p.rotation)).toEqual([90, 0, 0]);
+    deleteSelectedShape();
+    expect(shownPatterns()).toHaveLength(1);
+    // A click without Shift chooses one only.
+    pickPattern({ x: 630, y: 70 });
+    expect(state.shapeMore).toEqual([]);
   });
 });

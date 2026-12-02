@@ -49,6 +49,8 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
+import { elementMarks } from '../app/mapBrowser';
+import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -57,9 +59,9 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
-  selectedOpening, frameOf, pickRoof,
+  selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition, chosenMoreMarks,
 } from '../app/shapeSelection';
-import type { Building, Opening, PathLine, Pattern, Roof, WallLine, Water } from '../core/sidecar';
+import type { Building, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -71,8 +73,8 @@ import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
-  addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
+  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
+  addWallPoint, bendLastWallSection, choosingMore, changeChosenAssets, chosenAssetIds, deleteChosenAssets, toggleChosenAsset, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
 import { shownStoreyOf, storeyBelow } from '../core/storeys';
@@ -132,7 +134,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -253,7 +255,8 @@ function DmMap() {
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
-      const placements = allPlacements(sc);
+      // Hidden in the editor (E-110): not drawn while the map is edited.
+      const placements = shownInEditor(allPlacements(sc));
       // Houses (E-29): in a scene as switched there, the DM seeing through roofs if set; the Map Forge shows outsides.
       const inScene = state.layer !== 'map';
       const drawn = drawnPlacements(placements, state.assetInfo, inScene ? sc.interiorsOn : {}, inScene && state.roofsSeeThrough);
@@ -347,7 +350,7 @@ function DmMap() {
         const patterns = shownPatterns();
         const patternKey = `${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
         // Building floors (DC-154) lie under the pattern areas.
-        const floors = shownFloors();
+        const floors = withoutHiddenBuildings(shownFloors());
         if (patterns !== pushedPatterns.list || floors !== pushedPatterns.floors || patternKey !== pushedPatterns.key) {
           pushedPatterns = { list: patterns, floors, key: patternKey };
           const shapes = shownPatternShapes();
@@ -368,7 +371,7 @@ function DmMap() {
           r.setAnimations(state.animations);
         }
         // Water (DC-157): when it changed (a brush stroke shows as a mask until let go).
-        const waters = shownWaters();
+        const waters = shownInEditor(shownWaters());
         const cellPx = state.scene.map.grid.cellWidth;
         if (waters !== pushedWaters) {
           pushedWaters = waters;
@@ -428,7 +431,10 @@ function DmMap() {
       // Doors of placed assets are drawn like other doors (E-29); in a scene with their gaps.
       // Walls without a picture show as their sight lines to the DM in the Map Forge (DC-148).
       // Openings kept aside (DC-149) show as their door, window and secret-door lines, as the plain ones do.
-      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene), ...sightOnlyWallSegments(), ...openingSegments()] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
+      // Hidden in the editor (E-110): areas, lights and sounds left out while the map is edited.
+      const sc = state.scene;
+      const shownSc = editingMap() ? { ...sc, zones: [...shownInEditor(sc.zones)], lights: [...shownInEditor(sc.lights)], sounds: [...shownInEditor(sc.sounds)] } : sc;
+      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...shownSc, walls: [...sc.walls, ...assetDoors(sc), ...sightOnlyWallSegments(), ...openingSegments()] } : withAssetDoors(sc), state.vision, view.current, dpr, overlayState(), Date.now());
     };
     raf = requestAnimationFrame(tick);
     return () => {
@@ -534,18 +540,19 @@ function DmMap() {
         if (state.wallCommand?.points.length) undoWallPoint();
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
-        else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
+        else if (state.selectedAssetId) deleteChosenAssets();
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
       }
       // A selected placed asset (Map Forge): R / Shift+R turn by 15°, + / − scale, V next variant.
       const sel = state.selectedAssetId;
       if (sel && !e.metaKey && !e.ctrlKey) {
         const k = e.key.toLowerCase();
-        if (k === 'r') rotatePlacedAsset(sel, e.shiftKey ? -ROTATE_STEP : ROTATE_STEP);
-        else if (e.key === '+' || e.key === '=') scalePlacedAsset(sel, 1.25);
-        else if (e.key === '-') scalePlacedAsset(sel, 0.8);
-        else if (k === 'v') cycleAssetVariant(sel);
-        else if (k === 'f') flipPlacedAsset(sel);
+        // All chosen together (E-110); a variant only for one.
+        if (k === 'r') changeChosenAssets({ delta: e.shiftKey ? -ROTATE_STEP : ROTATE_STEP });
+        else if (e.key === '+' || e.key === '=') changeChosenAssets({ factor: 1.25 });
+        else if (e.key === '-') changeChosenAssets({ factor: 0.8 });
+        else if (k === 'v' && !state.assetMore.length) cycleAssetVariant(sel);
+        else if (k === 'f') changeChosenAssets({ flip: true });
       }
       // The placing mode, the Stempel (E-96): R / Shift+R turn what comes next, F mirrors it.
       if (state.placing && !e.metaKey && !e.ctrlKey && !isSoundRef(state.placing.path)) {
@@ -606,6 +613,8 @@ function DmMap() {
       areaDraft: areaDraftOf(d) ?? selectedPatternDraft(),
       waterMask: waterMaskOf(d),
       lineEdit: selectedWallDraft(),
+      chosenMore: state.tool === 'select' && state.layer === 'map' ? chosenMoreMarks() : null,
+      hoverMarks: state.browserHover && state.layer === 'map' ? elementMarks(state.browserHover.kind, state.browserHover.id) : null,
       assets: [
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),
@@ -972,12 +981,26 @@ function DmMap() {
               return;
             }
           }
+          // Shift (E-110): one of the kind chosen added to those chosen, or taken from them.
+          if (e.shiftKey && state.shapeSelection) {
+            const picked = choosingMore(() =>
+              (roofsPickable() && pickRoof(p)) || (selectable('openings') && pickOpening(p, tol)) || (selectable('walls') && pickWallLine(p, tol)) ||
+              (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) ||
+              (selectable('patterns') && pickPattern(p)) || (selectable('buildings') && pickBuilding(p, tol, false)));
+            if (picked) return;
+          }
           // The pattern or wall chosen (DC-150): its points first – grabbed and dragged.
           const at = shapePointAt(p, tol);
           if (at) {
             selectShapePoint(at);
             const q = shapePointPosition(at)!;
             drag.current = { kind: 'shape-point', at, ox: q.x - p.x, oy: q.y - p.y, moved: false, to: q };
+            return;
+          }
+          // A transition's ring (DC-160, the DM's only) lies over everything: chosen and dragged (E-110).
+          if (selectable('transitions') && pickTransition(p)) {
+            selectPlacedAsset(null);
+            drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
             return;
           }
           // A roof shown full (DC-160) lies over everything: chosen first, its own outline dragged with Ctrl.
@@ -1047,6 +1070,11 @@ function DmMap() {
           if (selectable('assets') && startTurn(p)) return;
           // A placed asset: select it and drag it (DC-041).
           const asset = selectable('assets') ? placedAssetAt(p) : null;
+          // Shift (E-110): added to the assets chosen, or taken from them.
+          if (asset && e.shiftKey && state.selectedAssetId) {
+            toggleChosenAsset(asset);
+            return;
+          }
           if (asset) {
             clearShapeSelection();
             selectPlacedAsset(asset);
@@ -1621,7 +1649,7 @@ function placementLook(a: MapAssetPlacement, hidden: boolean) {
   return {
     fp: footprintOf(a, info?.sizeCells, state.scene.map.grid),
     name: info?.name ?? a.assetPath.replace(/^library\//, ''),
-    selected: a.id === state.selectedAssetId,
+    selected: chosenAssetIds().includes(a.id),
     // Missing: not in the library (the registry is filled once the Vault data is read).
     missing: Object.keys(state.assetInfo).length > 0 && !info,
     hidden,
@@ -1720,10 +1748,11 @@ function templateDraft(shape: TemplateShape, a: Point, b: Point) {
 }
 
 /** The transitions of the storey shown and the first end being set (DC-160), for the overlay. */
-function transitionMarks(): { x: number; y: number; label: string; draft?: boolean }[] {
+function transitionMarks(): { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] {
   const aside = state.scene.mapAside;
   const name = (id: string) => aside?.storeys.find((s) => s.id === id)?.name ?? id;
-  const out: { x: number; y: number; label: string; draft?: boolean }[] = transitionsOf(aside).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}` }));
+  const chosen = state.tool === 'select' ? selectedTransition()?.id : undefined;
+  const out: { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] = shownInEditor(transitionsOf(aside)).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}`, ...(t.id === chosen ? { selected: true } : {}) }));
   const d = state.transitionDraft;
   if (d && d.storey === aside?.storey) out.push({ x: d.x, y: d.y, label: '…', draft: true });
   return out;

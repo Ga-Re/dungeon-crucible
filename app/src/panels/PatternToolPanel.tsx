@@ -4,14 +4,12 @@
  * right under the shapes (DM 2026-11-30), then the pattern textures to pick from. Changing anything
  * makes the tool active. Corners are edited with "Auswählen" (DC-150).
  */
-import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { PATTERN_BRUSH, patternTexture, setPatternOption, type PatternOptions } from '../app/patterns';
-import { textureUrl } from '../app/textureLibrary';
-import { SubkindSelect } from './TextureSubkind';
+import { TextureField } from './TextureField';
 
 const SHAPES: { id: PatternOptions['shape']; icon: IconName; label: MessageKey }[] = [
   { id: 'rect', icon: 'rect', label: 'patterns.rect' },
@@ -30,12 +28,7 @@ export function PatternToolPanel() {
   const entries = useStore((s) => s.textures.entries);
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   const chosen = useStore(() => patternTexture());
-  const [query, setQuery] = useState('');
-  const [sub, setSub] = useState('');
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((e) => e.art === 'patterns' && (!sub || e.subkind === sub) && (!q || e.path.toLowerCase().includes(q)));
-  }, [entries, query, sub]);
+  const any = entries.some((e) => e.art === 'patterns');
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('patterns.noMap')}</p></div>;
   return (
@@ -94,27 +87,10 @@ export function PatternToolPanel() {
         <input type="checkbox" checked={o.outline} onChange={(e) => setPatternOption({ outline: e.target.checked })} />
         {t('patterns.outline')}
       </label>
-      <div className="sec">{t('patterns.textures')}</div>
-      <div className="library-tools">
-        <input type="search" value={query} placeholder={t('patterns.search')} aria-label={t('patterns.search')} onChange={(e) => setQuery(e.target.value)} />
-        <SubkindSelect art="patterns" entries={entries} value={sub} onChange={setSub} />
-      </div>
-      {shown.length === 0 ? <p className="hint">{t('patterns.noTextures')}</p> : (
-        <ul className="picker-grid pattern-grid" role="listbox" aria-label={t('patterns.textures')}>
-          {shown.map((e) => {
-            const url = textureUrl(e);
-            const on = chosen === e.ref;
-            return (
-              <li key={e.ref} role="option" aria-selected={on}>
-                <button type="button" className={`picker-tile texture-tile ${on ? 'on' : ''}`} title={`${e.pack} · ${e.path}`} onClick={() => setPatternOption({ texture: e.ref })}>
-                  <span className="vault-thumb">{url ? <img src={url} alt="" loading="lazy" draggable={false} /> : <Icon name="grid" />}</span>
-                  <span>{e.name}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {/* The texture (DC-176): a field – a click opens the texture window. */}
+      {any ? (
+        <div className="row"><label htmlFor="pt-tex">{t('patterns.texture')}</label><TextureField id="pt-tex" fieldKey="tool:patterns" label="patterns.texture" art="patterns" value={chosen} onChange={(ref) => ref && setPatternOption({ texture: ref })} /></div>
+      ) : <p className="hint">{t('patterns.noTextures')}</p>}
 
       <p className="hint">{t('toolHint.patterns')}</p>
     </div>

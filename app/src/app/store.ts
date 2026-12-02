@@ -9,10 +9,13 @@ import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
+import type { BrowserKind } from './mapBrowser';
+import type { TextureTarget } from './textureChoice';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
 import { inHole } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
+import { sparedByTools } from '../core/scene';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
@@ -74,7 +77,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -195,7 +198,9 @@ export interface AppState {
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition'; id: string } | null;
+  /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
+  shapeMore: string[];
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -288,6 +293,12 @@ export interface AppState {
   assetInfo: Record<string, AssetInfo>;
   /** The placed asset selected in the Map Forge. */
   selectedAssetId: string | null;
+  /** Other placed assets chosen with it (E-110: Shift + click): turned, scaled, mirrored and deleted together. */
+  assetMore: string[];
+  /** The element pointed at in the Map Forge's browser (DC-177): marked on the map. */
+  browserHover: { kind: BrowserKind; id: string } | null;
+  /** The texture field asking the texture window for a texture (DC-176): the next one clicked goes there. */
+  textureTarget: TextureTarget | null;
   /** Play-once effects started in this session, by placement id → when (DC-110; not saved). */
   effectRuns: Record<string, number>;
   /** The placing mode while on (E-31, DC-116): an asset placed with each click, previewed under the pointer. */
@@ -384,6 +395,7 @@ function initial(): AppState {
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
+    shapeMore: [],
     shapePoint: null,
     selectionCommand: null,
     selection: null,
@@ -438,6 +450,9 @@ function initial(): AppState {
     rescueOffer: [],
     assetInfo: {},
     selectedAssetId: null,
+    assetMore: [],
+    browserHover: null,
+    textureTarget: null,
     effectRuns: {},
     interiorAsks: [],
     placing: null,
@@ -1464,7 +1479,77 @@ export interface WallDraft {
 /** No pattern or wall drawn as a line is chosen any more (DC-150): another selection, layer or scene. */
 function dropShapeSelection(): void {
   state.shapeSelection = null;
+  state.shapeMore = [];
   state.shapePoint = null;
+}
+
+type SelectionKind = 'shape' | 'walls' | 'asset' | 'light' | 'sound' | 'zone' | 'none';
+
+/** One kind of selection at a time (E-110: the Properties show only what is chosen): the others end. */
+function selectOnly(keep: SelectionKind): void {
+  if (keep !== 'shape') dropShapeSelection();
+  if (keep !== 'walls') {
+    state.selectedWallIds = [];
+    state.wallJoint = null;
+  }
+  if (keep !== 'asset') {
+    state.selectedAssetId = null;
+    state.assetMore = [];
+  }
+  if (keep !== 'light') state.selectedLightId = null;
+  if (keep !== 'sound') state.selectedSoundId = null;
+  if (keep !== 'zone') state.selectedZoneId = null;
+}
+
+/** Whether a shape chosen now is added to those of its kind chosen (Shift, E-110). */
+let adding = false;
+
+/** `work` with a shape it chooses added to – or, chosen already, taken from – those of its kind chosen (Shift + click). */
+export function choosingMore<T>(work: () => T): T {
+  adding = true;
+  try {
+    return work();
+  } finally {
+    adding = false;
+  }
+}
+
+/** Whether the Map Forge edits the map now: only then hidden and locked (E-110) count. */
+export function editingMap(): boolean {
+  return state.ws === 'forge' && state.layer === 'map';
+}
+
+/** Whether `x` can be chosen: always, except hidden or locked in the editor while the map is edited (E-110). */
+export function pickable(x: { editorHidden?: boolean; locked?: boolean } | null | undefined): boolean {
+  return !editingMap() || !x || (!x.editorHidden && !x.locked);
+}
+
+/** Nothing chosen any more (E-110: the Properties show the map). */
+export function chooseNothing(): void {
+  selectOnly('none');
+  emit();
+}
+
+/**
+ * A pattern, wall line, opening, path, building, water, roof, transition or area chosen with
+ * "Auswählen"; everything else chosen ends. Within `choosingMore`, one of the same kind is added
+ * (areas and transitions are chosen one at a time).
+ */
+export function selectShape(sel: NonNullable<typeof state.shapeSelection>): void {
+  const now = state.shapeSelection;
+  state.shapePoint = null;
+  if (adding && now && now.kind === sel.kind && sel.kind !== 'zone' && sel.kind !== 'transition') {
+    if (sel.id !== now.id) state.shapeMore = state.shapeMore.includes(sel.id) ? state.shapeMore.filter((x) => x !== sel.id) : [...state.shapeMore, sel.id];
+    else if (state.shapeMore.length) {
+      // The first one taken away: the next chosen leads.
+      state.shapeSelection = { kind: now.kind, id: state.shapeMore[0]! };
+      state.shapeMore = state.shapeMore.slice(1);
+    }
+    return;
+  }
+  selectOnly(sel.kind === 'zone' ? 'zone' : 'shape');
+  state.shapeSelection = sel;
+  state.shapeMore = [];
 }
 
 /**
@@ -1478,16 +1563,18 @@ function keepShapeSelectionValid(): void {
   if (!sel) return;
   const aside = state.scene.mapAside;
   const shown = aside?.storeys.find((x) => x.id === aside.storey);
-  const there =
-    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id)
-    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
-    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
-    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === sel.id)
-    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === sel.id)
-    : sel.kind === 'water' ? shown?.waters.some((x) => x.id === sel.id)
-    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === sel.id)
-    : aside?.openings.some((x) => x.id === sel.id);
-  if (!there) dropShapeSelection();
+  const there = (id: string) =>
+    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === id)
+    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === id)
+    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === id)
+    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === id)
+    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === id)
+    : sel.kind === 'water' ? shown?.waters.some((x) => x.id === id)
+    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === id)
+    : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === id)
+    : aside?.openings.some((x) => x.id === id);
+  if (!there(sel.id)) dropShapeSelection();
+  else state.shapeMore = state.shapeMore.filter((id) => there(id));
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
@@ -1578,11 +1665,18 @@ export function copySelection(): boolean {
     const c = toCellSpace(grid, p);
     return { x: c.x - anchor.x, y: c.y - anchor.y };
   };
-  const inside = (p: Point) => isInside(shape, [p.x, p.y]);
-  const anchored = <T extends { x: number; y: number }>(list: readonly T[] | undefined) => (list ?? []).filter(inside).map((x) => ({ ...x, ...rel(x) }));
-  const zones = sc.zones.flatMap((z) => {
+  // Hidden or locked in the editor (E-110): not taken along.
+  const inside = (p: Point & { editorHidden?: boolean; locked?: boolean }) => !sparedByTools(p) && isInside(shape, [p.x, p.y]);
+  // A copy is a new element: not hidden, locked or named in the editor as the original (E-110).
+  const plain = <T extends object>(x: T, keepName = false): T => {
+    const { name, editorHidden: _hidden, locked: _locked, ...rest } = x as T & { name?: string; editorHidden?: boolean; locked?: boolean };
+    return (keepName && name !== undefined ? { ...rest, name } : rest) as T;
+  };
+  const anchored = <T extends { x: number; y: number }>(list: readonly T[] | undefined) => (list ?? []).filter(inside).map((x) => plain({ ...x, ...rel(x) }));
+  const zones = sc.zones.filter((z) => !sparedByTools(z)).flatMap((z) => {
     const part = fromClip(intersection(asGeom(z.shape), asGeom(shape)));
-    return part.length ? [{ ...z, shape: part.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(rel({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(rel({ x, y })))) })) }] : [];
+    // An area keeps its name (its own, not an editor one).
+    return part.length ? [{ ...plain(z, true), shape: part.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(rel({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(rel({ x, y })))) })) }] : [];
   });
   const walls = sc.walls.flatMap((w) => segmentPiecesIn({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }, shape).map(([p1, p2], i) => {
     const a = rel(p1);
@@ -1610,7 +1704,8 @@ export function cutSelection(): boolean {
   if (!copySelection() || !shape || !state.mapFile) return false;
   checkpoint('tool.cut');
   const sc = state.scene;
-  const inside = (p: Point) => isInside(shape, [p.x, p.y]);
+  // Hidden or locked in the editor (E-110): left where they are.
+  const inside = (p: Point & { editorHidden?: boolean; locked?: boolean }) => !sparedByTools(p) && isInside(shape, [p.x, p.y]);
   const keep = <T extends { x: number; y: number }>(list: readonly T[]) => list.filter((x) => !inside(x));
   const everywhere = [rectPolygon(-1e7, -1e7, 1e7, 1e7)];
   const outside = fromClip(difference(asGeom(everywhere), asGeom(shape)));
@@ -1619,6 +1714,7 @@ export function cutSelection(): boolean {
   sc.lights = keep(sc.lights);
   sc.sounds = keep(sc.sounds);
   sc.zones = sc.zones.flatMap((z) => {
+    if (sparedByTools(z)) return [z];
     const rest = fromClip(difference(asGeom(z.shape), asGeom(shape)));
     return rest.length ? [{ ...z, shape: rest }] : [];
   });
@@ -1841,7 +1937,8 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length > 0) return false;
   for (const w of shownLines()) {
-    if (isClosed(w)) continue;
+    // Closed, or hidden or locked in the editor (E-110): not drawn on.
+    if (isClosed(w) || sparedByTools(w)) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
@@ -1876,7 +1973,7 @@ export function mergeWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length === 0 || state.layer !== 'map') return false;
   for (const w of shownLines()) {
-    if (isClosed(w) || w.id === c.continues) continue;
+    if (isClosed(w) || w.id === c.continues || sparedByTools(w)) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;
@@ -2019,9 +2116,7 @@ export function cancelWallCommand(): void {
 export function selectWall(id: string | null, toggle = false): void {
   if (state.layer !== 'map') return;
   const sel = state.selectedWallIds;
-  if (id !== null) dropShapeSelection();
-  if (id !== null) state.selectedAssetId = null;
-  if (id !== null) state.selectedSoundId = null;
+  if (id !== null) selectOnly('walls');
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
@@ -2032,10 +2127,7 @@ export function selectWall(id: string | null, toggle = false): void {
 /** Selects every wall joined to `id` end to end (a click with "Auswählen", DC-150). */
 export function selectWallChain(id: string): void {
   if (state.layer !== 'map') return;
-  dropShapeSelection();
-  state.selectedAssetId = null;
-  state.selectedSoundId = null;
-  state.selectedZoneId = null;
+  selectOnly('walls');
   state.selectedWallIds = chainOf(state.scene.walls, id);
   state.wallJoint = null;
   emit();
@@ -2423,7 +2515,7 @@ function footprint(a: MapAssetPlacement) {
 
 /** The placed asset at `p` (the topmost), if any. */
 export function placedAssetAt(p: Point): string | null {
-  const hit = [...editableAssets()].reverse().find((a) => hitsPlacement(footprint(a), p));
+  const hit = [...editableAssets()].reverse().find((a) => pickable(a) && hitsPlacement(footprint(a), p));
   return hit?.id ?? null;
 }
 
@@ -2460,7 +2552,7 @@ export function removePlacedAssets(ids: ReadonlySet<string>): void {
   emit();
 }
 
-function setEditableAssets(list: MapAssetPlacement[]): void {
+export function setEditableAssets(list: MapAssetPlacement[]): void {
   if (state.layer === 'map') state.scene.map.assets = list;
   else state.scene.ownAssets = list;
 }
@@ -2630,13 +2722,9 @@ export function stopPlacing(): void {
 
 export function selectPlacedAsset(id: string | null): void {
   if (id && !editableAssets().some((a) => a.id === id)) return;
+  if (id) selectOnly('asset');
   state.selectedAssetId = id;
-  if (id) {
-    dropShapeSelection();
-    state.selectedSoundId = null;
-    state.selectedWallIds = [];
-    state.selectedZoneId = null;
-  }
+  state.assetMore = [];
   emit();
 }
 
@@ -2718,12 +2806,77 @@ export function cycleAssetVariant(id: string): void {
   const a = placed(id);
   const group = a && state.assetInfo[a.assetPath]?.group;
   if (!a || !group) return;
-  const files = Object.entries(state.assetInfo).filter(([, i]) => i.group === group).map(([path]) => path);
-  const next = nextVariant(files, a.assetPath);
-  if (next === a.assetPath) return;
+  setAssetVariant(id, nextVariant(assetVariants(a.assetPath), a.assetPath));
+}
+
+/** The assets of `assetPath`'s group (its variants, itself included), or just it. */
+export function assetVariants(assetPath: string): string[] {
+  const group = state.assetInfo[assetPath]?.group;
+  return group ? Object.entries(state.assetInfo).filter(([, i]) => i.group === group).map(([path]) => path) : [assetPath];
+}
+
+/** Placement `id` shows variant `next` of its asset's group (E-110: chosen in the Properties). */
+export function setAssetVariant(id: string, next: string): void {
+  const a = placed(id);
+  if (!a || next === a.assetPath || !assetVariants(a.assetPath).includes(next)) return;
   checkpoint();
   a.assetPath = next;
   rememberRecentAsset(next);
+  recomputeVision();
+  emit();
+}
+
+/** Placed asset `id` added to those chosen, or taken from them (E-110: Shift + click). */
+export function toggleChosenAsset(id: string): void {
+  if (!editableAssets().some((a) => a.id === id)) return;
+  if (!state.selectedAssetId) {
+    selectPlacedAsset(id);
+    return;
+  }
+  if (id === state.selectedAssetId) {
+    // The first one taken away: the next chosen leads.
+    const [next, ...rest] = state.assetMore;
+    state.selectedAssetId = next ?? null;
+    state.assetMore = rest;
+  } else state.assetMore = state.assetMore.includes(id) ? state.assetMore.filter((x) => x !== id) : [...state.assetMore, id];
+  emit();
+}
+
+/** The placed assets chosen: the first and those chosen with it. */
+export function chosenAssetIds(): string[] {
+  return state.selectedAssetId ? [state.selectedAssetId, ...state.assetMore.filter((x) => x !== state.selectedAssetId)] : [];
+}
+
+/** The chosen assets turned by `delta`, scaled by `factor`, or mirrored – together, one undo step (E-110). */
+export function changeChosenAssets(change: { delta?: number; factor?: number; flip?: boolean }): void {
+  const list = chosenAssetIds().map(placed).filter((a): a is MapAssetPlacement => !!a);
+  if (!list.length) return;
+  checkpoint();
+  for (const a of list) {
+    const info = state.assetInfo[a.assetPath] ?? {};
+    const g = state.scene.map.grid;
+    if (change.delta) Object.assign(a, rotateAboutAnchor(a, info, g, change.delta));
+    if (change.factor) Object.assign(a, scaleAboutAnchor(a, info, g, change.factor));
+    if (change.flip) {
+      const next = flipAboutAnchor(a, info, g);
+      a.x = next.x;
+      a.y = next.y;
+      if (next.flip) a.flip = true;
+      else delete a.flip;
+    }
+  }
+  recomputeVision();
+  emit();
+}
+
+/** The chosen assets deleted, one undo step. */
+export function deleteChosenAssets(): void {
+  const ids = new Set(chosenAssetIds());
+  if (!ids.size) return;
+  checkpoint();
+  setEditableAssets(editableAssets().filter((x) => !ids.has(x.id)));
+  state.selectedAssetId = null;
+  state.assetMore = [];
   recomputeVision();
   emit();
 }
@@ -2911,7 +3064,7 @@ export function cancelAreaCommand(): void {
 }
 
 export function zoneAt(p: Point): string | null {
-  const z = [...state.scene.zones].reverse().find((z) => areaContains(z.shape, p));
+  const z = [...state.scene.zones].reverse().find((z) => pickable(z) && areaContains(z.shape, p));
   return z?.id ?? null;
 }
 
@@ -3174,7 +3327,7 @@ export function addLight(p: Point): void {
 
 export function lightAt(p: Point): string | null {
   const r = state.scene.map.grid.cellWidth * 0.45;
-  return state.scene.lights.find((l) => Math.hypot(l.x - p.x, l.y - p.y) < r)?.id ?? null;
+  return state.scene.lights.find((l) => pickable(l) && Math.hypot(l.x - p.x, l.y - p.y) < r)?.id ?? null;
 }
 
 export function toggleLight(id: string): void {
@@ -3205,9 +3358,8 @@ export function removeLight(id: string): void {
 }
 
 export function selectLight(id: string | null): void {
+  if (id) selectOnly('light');
   state.selectedLightId = id;
-  if (id) state.selectedSoundId = null;
-  if (id) dropShapeSelection();
   emit();
 }
 
@@ -3230,7 +3382,7 @@ export function soundAt(p: Point): string | null {
   const r = state.scene.map.grid.cellWidth * 0.45;
   const sc = state.scene;
   const all = state.layer === 'map' ? sc.sounds : [...sc.hidden.sounds, ...sc.sounds];
-  return [...all].reverse().find((x) => Math.hypot(x.x - p.x, x.y - p.y) < r)?.id ?? null;
+  return [...all].reverse().find((x) => pickable(x) && Math.hypot(x.x - p.x, x.y - p.y) < r)?.id ?? null;
 }
 
 /**
@@ -3307,15 +3459,11 @@ export function setSceneAmbientSound(v: { sound: string; volume: number } | 'non
 }
 
 export function selectSound(id: string | null): void {
-  state.selectedSoundId = id;
   if (id) {
-    dropShapeSelection();
+    selectOnly('sound');
     state.selectedTokenId = null;
-    state.selectedLightId = null;
-    state.selectedAssetId = null;
-    state.selectedWallIds = [];
-    state.selectedZoneId = null;
   }
+  state.selectedSoundId = id;
   emit();
 }
 
@@ -3502,15 +3650,9 @@ export function removeToken(id: string): void {
 }
 
 export function selectZone(id: string | null): void {
-  state.selectedZoneId = id;
   // One kind of selection at a time in the Properties panel.
-  if (id) {
-    dropShapeSelection();
-    state.selectedSoundId = null;
-    state.selectedWallIds = [];
-    state.wallJoint = null;
-    state.selectedAssetId = null;
-  }
+  if (id) selectOnly('zone');
+  state.selectedZoneId = id;
   emit();
 }
 

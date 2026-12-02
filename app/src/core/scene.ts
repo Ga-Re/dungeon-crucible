@@ -20,7 +20,20 @@ export interface Wall extends Segment {
 }
 
 
-export interface Zone {
+/**
+ * How the Map Forge shows an element (E-110, map file version 28): its own name, hidden in the editor,
+ * locked against changes there. The TV pays no heed to them.
+ */
+export interface EditorFlags {
+  name?: string;
+  editorHidden?: boolean;
+  locked?: boolean;
+}
+
+/** Hidden or locked in the editor (E-110, DM 2026-12-02): the tools leave it as it is. */
+export const sparedByTools = (x: Pick<EditorFlags, 'editorHidden' | 'locked'>): boolean => !!(x.editorHidden || x.locked);
+
+export interface Zone extends Omit<EditorFlags, 'name'> {
   id: string;
   name: string;
   /** Polygons with holes in map pixels, possibly several parts (DC-013). */
@@ -64,7 +77,7 @@ export interface Token {
  * A sound source on the map (E-37): `sound` is a library audio file or `builtin:<key>`; heard
  * within `radiusFt` of the nearest player character, quieter towards the edge when `fade`.
  */
-export interface SoundSource {
+export interface SoundSource extends EditorFlags {
   id: string;
   sound: string;
   x: number;
@@ -78,7 +91,7 @@ export interface SoundSource {
 }
 
 /** A placed light source (brazier, lantern, magical light). Dim light reaches `dimFt`. */
-export interface LightSource {
+export interface LightSource extends EditorFlags {
   id: string;
   x: number;
   y: number;
@@ -177,7 +190,7 @@ export interface MapPoi {
   y: number;
   icon: string;
 }
-export interface MapAssetPlacement {
+export interface MapAssetPlacement extends EditorFlags {
   id: string;
   assetPath: string;
   variant?: string;

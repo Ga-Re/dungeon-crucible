@@ -4,6 +4,7 @@
  * chosen water show it.
  */
 import { useI18n } from '../i18n/i18n';
+import { TextureField } from './TextureField';
 import { WATER_DEPTH, WATER_SHORE, type WaterLookInCells } from '../app/waters';
 import { useStore } from '../app/store';
 
@@ -15,8 +16,8 @@ export function WaterLookFields({ idPrefix, look, onChange }: {
   const { t } = useI18n();
   const id = (name: string) => `${idPrefix}-${name}`;
   const lava = look.kind === 'lava';
-  // Lava's crust may be a path texture (DM 2026-12-01).
-  const crusts = useStore((s) => s.textures.entries).filter((e) => e.art === 'paths');
+  // Lava's crust may be a path texture (DM 2026-12-01); the field belongs to the water chosen.
+  const chosen = useStore((s) => s.shapeSelection?.id ?? '');
   return (
     <>
       <div className="row">
@@ -37,11 +38,8 @@ export function WaterLookFields({ idPrefix, look, onChange }: {
       <label className="cmd-check"><input type="checkbox" checked={look.shore} onChange={(e) => onChange({ shore: e.target.checked })} />{t(lava ? 'lava.crust' : 'water.shore')}</label>
       {lava && <div className="row">
         <label htmlFor={id('crust')}>{t('lava.crustTexture')}</label>
-        <select id={id('crust')} value={look.crustTexture ?? ''} disabled={!look.shore} onChange={(e) => onChange({ crustTexture: e.target.value || null })}>
-          <option value="">{t('lava.crustColourOnly')}</option>
-          {look.crustTexture && !crusts.some((c) => c.ref === look.crustTexture) && <option value={look.crustTexture}>{look.crustTexture}</option>}
-          {crusts.map((c) => <option key={c.ref} value={c.ref}>{c.name}</option>)}
-        </select>
+        {/* A path texture (DC-176): a field – a click opens the texture window; none: the colour only. */}
+        <TextureField id={id('crust')} fieldKey={`${idPrefix}:crust:${chosen}`} label="lava.crustTexture" art="paths" none="lava.crustColourOnly" value={look.crustTexture ?? null} disabled={!look.shore} onChange={(ref) => onChange({ crustTexture: ref })} />
       </div>}
       <div className="row">
         <label htmlFor={id('shore-color')}>{t(lava ? 'lava.crustColor' : 'water.shoreColor')}</label>

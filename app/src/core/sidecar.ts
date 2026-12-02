@@ -42,6 +42,13 @@ export const GridSchema = z.object({
   feetPerCell: z.number().positive(),
 });
 
+/**
+ * How the Map Forge shows an element (version 28, DC-177, E-110): a name of its own, hidden in the
+ * editor (`editorHidden`), locked against changes there (`locked`). The TV pays no heed to them.
+ */
+const editorFlags = { name: z.string().max(120).optional(), editorHidden: z.boolean().optional(), locked: z.boolean().optional() };
+const editorShowFlags = { editorHidden: editorFlags.editorHidden, locked: editorFlags.locked };
+
 /** A wall, door, secret door, window or cliff as a segment – the flat form of the shown storey (E-102); `open` is a door's state there. */
 export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secret-door', 'window', 'cliff']), x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), open: z.boolean().optional() });
 /** An area (DC-013): polygons with holes in map pixels, possibly several parts; secret or not. */
@@ -52,9 +59,11 @@ export const mapAreaSchema = z.object({
   secret: z.boolean().default(false),
   color,
   biome: biome.optional(),
+  // An area has its name already.
+  ...editorShowFlags,
 });
 /** A light source of the map; `animation` how it moves (DC-172, version 25), none: steady. */
-export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, animation: lightAnimationSchema.optional() });
+export const mapLightSchema = z.object({ id, x: z.number(), y: z.number(), brightFt: z.number().min(0), dimFt: z.number().min(0), color, animation: lightAnimationSchema.optional(), ...editorFlags });
 
 /** A sound: a library audio file (relative to the root folder) or a built-in one (`builtin:<key>`). */
 const soundRef = z.string().min(1);
@@ -62,7 +71,7 @@ const soundRef = z.string().min(1);
  * A sound source on the map (E-37, DC-104): heard within `radiusFt` of a player character,
  * quieter towards the edge when `fade`. Plays only in the Orchestrator, never on the TV.
  */
-export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true) });
+export const mapSoundSchema = z.object({ id, sound: soundRef, x: z.number(), y: z.number(), radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true), ...editorFlags });
 /** How the TV changes to a scene on this map (DC-105, E-38): fade, through black or a hard cut, and how long. */
 export const transitionSchema = z.object({ kind: z.enum(['fade', 'black', 'cut']), seconds: z.number().min(0).max(10) });
 /** A map's sound everywhere (E-37): wind, a snowstorm. */
@@ -70,8 +79,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108); version 27: transitions between storeys, roofs and the sun (DC-160, E-109). */
-export const MAP_VERSION = 27;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108); version 27: transitions between storeys, roofs and the sun (DC-160, E-109); version 28: names, hidden and locked in the editor (DC-177, E-110). */
+export const MAP_VERSION = 28;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172); version 20: roofs opened or closed by hand (DC-160). */
 export const SCENE_VERSION = 20;
 
@@ -102,7 +111,7 @@ export const placementOverridesSchema = z.object({
 });
 export type PlacementOverrides = z.infer<typeof placementOverridesSchema>;
 
-export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), /** Its light and sound here (DC-172); none: the asset's. */ overrides: placementOverridesSchema.optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional() });
+export const placementSchema = z.object({ id, assetPath: z.string(), variant: z.string().optional(), /** Its light and sound here (DC-172); none: the asset's. */ overrides: placementOverridesSchema.optional(), x: z.number(), y: z.number(), rotation: z.number().default(0), scale: z.number().positive().default(1), /** Mirrored left–right before it is turned (E-96); optional, so the map stays version 18. */ flip: z.boolean().optional(), interiorTrigger: interiorTriggerSchema.optional(), ...editorFlags });
 
 export const MapSidecarSchema = z.object({
   kind: z.literal('map'),
@@ -173,6 +182,7 @@ export const wallLineSchema = z.object({
   sight: z.enum(['block', 'none']).default('block'),
   closed: z.boolean().optional(),
   points: z.array(linePointSchema).min(2),
+  ...editorFlags,
 });
 export type WallLine = z.infer<typeof wallLineSchema>;
 
@@ -191,6 +201,7 @@ export const openingSchema = z.object({
   to: pointSchema.optional(),
   flipped: z.boolean().optional(),
   open: z.boolean().optional(),
+  ...editorFlags,
 });
 export type Opening = z.infer<typeof openingSchema>;
 
@@ -218,6 +229,7 @@ export const pathLineSchema = z.object({
   blockLight: z.boolean().optional(),
   /** Ended on its first point (Dungeondraft): a loop, rounded where it closes too; no ends. */
   closed: z.boolean().optional(),
+  ...editorFlags,
 });
 export type PathLine = z.infer<typeof pathLineSchema>;
 
@@ -232,6 +244,7 @@ export const patternSchema = z.object({
   opacity: z.number().min(0).max(1).default(1),
   outline: z.boolean().default(false),
   softEdge: z.number().min(0).default(0),
+  ...editorFlags,
 });
 
 export type Pattern = z.infer<typeof patternSchema>;
@@ -255,6 +268,7 @@ export const buildingSchema = z.object({
   wallColor: color.optional(),
   rounded: z.boolean().optional(),
   shadow: z.boolean().optional(),
+  ...editorFlags,
 });
 export type Building = z.infer<typeof buildingSchema>;
 
@@ -274,6 +288,7 @@ export const waterSchema = z.object({
   kind: z.literal('lava').optional(),
   /** Lava only: its crust drawn with this path texture along its edge, as wide as `shore` (DM 2026-12-01); none: a colour. */
   crust: z.string().min(1).optional(),
+  ...editorFlags,
 });
 export type Water = z.infer<typeof waterSchema>;
 
@@ -311,7 +326,7 @@ export type Cave = z.infer<typeof caveSchema>;
  * A transition between storeys (version 27, DC-160, E-109): a point (map px) on its storey leading to
  * point `toId` on storey `to` – the other end leads back. Only the DM sees them.
  */
-export const storeyTransitionSchema = z.object({ id, x: z.number(), y: z.number(), to: id, toId: id });
+export const storeyTransitionSchema = z.object({ id, x: z.number(), y: z.number(), to: id, toId: id, ...editorFlags });
 export type StoreyTransition = z.infer<typeof storeyTransitionSchema>;
 
 /** The forms of a roof (DC-160, E-109). */
@@ -332,6 +347,7 @@ export const roofSchema = z.object({
   color: color.optional(),
   overhang: z.number().min(0).default(0),
   ridge: z.number().default(0),
+  ...editorFlags,
 });
 export type Roof = z.infer<typeof roofSchema>;
 

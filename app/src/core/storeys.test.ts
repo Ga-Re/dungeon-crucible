@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { atStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyMoved, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { atStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyAt, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 27, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 28, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -125,6 +125,27 @@ describe('a map with storeys', () => {
   });
 });
 
+describe('editor flags (E-110)', () => {
+  it('a plain wall or cliff with a name or a flag stays a line, so they are kept', () => {
+    const file = MapFileSchema.parse({
+      kind: 'map', schemaVersion: MAP_VERSION, name: 'F', widthPx: 100, heightPx: 100, grid: { ...DEFAULT_GRID },
+      storeys: [{
+        id: 'eg', name: 'EG',
+        walls: [
+          { id: 'w1', style: null, sight: 'block', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] },
+          { id: 'w2', style: null, sight: 'block', points: [{ x: 0, y: 0 }, { x: 0, y: 10 }], name: 'Nordwand', locked: true },
+        ],
+        paths: [{ id: 'c1', kind: 'cliff', texture: null, points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], editorHidden: true }],
+      }],
+    });
+    const flat = mapFromFile(file);
+    expect(flat.walls.map((w) => w.id)).toEqual(['w1']);
+    expect(flat.aside!.walls).toEqual([file.storeys[0]!.walls[1]]);
+    expect(flat.aside!.paths.map((p) => p.id)).toEqual(['c1']);
+    expect(mapToFile(flat).storeys[0]!.walls[1]).toMatchObject({ id: 'w2', name: 'Nordwand', locked: true });
+  });
+});
+
 describe('managing storeys (DC-160)', () => {
   it('added on top, renamed, moved, removed – the shown one keeps its flat form and what was changed on it', () => {
     let flat = mapFromFile(built);
@@ -134,8 +155,11 @@ describe('managing storeys (DC-160)', () => {
     expect(shownStoreyOf(flat)).toBe('eg');
     expect(flat.walls.map((w) => w.id)).toContain('w3');
     flat = withStoreyRenamed(flat, 'og', 'Obergeschoss');
-    flat = withStoreyMoved(flat, 'dg', -1);
+    flat = withStoreyAt(flat, 'dg', 1);
     expect(storeysOf(flat).map((x) => [x.id, x.name])).toEqual([['eg', 'Erdgeschoss'], ['dg', 'Dach'], ['og', 'Obergeschoss']]);
+    // Dragged to the bottom, past the end: put at the end.
+    expect(storeysOf(withStoreyAt(flat, 'og', 0)).map((x) => x.id)).toEqual(['og', 'eg', 'dg']);
+    expect(storeysOf(withStoreyAt(flat, 'eg', 9)).map((x) => x.id)).toEqual(['dg', 'og', 'eg']);
     expect(storeyBelow(flat, 'og')).toEqual({ id: 'dg', name: 'Dach' });
     expect(storeyBelow(flat, 'eg')).toBeNull();
     flat = withStoreyRemoved(flat, 'dg');

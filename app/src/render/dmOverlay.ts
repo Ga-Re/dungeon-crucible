@@ -22,6 +22,10 @@ export const MAP_ACCENT = '#e2a03c';
 
 export interface OverlayState {
   editMode: boolean;
+  /** Others chosen with the one chosen (E-110, Shift): outlines and lines, marked dashed. */
+  chosenMore?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[] } | null;
+  /** The element pointed at in the Map Forge's browser (DC-177): marked brightly. */
+  hoverMarks?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[]; readonly points: readonly Point[] } | null;
   selectedTokenId: string | null;
   selectedZoneId: string | null;
   selectedLightId: string | null;
@@ -48,7 +52,7 @@ export interface OverlayState {
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
   /** Transitions of the storey shown (DC-160): where they lead; `draft`: a first end waiting for its other. */
-  transitions?: readonly { x: number; y: number; label: string; draft?: boolean }[];
+  transitions?: readonly { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[];
   /** A brush's circle; `cut`: Alt cuts out or erases with it – drawn red (DM 2026-12-01). */
   brush: { p: Point; r: number; cut?: boolean } | null;
   /**
@@ -153,6 +157,54 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
   }
   if (o.wallEnds) drawEnd(g, o.wallEnds.x, o.wallEnds.y, px, true);
+  // Others chosen with the one chosen (E-110): dashed, light.
+  if (o.chosenMore) {
+    g.save();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = '#ffffff';
+    g.setLineDash([6 * px, 4 * px]);
+    for (const poly of o.chosenMore.areas) {
+      g.beginPath();
+      for (const ring of [poly.outer, ...poly.holes]) {
+        ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+      }
+      g.stroke();
+    }
+    for (const line of o.chosenMore.lines) {
+      g.beginPath();
+      line.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
+    g.restore();
+  }
+  // The element pointed at in the browser (DC-177): a glowing outline, a ring round a point.
+  if (o.hoverMarks) {
+    g.save();
+    g.lineWidth = 3 * px;
+    g.strokeStyle = '#ffb14a';
+    g.shadowColor = 'rgba(255, 177, 74, 0.8)';
+    g.shadowBlur = 8 * px;
+    for (const poly of o.hoverMarks.areas) {
+      g.beginPath();
+      for (const ring of [poly.outer, ...poly.holes]) {
+        ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+      }
+      g.stroke();
+    }
+    for (const line of o.hoverMarks.lines) {
+      g.beginPath();
+      line.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
+    for (const q of o.hoverMarks.points) {
+      g.beginPath();
+      g.arc(q.x, q.y, scene.map.grid.cellWidth * 0.45, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
+  }
   // Transitions (DC-160): a ring with arrows and where it leads – the DM's only.
   for (const tr of o.transitions ?? []) {
     const r = scene.map.grid.cellWidth * 0.3;
@@ -161,8 +213,9 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.arc(tr.x, tr.y, r, 0, Math.PI * 2);
     g.fillStyle = tr.draft ? 'rgba(232, 160, 64, 0.35)' : 'rgba(20, 24, 32, 0.55)';
     g.fill();
-    g.lineWidth = 2 * px;
-    g.strokeStyle = '#e8a040';
+    // The one chosen: a thicker, light ring.
+    g.lineWidth = (tr.selected ? 3.5 : 2) * px;
+    g.strokeStyle = tr.selected ? '#ffffff' : '#e8a040';
     g.setLineDash(tr.draft ? [5 * px, 4 * px] : []);
     g.stroke();
     g.setLineDash([]);

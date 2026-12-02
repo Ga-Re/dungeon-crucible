@@ -21,7 +21,7 @@ type Segment = MapSidecar['walls'][number];
 const noFog = () => ({ revealed: [], remembered: [] });
 
 /** Fields of a wall line the flat form has no place for. */
-const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'align', 'order', 'closed'] as const;
+const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'align', 'order', 'closed', 'name', 'editorHidden', 'locked'] as const;
 
 /** A plain sight line of two points as a segment; anything more stays aside. */
 function segmentOfLine(w: WallLine): Segment | null {
@@ -33,7 +33,7 @@ function segmentOfLine(w: WallLine): Segment | null {
 /** A cliff of two points without a texture as a segment. */
 function segmentOfPath(p: PathLine): Segment | null {
   const [a, b] = p.points;
-  const plain = p.width === undefined && p.smooth === undefined && !p.start && !p.end && !p.order && p.blockLight === undefined && !p.closed;
+  const plain = p.width === undefined && p.smooth === undefined && !p.start && !p.end && !p.order && p.blockLight === undefined && !p.closed && p.name === undefined && !p.editorHidden && !p.locked;
   if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || !plain) return null;
   return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
@@ -127,6 +127,11 @@ export function withPatterns(aside: MapAside | undefined, patterns: readonly Pat
 /** `aside` with the shown storey's water replaced. */
 export function withWaters(aside: MapAside | undefined, waters: readonly Water[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
+}
+
+/** `aside` with the shown storey's transitions replaced (their pairs as they are). */
+export function withTransitions(aside: MapAside | undefined, transitions: readonly Transition[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, transitions: [...transitions] }));
 }
 
 /** The roofs of the storey shown (DC-160). */
@@ -345,14 +350,15 @@ export function withStoreyRemoved(map: MapSidecar, id: string): MapSidecar {
   return withStoreys(map, (list) => (list.length > 1 ? list.filter((x) => x.id !== id) : list));
 }
 
-/** Storey `id` one place up (`1`) or down (`-1`) in the order. */
-export function withStoreyMoved(map: MapSidecar, id: string, dir: 1 | -1): MapSidecar {
+/** `map` with storey `id` at place `index` (0: the lowest) – dragged there (E-110). */
+export function withStoreyAt(map: MapSidecar, id: string, index: number): MapSidecar {
   return withStoreys(map, (list) => {
     const i = list.findIndex((x) => x.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= list.length) return list;
+    const to = Math.max(0, Math.min(list.length - 1, index));
+    if (i < 0 || i === to) return list;
     const out = [...list];
-    [out[i], out[j]] = [out[j]!, out[i]!];
+    const [moved] = out.splice(i, 1);
+    out.splice(to, 0, moved!);
     return out;
   });
 }
@@ -392,6 +398,11 @@ export function withoutTransition(aside: MapAside, id: string): MapAside {
   const end = aside.storeys.flatMap((s) => s.transitions ?? []).find((t) => t.id === id);
   const gone = new Set([id, ...(end ? [end.toId] : [])]);
   return { ...aside, storeys: aside.storeys.map((s) => (s.transitions?.some((t) => gone.has(t.id)) ? { ...s, transitions: s.transitions.filter((t) => !gone.has(t.id)) } : s)) };
+}
+
+/** `aside` with transition `id` of the storey shown moved to (`x`, `y`); its other end stays. */
+export function withTransitionMoved(aside: MapAside, id: string, x: number, y: number): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, transitions: (s.transitions ?? []).map((t) => (t.id === id ? { ...t, x, y } : t)) }));
 }
 
 /** The other end of transition `t`: where a figure stands after taking it. */

@@ -25,7 +25,7 @@ export interface RibbonTab {
 }
 
 export type PanelId =
-  | 'map' | 'browser' | 'properties' | 'storeys' | 'fog' | 'initiative' | 'preview' | 'table'
+  | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
   | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolTransitions' | 'toolRoofs' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
 
@@ -147,12 +147,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             label: 'group.tools',
             buttons: [
               { id: 'tool:selection', icon: 'selection', label: 'tool.select', tool: 'selection', panel: 'toolSelect' },
-              { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
-              { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
-              { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
               { id: 'tool:transitions', icon: 'up', label: 'tool.transitions', tool: 'transitions', panel: 'toolTransitions' },
-              { id: 'tool:roofs', icon: 'roof', label: 'tool.roof', tool: 'roofs', panel: 'toolRoofs' },
             ],
           },
           {
@@ -162,6 +158,21 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'edit:copy', icon: 'copy', label: 'tool.copy' },
               { id: 'edit:cut', icon: 'cut', label: 'tool.cut' },
               { id: 'edit:paste', icon: 'paste', label: 'tool.paste', panel: 'toolSelect' },
+            ],
+          },
+        ],
+      },
+      {
+        // E-110: what makes a building has a tab of its own.
+        label: 'tab.buildings',
+        groups: [
+          {
+            label: 'group.tools',
+            buttons: [
+              { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
+              { id: 'tool:wall', icon: 'wall', label: 'tool.walls', tool: 'wall', panel: 'toolWalls' },
+              { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
+              { id: 'tool:roofs', icon: 'roof', label: 'tool.roof', tool: 'roofs', panel: 'toolRoofs' },
             ],
           },
         ],
@@ -201,8 +212,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     ],
     layout: {
       center: 'map',
-      left: ['browser', 'properties', 'storeys'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      left: ['browser', 'properties'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -306,7 +317,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     ],
     layout: {
       center: 'map',
-      left: ['browser', 'assets', 'fog', 'storeys'],
+      left: ['browser', 'assets', 'fog'],
       right: ['initiative', 'party', 'mapSound', 'table'],
       bottom: ['sound', 'dice', 'log'],
       floating: [{ id: 'preview', width: 360, height: 260 }],
@@ -383,7 +394,6 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolSelect: 'panel.toolSelect',
   toolWalls: 'panel.toolWalls',
   toolGround: 'panel.toolGround',
-  storeys: 'panel.storeys',
   toolCave: 'panel.toolCave',
   toolTransitions: 'panel.toolTransitions',
   toolRoofs: 'panel.toolRoofs',

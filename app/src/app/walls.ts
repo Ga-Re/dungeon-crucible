@@ -3,6 +3,7 @@
  * and how the map view draws them. Walls that look the same are joined into one shape, so their
  * corners and junctions have no seams; the joined shapes are kept while their walls do not change.
  */
+import { shownInEditor, withoutHiddenBuildings } from './editorFlags';
 import { union } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import type { Polygon } from '../core/poly/types';
@@ -59,9 +60,11 @@ function bodyWithGaps(w: WallLine, cell: number, openings: readonly Opening[]) {
 /** The openings' pictures as the map view draws them (those with a look): an open door swung open, as on the TV (DC-152). */
 export function shownOpeningPictures(): OpeningPicture[] {
   const cell = state.scene.map.grid.cellWidth;
-  const lines = new Map(shownWallLines().map((w) => [w.id, w]));
+  const lines = new Map(editorWallLines().map((w) => [w.id, w]));
   const out: OpeningPicture[] = [];
-  for (const o of shownOpenings()) {
+  for (const o of shownInEditor(shownOpenings())) {
+    // On a wall hidden in the editor: hidden with it.
+    if (o.wall !== undefined && !lines.has(o.wall)) continue;
     if (!o.look) continue;
     const w = o.wall !== undefined ? lines.get(o.wall) : undefined;
     const f = openingFrame(o, w ? wallMiddle(w, wallThickness(w, cell)) : null, cell);
@@ -89,7 +92,12 @@ const joined = new Map<string, Polygon[]>();
 
 /** The walls of the storey shown as the map view draws them: joined by look, under walls first. */
 export function shownWallGroups(): WallGroup[] {
-  return wallGroups(shownWallLines(), openingsByWall(), state.scene.map.grid.cellWidth, joined);
+  return wallGroups(editorWallLines(), openingsByWall(shownInEditor(shownOpenings())), state.scene.map.grid.cellWidth, joined);
+}
+
+/** The wall lines the Map Forge draws (E-110): not those hidden, nor those of a hidden building. */
+function editorWallLines(): readonly WallLine[] {
+  return withoutHiddenBuildings(shownInEditor(shownWallLines()));
 }
 
 /**
@@ -158,7 +166,8 @@ export function wallLineSegments(): Wall[] {
 let sightOnly: { lines: readonly WallLine[]; cell: number; out: Wall[] } | null = null;
 /** Walls without a picture (sight only) as the DM sees them in the Map Forge: their sight lines. */
 export function sightOnlyWallSegments(): Wall[] {
-  const lines = shownWallLines();
+  // Hidden in the editor (E-110): not drawn while the map is edited.
+  const lines = editorWallLines();
   const cell = state.scene.map.grid.cellWidth;
   if (!sightOnly || sightOnly.lines !== lines || sightOnly.cell !== cell) {
     sightOnly = { lines, cell, out: lineSightWalls(lines.filter((w) => !w.style), (w) => wallThickness(w, cell)) };
@@ -169,8 +178,8 @@ export function sightOnlyWallSegments(): Wall[] {
 let openingSight: { lines: readonly WallLine[]; openings: readonly Opening[]; open: unknown; cell: number; out: Wall[] } | null = null;
 /** The sight lines of openings without a picture (door, window, secret door), as the DM sees them in the Map Forge; one with a picture shows as it. */
 export function openingSegments(): Wall[] {
-  const lines = shownWallLines();
-  const openings = shownOpenings();
+  const lines = editorWallLines();
+  const openings = shownInEditor(shownOpenings());
   const cell = state.scene.map.grid.cellWidth;
   const open = state.scene.openingsOpen;
   if (!openingSight || openingSight.lines !== lines || openingSight.openings !== openings || openingSight.open !== open || openingSight.cell !== cell) {

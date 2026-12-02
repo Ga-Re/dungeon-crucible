@@ -10,8 +10,9 @@ import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline
 import type { Building, Roof } from '../core/sidecar';
 import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
 import type { RoofShape } from '../render/pixi/roof-layer';
-import { checkpoint, emit, freshId, setTool, state } from './store';
+import { checkpoint, emit, freshId, pickable, selectShape, setTool, state } from './store';
 import { textureImage, textureImagesVersion } from './textureImages';
+import { shownInEditor } from './editorFlags';
 
 export type RoofOptions = typeof state.roofOptions;
 export type RoofView = typeof state.roofView;
@@ -56,7 +57,7 @@ export function setSun(degrees: number): void {
 /** The topmost roof whose outline (overhang included) holds `p`. */
 export function roofAt(p: { x: number; y: number }): Roof | null {
   const buildings = shownBuildings();
-  return [...shownRoofs()].reverse().find((r) => inShape(roofOutline(r, buildings), p)) ?? null;
+  return [...shownRoofs()].reverse().find((r) => pickable(r) && inShape(roofOutline(r, buildings), p)) ?? null;
 }
 
 /** A new roof as the tool's options say, over `shape` (a gable's ridge along its longer side). */
@@ -74,8 +75,7 @@ function newRoof(over: { building: string } | { shape: Polygon[] }, shape: reado
 }
 
 function choose(id: string): void {
-  state.shapeSelection = { kind: 'roof', id };
-  state.shapePoint = null;
+  selectShape({ kind: 'roof', id });
 }
 
 /**
@@ -142,7 +142,8 @@ let drawn: { inputs: readonly unknown[]; shapes: RoofShape[] } | null = null;
 export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
   const view = state.roofView;
   if (view === 'off') return { shapes: NO_ROOFS, alpha: 1 };
-  const roofs = shownRoofs();
+  // Hidden in the editor (E-110): not drawn while the map is edited.
+  const roofs = shownInEditor(shownRoofs());
   const buildings = shownBuildings();
   const cell = state.scene.map.grid.cellWidth;
   const sun = state.scene.map.sun ?? DEFAULT_SUN;

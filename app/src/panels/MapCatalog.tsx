@@ -4,10 +4,11 @@
  * over them, the filters in the Browser too, and the picked map's details on the right – edit
  * (open), scenes on it, a new scene, duplicate, trash.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { countsOf, filterMaps, MAP_TYPES, subtypesOf, type MapFilter } from '../core/mapCatalog';
 import type { MapType } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
+import { PopupMenu } from '../ui/PopupMenu';
 import { Icon } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { newSceneOnMap, switchScene } from '../app/campaign';
@@ -113,19 +114,19 @@ export function MapCatalogView() {
         </ul>
       )}
       {newMenu && (
-        <CatalogMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
+        <PopupMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'load', files: null }); }}><Icon name="import" /><span>{t('mapCatalog.newFromFile')}</span></button>
           <button role="menuitem" onClick={() => { setNewMenu(null); setDialog({ kind: 'duplicate', source: null }); }}><Icon name="copy" /><span>{t('mapCatalog.newFromMap')}</span></button>
-        </CatalogMenu>
+        </PopupMenu>
       )}
       {menu && (
-        <CatalogMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+        <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <button role="menuitem" onClick={() => { setMenu(null); void openLibraryMap(menu.mapFile); }}><Icon name="map" /><span>{t('mapCatalog.open')}</span></button>
           <button role="menuitem" onClick={() => { setMenu(null); void newSceneOnMap(menu.mapFile); }}><Icon name="plus" /><span>{t('tabs.newScene')}</span></button>
           <button role="menuitem" onClick={() => { setMenu(null); setDialog({ kind: 'duplicate', source: menu.mapFile }); }}><Icon name="copy" /><span>{t('mapCatalog.duplicateMenu')}</span></button>
           <button role="menuitem" onClick={() => { setMenu(null); setDialog({ kind: 'move', mapFile: menu.mapFile }); }}><Icon name="folder" /><span>{t('mapCatalog.moveMenu')}</span></button>
           <button role="menuitem" className="danger" onClick={() => { setMenu(null); setDialog({ kind: 'trash', mapFile: menu.mapFile }); }}><Icon name="trash" /><span>{t('mapCatalog.trashMenu')}</span></button>
-        </CatalogMenu>
+        </PopupMenu>
       )}
       {dialog?.kind === 'built' && <NewBuiltMapDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'load' && <LoadMapDialog files={dialog.files} onClose={() => setDialog(null)} />}
@@ -200,21 +201,6 @@ function MapCard({ map, selected, onMenu }: { map: LibraryMap; selected: boolean
   );
 }
 
-/** A small menu at the pointer; a click elsewhere or Esc closes it. */
-function CatalogMenu({ x, y, onClose, children }: { x: number; y: number; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const doc = ref.current?.ownerDocument ?? document;
-    const click = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    const id = setTimeout(() => doc.addEventListener('click', click), 0);
-    doc.addEventListener('keydown', key);
-    return () => { clearTimeout(id); doc.removeEventListener('click', click); doc.removeEventListener('keydown', key); };
-  }, [onClose]);
-  // Its first entry takes the focus, so the keyboard can go on from there.
-  useEffect(() => ref.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(), []);
-  return <div ref={ref} className="menu tab-menu" role="menu" style={{ left: x, top: y }}>{children}</div>;
-}
 
 /**
  * The filter bar over the catalog (E-100): type, its subtype, biome and tags as choices, and a way
@@ -260,11 +246,11 @@ function FilterBar() {
       }}><Icon name="tag" />{chosenTags.length ? t('mapCatalog.tagsChosen', { n: chosenTags.length }) : t('props.tags')}<Icon name="chev" /></button>
       {filtered(filter) && <button className="btn sm" onClick={() => setMapFilter({ category: undefined, types: [], subtype: undefined, biome: undefined, tags: [], region: undefined, used: undefined })}><Icon name="close" />{t('mapCatalog.clearFilters')}</button>}
       {tagMenu && (
-        <CatalogMenu x={tagMenu.x} y={tagMenu.y} onClose={() => setTagMenu(null)}>
+        <PopupMenu x={tagMenu.x} y={tagMenu.y} onClose={() => setTagMenu(null)}>
           {tags.map((g) => (
             <button key={g.value} role="menuitemcheckbox" aria-checked={hasTag(g.value)} className={hasTag(g.value) ? 'on' : ''} onClick={() => toggleTag(chosenTags.find((x) => x.toLowerCase() === g.value.toLowerCase()) ?? g.value)}><Icon name={hasTag(g.value) ? 'check' : 'tag'} />{g.value} <span className="meta">{g.n}</span></button>
           ))}
-        </CatalogMenu>
+        </PopupMenu>
       )}
     </div>
   );

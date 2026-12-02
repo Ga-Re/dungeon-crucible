@@ -6,8 +6,9 @@ import { MAP_VERSION, MapFileSchema, MapSidecarSchema } from '../core/sidecar';
 import { mapFromFile } from '../core/storeys';
 import { addLight, answerTransitionAsk, moveToken, produceFrame, setTool, setWorkspace, sightWalls, state, undo } from './store';
 import { transitionClick } from './transitions';
+import { deleteSelectedShape, moveSelectedShape, pickTransition, selectedTransition } from './shapeSelection';
 import { transitionsOf } from '../core/storeys';
-import { addStorey, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
+import { addStorey, moveStoreyTo, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
@@ -16,7 +17,7 @@ const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 27, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 28, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -191,6 +192,38 @@ describe('transitions between storeys (DC-160)', () => {
     await saveCampaign(true);
     const saved = JSON.parse(files.get(SCENE)!);
     expect(saved.tokens[0]).toMatchObject({ id: 't1', storey: 'og', x: 315, y: 315 });
+  });
+});
+
+describe('storeys in the browser (E-110)', () => {
+  it('one dragged onto another takes its place, one undo step', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    moveStoreyTo('eg', 1);
+    expect(shownStoreys().map((x) => x.id)).toEqual(['og', 'eg']);
+    // The storey shown stays shown.
+    expect(shownStorey()).toBe('eg');
+    undo();
+    expect(shownStoreys().map((x) => x.id)).toEqual(['eg', 'og']);
+  });
+});
+
+describe('transitions in the Properties (E-110)', () => {
+  it('chosen with "Auswählen", moved (the other end stays) and deleted as a pair', async () => {
+    const withPair = { ...mapFile, storeys: [{ ...mapFile.storeys[0], transitions: [{ id: 'ta', x: 105, y: 105, to: 'og', toId: 'tb' }] }, { ...mapFile.storeys[1], transitions: [{ id: 'tb', x: 315, y: 315, to: 'eg', toId: 'ta' }] }] };
+    files.set(MAP, JSON.stringify(withPair));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setTool('select');
+    expect(pickTransition({ x: 110, y: 100 })).toBe(true);
+    expect(selectedTransition()?.id).toBe('ta');
+    moveSelectedShape(selectedTransition()!, 70, 0, true);
+    expect(transitionsOf(state.scene.mapAside)[0]).toMatchObject({ id: 'ta', x: 175, y: 105 });
+    deleteSelectedShape();
+    expect(transitionsOf(state.scene.mapAside)).toEqual([]);
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(MAP)!);
+    expect(saved.storeys.map((s: { transitions: unknown[] }) => s.transitions)).toEqual([[], []]);
   });
 });
 

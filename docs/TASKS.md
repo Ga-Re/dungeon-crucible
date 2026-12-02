@@ -166,6 +166,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-107 | Verweise per Id (DC-170) | DM 2026-12-01 (Interview): Auf **Id mit Pfad als Rückfall** (`{ "id": "…", "path": "…" }`, L-2) stellen um: die **Karte einer Szene**, das **Bild einer anderen Karte** (Kopien, E-32), **platzierte Assets** (Karte und Szene) und **alle Klangverweise** (Klangquellen, Kartenklang, Asset-Klang, Szenen-Ambience); Kreaturen mit DC-171, Paket-Varianten mit DC-172 (`variants[].id` in `asset.json`); Pack-Inhalte bleiben `pack:<Pack>/<Pfad>`. Die App sucht über einen **Index im Datenordner der App**. **Id vergeben:** Karten in `map.json`, Einzeldateien im Sidecar – ein Ding ohne Id bekommt sie **beim ersten Verweis**. **Doppelte Id** (im Finder kopiert): das Ding, auf das schon verwiesen wird, sonst das ältere, behält sie; das andere bekommt automatisch eine neue, mit Hinweis. **Fehlendes:** Platzhalter (Asset als Platzhalter-Kachel, Klang stumm, Karte leerer Hintergrund); beim Öffnen einer Karte oder Szene listet ein **Dialog** alles Fehlende, „Zuordnen …“ wählt Ersatz **aus der Bibliothek** und stellt alle Verweise darauf auf einmal um, „Später“ lässt die Platzhalter; der Verweis bleibt und greift wieder, sobald das Ding zurück ist. **Verschieben:** Karten zwischen Kategorien im Katalog, Assets, Klänge und Handouts zwischen Unterordnern im Vault – je „Verschieben nach …“ (Menü und Details) und Ziehen auf eine Kategorie bzw. einen Ordner im Browser; das Sidecar wandert mit. | konkretisiert **E-106** (§5 von `docs/BIBLIOTHEK-STRUKTUR.md`) |
 | E-108 | Höhlen (DC-155) | DM 2026-12-01 (Interview): **gemalte Maske** je Stockwerk `<stockwerk>.cave.png` (8 Punkte je Feld, hell = gegraben); `map.json` Version 26 mit `cave` je Stockwerk: `rock` `all` (ganzes Stockwerk Fels) oder `band` (`bandCells` Felder um die Höhle), `rockColor` mit optionaler `rockTexture`, optional `floorTexture` (sonst Untergrund der Karte) und `edgeTexture` (Streifen entlang der Kante), `edgeWidth`, `roughness`, `shadow` (nach innen), `rim` (dunkler Saum außen). Liegt über dem Untergrund, unter allem anderen. **Werkzeug „Höhle“** (Ribbon TERRAIN): Pinsel, Rechteck, Ellipse, Polygon, Alt füllt; **Biom-Vorgaben** setzen Farben und Texturen. Aus der Maske berechnet: Boden, Fels, Saum, Schatten, Randstreifen und **Sichtwände** entlang der Kante (kleine Inseln ausgelassen). **TV**: Fels schwarz. Generator (DC-159) später. Bauen in Schritten (a) Maske, Datei, Pinsel/Formen, einfacher Look; (b) Rand, Saum, Schatten, Texturen, Biome; (c) Sichtwände und TV. | konkretisiert E-102 (Höhle als Maske, DM 2026-11-30) |
 | E-109 | Stockwerke und Dächer (DC-160) | DM 2026-12-02 (Interview): **Stockwerk-Leiste** im Panel (hinzufügen, umbenennen, löschen, Reihenfolge von unten nach oben; ein Klick zeigt es), Schalter **„Darunter zeigen“** (das Stockwerk darunter gedämpft, nur im DM-Fenster). Stockwerke haben nur eine Reihenfolge, keine Höhe. **TV-Stockwerk je Szene** (`tvStorey`; ohne Wahl das erste, DM 2026-12-02), Nebel je Stockwerk; eine Figur wechselt über **„Auf Stockwerk …“** oder einen **Übergang**: ein Werkzeug setzt ein verbundenes Paar (Punkt hier, Zielpunkt auf einem anderen Stockwerk, hin und zurück; nur der DM sieht die Punkte), eine Figur, die darauf gezogen wird, wechselt nach Rückfrage (`transitions` je Stockwerk). **Dächer** am Gebäude oder frei gezeichnet (`roofs` je Stockwerk): Sattel, Walm, Flach, Kegel; Textur mit Farbe, Überstand, Firstwinkel, Ziegel quer zur Neigung, First- und Gratlinien, Schatten unter der Traufe; kartenweit `sun` (Richtung der Schattierung). Der DM schaltet Dächer aus / durchscheinend / voll; auf dem TV verschwindet ein Dach, solange eine Spielerfigur im Gebäude steht, je Szene auch von Hand (`roofs` in der Szenendatei). **Löcher**: wo oben nichts gebaut ist, zeigt der TV das Stockwerk darunter – mit der Sicht der Figuren oben, Figuren unten nur dort. Kartendatei Version 27, Szene Version 20. Schritte: (a) Stockwerke, TV-Stockwerk, Nebel, Figur umsetzen; (b) Übergänge; (c) Dächer; (d) Löcher. | konkretisiert E-102 (Stockwerke, Dächer) |
+| E-110 | Oberfläche des Karteneditors (DC-175 – DC-178) | DM 2026-12-02 (Interview): **Reiter GEBÄUDE** im Ribbon mit Gebäude, Wände, Öffnungen, Dach (DESIGN behält Auswählen, Muster, Übergang, Bearbeiten). **Eigenschaften** zeigen nur das Gewählte mit allem, was sein Werkzeug einstellt, änderbar; nichts gewählt (oder der Kartenname im Browser): die Karte; mehrere: gemeinsame Felder gemeinsam (ein Rückgängig-Schritt, „verschieden“ bei ungleichen Werten). **Browser**: Kartenname → Stockwerke → Arten → Elemente; Klick wählt und fährt hin, Zeigen hebt hervor, Auge (im Editor ausblenden) und Schloss (sperren) je Eintrag und Gruppe, Umbenennen (Doppelklick, F2, Rechtsklick). Das Panel „Stockwerke“ entfällt überall: Stockwerke mit ihren Funktionen (TV-Knopf, „Darunter zeigen“, Dächer) im Browser, auch im Spieltisch; Reihenfolge per Ziehen, Rechtsklick → „Neues Stockwerk“. Kartendatei Version 28: je Element optional `name`, `editorHidden`, `locked` (der TV beachtet die beiden letzten nicht). **Texturauswahl** als herauslösbares Panel, standardmäßig eigenes schwebendes Fenster: ein Texturfeld (Vorschau und Name) öffnet es auf seine Art, es bleibt offen und setzt die Textur ins zuletzt angeklickte Feld; Suche, Filter Art, Unterart, Paket, Kachelgröße, Anzahl, zuletzt benutzt und Favoriten (im Wurzelordner, Bibliothekseinstellungen mit neuer Version); ersetzt das Panel „Texturen“. Reihenfolge DC-178 → DC-175 → DC-177 → DC-176. | konkretisiert E-102 (Oberfläche) |
 
 ---
 
@@ -819,26 +820,78 @@ seit DC-148 nicht mehr gezeichnet werden können).
 
 ### Als Nächstes: Oberfläche des Karteneditors (DM 2026-12-02)
 
-Wünsche des DM nach DC-160; Einzelheiten (Fenster oder Dialog, Gruppen, Reihenfolge) werden vor dem Start im Interview
-geklärt.
+Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-175 → DC-177 → DC-176.
 
-- **DC-175 Eigenschaften für alles Angeklickte**: Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
+- ✓ **DC-175 Eigenschaften für alles Angeklickte** (E-110): Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
   Gebäude, Wasser, Dach, Öffnung, Asset, Licht, Klang, Bereich, Übergang, Höhle –, zeigt das Panel „Eigenschaften“
   mit allem, was sein Werkzeug einstellt, und lässt es dort ändern (Beispiel Pfad: Textur, Art, Anfang, Ende,
-  Glättung, Breite, Reihenfolge). Zuerst ein Abgleich, was je Art fehlt.
-- **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
+  Glättung, Breite, Reihenfolge).
+  Abgleich (2026-12-02): vollständig sind Gebäude, Wasser/Lava, Klänge, Licht, Wandlinien, Pfade, Dächer; es fehlen
+  Muster-Zeichenebene, „geschlossen“ bei Wandlinien und Pfaden, Klang-Ausblenden und Variantenwahl bei Assets,
+  Bearbeiten von Bereichen (heute nur lesbar), Übergänge (weder wählbar noch Eigenschaften); die Höhle gehört zu den
+  Stockwerks-Eigenschaften (mit DC-177). Mehrfachauswahl gibt es nur bei einfachen Wänden.
+  Stand (a): Ist etwas gewählt, zeigt das Panel nur das Gewählte, sonst die Karte (mit Hinweis); es ist immer nur eine
+  Art gewählt (Licht, Klang, Asset, Wände, Bereich, Form – eine neue Wahl beendet die andere). In der App geprüft.
+  Stand (b): Muster bekommen eine Reihenfolge (ganz unten, eins runter, eins hoch, ganz oben – statt der Zahl
+  `drawLayer`); Wandlinien und Pfade „Geschlossen“; Bereiche werden in den Eigenschaften bearbeitet (Name, Farbe,
+  Nebel-Art, geheim, löschen; die Form weiter mit „Bereich bearbeiten …“); Assets: „Zum Rand leiser“ beim eigenen Klang
+  und die Variante als Auswahl nach Namen. Übergänge sind mit „Auswählen“ wählbar (Filter „Übergänge“), werden
+  gezogen (das andere Ende bleibt), zeigen Ziel, „Anderes Ende zeigen“ und „Paar löschen“. In der App geprüft
+  (Bereich), Übergänge im Test.
+  Stand (c): Umschalt+Klick nimmt mit „Auswählen“ weitere derselben Art dazu (oder wieder heraus) – Muster, Wandlinien,
+  Pfade, Öffnungen, Gebäude, Wasser, Dächer und Assets; die weiteren sind gestrichelt markiert (Assets wie gewählt).
+  Die Eigenschaften zeigen „n gewählt – eine Änderung gilt für alle“ und welche Werte verschieden sind; die Felder
+  zeigen die des ersten, eine Änderung gilt für alle (ein Rückgängig-Schritt), Entf löscht alle. Assets: Drehen,
+  Skalieren, Spiegeln (auch R, +, −, F) und Löschen gemeinsam; Licht, Klang und Variante nur bei einem. Bereiche und
+  Übergänge einzeln. Nicht dabei: Strg+Ziehen verschiebt nur das erste; verschiedene Arten zusammen. In der App
+  geprüft (zwei Dächer).
+- ✓ **DC-176 Texturauswahl als Fenster** (E-110): In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel
   „Texturen“.
-- **DC-177 Browser der Kartenschmiede**: listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
+  Stand: Werkzeuge (Muster, Wände, Öffnungen, Pfade, Gebäude, Dach, Lava-Kruste, Untergrund-Plätze, Höhle) und
+  Eigenschaften zeigen Texturfelder (Bild und Name, „keine“ wo erlaubt). Ein Klick öffnet das Texturfenster – schwebend
+  als eigenes Fenster, oder wo der DM es angedockt hat – auf die Art des Felds (Dach: Unterart „Dächer“, wenn vorhanden);
+  es bleibt offen und setzt die angeklickte Textur ins zuletzt fragende Feld (ein anderes Element gewählt: ein anderes
+  Feld). Im Fenster: Suche, „n von m Texturen“, Kachelgröße, Filter Art, Unterart, Paket und Favoriten, „Zuletzt
+  benutzt“, ein Stern je Kachel, Rechtsklick (Favorit, Art ändern), die Pakete (hinzufügen, entfernen) zum Aufklappen.
+  Favoriten und zuletzt benutzte Texturen in `library/library.json` (neue Datei, Art `library` Version 1). In der App
+  geprüft. Nachgereicht (DM 2026-12-02): „Bestätigen“ unten (schließt das Fenster), „Zuletzt benutzt“ einklappbar und
+  mit Trennstrich abgesetzt.
+- ✓ **DC-177 Browser der Kartenschmiede** (E-110): listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
   Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
   zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,
   2 …“ und Hervorheben auf der Karte beim Zeigen.
-- **DC-178 Ribbon-Bereich „Gebäude“**: Gebäude, Mauern, Dach und Öffnungen bekommen einen eigenen Bereich im Ribbon.
+  Stand (a): Der Browser der Kartenschmiede zeigt den Kartennamen (Klick: nichts gewählt, die Eigenschaften zeigen die
+  Karte), darunter die Stockwerke (oben zuerst; Klick zeigt eines, das gezeigte ist aufgeklappt) mit ihren Arten in der
+  Reihenfolge aus E-110 und Anzahl; aufgeklappt die Elemente (Name, Textur oder Asset, sonst Art und Nummer). Ein Klick
+  zeigt das Stockwerk, wählt das Element wie „Auswählen“ und fährt hin; Zeigen (Maus oder Fokus) lässt es auf der Karte
+  leuchten. In der App geprüft.
+  Stand (b): Das Panel „Stockwerke“ ist entfallen (gespeicherte Layouts lassen es einfach weg). Die Stockwerke stehen im
+  Browser, in der Kartenschmiede und im Spieltisch: Klick zeigt, Doppelklick oder F2 benennt um, Ziehen auf ein anderes
+  setzt es an dessen Platz (ein Rückgängig-Schritt), Rechtsklick (oder Menütaste) bietet Umbenennen, „Stockwerk
+  hinzufügen“ (oben, „Stockwerk n“) und Löschen (nach Rückfrage); Rechtsklick auf den Kartennamen fügt ebenfalls eines
+  hinzu. In einer Szene der TV-Knopf. Darunter „Darunter zeigen“, die Dächer-Ansicht und in einer Szene die Dächer auf
+  dem TV. In der App geprüft.
+  Stand (c): Kartendatei Version 28 (`docs/KARTENEDITOR-DATEIEN.md`): je Element `name`, `editorHidden`, `locked`. Im
+  Browser je Element und je Gruppe ein Auge (im Editor ausblenden) und ein Schloss (sperren), Umbenennen per Doppelklick,
+  F2 oder Rechtsklick (Bereiche ändern ihren Namen); der eigene Name steht vor Art und Nummer, Ausgeblendetes blass.
+  Beim Bearbeiten der Karte wird Ausgeblendetes nicht gezeichnet (auch Boden und Wände eines Gebäudes) und nicht gewählt,
+  Gesperrtes gezeichnet, aber nicht gewählt (aus dem Browser schon); Spieltisch, Stockwerk-Bild und TV zeigen alles wie
+  bisher. Einfache Wände früherer Karten haben keinen Platz für die Merkmale. In der App geprüft (Bereiche).
+  Nachgereicht (DM 2026-12-02, wie Dungeondraft): Ausgeblendetes und Gesperrtes lassen auch die Werkzeuge in Ruhe –
+  Pinsel und Formen verschmelzen nicht damit, Alt-Schnitt und Ausschneiden lassen es stehen, Kopieren nimmt es nicht
+  mit, der Streu-Radierer löscht es nicht, an seine Enden wird nicht angesetzt.
+- ✓ **DC-178 Ribbon-Bereich „Gebäude“** (E-110): eigener Reiter GEBÄUDE (nach DESIGN) mit Gebäude, Wände, Öffnungen
+  und Dach; DESIGN behält Auswählen, Muster, Übergang und Bearbeiten. In der App geprüft.
 - **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des
   Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen als gebaut, Figuren von unten liegen
   nicht darüber.
-- **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): F2 oder ein Knopf statt nur Doppelklick.
+- ✓ **DC-181 Pfad schließen durch Ziehen** (DM 2026-12-02): Wird mit „Auswählen“ das Ende eines offenen Pfads (ab vier
+  Punkten) auf seinen Anfang gezogen (oder der Anfang aufs Ende, bis ein Fünftel Feld daneben), schließt er sich; der
+  doppelte Punkt fällt weg, eine Biegung bleibt. Ebenso Wandlinien (DM 2026-12-02). Im Test geprüft.
+- ✓ **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): mit DC-177 (b) – F2 und Rechtsklick im
+  Browser.
 
 ### 3.0 Fundament (zuerst)
 

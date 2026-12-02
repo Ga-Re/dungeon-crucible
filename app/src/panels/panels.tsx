@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LightAnimationFields } from './LightAnimationFields';
 import { sceneIssues, type ElementChange } from '../core/persistence';
-import { FOG_BIOMES, type TableRotation, type Wall, type WallKind } from '../core/scene';
+import { FOG_BIOMES, type FogBiome, type TableRotation, type Wall, type WallKind } from '../core/scene';
+import { updateZone } from '../app/shapeSelection';
+import { MapForgeTree } from './MapForgeTree';
+import { StoreyRow, StoreyViewOptions } from './StoreyRows';
+import { tvStorey } from '../app/storeys';
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
@@ -19,7 +23,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -44,6 +48,8 @@ export function BrowserPanel() {
   const scenes = useStore((s) => s.scenes);
   const scenePath = useStore((s) => s.scenePath);
   const forgeCatalog = useStore((s) => s.forgeCatalog);
+  const hasMap = useStore((s) => !!s.mapDoc);
+  const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
 
   if (ws === 'creatures') {
     return (
@@ -83,23 +89,15 @@ export function BrowserPanel() {
             </ul>
           </li>
         )}
-        <li>
-          {ws === 'forge' ? (
-            <button className="tn" title={t('tool.mapSettings')} onDoubleClick={() => openMapSettings()} onKeyDown={(e) => e.key === 'Enter' && openMapSettings()}>
-              <Icon name="map" /><span className="nm">{scene.map.name}</span>
-            </button>
-          ) : (
-            <div className="tn"><Icon name="map" /><span className="nm">{scene.map.name}</span></div>
-          )}
+        {ws === 'forge' ? <MapForgeTree /> : <li>
+          <div className="tn"><Icon name="map" /><span className="nm">{scene.map.name}</span></div>
+          <PlayStoreys />
           <ul>
             {scene.zones.map((z) => (
               <li key={z.id}>
                 <button
                   className={`tn ${z.id === selZone ? 'sel' : ''}`}
                   onClick={() => selectZone(z.id)}
-                  // Map Forge: double-click or Enter edits the area.
-                  onDoubleClick={() => ws === 'forge' && startAreaCommand(z.id)}
-                  onKeyDown={(e) => e.key === 'Enter' && ws === 'forge' && startAreaCommand(z.id)}
                 >
                   <span className="swatch" style={{ background: z.color }} />
                   <span className="nm">{z.name}</span>
@@ -108,7 +106,7 @@ export function BrowserPanel() {
               </li>
             ))}
           </ul>
-        </li>
+        </li>}
         {ws !== 'forge' && <li>
           <div className="tn"><Icon name="users" /><span className="nm">Tokens</span><span className="meta">{scene.tokens.length}</span></div>
           <ul>
@@ -124,6 +122,7 @@ export function BrowserPanel() {
           </ul>
         </li>}
       </ul>
+      {hasMap && <StoreyViewOptions inScene={inScene} />}
       {selZone && <ZoneActions id={selZone} />}
       {ws !== 'forge' && <SceneChanges />}
       {ws !== 'forge' && <>
@@ -142,6 +141,23 @@ export function BrowserPanel() {
       </ul>
       </>}
     </div>
+  );
+}
+
+/** The map's storeys at the table (DC-160, E-110): shown, renamed, ordered; the TV's chosen. */
+function PlayStoreys() {
+  useStore((s) => s.scene.mapAside);
+  useStore((s) => s.scene.sceneAside);
+  const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
+  const hasMap = useStore((s) => !!s.mapDoc);
+  if (!hasMap) return null;
+  const list = shownStoreys();
+  const shown = shownStorey();
+  const tv = tvStorey();
+  return (
+    <ul>
+      {[...list].reverse().map((x) => <StoreyRow key={x.id} id={x.id} name={x.name} index={list.indexOf(x)} shown={x.id === shown} inScene={inScene} tv={tv} />)}
+    </ul>
   );
 }
 
@@ -254,23 +270,30 @@ function MapProperties() {
   const editable = useStore((s) => s.layer === 'map');
   const allWalls = useStore((s) => s.scene.walls);
   const walls = allWalls.filter((w) => selWalls.includes(w.id));
+  // Something chosen: only it (E-110); nothing: the map.
+  const chosen = !!light || !!selSound || shapeChosen || !!placedAsset || walls.length > 0 || !!zone;
   return (
     <div className="panel-body">
-      <div className="sec">{t('panel.map')}</div>
-      <div className="row"><label>{t('props.name')}</label><span>{map.name}</span></div>
-      <div className="row"><label>{t('mapSettings.type')}</label><span>{t(`mapType.${map.mapType}` as MessageKey)}{map.region ? ` · ${map.region}` : ''}</span></div>
-      {map.tags.length > 0 && <div className="row"><label>{t('props.tags')}</label><span className="prop-tags">{map.tags.map((tag) => <span key={tag} className="chip">{tag}</span>)}</span></div>}
-      <div className="row"><label>{t('props.file')}</label><span className="mono hint">{file}</span></div>
-      <div className="row"><label htmlFor="p-cell">{t('props.cellSize')}</label>
-        <input id="p-cell" type="number" min={10} step={0.5} value={Number(map.grid.cellWidth.toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v >= 10) { map.grid = { ...map.grid, cellWidth: v, cellHeight: v }; emit(); } }} />
-      </div>
-      <div className="row"><label htmlFor="p-ft">{t('props.feetPerCell')}</label>
-        <input id="p-ft" type="number" min={1} value={map.grid.feetPerCell} onChange={(e) => { const v = Number(e.target.value); if (v > 0) { map.grid = { ...map.grid, feetPerCell: v }; emit(); } }} />
-      </div>
-      {map.widthPx > 0 && <div className="row"><label /><span className="hint mono">{map.widthPx}×{map.heightPx} px · {tileCount(map.widthPx, map.heightPx)} GPU tiles</span></div>}
-      <div className="row"><label>{t('map.ambient')}</label><span>{t(ambient === 'lit' ? 'ambient.lit' : 'ambient.dark')}</span></div>
-      {!editable && <SceneSound />}
-      <button className="btn sm" onClick={() => openMapSettings()}><Icon name="sliders" />{t('tool.mapSettings')} …</button>
+      {!chosen && (
+        <>
+          <div className="sec">{t('panel.map')}</div>
+          <div className="row"><label>{t('props.name')}</label><span>{map.name}</span></div>
+          <div className="row"><label>{t('mapSettings.type')}</label><span>{t(`mapType.${map.mapType}` as MessageKey)}{map.region ? ` · ${map.region}` : ''}</span></div>
+          {map.tags.length > 0 && <div className="row"><label>{t('props.tags')}</label><span className="prop-tags">{map.tags.map((tag) => <span key={tag} className="chip">{tag}</span>)}</span></div>}
+          <div className="row"><label>{t('props.file')}</label><span className="mono hint">{file}</span></div>
+          <div className="row"><label htmlFor="p-cell">{t('props.cellSize')}</label>
+            <input id="p-cell" type="number" min={10} step={0.5} value={Number(map.grid.cellWidth.toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v >= 10) { map.grid = { ...map.grid, cellWidth: v, cellHeight: v }; emit(); } }} />
+          </div>
+          <div className="row"><label htmlFor="p-ft">{t('props.feetPerCell')}</label>
+            <input id="p-ft" type="number" min={1} value={map.grid.feetPerCell} onChange={(e) => { const v = Number(e.target.value); if (v > 0) { map.grid = { ...map.grid, feetPerCell: v }; emit(); } }} />
+          </div>
+          {map.widthPx > 0 && <div className="row"><label /><span className="hint mono">{map.widthPx}×{map.heightPx} px · {tileCount(map.widthPx, map.heightPx)} GPU tiles</span></div>}
+          <div className="row"><label>{t('map.ambient')}</label><span>{t(ambient === 'lit' ? 'ambient.lit' : 'ambient.dark')}</span></div>
+          {!editable && <SceneSound />}
+          <button className="btn sm" onClick={() => openMapSettings()}><Icon name="sliders" />{t('tool.mapSettings')} …</button>
+          {editable && <p className="hint">{t('props.noSelection')}</p>}
+        </>
+      )}
       {light && (
         <>
           <div className="sec">{t('light.title')}</div>
@@ -283,7 +306,7 @@ function MapProperties() {
         </>
       )}
       {selSound && <SoundProperties id={selSound} />}
-      <div className="sec">{t('props.selection')}</div>
+      {(shapeChosen || placedAsset || walls.length > 0 || zone) && <div className="sec">{t('props.selection')}</div>}
       {shapeChosen ? (
         <ShapeProperties />
       ) : placedAsset ? (
@@ -291,13 +314,47 @@ function MapProperties() {
       ) : walls.length > 0 ? (
         <WallProperties walls={walls} />
       ) : zone ? (
-        <>
-          <div className="row"><label>{t('props.name')}</label><span><span className="swatch" style={{ background: zone.color }} /> {zone.name}</span></div>
-          <div className="row"><label>{t('area.cmd.biome')}</label><span>{zone.biome ? t(`biome.${zone.biome}` as MessageKey) : t('area.cmd.biomeMap')}{zone.secret ? ` · ${t('area.secret')}` : ''}</span></div>
-          <button className="btn sm" onClick={() => startAreaCommand(zone.id)}><Icon name="zone" />{t('area.edit')} …</button>
-        </>
-      ) : <p className="hint">{t('props.noSelection')}</p>}
+        <ZoneProperties id={zone.id} editable={editable} />
+      ) : null}
     </div>
+  );
+}
+
+/** An area chosen (E-110): its name, colour, fog look and "secret" changed here; its shape with "Bearbeiten …". */
+function ZoneProperties({ id, editable }: { id: string; editable: boolean }) {
+  const { t } = useI18n();
+  const zone = useStore((s) => s.scene.zones.find((z) => z.id === id));
+  const [name, setName] = useState<string | null>(null);
+  if (!zone) return null;
+  if (!editable) {
+    return (
+      <>
+        <div className="row"><label>{t('props.name')}</label><span><span className="swatch" style={{ background: zone.color }} /> {zone.name}</span></div>
+        <div className="row"><label>{t('area.cmd.biome')}</label><span>{zone.biome ? t(`biome.${zone.biome}` as MessageKey) : t('area.cmd.biomeMap')}{zone.secret ? ` · ${t('area.secret')}` : ''}</span></div>
+      </>
+    );
+  }
+  // The name is taken when the field is left (one undo step, never empty).
+  const commitName = () => {
+    if (name !== null) updateZone(id, { name });
+    setName(null);
+  };
+  return (
+    <>
+      <div className="row"><label htmlFor="z-name">{t('props.name')}</label>
+        <input id="z-name" value={name ?? zone.name} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === 'Enter') commitName(); if (e.key === 'Escape') setName(null); }} />
+      </div>
+      <div className="row"><label htmlFor="z-color">{t('area.color')}</label><input id="z-color" type="color" value={zone.color} onChange={(e) => updateZone(id, { color: e.target.value })} /></div>
+      <div className="row"><label htmlFor="z-biome">{t('area.cmd.biome')}</label>
+        <select id="z-biome" value={zone.biome ?? ''} onChange={(e) => updateZone(id, { biome: (e.target.value || null) as FogBiome | null })}>
+          <option value="">{t('area.cmd.biomeMap')}</option>
+          {FOG_BIOMES.map((b) => <option key={b} value={b}>{t(`biome.${b}` as MessageKey)}</option>)}
+        </select>
+      </div>
+      <label className="cmd-check"><input type="checkbox" checked={zone.secret} onChange={(e) => updateZone(id, { secret: e.target.checked })} />{t('area.cmd.secret')}</label>
+      <button className="btn sm" onClick={() => startAreaCommand(id)}><Icon name="zone" />{t('area.edit')} …</button>
+      <button className="btn sm danger" onClick={() => deleteArea(id)}><Icon name="trash" />{t('area.delete')}</button>
+    </>
   );
 }
 
@@ -331,7 +388,20 @@ function PlacedAssetProperties({ id }: { id: string }) {
   const a = useStore((s) => [...s.scene.map.assets, ...s.scene.ownAssets].find((x) => x.id === id));
   const info = useStore((s) => (a ? s.assetInfo[a.assetPath] : undefined));
   const hasVariants = useStore((s) => !!info?.group && Object.values(s.assetInfo).filter((i) => i.group === info.group).length > 1);
+  // Several chosen (E-110): turned, scaled, mirrored and deleted together; the rest is for one.
+  const more = useStore((s) => s.assetMore.length);
   if (!a) return null;
+  if (more > 0) {
+    return (
+      <>
+        <p className="hint">{t('props.several', { n: more + 1 })}</p>
+        <NumberRow id="pa-rot" label={t('placed.rotation')} value={a.rotation} step={15} onCommit={(v) => changeChosenAssets({ delta: v - a.rotation })} />
+        <NumberRow id="pa-scale" label={t('placed.scale')} value={a.scale} step={0.25} min={0.25} max={8} onCommit={(v) => v > 0 && changeChosenAssets({ factor: v / a.scale })} />
+        <button className="btn sm" onClick={() => changeChosenAssets({ flip: true })}><Icon name="flip" />{t('paste.flip')}</button>
+        <button className="btn sm danger" onClick={deleteChosenAssets}><Icon name="trash" />{t('placed.remove')}</button>
+      </>
+    );
+  }
   return (
     <>
       <div className="row"><label>{t('placed.title')}</label><span>{info?.name ?? a.assetPath}</span></div>
@@ -342,7 +412,13 @@ function PlacedAssetProperties({ id }: { id: string }) {
       {info?.light && <PlacedLight id={id} own={a.overrides?.light} asset={info.light} />}
       {info?.sound && <PlacedSound id={id} own={a.overrides?.sound} asset={info.sound} />}
       <button className="btn sm" aria-pressed={!!a.flip} onClick={() => flipPlacedAsset(id)}><Icon name="flip" />{t('paste.flip')}</button>
-      {hasVariants && <button className="btn sm" onClick={() => cycleAssetVariant(id)}><Icon name="next" />{t('placed.variant')}</button>}
+      {hasVariants && (
+        <div className="row"><label htmlFor="pa-var">{t('placed.variant')}</label>
+          <select id="pa-var" value={a.assetPath} onChange={(e) => setAssetVariant(id, e.target.value)}>
+            {assetVariants(a.assetPath).map((path) => <option key={path} value={path}>{state.assetInfo[path]?.name ?? path.slice(path.lastIndexOf('/') + 1)}</option>)}
+          </select>
+        </div>
+      )}
       <button className="btn sm danger" onClick={() => deletePlacedAsset(id)}><Icon name="trash" />{t('placed.remove')}</button>
       <p className="hint">{t('picker.hint')}</p>
     </>
@@ -406,6 +482,7 @@ function PlacedSound({ id, own, asset }: { id: string; own: PlacementOverrides['
         <>
           <div className="row"><label htmlFor="pa-sv">{t('sound.volume')}</label><input id="pa-sv" type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => setPlacementOverride(id, 'sound', { volume: Number(e.target.value) })} /></div>
           <NumberRow id="pa-sr" label={t('sound.radius')} value={s.radiusFt} step={5} min={5} onCommit={(v) => v > 0 && setPlacementOverride(id, 'sound', { radiusFt: v })} />
+          <label className="cmd-check"><input type="checkbox" checked={!!s.fade} onChange={(e) => setPlacementOverride(id, 'sound', { fade: e.target.checked })} />{t('sound.fade')}</label>
         </>
       )}
     </>

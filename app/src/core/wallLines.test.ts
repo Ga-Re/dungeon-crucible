@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
-import { alignOffset, flattenWall, insertWallPoint, lineSightWalls, moveWall, moveWallPoint, offsetLine, removeWallPoint, wallBody, wallLineAt, wallMiddle, wallPointAt, wallSectionAt } from './wallLines';
+import { alignOffset, closedByEnd, flattenWall, insertWallPoint, lineSightWalls, moveWall, moveWallPoint, offsetLine, removeWallPoint, wallBody, wallLineAt, wallMiddle, wallPointAt, wallSectionAt } from './wallLines';
 import type { WallLine } from './sidecar';
 import { ringArea } from './poly/shapes';
 
@@ -111,5 +111,26 @@ describe('editing through the selection (DC-150)', () => {
     expect(opened.closed).toBeUndefined();
     expect(opened.points).toHaveLength(2);
     expect(moveWall(w, 5, -5).points[0]).toMatchObject({ x: 5, y: -5 });
+  });
+});
+
+describe('closing by an end (DM 2026-12-02)', () => {
+  const open = { points: [{ x: 0, y: 0, bend: 5 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 2, y: 1 }] };
+  it('the last point let go on the first closes the line without it', () => {
+    expect(closedByEnd(open, 3, 5)).toEqual({ closed: true, points: open.points.slice(0, 3) });
+  });
+  it('the first let go on the last closes it too; its bend goes to the section that closes it', () => {
+    const first = { points: [{ x: 99, y: 101, bend: 5 }, ...open.points.slice(1, 3), { x: 100, y: 100 }] };
+    expect(closedByEnd(first, 0, 5)).toEqual({ closed: true, points: [{ x: 100, y: 0 }, { x: 100, y: 100 }, { x: 100, y: 100, bend: 5 }] });
+  });
+  it('the first dropped without a bend: the closing section is straight, whatever the last had', () => {
+    const line = { points: [{ x: 99, y: 101 }, { x: 100, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 100, bend: 7 }] };
+    expect(closedByEnd(line, 0, 5)!.points.at(-1)).toEqual({ x: 100, y: 100 });
+  });
+  it('not so: too far, a middle point, already closed, too few points', () => {
+    expect(closedByEnd(open, 3, 1)).toBeNull();
+    expect(closedByEnd(open, 1, 500)).toBeNull();
+    expect(closedByEnd({ ...open, closed: true }, 3, 5)).toBeNull();
+    expect(closedByEnd({ points: open.points.slice(1) }, 2, 500)).toBeNull();
   });
 });

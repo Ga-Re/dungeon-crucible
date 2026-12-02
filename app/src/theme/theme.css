@@ -404,6 +404,12 @@ fieldset.plain:disabled { opacity: 0.55; }
 .map-catalog.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
 /* A folder of the Browser a card is dragged onto (E-107: dropped there, it moves). */
 .vault-browser .tn.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* A storey dragged over another in the browser (DC-177): it goes there. */
+.tree .tn.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* Hidden in the editor (E-110): its name faint. */
+.tree .tn.off .nm { opacity: 0.45; }
+/* Below the storeys: "Darunter zeigen" and the roofs. */
+.storey-options { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .catalog-drop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--overlay); color: var(--fg); font-size: 14px; pointer-events: none; }
 .map-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
 .map-filter-bar select { min-width: 0; max-width: 190px; }
@@ -637,3 +643,32 @@ fieldset.plain:disabled { opacity: 0.55; }
 .shape-props select { min-width: 0; width: 100%; }
 .shape-props input[type='color'] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; }
 .shape-props > .btn { margin-top: 6px; }
+
+/* The texture window (DC-176): search, count and tile size on top; the tiles as large as chosen. */
+.texture-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.texture-top input[type="search"] { flex: 1; min-width: 120px; }
+.texture-top input[type="range"] { width: 110px; }
+.texture-target { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 6px; margin-bottom: 8px; border-radius: 3px; background: var(--sel-soft); }
+.texture-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.texture-packs-box { margin-bottom: 8px; }
+.texture-packs-box summary { cursor: pointer; color: var(--fg-dim); font-size: 11.5px; }
+.texture-grid { grid-template-columns: repeat(auto-fill, minmax(var(--tile, 96px), 1fr)); }
+.texture-tile { position: relative; }
+.texture-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.texture-pick { display: flex; flex-direction: column; width: 100%; text-align: left; color: inherit; }
+.texture-fav { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 3px; background: rgba(0, 0, 0, 0.45); color: var(--fg-dim); opacity: 0; }
+.texture-tile:hover .texture-fav, .texture-fav:focus-visible, .texture-fav.on { opacity: 1; }
+.texture-fav.on { color: var(--accent); }
+/* A texture field (DC-176): its picture and name; a click opens the texture window. */
+.texture-field { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 2px 6px 2px 2px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel-2); text-align: left; }
+.texture-field:hover:not(:disabled), .texture-field.on { border-color: var(--accent); }
+.texture-field:disabled { opacity: 0.5; }
+.texture-field-thumb { width: 26px; height: 26px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 2px; background: var(--panel); }
+.texture-field-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.texture-field-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* Chosen lately (DM 2026-12-02): folded away at will, a line under it before all the textures. */
+.texture-recent { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.texture-recent summary { cursor: pointer; margin-bottom: 6px; color: var(--fg-dim); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.texture-recent summary .meta { color: var(--fg-faint); font-weight: 400; }
+/* "Bestätigen" stays at the bottom of the window. */
+.texture-footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 8px 0 2px; background: var(--panel); border-top: 1px solid var(--line-soft); }

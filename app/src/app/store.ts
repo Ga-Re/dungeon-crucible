@@ -407,7 +407,7 @@ function initial(): AppState {
     calibration: null,
     wallCommand: null,
     areaOptions: { tool: 'rect' },
-    wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
+    wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, height: 10, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     caveOptions: { shape: 'brush', size: 3 },
     showBelow: false,
@@ -1647,6 +1647,8 @@ export interface WallOptions {
   align: 'left' | 'center' | 'right';
   color: string | null;
   shadow: boolean;
+  /** How high a new wall is, in feet (DC-191): its shadow is cast that far away from the sun; 0: a plain shadow all round. */
+  height: number;
   rounded: boolean;
   order: 'over' | 'under';
   /** Blocks sight (E-102: every wall does unless switched off). */
@@ -2353,6 +2355,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
         ...(o.align !== 'center' ? { align: o.align } : {}),
         ...(o.color ? { color: o.color } : {}),
         shadow: o.shadow,
+        ...(o.shadow && o.height > 0 ? { height: o.height } : {}),
         rounded: o.rounded,
         order: o.order,
         sight: o.sight ? 'block' : 'none',

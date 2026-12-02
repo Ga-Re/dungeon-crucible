@@ -203,6 +203,15 @@ function WallLineProperties() {
         </div>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={!!w.shadow} onChange={(e) => updateSelectedWall({ shadow: e.target.checked })} />{t('walls.shadow')}</label>
+      {w.shadow && (
+        <div className="row">
+          <label htmlFor="sw-height" title={t('walls.heightHint')}>{t('walls.height')}</label>
+          <span className="range-value">
+            <input id="sw-height" type="range" min={0} max={40} step={1} value={w.height ?? 0} onChange={(e) => updateSelectedWall({ height: Number(e.target.value) || null })} />
+            <output htmlFor="sw-height">{t('walls.feet', { n: w.height ?? 0 })}</output>
+          </span>
+        </div>
+      )}
       <label className="cmd-check"><input type="checkbox" checked={!!w.rounded} onChange={(e) => updateSelectedWall({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
       <label className="cmd-check"><input type="checkbox" checked={!!w.closed} onChange={(e) => updateSelectedWall({ closed: e.target.checked })} />{t('props.closed')}</label>
       <label className="cmd-check"><input type="checkbox" checked={w.sight !== 'none'} onChange={(e) => updateSelectedWall({ sight: e.target.checked ? 'block' : 'none' })} />{t('walls.sight')}</label>

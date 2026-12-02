@@ -9,7 +9,8 @@ import { asGeom, fromClip } from '../core/poly/polygon-clip';
 import { uniteAreas, withoutHoles } from '../core/poly/fast-clip';
 import type { Polygon } from '../core/poly/types';
 import type { WallLine } from '../core/sidecar';
-import { flattenWall, lineSightWalls, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
+import { flattenWall, lineSightWalls, shadowCast, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
+import { DEFAULT_SUN } from '../core/roofs';
 import { openingCut, openingFrame, openingPose, sightWithOpenings } from '../core/openings';
 import { subtractShape } from '../core/areas';
 import type { Opening } from '../core/sidecar';
@@ -136,11 +137,15 @@ function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, 
   const byLook = new Map<string, WallLine[]>();
   for (const w of lines) {
     if (!w.style) continue;
-    const look = `${w.order === 'under' ? 0 : 1}|${w.style}|${w.color ?? ''}|${w.shadow ? 1 : 0}`;
+    // Walls of one height cast one shadow together.
+    const look = `${w.order === 'under' ? 0 : 1}|${w.style}|${w.color ?? ''}|${w.shadow ? 1 : 0}|${w.shadow ? (w.height ?? '') : ''}`;
     const list = byLook.get(look);
     if (list) list.push(w);
     else byLook.set(look, [w]);
   }
+  // Where a wall of a height casts its shadow: by the map's sun (DC-191).
+  const map = state.scene.map;
+  const cast = (height: number | undefined) => shadowCast(height, map.sun ?? DEFAULT_SUN, cell / map.grid.feetPerCell);
   const groups: WallGroup[] = [];
   const used = new Set<string>();
   for (const [look, walls] of [...byLook].sort(([a], [b]) => a.localeCompare(b))) {
@@ -157,12 +162,13 @@ function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, 
     const first = walls[0]!;
     const image = textureImage(first.style!);
     groups.push({
-      key: `${shapeKey}|${image ? 1 : 0}`,
+      key: `${shapeKey}|${image ? 1 : 0}|${cast(first.height).x},${cast(first.height).y}`,
       shape,
       image,
       color: first.color ?? null,
       shadow: !!first.shadow,
       shadowPx: Math.max(4, cell * 0.12),
+      shadowCast: cast(first.height),
       tilePx: WALL_TILE_CELLS * cell,
     });
   }

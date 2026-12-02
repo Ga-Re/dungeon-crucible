@@ -178,6 +178,8 @@ export const wallLineSchema = z.object({
   thickness: z.number().positive().optional(),
   color: color.optional(),
   shadow: z.boolean().optional(),
+  /** How high the wall is, in feet (DC-191): its shadow falls that much further, away from the sun. None: a plain shadow all round, as before. No new version: files without it read as before. */
+  height: z.number().min(0).max(200).optional(),
   rounded: z.boolean().optional(),
   /** Where the wall lies to the line drawn (E-102, DM 2026-11-30): left or right of it, or on it (none: on it). */
   align: z.enum(['left', 'center', 'right']).optional(),

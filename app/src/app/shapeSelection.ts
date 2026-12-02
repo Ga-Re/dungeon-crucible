@@ -659,16 +659,19 @@ export function updateZone(id: string, patch: ZonePatch): void {
   emit();
 }
 
-export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight' | 'closed'>> & { color?: string | null };
+export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight' | 'closed'>> & { color?: string | null; height?: number | null };
 
 /** The chosen wall's look changed: its style (null: sight only), thickness (px), position, colour, shadow, corners, order, sight. */
 export function updateSelectedWall(patch: WallLookPatch): void {
   const all = withMore(selectedWallLine(), walls());
   if (!all.length) return;
   lookStep(all[0]!.id, patch);
-  const { color, align, ...rest } = patch;
+  const { color, align, height, ...rest } = patch;
   for (const w of all) {
     const next: WallLine = { ...w, ...rest };
+    // No height: the plain shadow all round.
+    if (height === null) delete next.height;
+    else if (height !== undefined) next.height = height;
     if (color === null) delete next.color;
     else if (color !== undefined) next.color = color;
     if (align === 'center') delete next.align;

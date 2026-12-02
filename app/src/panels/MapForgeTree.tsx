@@ -93,15 +93,16 @@ export function MapForgeTree() {
               {stOpen && (
                 <ul>
                   {st.groups.map((g) => {
-                    const gKey = `${st.id}:${g.kind}`;
+                    const gKey = `${st.id}:${g.kind}${g.rooms ? ':rooms' : ''}`;
+                    const gLabel = g.rooms ? t('browser.rooms') : t(GROUPS[g.kind].label);
                     const gOpen = open.has(gKey);
                     return (
-                      <li key={g.kind}>
+                      <li key={gKey}>
                         <div className="tn">
                           <button type="button" className="library-open" aria-expanded={gOpen} onClick={() => toggle(gKey)}>
-                            <Icon name={GROUPS[g.kind].icon} /><span className="nm">{t(GROUPS[g.kind].label)}</span><span className="meta">{g.items.length}</span>
+                            <Icon name={GROUPS[g.kind].icon} /><span className="nm">{gLabel}</span><span className="meta">{g.items.length}</span>
                           </button>
-                          {st.shown && <GroupFlags kind={g.kind} items={g.items} label={t(GROUPS[g.kind].label)} />}
+                          {st.shown && <GroupFlags kind={g.kind} items={g.items} label={gLabel} />}
                         </div>
                         {gOpen && (
                           <ul>
@@ -146,9 +147,11 @@ function ElementRow({ item, label, shown, chosen, onChoose }: { item: BrowserIte
   const [naming, setNaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const flags = shown && hasFlags(item.kind, item.id);
-  const rename = () => flags && setNaming(label);
+  // A room's mark (open, switched off) is no part of its name.
+  const plain = label.replace(/^[○◌] /, '');
+  const rename = () => flags && setNaming(plain);
   const finish = (value: string | null) => {
-    if (value !== null && value !== label) {
+    if (value !== null && value !== plain) {
       if (item.kind === 'zone') updateZone(item.id, { name: value });
       else setElementFlags(item.kind, [item.id], { name: value });
     }

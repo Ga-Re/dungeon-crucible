@@ -70,6 +70,15 @@ export function WallCommandPanel() {
         </div>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={o.shadow} onChange={(e) => setWallOption({ shadow: e.target.checked })} />{t('walls.shadow')}</label>
+      {o.shadow && (
+        <div className="row">
+          <label htmlFor="w-height" title={t('walls.heightHint')}>{t('walls.height')}</label>
+          <span className="range-value">
+            <input id="w-height" type="range" min={0} max={40} step={1} value={o.height} onChange={(e) => setWallOption({ height: Number(e.target.value) })} />
+            <output htmlFor="w-height">{t('walls.feet', { n: o.height })}</output>
+          </span>
+        </div>
+      )}
       <label className="cmd-check"><input type="checkbox" checked={o.rounded} onChange={(e) => setWallOption({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
       <label className="cmd-check"><input type="checkbox" checked={o.sight} onChange={(e) => setWallOption({ sight: e.target.checked })} />{t('walls.sight')}</label>
 

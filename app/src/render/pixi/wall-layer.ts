@@ -20,6 +20,8 @@ export interface WallGroup {
   readonly shadow: boolean;
   /** The shadow's reach, in map px (the same at every zoom). */
   readonly shadowPx: number;
+  /** How far and where the shadow is cast, in map px (a wall with a height, DC-191); none or zero: evenly round the wall. */
+  readonly shadowCast?: { readonly x: number; readonly y: number } | undefined;
   readonly tilePx: number;
 }
 
@@ -83,8 +85,18 @@ export function createWallLayer(renderer: Renderer): WallLayer {
     let shadow: Texture | null = null;
     if (group.shadow) {
       // Blurred once, in map pixels (the same reach at every zoom), not on every frame.
-      const shade = new Graphics();
-      fillShape(shade, group.shape, () => shade.fill({ color: 0x000000, alpha: 0.55 }));
+      // A wall with a height casts its shadow away from the sun: the shape drawn along that way,
+      // step by step, before it is blurred. Solid here and see-through as a whole (the steps overlap).
+      const cast = group.shadowCast ?? { x: 0, y: 0 };
+      const reach = Math.hypot(cast.x, cast.y);
+      const steps = reach > 0 ? Math.min(48, Math.max(1, Math.ceil(reach / Math.max(2, group.shadowPx)))) : 0;
+      const shade = new Container();
+      for (let i = 0; i <= steps; i++) {
+        const g = new Graphics();
+        fillShape(g, group.shape, () => g.fill({ color: 0x000000 }));
+        if (steps) g.position.set((cast.x * i) / steps, (cast.y * i) / steps);
+        shade.addChild(g);
+      }
       const b = shade.getLocalBounds();
       const pad = Math.ceil(group.shadowPx * 2);
       const blur = new BlurFilter({ strength: group.shadowPx * SHADOW_RESOLUTION, quality: 3, resolution: SHADOW_RESOLUTION });
@@ -96,6 +108,7 @@ export function createWallLayer(renderer: Renderer): WallLayer {
       holder.destroy({ children: true });
       blur.destroy();
       const sprite = new Sprite(shadow);
+      sprite.alpha = 0.55;
       sprite.position.set(frame.x, frame.y);
       node.addChild(sprite);
     }

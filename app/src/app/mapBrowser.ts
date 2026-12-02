@@ -35,7 +35,8 @@ export interface BrowserStorey {
   readonly id: string;
   readonly name: string;
   readonly shown: boolean;
-  readonly groups: readonly { readonly kind: BrowserKind; readonly items: readonly BrowserItem[] }[];
+  /** `rooms`: the areas that are rooms (DC-190), listed apart from those drawn by hand. */
+  readonly groups: readonly { readonly kind: BrowserKind; readonly rooms?: boolean; readonly items: readonly BrowserItem[] }[];
 }
 
 const tail = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1).replace(/\.[a-z0-9]+$/i, '');
@@ -61,13 +62,16 @@ export function browserTree(): BrowserStorey[] {
       { kind: 'asset', items: el.assets.map((a) => ({ kind: 'asset', id: a.id, label: { text: state.assetInfo[a.assetPath]?.name ?? tail(a.assetPath) } })) },
       { kind: 'light', items: el.lights.map(numbered('light', 'browser.light')) },
       { kind: 'sound', items: el.sounds.map((x) => ({ kind: 'sound', id: x.id, label: { text: tail(x.sound) } })) },
-      { kind: 'zone', items: el.zones.map((z) => ({ kind: 'zone', id: z.id, label: { text: z.name } })) },
+      // Rooms (DC-190) in a group of their own – one that is open or switched off marked so – then the areas drawn by hand.
+      { kind: 'zone', rooms: true, items: el.zones.filter((z) => z.room).map((z) => ({ kind: 'zone', id: z.id, label: { text: z.room?.off ? `○ ${z.name}` : z.shape.length ? z.name : `◌ ${z.name}` } })) },
+      { kind: 'zone', items: el.zones.filter((z) => !z.room).map((z) => ({ kind: 'zone', id: z.id, label: { text: z.name } })) },
       { kind: 'transition', items: el.transitions.map((x) => ({ kind: 'transition', id: x.id, label: { key: 'browser.transition', text: storeys.find((o) => o.id === x.to)?.name ?? x.to } })) },
     ];
     // An element's own name (E-110) before what it is; its flags along.
     const flagsOf = new Map<string, EditorFlags>(Object.values(el).flat().map((x) => [(x as { id: string }).id, x as EditorFlags]));
     const named = groups.map((g) => ({
       kind: g.kind,
+      ...(g.rooms ? { rooms: true } : {}),
       items: g.items.map((i): BrowserItem => {
         const f = flagsOf.get(i.id) ?? {};
         return { ...i, ...(f.name && g.kind !== 'zone' ? { label: { text: f.name } } : {}), ...(f.editorHidden ? { hidden: true } : {}), ...(f.locked ? { locked: true } : {}) };

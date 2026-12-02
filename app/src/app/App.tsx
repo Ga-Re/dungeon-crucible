@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, getContentVersion, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { canCopy, copyNow, cutNow } from './chosen';
@@ -433,7 +433,9 @@ function StatusBar() {
   const map = useStore((s) => s.scene.map);
   const round = useStore((s) => s.round);
   const grid = useStore((s) => s.scene.map.grid);
-  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [fog, visible, map.widthPx, map.heightPx]);
+  // Counted again when something changed, not with every step of a dragged figure (it is put down with a change).
+  const content = useStore(() => getContentVersion());
+  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [fog, content, map.widthPx, map.heightPx]);
   return (
     <footer className="statusbar">
       <span>{t(WORKSPACES[ws].name)}</span>

@@ -6,7 +6,7 @@ import { replacePath } from '../core/refs';
 import type { PlacementOverrides } from '../core/sidecar';
 import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
-import { useSyncExternalStore } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
@@ -500,6 +500,7 @@ function initial(): AppState {
 
 export const state: AppState = initial();
 let version = 0;
+let contentVersion = 0;
 const listeners = new Set<() => void>();
 
 /** Changes with every state change: views compare it to know when to push to the renderer. */
@@ -512,9 +513,20 @@ export function setFogMode(m: 'reveal' | 'hide'): void {
   emit();
 }
 
-export function emit(): void {
+/**
+ * Tells everyone the state changed. `'move'`: only where something stands changed, with what follows
+ * from it (a figure being dragged with its sight, the TV's view) – what is on the map and how it is
+ * set did not, so whatever shows only that keeps what it worked out (`getContentVersion`).
+ */
+export function emit(kind?: 'move'): void {
   version++;
+  if (kind !== 'move') contentVersion++;
   for (const l of listeners) l();
+}
+
+/** Changes with every state change but a mere move (`emit('move')`). */
+export function getContentVersion(): number {
+  return contentVersion;
 }
 
 /** Calls `l` after every state change (outside React). */
@@ -523,15 +535,29 @@ export function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+const isPlain = (v: unknown) => v === null || (typeof v !== 'object' && typeof v !== 'function');
+
+/**
+ * What `select` reads of the state. A component is drawn again after every change – it may read
+ * more of the state than it selects – except after a mere move (`emit('move')`, with every step of a
+ * dragged figure): then only when what it selects may have changed. That is a plain value (text,
+ * number, yes/no, nothing) that changed, or anything else: the state is changed in place, so an
+ * object or list may have changed without being another one.
+ */
 export function useStore<T>(select: (s: AppState) => T): T {
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => version,
-  );
-  return select(state);
+  // What was last read: for which state and by which `select` (a new one with every drawing).
+  const seen = useRef<{ version: number; content: number; select: unknown; value: T; stamp: number } | null>(null);
+  const snapshot = () => {
+    const last = seen.current;
+    if (last && last.version === version && last.select === select) return last.stamp;
+    const value = select(state);
+    const same = !!last && last.content === contentVersion && isPlain(value) && Object.is(value, last.value);
+    seen.current = { version, content: contentVersion, select, value, stamp: same ? last.stamp : version };
+    return seen.current.stamp;
+  };
+  useSyncExternalStore(subscribe, snapshot);
+  const last = seen.current;
+  return last && last.version === version && last.select === select ? last.value : select(state);
 }
 
 export function log(key: MessageKey, params?: Record<string, string | number>): void {
@@ -1375,6 +1401,7 @@ export function snapPoint(p: Point): Point {
 export function moveToken(id: string, p: Point, final: boolean): void {
   const t = state.scene.tokens.find((x) => x.id === id);
   if (!t) return;
+  const scene = state.scene;
   const q = final ? snapPoint(p) : p;
   t.x = q.x;
   t.y = q.y;
@@ -1383,7 +1410,8 @@ export function moveToken(id: string, p: Point, final: boolean): void {
   if (final && t.kind === 'pc') applyInteriorTriggers();
   // Onto a transition (DC-160): asked whether it takes it.
   if (final && state.layer !== 'map') askTransition(t);
-  emit();
+  // On its way, nothing but where it stands and what is seen changed (the scene with its cave's walls: another one).
+  emit(final || state.scene !== scene ? undefined : 'move');
 }
 
 /** A figure let go on a transition of the storey shown: the DM is asked whether it takes it (DC-160). */
@@ -3156,12 +3184,12 @@ export function cleanUpOrphans(): void {
   emit();
 }
 
-let changesCache: { version: number; changes: ElementChange[] } | null = null;
+let changesCache: { version: number; scene: Scene; changes: ElementChange[] } | null = null;
 
 /** How the elements of the scene shown differ from the map (none in the Map Forge); cached per state. */
 export function currentChanges(): ElementChange[] {
   if (state.layer === 'map' || !state.mapDoc) return [];
-  if (changesCache?.version !== version) changesCache = { version, changes: sceneChanges(elementsFromSidecar(state.mapDoc), state.scene) };
+  if (changesCache?.version !== contentVersion || changesCache.scene !== state.scene) changesCache = { version: contentVersion, scene: state.scene, changes: sceneChanges(elementsFromSidecar(state.mapDoc), state.scene) };
   return changesCache.changes;
 }
 
@@ -3868,7 +3896,7 @@ export function moveTvView(p: Point): void {
   const c = clampToMap(state.scene.map, p);
   if (c.x === state.scene.table.centerX && c.y === state.scene.table.centerY) return;
   state.scene.table = { ...state.scene.table, centerX: c.x, centerY: c.y };
-  emit();
+  emit('move');
 }
 
 /** Builds the next frame for the table (and the preview). */

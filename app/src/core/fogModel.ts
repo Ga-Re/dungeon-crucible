@@ -3,7 +3,7 @@
  * it), `remembered` (seen before, dimmed) and – computed live, never stored – what player tokens
  * see right now. Token sight reveals automatically; what they leave turns into memory fog.
  */
-import { difference, union } from 'polyclip-ts';
+import { difference } from 'polyclip-ts';
 import type { VisibilityPoint } from './geometry';
 import { EMPTY_LEVEL_FOG, hideArea, isInside, revealArea } from './poly/fog';
 import { intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';

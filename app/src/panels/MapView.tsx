@@ -1008,7 +1008,6 @@ function DmMap() {
         const tk = [...state.scene.tokens].reverse().find((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2);
         if (tk) {
           selectToken(tk.id);
-          checkpoint();
           drag.current = { kind: 'token', id: tk.id, ox: tk.x - p.x, oy: tk.y - p.y, start: { x: tk.x, y: tk.y }, moved: false };
           return;
         }
@@ -1481,6 +1480,8 @@ function DmMap() {
     } else if (d.kind === 'tv-frame') {
       moveTvView({ x: p.x + d.ox, y: p.y + d.oy });
     } else if (d.kind === 'token') {
+      // The step to undo begins with the first move: a click alone changes nothing.
+      if (!d.moved) checkpoint();
       d.moved = true;
       moveToken(d.id, { x: p.x + d.ox, y: p.y + d.oy }, false);
     } else if (d.kind === 'area-corner') {
@@ -1587,6 +1588,9 @@ function DmMap() {
     if (!d) return;
     if (d.kind === 'token') {
       const tk = state.scene.tokens.find((x) => x.id === d.id)!;
+      // Clicked only, but not on its cell (snapping was off when it was put there): let go, it snaps – a step too.
+      const to = snapPoint(tk);
+      if (!d.moved && (to.x !== tk.x || to.y !== tk.y)) checkpoint();
       moveToken(d.id, { x: tk.x, y: tk.y }, true);
       if (d.moved) log('log.moved', { name: tk.name, ft: gridDistanceFeet(state.scene.map.grid, d.start, tk) });
     } else if (d.kind === 'opening-free') {

@@ -20,7 +20,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -373,7 +373,20 @@ function PlacedAssetProperties({ id }: { id: string }) {
   const a = useStore((s) => [...s.scene.map.assets, ...s.scene.ownAssets].find((x) => x.id === id));
   const info = useStore((s) => (a ? s.assetInfo[a.assetPath] : undefined));
   const hasVariants = useStore((s) => !!info?.group && Object.values(s.assetInfo).filter((i) => i.group === info.group).length > 1);
+  // Several chosen (E-110): turned, scaled, mirrored and deleted together; the rest is for one.
+  const more = useStore((s) => s.assetMore.length);
   if (!a) return null;
+  if (more > 0) {
+    return (
+      <>
+        <p className="hint">{t('props.several', { n: more + 1 })}</p>
+        <NumberRow id="pa-rot" label={t('placed.rotation')} value={a.rotation} step={15} onCommit={(v) => changeChosenAssets({ delta: v - a.rotation })} />
+        <NumberRow id="pa-scale" label={t('placed.scale')} value={a.scale} step={0.25} min={0.25} max={8} onCommit={(v) => v > 0 && changeChosenAssets({ factor: v / a.scale })} />
+        <button className="btn sm" onClick={() => changeChosenAssets({ flip: true })}><Icon name="flip" />{t('paste.flip')}</button>
+        <button className="btn sm danger" onClick={deleteChosenAssets}><Icon name="trash" />{t('placed.remove')}</button>
+      </>
+    );
+  }
   return (
     <>
       <div className="row"><label>{t('placed.title')}</label><span>{info?.name ?? a.assetPath}</span></div>

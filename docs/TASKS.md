@@ -822,7 +822,7 @@ seit DC-148 nicht mehr gezeichnet werden können).
 
 Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-175 → DC-177 → DC-176.
 
-- ◐ **DC-175 Eigenschaften für alles Angeklickte** (E-110): Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
+- ✓ **DC-175 Eigenschaften für alles Angeklickte** (E-110): Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
   Gebäude, Wasser, Dach, Öffnung, Asset, Licht, Klang, Bereich, Übergang, Höhle –, zeigt das Panel „Eigenschaften“
   mit allem, was sein Werkzeug einstellt, und lässt es dort ändern (Beispiel Pfad: Textur, Art, Anfang, Ende,
   Glättung, Breite, Reihenfolge).
@@ -837,7 +837,14 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Nebel-Art, geheim, löschen; die Form weiter mit „Bereich bearbeiten …“); Assets: „Zum Rand leiser“ beim eigenen Klang
   und die Variante als Auswahl nach Namen. Übergänge sind mit „Auswählen“ wählbar (Filter „Übergänge“), werden
   gezogen (das andere Ende bleibt), zeigen Ziel, „Anderes Ende zeigen“ und „Paar löschen“. In der App geprüft
-  (Bereich), Übergänge im Test. Offen: (c) Mehrfachauswahl mit gemeinsamen Feldern.
+  (Bereich), Übergänge im Test.
+  Stand (c): Umschalt+Klick nimmt mit „Auswählen“ weitere derselben Art dazu (oder wieder heraus) – Muster, Wandlinien,
+  Pfade, Öffnungen, Gebäude, Wasser, Dächer und Assets; die weiteren sind gestrichelt markiert (Assets wie gewählt).
+  Die Eigenschaften zeigen „n gewählt – eine Änderung gilt für alle“ und welche Werte verschieden sind; die Felder
+  zeigen die des ersten, eine Änderung gilt für alle (ein Rückgängig-Schritt), Entf löscht alle. Assets: Drehen,
+  Skalieren, Spiegeln (auch R, +, −, F) und Löschen gemeinsam; Licht, Klang und Variante nur bei einem. Bereiche und
+  Übergänge einzeln. Nicht dabei: Strg+Ziehen verschiebt nur das erste; verschiedene Arten zusammen. In der App
+  geprüft (zwei Dächer).
 - **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel

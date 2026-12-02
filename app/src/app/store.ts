@@ -196,6 +196,8 @@ export interface AppState {
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition'; id: string } | null;
+  /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
+  shapeMore: string[];
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -288,6 +290,8 @@ export interface AppState {
   assetInfo: Record<string, AssetInfo>;
   /** The placed asset selected in the Map Forge. */
   selectedAssetId: string | null;
+  /** Other placed assets chosen with it (E-110: Shift + click): turned, scaled, mirrored and deleted together. */
+  assetMore: string[];
   /** Play-once effects started in this session, by placement id → when (DC-110; not saved). */
   effectRuns: Record<string, number>;
   /** The placing mode while on (E-31, DC-116): an asset placed with each click, previewed under the pointer. */
@@ -384,6 +388,7 @@ function initial(): AppState {
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
+    shapeMore: [],
     shapePoint: null,
     selectionCommand: null,
     selection: null,
@@ -438,6 +443,7 @@ function initial(): AppState {
     rescueOffer: [],
     assetInfo: {},
     selectedAssetId: null,
+    assetMore: [],
     effectRuns: {},
     interiorAsks: [],
     placing: null,
@@ -1464,6 +1470,7 @@ export interface WallDraft {
 /** No pattern or wall drawn as a line is chosen any more (DC-150): another selection, layer or scene. */
 function dropShapeSelection(): void {
   state.shapeSelection = null;
+  state.shapeMore = [];
   state.shapePoint = null;
 }
 
@@ -1476,17 +1483,48 @@ function selectOnly(keep: SelectionKind): void {
     state.selectedWallIds = [];
     state.wallJoint = null;
   }
-  if (keep !== 'asset') state.selectedAssetId = null;
+  if (keep !== 'asset') {
+    state.selectedAssetId = null;
+    state.assetMore = [];
+  }
   if (keep !== 'light') state.selectedLightId = null;
   if (keep !== 'sound') state.selectedSoundId = null;
   if (keep !== 'zone') state.selectedZoneId = null;
 }
 
-/** A pattern, wall line, opening, path, building, water, roof or area chosen with "Auswählen"; everything else chosen ends. */
+/** Whether a shape chosen now is added to those of its kind chosen (Shift, E-110). */
+let adding = false;
+
+/** `work` with a shape it chooses added to – or, chosen already, taken from – those of its kind chosen (Shift + click). */
+export function choosingMore<T>(work: () => T): T {
+  adding = true;
+  try {
+    return work();
+  } finally {
+    adding = false;
+  }
+}
+
+/**
+ * A pattern, wall line, opening, path, building, water, roof, transition or area chosen with
+ * "Auswählen"; everything else chosen ends. Within `choosingMore`, one of the same kind is added
+ * (areas and transitions are chosen one at a time).
+ */
 export function selectShape(sel: NonNullable<typeof state.shapeSelection>): void {
+  const now = state.shapeSelection;
+  state.shapePoint = null;
+  if (adding && now && now.kind === sel.kind && sel.kind !== 'zone' && sel.kind !== 'transition') {
+    if (sel.id !== now.id) state.shapeMore = state.shapeMore.includes(sel.id) ? state.shapeMore.filter((x) => x !== sel.id) : [...state.shapeMore, sel.id];
+    else if (state.shapeMore.length) {
+      // The first one taken away: the next chosen leads.
+      state.shapeSelection = { kind: now.kind, id: state.shapeMore[0]! };
+      state.shapeMore = state.shapeMore.slice(1);
+    }
+    return;
+  }
   selectOnly(sel.kind === 'zone' ? 'zone' : 'shape');
   state.shapeSelection = sel;
-  state.shapePoint = null;
+  state.shapeMore = [];
 }
 
 /**
@@ -1500,17 +1538,18 @@ function keepShapeSelectionValid(): void {
   if (!sel) return;
   const aside = state.scene.mapAside;
   const shown = aside?.storeys.find((x) => x.id === aside.storey);
-  const there =
-    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === sel.id)
-    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === sel.id)
-    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === sel.id)
-    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === sel.id)
-    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === sel.id)
-    : sel.kind === 'water' ? shown?.waters.some((x) => x.id === sel.id)
-    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === sel.id)
-    : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === sel.id)
-    : aside?.openings.some((x) => x.id === sel.id);
-  if (!there) dropShapeSelection();
+  const there = (id: string) =>
+    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === id)
+    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === id)
+    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === id)
+    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === id)
+    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === id)
+    : sel.kind === 'water' ? shown?.waters.some((x) => x.id === id)
+    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === id)
+    : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === id)
+    : aside?.openings.some((x) => x.id === id);
+  if (!there(sel.id)) dropShapeSelection();
+  else state.shapeMore = state.shapeMore.filter((id) => there(id));
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
@@ -2650,6 +2689,7 @@ export function selectPlacedAsset(id: string | null): void {
   if (id && !editableAssets().some((a) => a.id === id)) return;
   if (id) selectOnly('asset');
   state.selectedAssetId = id;
+  state.assetMore = [];
   emit();
 }
 
@@ -2747,6 +2787,61 @@ export function setAssetVariant(id: string, next: string): void {
   checkpoint();
   a.assetPath = next;
   rememberRecentAsset(next);
+  recomputeVision();
+  emit();
+}
+
+/** Placed asset `id` added to those chosen, or taken from them (E-110: Shift + click). */
+export function toggleChosenAsset(id: string): void {
+  if (!editableAssets().some((a) => a.id === id)) return;
+  if (!state.selectedAssetId) {
+    selectPlacedAsset(id);
+    return;
+  }
+  if (id === state.selectedAssetId) {
+    // The first one taken away: the next chosen leads.
+    const [next, ...rest] = state.assetMore;
+    state.selectedAssetId = next ?? null;
+    state.assetMore = rest;
+  } else state.assetMore = state.assetMore.includes(id) ? state.assetMore.filter((x) => x !== id) : [...state.assetMore, id];
+  emit();
+}
+
+/** The placed assets chosen: the first and those chosen with it. */
+export function chosenAssetIds(): string[] {
+  return state.selectedAssetId ? [state.selectedAssetId, ...state.assetMore.filter((x) => x !== state.selectedAssetId)] : [];
+}
+
+/** The chosen assets turned by `delta`, scaled by `factor`, or mirrored – together, one undo step (E-110). */
+export function changeChosenAssets(change: { delta?: number; factor?: number; flip?: boolean }): void {
+  const list = chosenAssetIds().map(placed).filter((a): a is MapAssetPlacement => !!a);
+  if (!list.length) return;
+  checkpoint();
+  for (const a of list) {
+    const info = state.assetInfo[a.assetPath] ?? {};
+    const g = state.scene.map.grid;
+    if (change.delta) Object.assign(a, rotateAboutAnchor(a, info, g, change.delta));
+    if (change.factor) Object.assign(a, scaleAboutAnchor(a, info, g, change.factor));
+    if (change.flip) {
+      const next = flipAboutAnchor(a, info, g);
+      a.x = next.x;
+      a.y = next.y;
+      if (next.flip) a.flip = true;
+      else delete a.flip;
+    }
+  }
+  recomputeVision();
+  emit();
+}
+
+/** The chosen assets deleted, one undo step. */
+export function deleteChosenAssets(): void {
+  const ids = new Set(chosenAssetIds());
+  if (!ids.size) return;
+  checkpoint();
+  setEditableAssets(editableAssets().filter((x) => !ids.has(x.id)));
+  state.selectedAssetId = null;
+  state.assetMore = [];
   recomputeVision();
   emit();
 }

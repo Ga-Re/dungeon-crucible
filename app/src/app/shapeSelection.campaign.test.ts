@@ -8,8 +8,9 @@ import { drawPatternPart, shownPatterns } from './patterns';
 import {
   addShapePoint, beginShapeEdit, chooseWallJoint, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveSelectedWalls, moveShapePoint, pickPattern, pickWallLine, pickZone,
   removeSelectedWallJoint, removeShapePoint, selectedPattern, selectedShape, selectedWallLine, selectedZone, shapeEdgeAt, shapePointAt, splitSelectedWall, updateSelectedPattern,
-  updateSelectedWall, wallJointAt, reorderSelectedPattern, selectedPatternPlace, updateZone,
+  updateSelectedWall, wallJointAt, reorderSelectedPattern, selectedPatternPlace, updateZone, chosenSummary, chosenMoreMarks,
 } from './shapeSelection';
+import { choosingMore } from './store';
 import { addWallPoint, finishWallCommand, selectToken, selectWallChain, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
 
@@ -281,8 +282,8 @@ describe('more in the Properties (E-110)', () => {
   it('a pattern goes up and down among the patterns, each one step', async () => {
     await openMap();
     drawPatternPart(rectPolygon(0, 0, 140, 140), false);
-    drawPatternPart(rectPolygon(280, 0, 140, 140), false);
-    drawPatternPart(rectPolygon(560, 0, 140, 140), false);
+    drawPatternPart(rectPolygon(280, 0, 420, 140), false);
+    drawPatternPart(rectPolygon(560, 0, 700, 140), false);
     const [a, b, c] = shownPatterns().map((p) => p.id);
     setTool('select');
     pickPattern({ x: 70, y: 70 });
@@ -323,5 +324,34 @@ describe('more in the Properties (E-110)', () => {
     expect(selectedWallLine()!.closed).toBe(true);
     updateSelectedWall({ closed: false });
     expect('closed' in selectedWallLine()!).toBe(false);
+  });
+});
+
+describe('several chosen (E-110)', () => {
+  it('Shift adds patterns to the one chosen (and takes one away); a change goes to all, one step; differing values are named; Delete takes all', async () => {
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    drawPatternPart(rectPolygon(280, 0, 420, 140), false);
+    drawPatternPart(rectPolygon(560, 0, 700, 140), false);
+    setTool('select');
+    pickPattern({ x: 70, y: 70 });
+    updateSelectedPattern({ rotation: 90 });
+    choosingMore(() => pickPattern({ x: 350, y: 70 }));
+    choosingMore(() => pickPattern({ x: 630, y: 70 }));
+    expect(state.shapeMore).toHaveLength(2);
+    expect(chosenSummary()).toEqual({ count: 3, differing: ['rotation'] });
+    expect(chosenMoreMarks()!.areas).toHaveLength(2);
+    // Taken away again with Shift.
+    choosingMore(() => pickPattern({ x: 630, y: 70 }));
+    expect(state.shapeMore).toHaveLength(1);
+    updateSelectedPattern({ texture: WOOD, rotation: 45 });
+    expect(shownPatterns().map((p) => [p.texture, p.rotation])).toEqual([[WOOD, 45], [WOOD, 45], [STONE, 0]]);
+    undo();
+    expect(shownPatterns().map((p) => p.rotation)).toEqual([90, 0, 0]);
+    deleteSelectedShape();
+    expect(shownPatterns()).toHaveLength(1);
+    // A click without Shift chooses one only.
+    pickPattern({ x: 630, y: 70 });
+    expect(state.shapeMore).toEqual([]);
   });
 });

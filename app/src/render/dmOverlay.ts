@@ -22,6 +22,8 @@ export const MAP_ACCENT = '#e2a03c';
 
 export interface OverlayState {
   editMode: boolean;
+  /** Others chosen with the one chosen (E-110, Shift): outlines and lines, marked dashed. */
+  chosenMore?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[] } | null;
   selectedTokenId: string | null;
   selectedZoneId: string | null;
   selectedLightId: string | null;
@@ -153,6 +155,27 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
   }
   if (o.wallEnds) drawEnd(g, o.wallEnds.x, o.wallEnds.y, px, true);
+  // Others chosen with the one chosen (E-110): dashed, light.
+  if (o.chosenMore) {
+    g.save();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = '#ffffff';
+    g.setLineDash([6 * px, 4 * px]);
+    for (const poly of o.chosenMore.areas) {
+      g.beginPath();
+      for (const ring of [poly.outer, ...poly.holes]) {
+        ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+      }
+      g.stroke();
+    }
+    for (const line of o.chosenMore.lines) {
+      g.beginPath();
+      line.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
+    g.restore();
+  }
   // Transitions (DC-160): a ring with arrows and where it leads – the DM's only.
   for (const tr of o.transitions ?? []) {
     const r = scene.map.grid.cellWidth * 0.3;

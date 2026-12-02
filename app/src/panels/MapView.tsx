@@ -57,7 +57,7 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
-  selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition,
+  selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition, chosenMoreMarks,
 } from '../app/shapeSelection';
 import type { Building, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
@@ -71,8 +71,8 @@ import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
-  addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
+  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
+  addWallPoint, bendLastWallSection, choosingMore, changeChosenAssets, deleteChosenAssets, toggleChosenAsset, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
 import { shownStoreyOf, storeyBelow } from '../core/storeys';
@@ -534,18 +534,19 @@ function DmMap() {
         if (state.wallCommand?.points.length) undoWallPoint();
         else if (state.selectedTokenId) removeToken(state.selectedTokenId);
         else if (state.selectedWallIds.length) deleteSelectedWalls();
-        else if (state.selectedAssetId) deletePlacedAsset(state.selectedAssetId);
+        else if (state.selectedAssetId) deleteChosenAssets();
         else if (state.selectedSoundId) removeSound(state.selectedSoundId);
       }
       // A selected placed asset (Map Forge): R / Shift+R turn by 15°, + / − scale, V next variant.
       const sel = state.selectedAssetId;
       if (sel && !e.metaKey && !e.ctrlKey) {
         const k = e.key.toLowerCase();
-        if (k === 'r') rotatePlacedAsset(sel, e.shiftKey ? -ROTATE_STEP : ROTATE_STEP);
-        else if (e.key === '+' || e.key === '=') scalePlacedAsset(sel, 1.25);
-        else if (e.key === '-') scalePlacedAsset(sel, 0.8);
-        else if (k === 'v') cycleAssetVariant(sel);
-        else if (k === 'f') flipPlacedAsset(sel);
+        // All chosen together (E-110); a variant only for one.
+        if (k === 'r') changeChosenAssets({ delta: e.shiftKey ? -ROTATE_STEP : ROTATE_STEP });
+        else if (e.key === '+' || e.key === '=') changeChosenAssets({ factor: 1.25 });
+        else if (e.key === '-') changeChosenAssets({ factor: 0.8 });
+        else if (k === 'v' && !state.assetMore.length) cycleAssetVariant(sel);
+        else if (k === 'f') changeChosenAssets({ flip: true });
       }
       // The placing mode, the Stempel (E-96): R / Shift+R turn what comes next, F mirrors it.
       if (state.placing && !e.metaKey && !e.ctrlKey && !isSoundRef(state.placing.path)) {
@@ -606,6 +607,7 @@ function DmMap() {
       areaDraft: areaDraftOf(d) ?? selectedPatternDraft(),
       waterMask: waterMaskOf(d),
       lineEdit: selectedWallDraft(),
+      chosenMore: state.tool === 'select' && state.layer === 'map' ? chosenMoreMarks() : null,
       assets: [
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),
@@ -972,6 +974,14 @@ function DmMap() {
               return;
             }
           }
+          // Shift (E-110): one of the kind chosen added to those chosen, or taken from them.
+          if (e.shiftKey && state.shapeSelection) {
+            const picked = choosingMore(() =>
+              (roofsPickable() && pickRoof(p)) || (selectable('openings') && pickOpening(p, tol)) || (selectable('walls') && pickWallLine(p, tol)) ||
+              (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) ||
+              (selectable('patterns') && pickPattern(p)) || (selectable('buildings') && pickBuilding(p, tol, false)));
+            if (picked) return;
+          }
           // The pattern or wall chosen (DC-150): its points first – grabbed and dragged.
           const at = shapePointAt(p, tol);
           if (at) {
@@ -1053,6 +1063,11 @@ function DmMap() {
           if (selectable('assets') && startTurn(p)) return;
           // A placed asset: select it and drag it (DC-041).
           const asset = selectable('assets') ? placedAssetAt(p) : null;
+          // Shift (E-110): added to the assets chosen, or taken from them.
+          if (asset && e.shiftKey && state.selectedAssetId) {
+            toggleChosenAsset(asset);
+            return;
+          }
           if (asset) {
             clearShapeSelection();
             selectPlacedAsset(asset);
@@ -1627,7 +1642,7 @@ function placementLook(a: MapAssetPlacement, hidden: boolean) {
   return {
     fp: footprintOf(a, info?.sizeCells, state.scene.map.grid),
     name: info?.name ?? a.assetPath.replace(/^library\//, ''),
-    selected: a.id === state.selectedAssetId,
+    selected: a.id === state.selectedAssetId || state.assetMore.includes(a.id),
     // Missing: not in the library (the registry is filled once the Vault data is read).
     missing: Object.keys(state.assetInfo).length > 0 && !info,
     hidden,

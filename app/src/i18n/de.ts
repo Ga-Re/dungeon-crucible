@@ -520,6 +520,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'patterns.down': 'Eins nach unten',
   'patterns.up': 'Eins nach oben',
   'props.closed': 'Geschlossen',
+  'props.several': '{n} gewählt – eine Änderung gilt für alle.',
+  'props.differing': 'Verschieden: {fields}',
   'history.delete': 'Gelöscht',
   'history.empty': 'In diesem Tab noch keine Schritte.',
   'panel.history': 'Verlauf',

@@ -17,6 +17,7 @@ import { allWallLines, buildingsOf, patternsOf, transitionsOf, withLineWalls, wi
 import { setBuildings } from './buildings';
 import { setWaters, shownWaters } from './waters';
 import { roofAt, setRoofs, shownRoofs } from './roofs';
+import { roofOutline } from '../core/roofs';
 import type { WaterLook } from '../core/waters';
 import { snappedOpeningSpot } from './openings';
 import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../core/openings';
@@ -26,6 +27,13 @@ import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, 
 import { checkpoint, emit, freshId, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
 
 const patterns = () => patternsOf(state.scene.mapAside);
+
+/** The element chosen and the others of its kind chosen with it (E-110: Shift + click), as they are now. */
+function withMore<T extends { id: string }>(first: T | null, all: readonly T[]): T[] {
+  if (!first) return [];
+  const more = new Set(state.shapeMore);
+  return [first, ...all.filter((x) => x.id !== first.id && more.has(x.id))];
+}
 const walls = (): readonly WallLine[] => state.scene.mapAside?.walls ?? [];
 
 export function selectedPattern(): Pattern | null {
@@ -134,14 +142,16 @@ export type RoofLookPatch = Partial<Pick<Roof, 'form' | 'texture' | 'overhang' |
 
 /** The chosen roof's look changed (DC-160): form, texture (null: tiles), colour (null: none), overhang (px), ridge (degrees). */
 export function updateSelectedRoof(patch: RoofLookPatch): void {
-  const r = selectedRoof();
-  if (!r) return;
-  lookStep(r.id, patch);
+  const all = withMore(selectedRoof(), shownRoofs());
+  if (!all.length) return;
+  lookStep(all[0]!.id, patch);
   const { color, ...rest } = patch;
-  const next: Roof = { ...r, ...rest };
-  if (color === null) delete next.color;
-  else if (color !== undefined) next.color = color;
-  setRoof(next, r.id);
+  for (const r of all) {
+    const next: Roof = { ...r, ...rest };
+    if (color === null) delete next.color;
+    else if (color !== undefined) next.color = color;
+    setRoof(next, r.id);
+  }
   emit();
 }
 
@@ -369,9 +379,59 @@ export function deleteSelectedShape(): void {
     state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings().filter((o) => o.wall !== wall.id)) };
   }
   if (opening) setOpening(null, opening.id);
+  // The others chosen with it (E-110) go too.
+  const kind = state.shapeSelection?.kind;
+  for (const id of state.shapeMore) {
+    if (kind === 'pattern') setPattern(null, id);
+    else if (kind === 'building') setBuilding(null, id);
+    else if (kind === 'water') setWater(null, id);
+    else if (kind === 'roof') setRoof(null, id);
+    else if (kind === 'path') setPath(null, id);
+    else if (kind === 'opening') setOpening(null, id);
+    else if (kind === 'wall') {
+      setWall(null, id);
+      state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings().filter((o) => o.wall !== id)) };
+    }
+  }
   state.shapeSelection = null;
+  state.shapeMore = [];
   state.shapePoint = null;
   emit();
+}
+
+/** Where the others chosen with the one chosen lie (E-110), to mark them: outlines and lines. */
+export function chosenMoreMarks(): { areas: Polygon[]; lines: Point[][] } | null {
+  const sel = state.shapeSelection;
+  if (!sel || !state.shapeMore.length) return null;
+  const ids = new Set(state.shapeMore);
+  const cell = state.scene.map.grid.cellWidth;
+  const of = <T extends { id: string }>(list: readonly T[]) => list.filter((x) => ids.has(x.id));
+  switch (sel.kind) {
+    case 'pattern': return { areas: of(patterns()).flatMap((x) => x.shape), lines: [] };
+    case 'building': return { areas: of(buildings()).flatMap((x) => x.shape), lines: [] };
+    case 'water': return { areas: of(shownWaters()).flatMap((x) => x.shape), lines: [] };
+    case 'roof': return { areas: of(shownRoofs()).flatMap((x) => roofOutline(x, buildings())), lines: [] };
+    case 'wall': return { areas: [], lines: of(walls()).map((w) => wallMiddle(w, wallThickness(w, cell))) };
+    case 'path': return { areas: [], lines: of(pathLines()).map((x) => pathMiddle(x, cell)) };
+    case 'opening': return { areas: [], lines: of(openings()).flatMap((o) => { const f = frameOf(o); return f ? [[f.from, f.to]] : []; }) };
+    default: return null;
+  }
+}
+
+/** How many of a kind are chosen (E-110), and the fields whose values differ among them – for the Properties. */
+export function chosenSummary(): { count: number; differing: string[] } {
+  const sel = state.shapeSelection;
+  if (!sel || !state.shapeMore.length) return { count: sel ? 1 : 0, differing: [] };
+  const list: readonly { id: string }[] =
+    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'roof' ? shownRoofs()
+    : sel.kind === 'path' ? pathLines() : sel.kind === 'opening' ? openings() : sel.kind === 'wall' ? walls() : [];
+  const ids = new Set([sel.id, ...state.shapeMore]);
+  const chosen = list.filter((x) => ids.has(x.id)) as unknown as Record<string, unknown>[];
+  // What is not part of the look: where it lies and what it is.
+  const skip = new Set(['id', 'shape', 'points', 'wall', 'at', 'from', 'to', 'building']);
+  const keys = new Set(chosen.flatMap((x) => Object.keys(x)).filter((k) => !skip.has(k)));
+  const differing = [...keys].filter((k) => new Set(chosen.map((x) => JSON.stringify(x[k] ?? null))).size > 1).sort();
+  return { count: chosen.length, differing };
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
@@ -486,14 +546,16 @@ export type PatternLookPatch = Partial<Pick<Pattern, 'texture' | 'rotation' | 'o
 
 /** The chosen pattern's look changed: its texture, rotation, colour (null: none), opacity, outline, soft edge. */
 export function updateSelectedPattern(patch: PatternLookPatch): void {
-  const p = selectedPattern();
-  if (!p) return;
-  lookStep(p.id, patch);
+  const all = withMore(selectedPattern(), patterns());
+  if (!all.length) return;
+  lookStep(all[0]!.id, patch);
   const { color, ...rest } = patch;
-  const next: Pattern = { ...p, ...rest };
-  if (color === null) delete next.color;
-  else if (color !== undefined) next.color = color;
-  setPattern(next, p.id);
+  for (const p of all) {
+    const next: Pattern = { ...p, ...rest };
+    if (color === null) delete next.color;
+    else if (color !== undefined) next.color = color;
+    setPattern(next, p.id);
+  }
   emit();
 }
 
@@ -542,18 +604,20 @@ export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'alig
 
 /** The chosen wall's look changed: its style (null: sight only), thickness (px), position, colour, shadow, corners, order, sight. */
 export function updateSelectedWall(patch: WallLookPatch): void {
-  const w = selectedWallLine();
-  if (!w) return;
-  lookStep(w.id, patch);
+  const all = withMore(selectedWallLine(), walls());
+  if (!all.length) return;
+  lookStep(all[0]!.id, patch);
   const { color, align, ...rest } = patch;
-  const next: WallLine = { ...w, ...rest };
-  if (color === null) delete next.color;
-  else if (color !== undefined) next.color = color;
-  if (align === 'center') delete next.align;
-  else if (align !== undefined) next.align = align;
-  if (!next.closed) delete next.closed;
-  // Sight, thickness and position change what it blocks.
-  setWall(next, w.id);
+  for (const w of all) {
+    const next: WallLine = { ...w, ...rest };
+    if (color === null) delete next.color;
+    else if (color !== undefined) next.color = color;
+    if (align === 'center') delete next.align;
+    else if (align !== undefined) next.align = align;
+    if (!next.closed) delete next.closed;
+    // Sight, thickness and position change what it blocks.
+    setWall(next, w.id);
+  }
   emit();
 }
 
@@ -561,22 +625,23 @@ export type BuildingLookPatch = Partial<Pick<Building, 'floor' | 'wall' | 'thick
 
 /** The chosen building's look changed: floor (null: none), walls (null: none), thickness (px), floor turn and colour, wall colour, corners, shadow. */
 export function updateSelectedBuilding(patch: BuildingLookPatch): void {
-  const b = selectedBuilding();
-  if (!b) return;
+  const all = withMore(selectedBuilding(), buildings());
   const { floorColor, wallColor, ...rest } = patch;
-  const next: Building = { ...b, ...rest };
   // Neither floor nor walls: nothing would be left to see or choose.
-  if (next.floor === null && next.wall === null) return;
-  lookStep(b.id, patch);
-  if (floorColor === null) delete next.floorColor;
-  else if (floorColor !== undefined) next.floorColor = floorColor;
-  if (wallColor === null) delete next.wallColor;
-  else if (wallColor !== undefined) next.wallColor = wallColor;
-  if (!next.floorRotation) delete next.floorRotation;
-  if (!next.rounded) delete next.rounded;
-  if (!next.shadow) delete next.shadow;
-  // Walls taken away: what they block changes, and the openings on them go.
-  setBuilding(next, b.id);
+  const nexts = all.map((b) => ({ ...b, ...rest }));
+  if (!all.length || nexts.some((n) => n.floor === null && n.wall === null)) return;
+  lookStep(all[0]!.id, patch);
+  for (const next of nexts) {
+    if (floorColor === null) delete next.floorColor;
+    else if (floorColor !== undefined) next.floorColor = floorColor;
+    if (wallColor === null) delete next.wallColor;
+    else if (wallColor !== undefined) next.wallColor = wallColor;
+    if (!next.floorRotation) delete next.floorRotation;
+    if (!next.rounded) delete next.rounded;
+    if (!next.shadow) delete next.shadow;
+    // Walls taken away: what they block changes, and the openings on them go.
+    setBuilding(next, next.id);
+  }
   emit();
 }
 
@@ -598,10 +663,14 @@ export function updateSelectedWater(next: WaterLook): void {
   }
   if (Object.keys(changed).length === 0) return;
   lookStep(w.id, changed);
-  const updated: Water = { ...w, ...next };
-  if (!next.kind) delete updated.kind;
-  if (next.crust === undefined) delete updated.crust;
-  setWater(updated, w.id);
+  // The others chosen with it take only what changed (E-110).
+  const keys = (['shallowColor', 'deepColor', 'depth', 'shore', 'kind', 'crust'] as const).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(w[k]));
+  for (const o of withMore(w, shownWaters())) {
+    const updated: Water = o === w ? { ...w, ...next } : { ...o, ...Object.fromEntries(keys.map((k) => [k, next[k]])) };
+    if (!updated.kind) delete updated.kind;
+    if (updated.crust === undefined) delete updated.crust;
+    setWater(updated, o.id);
+  }
   emit();
 }
 
@@ -609,18 +678,20 @@ export type PathLookPatch = Partial<Pick<PathLine, 'kind' | 'texture' | 'width' 
 
 /** The chosen path's look changed (DC-156: kept changeable, unlike Dungeondraft): kind, texture, width (px), smoothing, ends, order, light. */
 export function updateSelectedPath(patch: PathLookPatch): void {
-  const path = selectedPathLine();
-  if (!path) return;
-  lookStep(path.id, patch);
-  const next: PathLine = { ...path, ...patch };
-  // Defaults are left out, as the tool writes them.
-  if (next.smooth === 0) delete next.smooth;
-  if (next.start === 'hard') delete next.start;
-  if (next.end === 'hard') delete next.end;
-  if (next.order === 'over') delete next.order;
-  if (!next.blockLight || next.kind === 'cliff') delete next.blockLight;
-  if (!next.closed) delete next.closed;
-  setPath(next, path.id);
+  const all = withMore(selectedPathLine(), pathLines());
+  if (!all.length) return;
+  lookStep(all[0]!.id, patch);
+  for (const path of all) {
+    const next: PathLine = { ...path, ...patch };
+    // Defaults are left out, as the tool writes them.
+    if (next.smooth === 0) delete next.smooth;
+    if (next.start === 'hard') delete next.start;
+    if (next.end === 'hard') delete next.end;
+    if (next.order === 'over') delete next.order;
+    if (!next.blockLight || next.kind === 'cliff') delete next.blockLight;
+    if (!next.closed) delete next.closed;
+    setPath(next, path.id);
+  }
   emit();
 }
 
@@ -709,14 +780,16 @@ export type OpeningPatch = Partial<Pick<Opening, 'kind' | 'look' | 'width' | 'fl
 
 /** The chosen opening's kind, look, width (px), turn or start state changed (a width dragged is one step). */
 export function updateSelectedOpening(patch: OpeningPatch): void {
-  const o = selectedOpening();
-  if (!o) return;
-  lookStep(o.id, patch);
-  const next: Opening = { ...o, ...patch };
-  if (patch.flipped === false) delete next.flipped;
-  // Only doors start open; a hole has no picture of its own.
-  if (patch.open === false || (next.kind !== 'door' && next.kind !== 'secret-door')) delete next.open;
-  if (patch.kind === 'hole' && patch.look === undefined) next.look = null;
-  setOpening(next, o.id);
+  const all = withMore(selectedOpening(), openings());
+  if (!all.length) return;
+  lookStep(all[0]!.id, patch);
+  for (const o of all) {
+    const next: Opening = { ...o, ...patch };
+    if (patch.flipped === false) delete next.flipped;
+    // Only doors start open; a hole has no picture of its own.
+    if (patch.open === false || (next.kind !== 'door' && next.kind !== 'secret-door')) delete next.open;
+    if (patch.kind === 'hole' && patch.look === undefined) next.look = null;
+    setOpening(next, o.id);
+  }
   emit();
 }

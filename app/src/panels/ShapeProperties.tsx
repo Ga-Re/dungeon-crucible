@@ -15,7 +15,7 @@ import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
 import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
-import { reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
+import { chosenSummary, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
 import { showStorey } from '../app/storeys';
 import { selectShape } from '../app/store';
 import { RoofFormButtons, SunRow } from './RoofToolPanel';
@@ -377,8 +377,38 @@ function RoofProperties() {
   );
 }
 
+/** What a field is called, for the differing ones of several chosen (E-110); others by their stored name. */
+const FIELD_LABELS: Record<string, MessageKey> = {
+  texture: 'patterns.texture', rotation: 'patterns.rotation', color: 'patterns.color', opacity: 'patterns.opacity', outline: 'patterns.outline', softEdge: 'patterns.softEdge',
+  style: 'walls.style', thickness: 'walls.thickness', shadow: 'walls.shadow', rounded: 'walls.rounded', align: 'walls.align', order: 'walls.order', sight: 'walls.sight', closed: 'props.closed',
+  kind: 'openings.kind', width: 'openings.width', floor: 'buildings.floor', wall: 'buildings.walls',
+  smooth: 'paths.smooth', start: 'paths.start', end: 'paths.end', blockLight: 'paths.blockLight',
+  shallowColor: 'water.shallow', deepColor: 'water.deep', depth: 'water.depth', shore: 'water.shore', crust: 'lava.crust',
+  form: 'roofs.form', overhang: 'roofs.overhang', ridge: 'roofs.ridge',
+};
+
+/** Several chosen (E-110): how many, that a change goes to all, and which values differ (the fields show the first one's). */
+function ChosenSummary() {
+  const { t } = useI18n();
+  const sum = useStore(() => chosenSummary());
+  if (sum.count < 2) return null;
+  const differing = sum.differing.map((k) => (FIELD_LABELS[k] ? t(FIELD_LABELS[k]) : k));
+  return (
+    <div className="shape-props">
+      <p className="hint">{t('props.several', { n: sum.count })}</p>
+      {differing.length > 0 && <p className="hint">{t('props.differing', { fields: differing.join(', ') })}</p>}
+    </div>
+  );
+}
+
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  return view && (
+    <>
+      <ChosenSummary />
+      {view}
+    </>
+  );
 }

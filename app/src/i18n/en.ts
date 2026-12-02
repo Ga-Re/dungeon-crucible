@@ -520,6 +520,8 @@ export const en = {
   'patterns.down': 'One down',
   'patterns.up': 'One up',
   'props.closed': 'Closed',
+  'props.several': '{n} chosen – a change applies to all.',
+  'props.differing': 'Different among them: {fields}',
   'history.delete': 'Deleted',
   'history.empty': 'No steps yet in this tab.',
   'panel.history': 'History',

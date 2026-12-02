@@ -27,7 +27,7 @@ export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   asset: 6,
   session: 1,
   pack: 1,
-  library: 1,
+  library: 2,
 };
 
 type Raw = Record<string, unknown>;

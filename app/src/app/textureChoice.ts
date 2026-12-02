@@ -6,8 +6,8 @@
  */
 import type { MessageKey } from '../i18n/en';
 import type { TextureKind } from '../core/packs';
-import { emptyLibrarySettings, LIBRARY_SETTINGS, LibrarySettingsSchema, withFavourite, withRecent, type LibrarySettings } from '../core/librarySettings';
-import { readDoc, writeDoc } from './campaign';
+import { emptyLibrarySettings, LIBRARY_SETTINGS, LibrarySettingsSchema, withFavourite, withMaterialPreset, withRecent, type LibrarySettings, type MaterialPreset } from '../core/librarySettings';
+import { readAsOlder, readDoc, writeDoc } from './campaign';
 import { isDesktop, readText } from '../platform/bridge';
 import { emit, log, state } from './store';
 
@@ -53,6 +53,22 @@ export function pickTexture(ref: string | null): void {
   emit();
 }
 
+/** The material presets kept in the root folder (E-111), by name. */
+export function materialPresets(): readonly MaterialPreset[] {
+  return loaded && loaded.root === state.root?.root ? loaded.settings.materials : NO_PRESETS;
+}
+const NO_PRESETS: readonly MaterialPreset[] = [];
+
+/** A material's look kept as preset `preset.name` (one of that name: replaced). */
+export function saveMaterialPreset(preset: MaterialPreset): void {
+  void changeSettings((s) => ({ ...s, materials: withMaterialPreset(s.materials, preset) }));
+}
+
+/** Preset `name` taken away. */
+export function removeMaterialPreset(name: string): void {
+  void changeSettings((s) => ({ ...s, materials: s.materials.filter((p) => p.name !== name) }));
+}
+
 /** `ref` a favourite, or no longer one. */
 export function setFavouriteTexture(ref: string, on: boolean): void {
   void changeSettings((s) => ({ ...s, textures: { ...s.textures, favourites: withFavourite(s.textures.favourites, ref, on) } }));
@@ -79,7 +95,8 @@ export function loadLibrarySettings(): Promise<void> {
   // Read aloud: a file that cannot be read is said in the log (and then left as it is).
   loading ??= readDoc(LIBRARY_SETTINGS, 'library', LibrarySettingsSchema)
     .then(async (s) => {
-      const unreadable = !s && (await exists(LIBRARY_SETTINGS));
+      // One of an earlier version (E-103) is replaced on the next save; another one that cannot be read is left alone.
+      const unreadable = !s && !readAsOlder(LIBRARY_SETTINGS) && (await exists(LIBRARY_SETTINGS));
       loaded = { root, settings: s ?? emptyLibrarySettings(), writable: !unreadable };
       if (unreadable) log('log.librarySettingsUnreadable');
       emit();

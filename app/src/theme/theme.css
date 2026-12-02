@@ -672,3 +672,6 @@ fieldset.plain:disabled { opacity: 0.55; }
 .texture-recent summary .meta { color: var(--fg-faint); font-weight: 400; }
 /* "Bestätigen" stays at the bottom of the window. */
 .texture-footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 8px 0 2px; background: var(--panel); border-top: 1px solid var(--line-soft); }
+/* A material preset (DC-161): the choice or the name filling the line, its button beside it. */
+.preset-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.preset-row select, .preset-row input { flex: 1; min-width: 0; }

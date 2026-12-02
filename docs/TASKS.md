@@ -817,7 +817,7 @@ seit DC-148 nicht mehr gezeichnet werden können).
   der Figuren oben. Figuren von unten gehen nur mit, wo oben ein Loch ist und sie gesehen werden; das Loch liest die App
   aus dem Bild des oberen Stockwerks (verkleinert), bis dahin geht keine Figur von unten (schließt sicher). In der App
   geprüft (Obergeschoss mit einem Bodenstück über der Gruft: die Gruft mit ihren Figuren durch die Löcher).
-- **DC-161 Materialien** (E-102, E-111): organische Flächen mit eigenem Rand. Schritte: (a) Format v29, Kern
+- ✓ **DC-161 Materialien** (E-102, E-111): organische Flächen mit eigenem Rand. Schritte: (a) Format v29, Kern
   (Hinzufügen, Verschmelzen, Schneiden, Rand), Zeichnen in Ansicht und Stockwerk-Bild, Werkzeug mit Pinsel und Formen;
   (b) Füllen eines Raums, Auswahl, Eigenschaften, Browser; (c) Voreinstellungen.
   Stand (a): Kartendatei Version 29 mit `materials` je Stockwerk (`docs/KARTENEDITOR-DATEIEN.md`). Werkzeug „Material“
@@ -831,6 +831,9 @@ seit DC-148 nicht mehr gezeichnet werden können).
   „Auswählen“ wählbar (Filter „Materialien“, unter den Mustern), Ecken und Kanten wie Wasser, Strg zieht, Umschalt
   wählt mehrere; die Eigenschaften zeigen Füllung und Rand wie das Werkzeug; im Browser als Gruppe mit Auge, Schloss
   und Namen. In der App geprüft.
+  Stand (c): Voreinstellungen im Werkzeug – das Aussehen (Füllung, Drehung, Farbe, Deckkraft, weich, Rand, Breite,
+  Seite) unter einem Namen gespeichert, angeklickt übernommen, entfernt; gleicher Name ersetzt. Sie liegen in
+  `library/library.json` (Version 2, Liste `materials`); eine Datei der Version 1 wird ersetzt (E-103).
 
 ### Als Nächstes: Oberfläche des Karteneditors (DM 2026-12-02)
 

@@ -7,7 +7,9 @@
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
-import { useStore } from '../app/store';
+import { useEffect, useState } from 'react';
+import { state, useStore } from '../app/store';
+import { loadLibrarySettings, materialPresets, removeMaterialPreset, saveMaterialPreset } from '../app/textureChoice';
 import { materialEdgeNow, materialFillNow, setMaterialOption, type MaterialOptions } from '../app/materials';
 import { TextureField } from './TextureField';
 
@@ -45,6 +47,7 @@ export function MaterialToolPanel() {
         })}
       </div>
       <p className="hint">{t('toolHint.material')}</p>
+      <PresetRows />
       {o.shape === 'brush' && (
         <div className="row">
           <label htmlFor="mt-size">{t('ground.size')}</label>
@@ -63,6 +66,46 @@ export function MaterialToolPanel() {
       <div className="row"><label htmlFor="mt-edge">{t('patterns.texture')}</label><TextureField id="mt-edge" fieldKey="tool:materials:edge" label="material.edge" art="materials" none="material.noEdge" value={edge} onChange={(ref) => setMaterialOption({ edge: ref ?? 'none' })} /></div>
       <EdgeRows idPrefix="mt" disabled={!edge} width={o.edgeWidth} side={o.edgeSide} onChange={setMaterialOption} />
     </div>
+  );
+}
+
+/** The material presets of the library (E-111): one chosen sets the tool; the tool's look kept under a name; one taken away. */
+function PresetRows() {
+  const { t } = useI18n();
+  useStore(() => materialPresets());
+  const presets = materialPresets();
+  const [chosen, setChosen] = useState('');
+  const [name, setName] = useState('');
+  useEffect(() => void loadLibrarySettings(), []);
+  const apply = (n: string) => {
+    setChosen(n);
+    const p = presets.find((x) => x.name === n);
+    if (p) setMaterialOption({ fill: p.fill, rotation: p.rotation, color: p.color, opacity: p.opacity, softEdge: p.softEdge, edge: p.edge ?? 'none', edgeWidth: p.edgeWidth, edgeSide: p.edgeSide });
+  };
+  const save = () => {
+    const fill = materialFillNow();
+    const n = name.trim();
+    if (!fill || !n) return;
+    const o = state.materialOptions;
+    saveMaterialPreset({ name: n, fill, rotation: o.rotation, color: o.color, opacity: o.opacity, softEdge: o.softEdge, edge: materialEdgeNow(), edgeWidth: o.edgeWidth, edgeSide: o.edgeSide });
+    setChosen(n);
+    setName('');
+  };
+  return (
+    <>
+      <div className="sec">{t('material.presets')}</div>
+      <div className="preset-row">
+        <select aria-label={t('material.presets')} value={chosen} disabled={!presets.length} onChange={(e) => apply(e.target.value)}>
+          <option value="">{presets.length ? t('material.choosePreset') : t('material.noPresets')}</option>
+          {presets.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+        </select>
+        <button type="button" className="btn sm icon" disabled={!chosen} title={t('material.removePreset')} aria-label={t('material.removePreset')} onClick={() => { removeMaterialPreset(chosen); setChosen(''); }}><Icon name="trash" /></button>
+      </div>
+      <div className="preset-row">
+        <input value={name} maxLength={80} placeholder={t('material.presetName')} aria-label={t('material.presetName')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <button type="button" className="btn sm" disabled={!name.trim()} onClick={save}><Icon name="save" />{t('material.savePreset')}</button>
+      </div>
+    </>
   );
 }
 

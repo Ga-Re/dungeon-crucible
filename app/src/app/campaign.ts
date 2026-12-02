@@ -112,6 +112,11 @@ export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodT
   return null;
 }
 
+/** Whether `rel` was not read for being of an earlier development version (E-103): the next save replaces it. */
+export function readAsOlder(rel: string): boolean {
+  return older.has(rel);
+}
+
 /**
  * A map file larger than this is still written, with a note in the log (O-A1, E-83): rasters stay
  * in the map file until a real map outgrows it; then a binary file becomes a new decision.

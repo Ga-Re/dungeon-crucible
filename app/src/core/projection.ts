@@ -8,7 +8,7 @@
 import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
-import { clearArea, openArea } from './fogModel';
+import { clearArea, openArea, seenNow } from './fogModel';
 import { polygonSchema, type Polygon } from './poly/types';
 import type { Scene, Token } from './scene';
 import type { TransitionPlay } from './transition';
@@ -138,7 +138,6 @@ export const PlayerFrameSchema = z.object({
   openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
   /** Gaps of open secret doors (DC-152): cut out of the storey picture, where it shows them as wall. */
   pictureCuts: z.array(polygonSchema).default([]),
-  /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   /**
    * Roofs (DC-160): those closed – no player character under one, or closed by hand – that players
    * have seen part of, one part each; drawn over the fog, darker where not seen now or in the dark.
@@ -153,6 +152,7 @@ export const PlayerFrameSchema = z.object({
   })).default([]),
   /** Where the light comes from for the roofs, degrees clockwise from north. */
   sun: z.number().finite().default(DEFAULT_SUN),
+  /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });
 
@@ -270,7 +270,8 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   const clear = clearArea(scene.fog, o.visible);
   const lighting = playerLighting(scene, o.lights, clear);
   // Figures below (DC-160) only in a hole, seen from above.
-  const below = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t)) : [];
+  // Seen counts for them all – the players' own characters below too.
+  const below = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t) && seenNow(scene.fog, o.visible, t)) : [];
   const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...below];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };

@@ -215,6 +215,19 @@ describe('holes on the TV (DC-160)', () => {
     setTvStorey('eg');
     expect(produceFrame(Date.now()).map.below).toBeNull();
   });
+
+  it('an upper storey with its own picture has no holes', async () => {
+    const own = { ...mapFile, storeys: [mapFile.storeys[0], { ...mapFile.storeys[1], ground: { media: { resource: 'library/turm-og.png', isVideo: false }, slots: [], blend: 'organic' } }] };
+    files.set(MAP, JSON.stringify(own));
+    await newCampaign('C', false);
+    files.set(SCENE, JSON.stringify({ kind: 'scene', schemaVersion: 20, name: 'Turm', map: MAP, tvStorey: 'og', fogs: {}, tokens: [] }));
+    setWorkspace('play');
+    await switchScene('scenes/turm.scene.json');
+    state.tvScenePath = state.scenePath;
+    await showStorey('og');
+    expect(state.scene.map.imageUrl).toBeTruthy();
+    expect(produceFrame(Date.now()).map.below).toBeNull();
+  });
 });
 
 describe('a file of an earlier development version (E-103)', () => {

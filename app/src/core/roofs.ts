@@ -75,13 +75,28 @@ export function grownRing(ring: readonly (readonly [number, number])[], d: numbe
   });
 }
 
+/** Whether every edge of `moved` (`ring` grown or shrunk point by point) still points the way it did. */
+function keepsDirections(ring: readonly (readonly [number, number])[], moved: readonly (readonly [number, number])[]): boolean {
+  if (ring.length !== moved.length) return false;
+  return ring.every((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    const c = moved[i]!;
+    const e = moved[(i + 1) % moved.length]!;
+    return (b[0] - a[0]) * (e[0] - c[0]) + (b[1] - a[1]) * (e[1] - c[1]) > 0;
+  });
+}
+
 /** What a roof covers: its footprint grown by its overhang (holes – a courtyard – shrink by it). */
 export function roofOutline(roof: Pick<Roof, 'building' | 'shape' | 'overhang'>, buildings: readonly Building[]): Polygon[] {
   const d = Math.max(0, roof.overhang);
   return roofFootprint(roof, buildings).flatMap((p) => {
     const outer = grownRing(p.outer, d);
     if (outer.length < 3) return [];
-    const holes = p.holes.map((h) => grownRing(h, -d)).filter((h) => h.length >= 3 && Math.abs(twiceSigned(h)) > 1);
+    // A courtyard the overhang closes turns inside out – its edges point back: gone.
+    const holes = p.holes.flatMap((h) => {
+      const shrunk = grownRing(h, -d);
+      return shrunk.length >= 3 && Math.abs(twiceSigned(shrunk)) > 1 && keepsDirections(tidyRing(h), shrunk) ? [shrunk] : [];
+    });
     return [{ outer, holes }];
   });
 }

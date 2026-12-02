@@ -125,8 +125,11 @@ export function TableView({ source }: { source: FrameSource }) {
       if (key === belowKey) return;
       belowKey = key;
       const mine = ++belowToken;
-      r.setBelow([], 1);
-      if (!below) return;
+      // Another one replaces it once loaded (a newer picture of the same storey must not flash empty).
+      if (!below) {
+        r.setBelow([], 1);
+        return;
+      }
       const settle = (p: Promise<MapImage>) => p.then((img): MapImage | null => img, () => null);
       void Promise.all([
         below.imageUrl ? settle(loadMapImage(below.imageUrl)) : null,
@@ -143,13 +146,13 @@ export function TableView({ source }: { source: FrameSource }) {
         return { key: `${o.url}|${o.x}|${o.y}|${o.angle}|${o.length}|${image ? 1 : 0}`, image, x: o.x, y: o.y, angle: o.angle, length: o.length };
       });
 
-    /** The roofs of the frame (DC-160); one whose texture is still loading waits for it. */
+    /** The roofs of the frame (DC-160); one whose texture is still loading has tiles in its colour meanwhile. */
     const roofShapes = (f: PlayerFrame): RoofShape[] =>
-      f.roofs.flatMap((roof) => {
+      f.roofs.map((roof) => {
         const image = roof.texture ? framePicture(roof.texture) : null;
-        if (roof.texture && !image) return [];
         const { brightness, ...look } = roof;
-        return [{ ...look, key: JSON.stringify(look), image, cellPx: f.map.grid.cellWidth, sun: f.sun, brightness }];
+        const cellPx = f.map.grid.cellWidth;
+        return { ...look, key: JSON.stringify({ look, sun: f.sun, cellPx, image: !!image }), image, cellPx, sun: f.sun, brightness };
       });
 
     /** What this view shows now, as one still: the map with its fog, then templates and pings. */

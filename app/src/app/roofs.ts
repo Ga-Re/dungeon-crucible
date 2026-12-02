@@ -154,8 +154,8 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
     drawn = {
       inputs,
       shapes: shown.flatMap((roof) => {
+        // Still loading: tiles in its colour meanwhile.
         const image = roof.texture ? textureImage(roof.texture) : null;
-        if (roof.texture && !image) return [];
         return roofOutline(roof, buildings).map((part, i) => ({
           key: `${roof.id}:${i}:${JSON.stringify(part)}:${roof.form}:${roof.ridge}:${roof.color ?? ''}:${image ? roof.texture : ''}:${cell}:${sun}`,
           part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, image, cellPx: cell, sun, brightness: 1,

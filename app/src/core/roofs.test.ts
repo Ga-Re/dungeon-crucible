@@ -26,6 +26,8 @@ describe('roofs (DC-160)', () => {
     expect(out!.holes[0]).toEqual([[45, 45], [55, 45], [55, 55], [45, 55]]);
     // A courtyard the overhang closes is gone.
     expect(roofOutline({ shape: [yard], overhang: 10 }, [])[0]!.holes).toEqual([]);
+    // Overhang past the middle: the courtyard would turn inside out – it stays closed.
+    expect(roofOutline({ shape: [yard], overhang: 15 }, [])[0]!.holes).toEqual([]);
   });
 
   it('a sharp corner reaches out at most three times the overhang', () => {

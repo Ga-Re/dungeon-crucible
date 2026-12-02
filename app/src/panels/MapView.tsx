@@ -1305,6 +1305,8 @@ function DmMap() {
       return;
     }
     if (d.kind === 'shape-move') {
+      // A roof on a building moves with the building only.
+      if ('form' in d.base && !d.base.shape) return;
       if (!d.moved) {
         if (Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.current.zoom < 3) return;
         beginShapeEdit(true);

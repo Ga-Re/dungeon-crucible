@@ -3633,7 +3633,8 @@ export function produceFrame(now: number): PlayerFrame {
 function tvBelow(tv: TvView): ProjectionOptions['below'] {
   const aside = tv.scene.mapAside;
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
-  if (!aside || !tv.mapFile || at <= 0) return undefined;
+  // A storey with its own picture or video is covered everywhere: no holes.
+  if (!aside || !tv.mapFile || at <= 0 || tv.scene.map.imageUrl || tv.scene.map.isVideo) return undefined;
   const lower = aside.storeys[at - 1]!;
   const lowerKey = terrainKey(tv.mapFile, lower.id);
   const upperKey = terrainKey(tv.mapFile, aside.storey);
@@ -3686,11 +3687,15 @@ function storeyPictureUrl(resource: string): string {
   if (!resource) return '';
   if (!storeyPictures.has(resource)) {
     storeyPictures.set(resource, null);
-    void resolveStoreyPicture(resource).then((url) => {
-      storeyPictures.set(resource, url);
-      viewVersion++;
-      emit();
-    });
+    void resolveStoreyPicture(resource).then(
+      (url) => {
+        storeyPictures.set(resource, url);
+        viewVersion++;
+        emit();
+      },
+      // Not found: none (the TV shows the storey without it).
+      () => storeyPictures.set(resource, null),
+    );
   }
   return storeyPictures.get(resource) ?? '';
 }

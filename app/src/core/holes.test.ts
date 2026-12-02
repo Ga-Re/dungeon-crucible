@@ -17,15 +17,16 @@ describe('holes in a storey (DC-160)', () => {
     expect(inHole(mask, 200, 200, { x: 150, y: 200 })).toBe(false);
   });
 
-  it('the TV gets the storey below’s pictures; of its figures only those in a hole and seen', () => {
+  it('the TV gets the storey below’s pictures; of its figures only those in a hole and seen – the players’ own too', () => {
     const scene = createSampleScene();
     scene.tokens = [];
-    scene.fog = { revealed: [{ outer: [[0, 0], [2000, 0], [2000, 2000], [0, 2000]], holes: [] }], remembered: [] };
+    // Seen: the top part; in a hole: the left part.
+    scene.fog = { revealed: [{ outer: [[0, 0], [2000, 0], [2000, 1000], [0, 1000]], holes: [] }], remembered: [] };
     const figure = (id: string, x: number, y: number, hidden = false): Token => ({ id, name: id, label: id.slice(0, 2), kind: 'monster', x, y, size: 1, ringColor: '#ffffff', visionFt: 0, hp: 5, maxHp: 5, ac: 10, initiative: 0, conditions: [], ...(hidden ? { hidden } : {}) });
     const below = {
       imageUrl: 'dc-asset://file/eg.webp',
       pictureUrl: 'dc-asset://file/eg-built.webp?v=2',
-      tokens: [figure('inhole', 100, 100), figure('built', 300, 100), figure('secret', 110, 110, true)],
+      tokens: [figure('inhole', 100, 100), figure('built', 300, 100), figure('secret', 110, 110, true), figure('unseen', 100, 1900), { ...figure('ownunseen', 120, 1900), kind: 'pc' as const }],
       inHole: (p: { x: number; y: number }) => p.x < 200,
     };
     const frame = buildPlayerFrame(scene, {

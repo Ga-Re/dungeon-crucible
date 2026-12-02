@@ -654,7 +654,8 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   Gesperrtes und Ausgeblendetes; einfache Wände früherer Karten nicht), Umschalt fügt hinzu, Alt nimmt weg. Eine Art
   bleibt deren gewohnte Auswahl (Eigenschaften mit gemeinsamen Feldern); mehrere Arten sind eine gemischte Auswahl:
   gestrichelt markiert, im Browser hervorgehoben, die Eigenschaften zeigen die Arten mit Anzahl (Klick wählt nur
-  diese), Ausblenden, Sperren, Löschen. Entf löscht alles Gewählte, Strg-Ziehen im Rahmen der Auswahl bewegt alles –
+  diese), Ausblenden, Sperren, Löschen. Umschalt-Klick fügt ein Element jeder Art hinzu oder nimmt es weg. Entf
+  löscht alles Gewählte, Strg-Ziehen im Rahmen der Auswahl bewegt alles (feldweise beim Einrasten, Alt frei) –
   je ein Undo-Schritt; eine Wand nimmt ihre Öffnungen mit, ein Gebäude seine Dächer. Kern `core/transform.ts`
   (verschieben, drehen, skalieren je Art; Öffnungen behalten ihren Anteil an der Wand). In der App geprüft.
   Stand (b): Um das Gewählte liegt ein gestrichelter Rahmen (nicht bei einem einzelnen Asset, das seinen Drehgriff

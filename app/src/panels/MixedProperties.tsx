@@ -7,7 +7,7 @@ import { Icon } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { chooseRefs, deleteChosen, setChosenFlags } from '../app/chosen';
 import { BROWSER_KINDS } from '../app/mapBrowser';
-import { GROUPS } from './MapForgeTree';
+import { GROUPS } from './browserKinds';
 
 export function MixedProperties() {
   const { t } = useI18n();
@@ -29,7 +29,7 @@ export function MixedProperties() {
       <div className="chips chosen-actions">
         <button type="button" className="btn sm" onClick={() => setChosenFlags({ editorHidden: true })}><Icon name="eyeoff" />{t('chosen.hide')}</button>
         <button type="button" className="btn sm" onClick={() => setChosenFlags({ locked: true })}><Icon name="lock" />{t('chosen.lock')}</button>
-        <button type="button" className="btn sm danger" onClick={deleteChosen}><Icon name="trash" />{t('chosen.delete')}</button>
+        <button type="button" className="btn sm danger" onClick={() => deleteChosen()}><Icon name="trash" />{t('chosen.delete')}</button>
       </div>
       <p className="hint">{t('chosen.hint')}</p>
     </>

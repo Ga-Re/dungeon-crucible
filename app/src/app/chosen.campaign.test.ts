@@ -4,8 +4,8 @@ import { DEFAULT_GRID } from '../core/grid';
 import { rectPolygon } from '../core/fogModel';
 import { cornerScale, moveBy, rotateAbout, scaleAbout } from '../core/transform';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { canPaste, pasteAt, setTool, setWorkspace, startPasteCommand, state, toggleSelectKind, undo, updatePasteCommand } from './store';
-import { beginTransform, chooseInFrame, chosenBounds, chosenRefs, copyNow, cutNow, deleteChosen, transformChosen, transformHandles } from './chosen';
+import { addLight, canPaste, pasteAt, setTool, setWorkspace, startPasteCommand, state, toggleSelectKind, undo, updatePasteCommand } from './store';
+import { beginTransform, chooseInFrame, chooseRefs, chosenBounds, chosenRefs, copyNow, cutNow, deleteChosen, shiftChoose, transformChosen, transformHandles } from './chosen';
 import { pickPattern } from './shapeSelection';
 
 /** "Auswählen" (DC-150): a frame chooses what lies in it, of every kind; moved, turned, scaled and deleted together. */
@@ -188,6 +188,64 @@ describe('the frame of "Auswählen" (DC-150)', () => {
     expect(canPaste()).toBe(true);
     undo();
     expect(state.scene.mapAside!.walls).toHaveLength(1);
+  });
+
+  it('a mixed choice ends with another workspace, layer or tab and keeps after an undo only what is still there', async () => {
+    await openMap();
+    addLight({ x: 300, y: 500 });
+    chooseInFrame({ x: 100, y: 260 }, { x: 600, y: 600 });
+    expect(kinds()).toContain('pattern:p1');
+    expect(state.chosenMixed.some((r) => r.kind === 'light' && r.id !== 'l1')).toBe(true);
+    undo();
+    expect(state.chosenMixed.every((r) => r.kind !== 'light' || state.scene.lights.some((l) => l.id === r.id))).toBe(true);
+    expect(kinds()).toContain('pattern:p1');
+    setWorkspace('play');
+    expect(state.chosenMixed).toEqual([]);
+  });
+
+  it('Shift + click adds an element of another kind (a mixed choice) and takes it away again', async () => {
+    await openMap();
+    expect(pickPattern({ x: 200, y: 350 })).toBe(true);
+    expect(shiftChoose({ x: 210, y: 210 }, 5)).toBe(true);
+    expect(kinds()).toEqual(['light:l1', 'pattern:p1']);
+    expect(shiftChoose({ x: 210, y: 210 }, 5)).toBe(true);
+    expect(state.shapeSelection).toEqual({ kind: 'pattern', id: 'p1' });
+    expect(state.chosenMixed).toEqual([]);
+  });
+
+  it('cut takes away only what it copied: a door without its wall and a transition stay', async () => {
+    const doc = JSON.parse(files.get(MAP)!);
+    doc.storeys[0].transitions = [{ id: 't1', x: 630, y: 630, to: 'og', toId: 't2' }];
+    doc.storeys.push({ id: 'og', name: 'OG', transitions: [{ id: 't2', x: 630, y: 630, to: 'eg', toId: 't1' }] });
+    files.set(MAP, JSON.stringify(doc));
+    await openMap();
+    chooseRefs([{ kind: 'opening', id: 'd1' }, { kind: 'transition', id: 't1' }, { kind: 'pattern', id: 'p1' }]);
+    expect(cutNow()).toBe(true);
+    expect(door()).toBeDefined();
+    expect(state.scene.mapAside!.storeys[0]!.transitions.map((t) => t.id)).toEqual(['t1']);
+    expect(state.scene.mapAside!.storeys[0]!.patterns.map((p) => p.id)).toEqual(['p2', 'p3']);
+    // Only a transition chosen: nothing to copy, the clipboard as it was, nothing gone.
+    chooseRefs([{ kind: 'transition', id: 't1' }]);
+    expect(cutNow()).toBe(false);
+    expect(state.scene.mapAside!.storeys[0]!.transitions).toHaveLength(1);
+  });
+
+  it('pasted mirrored: a wall on one side of its line lies on the other, a cliff keeps its high side', async () => {
+    const doc = JSON.parse(files.get(MAP)!);
+    doc.storeys[0].walls[0].align = 'left';
+    doc.storeys[0].paths = [{ id: 'c1', kind: 'cliff', points: [{ x: 140, y: 560 }, { x: 280, y: 600 }, { x: 420, y: 560 }] }];
+    files.set(MAP, JSON.stringify(doc));
+    await openMap();
+    chooseRefs([{ kind: 'wall', id: 'w1' }, { kind: 'path', id: 'c1' }]);
+    copyNow();
+    startPasteCommand();
+    updatePasteCommand({ flip: true });
+    pasteAt({ x: 700, y: 700 });
+    const aside = state.scene.mapAside!;
+    expect(aside.walls.find((w) => w.id !== 'w1')!.align).toBe('right');
+    const cliff = aside.paths.find((x) => x.id !== 'c1')!;
+    // Mirrored left–right, then run the other way: still from left to right on the map.
+    expect(cliff.points[0]!.x).toBeLessThan(cliff.points[2]!.x);
   });
 
   it('deleted together, one undo step; a wall takes its door along', async () => {

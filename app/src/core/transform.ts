@@ -87,7 +87,28 @@ export function mirrors(m: Affine): boolean {
 /** Where a direction of `deg` degrees points once mapped (a texture's or a ridge's turn), in [0, 360). */
 export function mappedAngle(m: Affine, deg: number): number {
   const r = (deg * Math.PI) / 180;
-  return normalAngle((Math.atan2(m.b * Math.cos(r) + m.d * Math.sin(r), m.a * Math.cos(r) + m.c * Math.sin(r)) * 180) / Math.PI);
+  return normalAngle(tidy((Math.atan2(m.b * Math.cos(r) + m.d * Math.sin(r), m.a * Math.cos(r) + m.c * Math.sin(r)) * 180) / Math.PI));
+}
+
+/**
+ * Where a place `at` px along the line `before` lies on `after` (the same line mapped): on the same section
+ * at the same share of it – exact for an affine map, also an uneven one. Lines of another number of points
+ * (bends sampled anew): at the same share of the whole.
+ */
+export function atSameShare(before: readonly Point[], after: readonly Point[], at: number): number {
+  const lengths = (l: readonly Point[]) => l.slice(1).map((q, i) => Math.hypot(q.x - l[i]!.x, q.y - l[i]!.y));
+  const was = lengths(before);
+  const now = lengths(after);
+  const total = (ls: number[]) => ls.reduce((a, b) => a + b, 0);
+  if (was.length !== now.length) return total(was) > 0 ? (at * total(now)) / total(was) : at;
+  let rest = at;
+  let done = 0;
+  for (let i = 0; i < was.length; i++) {
+    if (rest <= was[i]! || i === was.length - 1) return tidy(done + (was[i]! > 0 ? (Math.min(rest, was[i]!) / was[i]!) * now[i]! : 0));
+    rest -= was[i]!;
+    done += now[i]!;
+  }
+  return at;
 }
 
 /** The affine map that `f` is, from where it takes three points. */
@@ -181,4 +202,10 @@ export function cornerScale(anchor: Point, corner: Point, p: Point, free: boolea
 export function turnFromDrag(c: Point, from: Point, to: Point, free: boolean): Affine {
   const deg = ((Math.atan2(to.y - c.y, to.x - c.x) - Math.atan2(from.y - c.y, from.x - c.x)) * 180) / Math.PI;
   return rotateAbout(c, free ? deg : Math.round(deg / 15) * 15);
+}
+
+/** A building mapped: its outline, and its floor's texture turned along (set once the map turns it). */
+export function transformBuilding<T extends { shape: Polygon[]; floorRotation?: number }>(b: T, m: Affine): T {
+  const turns = mappedAngle(m, 0) !== 0;
+  return { ...b, shape: transformShape(b.shape, m), ...(b.floorRotation !== undefined || turns ? { floorRotation: mappedAngle(m, b.floorRotation ?? 0) } : {}) };
 }

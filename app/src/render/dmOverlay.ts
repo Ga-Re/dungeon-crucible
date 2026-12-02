@@ -656,7 +656,6 @@ function drawCliff(g: CanvasRenderingContext2D, w: Omit<Wall, 'id'>, px: number)
   g.fill();
 }
 
-/** A wall end: a small dot, or a handle square when its wall is selected (or it is being dragged). */
 /** The frame round what is chosen (DC-150): dashed, square handles at its corners, a round one on a stem above. */
 function drawTransformFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['transformFrame']>, px: number): void {
   const { x0, y0, x1, y1 } = f.box;
@@ -680,6 +679,7 @@ function drawTransformFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayS
   for (const c of f.corners) drawEnd(g, c.x, c.y, px, true);
 }
 
+/** A wall end: a small dot, or a handle square when its wall is selected (or it is being dragged). */
 function drawEnd(g: CanvasRenderingContext2D, x: number, y: number, px: number, handle: boolean): void {
   g.save();
   g.lineWidth = 1.5 * px;

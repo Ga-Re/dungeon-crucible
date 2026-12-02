@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { chooseNothing, chosenAssetIds, state, useStore, type AppState } from '../app/store';
 import { browserTree, chooseInBrowser, elementMarks, hasFlags, marksCenter, setBrowserHover, setElementFlags, type BrowserItem, type BrowserKind } from '../app/mapBrowser';
 import { updateZone } from '../app/shapeSelection';
@@ -14,22 +14,8 @@ import { showStorey, tvStorey } from '../app/storeys';
 import { PopupMenu } from '../ui/PopupMenu';
 import { StoreyRow, useNewStorey } from './StoreyRows';
 import { mapCommands } from './MapView';
+import { GROUPS } from './browserKinds';
 
-export const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> = {
-  building: { label: 'select.kind.buildings', icon: 'home' },
-  wall: { label: 'select.kind.walls', icon: 'wall' },
-  opening: { label: 'select.kind.openings', icon: 'door' },
-  roof: { label: 'select.kind.roofs', icon: 'roof' },
-  pattern: { label: 'select.kind.patterns', icon: 'grid' },
-  path: { label: 'select.kind.paths', icon: 'line' },
-  water: { label: 'select.kind.water', icon: 'water' },
-  material: { label: 'select.kind.materials', icon: 'eraser' },
-  asset: { label: 'select.kind.assets', icon: 'box' },
-  light: { label: 'select.kind.lights', icon: 'light' },
-  sound: { label: 'select.kind.sounds', icon: 'music' },
-  zone: { label: 'select.kind.areas', icon: 'zone' },
-  transition: { label: 'select.kind.transitions', icon: 'up' },
-};
 
 const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', transition: 'transition', zone: 'zone' };
 

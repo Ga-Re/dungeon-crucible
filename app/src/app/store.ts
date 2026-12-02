@@ -37,7 +37,7 @@ import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
 import { allWallLines, atStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
-import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformLinePoints, transformShape, type Affine } from '../core/transform';
+import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformBuilding, transformLinePoints, transformShape, type Affine } from '../core/transform';
 import { buildingsWallLines } from '../core/buildings';
 import { flattenWall, wallMiddle } from '../core/wallLines';
 import { lineLength } from '../core/openings';
@@ -1518,19 +1518,6 @@ function selectOnly(keep: SelectionKind): void {
   if (keep !== 'zone') state.selectedZoneId = null;
 }
 
-/** Whether a shape chosen now is added to those of its kind chosen (Shift, E-110). */
-let adding = false;
-
-/** `work` with a shape it chooses added to – or, chosen already, taken from – those of its kind chosen (Shift + click). */
-export function choosingMore<T>(work: () => T): T {
-  adding = true;
-  try {
-    return work();
-  } finally {
-    adding = false;
-  }
-}
-
 /** Whether the Map Forge edits the map now: only then hidden and locked (E-110) count. */
 export function editingMap(): boolean {
   return state.ws === 'forge' && state.layer === 'map';
@@ -1549,24 +1536,25 @@ export function chooseNothing(): void {
 
 /**
  * A pattern, wall line, opening, path, building, water, roof, transition or area chosen with
- * "Auswählen"; everything else chosen ends. Within `choosingMore`, one of the same kind is added
- * (areas and transitions are chosen one at a time).
+ * "Auswählen"; everything else chosen ends (Shift adds through `chooseRefs`, DC-150).
  */
 export function selectShape(sel: NonNullable<typeof state.shapeSelection>): void {
-  const now = state.shapeSelection;
   state.shapePoint = null;
-  if (adding && now && now.kind === sel.kind && sel.kind !== 'zone' && sel.kind !== 'transition') {
-    if (sel.id !== now.id) state.shapeMore = state.shapeMore.includes(sel.id) ? state.shapeMore.filter((x) => x !== sel.id) : [...state.shapeMore, sel.id];
-    else if (state.shapeMore.length) {
-      // The first one taken away: the next chosen leads.
-      state.shapeSelection = { kind: now.kind, id: state.shapeMore[0]! };
-      state.shapeMore = state.shapeMore.slice(1);
-    }
-    return;
-  }
   selectOnly(sel.kind === 'zone' ? 'zone' : 'shape');
   state.shapeSelection = sel;
   state.shapeMore = [];
+}
+
+/** Whether the element `id` of `kind` is on the storey shown (after an undo it may be gone). */
+function elementThere(kind: BrowserKind, id: string): boolean {
+  const aside = state.scene.mapAside;
+  const shown = aside?.storeys.find((x) => x.id === aside.storey);
+  const sc = state.scene;
+  const lists: Record<BrowserKind, readonly { id: string }[] | undefined> = {
+    pattern: shown?.patterns, wall: aside?.walls, zone: sc.zones, path: aside?.paths, building: shown?.buildings, water: shown?.waters,
+    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
+  };
+  return !!lists[kind]?.some((x) => x.id === id);
 }
 
 /**
@@ -1577,26 +1565,17 @@ function keepShapeSelectionValid(): void {
   const sel = state.shapeSelection;
   state.shapePoint = null;
   state.wallJoint = null;
+  // A mixed choice (DC-150) keeps what is still there.
+  state.chosenMixed = state.chosenMixed.filter((r) => elementThere(r.kind, r.id));
   if (!sel) return;
-  const aside = state.scene.mapAside;
-  const shown = aside?.storeys.find((x) => x.id === aside.storey);
-  const there = (id: string) =>
-    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === id)
-    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === id)
-    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === id)
-    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === id)
-    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === id)
-    : sel.kind === 'water' ? shown?.waters.some((x) => x.id === id)
-    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === id)
-    : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === id)
-    : sel.kind === 'material' ? shown?.materials.some((x) => x.id === id)
-    : aside?.openings.some((x) => x.id === id);
+  const there = (id: string) => elementThere(sel.kind, id);
   if (!there(sel.id)) dropShapeSelection();
   else state.shapeMore = state.shapeMore.filter((id) => there(id));
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
 function clearWallEditing(): void {
+  state.chosenMixed = [];
   state.wallCommand = null;
   state.selectedWallIds = [];
   state.wallJoint = null;
@@ -1648,10 +1627,10 @@ function plainCopy<T extends object>(x: T, keepName = false): T {
 /**
  * Copies the elements `refs` chosen with "Auswählen" whole (DC-150), anchored at the cell corner at the
  * top left of `bounds`: a wall with the openings on it, a building with its roofs. Transitions stay (they
- * lead to another storey). True if something was copied.
+ * lead to another storey). The refs copied; none: the clipboard stays as it was.
  */
-export function copyElements(refs: readonly { kind: string; id: string }[], bounds: { x0: number; y0: number; x1: number; y1: number }): boolean {
-  if (!refs.length || state.layer !== 'map') return false;
+export function copyElements<R extends { kind: string; id: string }>(refs: readonly R[], bounds: { x0: number; y0: number; x1: number; y1: number }): R[] {
+  if (!refs.length || state.layer !== 'map') return [];
   const sc = state.scene;
   const grid = sc.map.grid;
   const outline = [rectPolygon(bounds.x0, bounds.y0, bounds.x1, bounds.y1)];
@@ -1672,7 +1651,7 @@ export function copyElements(refs: readonly { kind: string; id: string }[], boun
   const built = new Set(buildings.map((b) => b.id));
   const area = <T extends { shape: Polygon[] }>(x: T): T => plainCopy({ ...x, shape: transformShape(x.shape, m) });
   const at = <T extends Point>(x: T): T => plainCopy({ ...x, ...rel(x) });
-  clipboard = {
+  const clip: Clip = {
     outline: outline.map((poly) => poly.outer.map(([x, y]) => rel({ x, y }))),
     assets: sc.map.assets.filter(chosen('asset')).map(at),
     lights: sc.lights.filter(chosen('light')).map(at),
@@ -1692,8 +1671,17 @@ export function copyElements(refs: readonly { kind: string; id: string }[], boun
       roofs: roofsOf(aside).filter((r) => (r.building !== undefined ? built.has(r.building) : chosen('roof')(r) && !!r.shape)).map((r) => plainCopy(r.shape ? { ...r, shape: transformShape(r.shape, m) } : r)),
     },
   };
+  // What of the choice is in the copy (ids are kept until pasted): a cut takes only that away.
+  const e = clip.elements!;
+  const inClip: Record<string, readonly { id: string }[]> = {
+    wall: e.walls, opening: e.openings, path: e.paths, pattern: e.patterns, material: e.materials, water: e.waters, building: e.buildings, roof: e.roofs,
+    asset: clip.assets, light: clip.lights, sound: clip.sounds, zone: clip.zones,
+  };
+  const copied = refs.filter((r) => inClip[r.kind]?.some((x) => x.id === r.id));
+  if (!copied.length) return [];
+  clipboard = clip;
   emit();
-  return true;
+  return copied;
 }
 
 /**
@@ -1715,7 +1703,7 @@ function pasteElements(el: ClipElements, m: Affine, ids: (prefix: string) => str
     const align = side(w.align);
     return { ...w, id: fresh(w.id, 'wall'), points: transformLinePoints(w.points, m), ...(align ? { align } : {}) };
   });
-  const buildings = el.buildings.map((b) => ({ ...b, id: fresh(b.id, 'building'), shape: transformShape(b.shape, m), ...(b.floorRotation !== undefined ? { floorRotation: mappedAngle(m, b.floorRotation) } : {}) }));
+  const buildings = el.buildings.map((b) => ({ ...transformBuilding(b, m), id: fresh(b.id, 'building') }));
   const cell = state.scene.map.grid.cellWidth;
   const ringLength = new Map(buildingsWallLines(buildings).map((w) => [w.id, lineLength(wallMiddle(w, wallThickness(w, cell)))]));
   const openings = el.openings.map((o) => {
@@ -1937,7 +1925,11 @@ export function pasteGhost(p: Point | null): { outline: Point[][]; lines: Point[
   };
   return {
     outline: clipboard.outline.map((ring) => ring.map(place)),
-    lines: clipboard.walls.map((w) => [place({ x: w.x1, y: w.y1 }), place({ x: w.x2, y: w.y2 })]),
+    // Walls and paths copied whole (DC-150) along their points (a bend shown straight).
+    lines: [...clipboard.walls.map((w) => [place({ x: w.x1, y: w.y1 }), place({ x: w.x2, y: w.y2 })]), ...[...(clipboard.elements?.walls ?? []), ...(clipboard.elements?.paths ?? [])].map((l) => {
+      const pts = l.points.map(place);
+      return l.closed && pts.length ? [...pts, pts[0]!] : pts;
+    })],
   };
 }
 
@@ -2966,22 +2958,6 @@ export function setAssetVariant(id: string, next: string): void {
   a.assetPath = next;
   rememberRecentAsset(next);
   recomputeVision();
-  emit();
-}
-
-/** Placed asset `id` added to those chosen, or taken from them (E-110: Shift + click). */
-export function toggleChosenAsset(id: string): void {
-  if (!editableAssets().some((a) => a.id === id)) return;
-  if (!state.selectedAssetId) {
-    selectPlacedAsset(id);
-    return;
-  }
-  if (id === state.selectedAssetId) {
-    // The first one taken away: the next chosen leads.
-    const [next, ...rest] = state.assetMore;
-    state.selectedAssetId = next ?? null;
-    state.assetMore = rest;
-  } else state.assetMore = state.assetMore.includes(id) ? state.assetMore.filter((x) => x !== id) : [...state.assetMore, id];
   emit();
 }
 

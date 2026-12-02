@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assetVariants, changeChosenAssets, chosenAssetIds, deleteChosenAssets, toggleChosenAsset, commitView, cycleAssetVariant, deletePlacedAsset, setAssetVariant, moveAssetTo, placeAsset, placedAssetAt, placedPivot, turnPlacedAssetTo, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset, setAssetInfo, setWorkspace, state, toggleHidden, undo,
+  assetVariants, changeChosenAssets, chosenAssetIds, deleteChosenAssets, commitView, cycleAssetVariant, deletePlacedAsset, setAssetVariant, moveAssetTo, placeAsset, placedAssetAt, placedPivot, turnPlacedAssetTo, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset, setAssetInfo, setWorkspace, state, toggleHidden, undo,
 } from './store';
+import { chooseRefs } from './chosen';
 
 /** Placing assets in the Map Forge (DC-041). The sample crypt has 70 px cells. */
 describe('placed assets', () => {
@@ -17,7 +18,8 @@ describe('placed assets', () => {
     const a2 = placeAsset('library/oak_02.png', { x: 450, y: 120 })!;
     const before = state.scene.map.assets.length;
     expect(state.selectedAssetId).toBe(a2);
-    toggleChosenAsset(a1);
+    // Shift + click (E-110) adds it.
+    chooseRefs([{ kind: 'asset', id: a2 }, { kind: 'asset', id: a1 }]);
     expect(chosenAssetIds()).toEqual([a2, a1]);
     const rot = () => [a1, a2].map((id) => state.scene.map.assets.find((x) => x.id === id)!.rotation);
     changeChosenAssets({ delta: 90 });

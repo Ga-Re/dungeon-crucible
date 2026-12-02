@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
-import { affineOf, applyAffine, cornerScale, mappedAngle, reversedLine, turnFromDrag, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
+import { affineOf, applyAffine, atSameShare, cornerScale, mappedAngle, reversedLine, turnFromDrag, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
 
 const near = (p: { x: number; y: number }, x: number, y: number) => {
   expect(p.x).toBeCloseTo(x);
@@ -90,5 +90,28 @@ describe('pasting turned and mirrored (DC-150)', () => {
     const ring = reversedLine(line, true);
     // Closed: the section from the last point back to the first carried -5; reversed it runs first → last.
     expect(ring[2]).toEqual({ x: 0, y: 0, bend: 5 });
+  });
+});
+
+describe('an opening on a wall that changed (DC-150 review)', () => {
+  it('keeps its section and its share of it – scaled unevenly too', () => {
+    const before = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 50 }];
+    const after = before.map((p) => applyAffine(scaleAbout({ x: 0, y: 0 }, 1, 5), p));
+    // 180 on the top section (0.9 of it): still on it, not on the side that grew.
+    expect(atSameShare(before, after, 180)).toBeCloseTo(180);
+    expect(atSameShare(before, after, 225)).toBeCloseTo(200 + 125);
+    // Lines of another number of points (a bend sampled anew): by the share of the whole.
+    expect(atSameShare(before, [{ x: 0, y: 0 }, { x: 500, y: 0 }], 125)).toBeCloseTo(250);
+  });
+
+  it('angles come out without float noise', () => {
+    expect(mappedAngle({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, 200)).toBe(200);
+  });
+});
+
+describe('closed lines (DC-150 review)', () => {
+  it('the bend of the section from the last point back to the first is mapped too', () => {
+    const ring = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100, bend: 10 }];
+    expect(transformLinePoints(ring, scaleAbout({ x: 0, y: 0 }, 2, 2))[3]!.bend).toBeCloseTo(20);
   });
 });

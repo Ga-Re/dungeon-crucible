@@ -49,8 +49,8 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
-import { beginTransform, chooseInFrame, deleteChosen, inChosenFrame, mixedMarks, transformChosen, transformHandles, type TransformBase } from '../app/chosen';
-import { cornerScale, moveBy, turnFromDrag } from '../core/transform';
+import { beginTransform, chooseInFrame, chosenRefs, deleteChosen, shiftChoose, type ChosenRef, inChosenFrame, mixedMarks, transformChosen, transformHandles, type TransformBase } from '../app/chosen';
+import { cornerScale, moveBy, turnFromDrag, type Affine } from '../core/transform';
 import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
@@ -77,7 +77,7 @@ import {
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
-  addWallPoint, bendLastWallSection, choosingMore, changeChosenAssets, chosenAssetIds, deleteChosenAssets, toggleChosenAsset, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
+  addWallPoint, bendLastWallSection, changeChosenAssets, chosenAssetIds, deleteChosenAssets, recomputeVision, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   chooseNothing, clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
 import { shownStoreyOf, storeyBelow } from '../core/storeys';
@@ -105,9 +105,9 @@ type Drag =
   | { kind: 'token'; id: string; ox: number; oy: number; start: Point; moved: boolean }
   | { kind: 'measure'; a: Point; b: Point }
   | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
-  | { kind: 'select-frame'; a: Point; b: Point; how: 'set' | 'add' | 'remove' }
+  | { kind: 'select-frame'; a: Point; b: Point; how: 'set' | 'add' | 'remove'; before: ChosenRef[] }
   | { kind: 'chosen-move'; base: TransformBase; start: Point; moved: boolean }
-  | { kind: 'chosen-scale'; base: TransformBase; anchor: Point; corner: Point; moved: boolean }
+  | { kind: 'chosen-scale'; base: TransformBase; anchor: Point; corner: Point; start: Point; moved: boolean }
   | { kind: 'chosen-turn'; base: TransformBase; center: Point; start: Point; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
@@ -513,7 +513,12 @@ function DmMap() {
         const dd = drag.current;
         if (dd?.kind === 'shape-point' && dd.moved) moveShapePoint(dd.at, dd.to, true);
         // Nothing being drawn or dragged: Escape lets go of the pattern or wall chosen.
-        else if (!dd && state.tool === 'select') clearShapeSelection();
+        else if (!dd && state.tool === 'select') {
+          if (state.chosenMixed.length) chooseNothing();
+          else clearShapeSelection();
+        }
+        // A move, turn or scale of what is chosen stays as far as it went (sight worked out in full).
+        else if (dd && (dd.kind === 'chosen-move' || dd.kind === 'chosen-scale' || dd.kind === 'chosen-turn') && dd.moved) recomputeVision();
         drag.current = null;
         polygonDraft.current = [];
         freeDraft.current = [];
@@ -543,7 +548,7 @@ function DmMap() {
         return;
       }
       // Several kinds chosen (DC-150): all of them go, one step.
-      if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'select' && state.chosenMixed.length) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'select' && state.layer === 'map' && state.chosenMixed.length) {
         deleteChosen();
         return;
       }
@@ -938,8 +943,9 @@ function DmMap() {
           const near = (q: Point) => Math.hypot(q.x - p.x, q.y - p.y) < HANDLE_PX / view.current.zoom;
           const i = handles.corners.findIndex(near);
           const base = i >= 0 || near(handles.turn) ? beginTransform() : null;
+          // A corner scales what is chosen from its opposite corner (not the frame's, which lies a little outside).
           if (base && i >= 0) {
-            drag.current = { kind: 'chosen-scale', base, anchor: handles.corners[(i + 2) % 4]!, corner: handles.corners[i]!, moved: false };
+            drag.current = { kind: 'chosen-scale', base, anchor: handles.content[(i + 2) % 4]!, corner: handles.content[i]!, start: p, moved: false };
             return;
           }
           if (base) {
@@ -948,6 +954,10 @@ function DmMap() {
             return;
           }
         }
+        // What is chosen now: a press below lets go of some kinds before a frame or Shift adds to it.
+        const before = state.ws === 'forge' && state.layer === 'map' ? chosenRefs() : [];
+        // Shift (E-110, DC-150): the element clicked added to what is chosen – of any kind – or taken from it.
+        if (e.shiftKey && before.length && shiftChoose(p, HANDLE_PX / view.current.zoom, before)) return;
         const tk = [...state.scene.tokens].reverse().find((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2);
         if (tk) {
           selectToken(tk.id);
@@ -1028,14 +1038,6 @@ function DmMap() {
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
               return;
             }
-          }
-          // Shift (E-110): one of the kind chosen added to those chosen, or taken from them.
-          if (e.shiftKey && state.shapeSelection) {
-            const picked = choosingMore(() =>
-              (roofsPickable() && pickRoof(p)) || (selectable('openings') && pickOpening(p, tol)) || (selectable('walls') && pickWallLine(p, tol)) ||
-              (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) ||
-              (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('buildings') && pickBuilding(p, tol, false)));
-            if (picked) return;
           }
           // The pattern or wall chosen (DC-150): its points first – grabbed and dragged.
           const at = shapePointAt(p, tol);
@@ -1118,11 +1120,6 @@ function DmMap() {
           if (selectable('assets') && startTurn(p)) return;
           // A placed asset: select it and drag it (DC-041).
           const asset = selectable('assets') ? placedAssetAt(p) : null;
-          // Shift (E-110): added to the assets chosen, or taken from them.
-          if (asset && e.shiftKey && state.selectedAssetId) {
-            toggleChosenAsset(asset);
-            return;
-          }
           if (asset) {
             clearShapeSelection();
             selectPlacedAsset(asset);
@@ -1161,7 +1158,7 @@ function DmMap() {
           if (state.ws === 'forge') {
             const how = e.shiftKey ? 'add' : e.altKey ? 'remove' : 'set';
             if (how === 'set') chooseNothing();
-            drag.current = { kind: 'select-frame', a: p, b: p, how };
+            drag.current = { kind: 'select-frame', a: p, b: p, how, before };
             return;
           }
           clearShapeSelection();
@@ -1470,13 +1467,11 @@ function DmMap() {
       moveWallEnds(d.ends, d.to, false);
     } else if (d.kind === 'select-frame') {
       d.b = p;
-    } else if (d.kind === 'chosen-scale' || d.kind === 'chosen-turn') {
-      d.moved = true;
-      transformChosen(d.base, d.kind === 'chosen-scale' ? cornerScale(d.anchor, d.corner, p, e.shiftKey) : turnFromDrag(d.center, d.start, p, e.altKey));
-    } else if (d.kind === 'chosen-move') {
+    } else if (d.kind === 'chosen-scale' || d.kind === 'chosen-turn' || d.kind === 'chosen-move') {
+      // A press with a little jitter is no change.
       if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.current.zoom < 3) return;
       d.moved = true;
-      transformChosen(d.base, moveBy(p.x - d.start.x, p.y - d.start.y));
+      transformChosen(d.base, chosenMap(d, p, e));
     } else if (d.kind === 'select-area') {
       d.b = p;
       const last = d.path[d.path.length - 1]!;
@@ -1590,12 +1585,9 @@ function DmMap() {
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
     } else if (d.kind === 'select-frame') {
       // A click, not a frame: nothing more (chosen nothing already, unless adding or taking away).
-      if (Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 || Math.abs(d.b.y - d.a.y) * view.current.zoom > 4) chooseInFrame(d.a, d.b, d.how);
-    } else if (d.kind === 'chosen-scale' || d.kind === 'chosen-turn') {
-      const q = toWorld(e);
-      if (d.moved) transformChosen(d.base, d.kind === 'chosen-scale' ? cornerScale(d.anchor, d.corner, q, e.shiftKey) : turnFromDrag(d.center, d.start, q, e.altKey), true);
-    } else if (d.kind === 'chosen-move') {
-      if (d.moved) transformChosen(d.base, moveBy(toWorld(e).x - d.start.x, toWorld(e).y - d.start.y), true);
+      if (Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 || Math.abs(d.b.y - d.a.y) * view.current.zoom > 4) chooseInFrame(d.a, d.b, d.how, d.before);
+    } else if (d.kind === 'chosen-scale' || d.kind === 'chosen-turn' || d.kind === 'chosen-move') {
+      if (d.moved) transformChosen(d.base, chosenMap(d, toWorld(e), e), true);
     } else if (d.kind === 'select-area') {
       // A click without an area: nothing selected.
       const lasso = state.selectionCommand?.shape === 'lasso';
@@ -1961,4 +1953,17 @@ function frayMask(part: Polygon): Polygon {
 /** A wall or path being drawn point by point. */
 function drawsLine(): boolean {
   return state.tool === 'wall' || state.tool === 'paths';
+}
+
+/**
+ * How a drag of what is chosen maps it with the pointer at `p`: moved by whole cells while snapping is on
+ * (Alt: freely), scaled from the opposite corner as the grabbed corner moved (Shift: each way on its own),
+ * turned about the middle (Alt: freely).
+ */
+function chosenMap(d: { kind: 'chosen-move'; start: Point } | { kind: 'chosen-scale'; anchor: Point; corner: Point; start: Point } | { kind: 'chosen-turn'; center: Point; start: Point }, p: Point, e: { shiftKey: boolean; altKey: boolean }): Affine {
+  if (d.kind === 'chosen-scale') return cornerScale(d.anchor, d.corner, { x: d.corner.x + p.x - d.start.x, y: d.corner.y + p.y - d.start.y }, e.shiftKey);
+  if (d.kind === 'chosen-turn') return turnFromDrag(d.center, d.start, p, e.altKey);
+  const g = state.scene.map.grid;
+  const step = (v: number, size: number) => (state.snap && !e.altKey ? Math.round(v / size) * size : v);
+  return moveBy(step(p.x - d.start.x, g.cellWidth), step(p.y - d.start.y, g.cellHeight));
 }

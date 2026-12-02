@@ -1,8 +1,8 @@
 /**
  * Cuts and unions of polygons for what runs with every step of a dragged figure (DC-182): what is
- * seen and lit, and the TV's light cut to what is seen. Clipper2 computes on whole numbers – here
+ * seen and lit, the TV's light cut to what is seen, and what is remembered of it. Clipper2 computes on whole numbers – here
  * 1/100 map pixel – which is fast and does not trip over edges that almost coincide. Everything
- * else (the Map Forge, remembering what was seen) stays with polyclip-ts (`polygon-clip.ts`).
+ * else (the Map Forge, the DM's fog tools) stays with polyclip-ts (`polygon-clip.ts`).
  */
 import { booleanOpDWithPolyTree, ClipType, FillRule, isPositiveD, PolyTreeD, type PathD, type PathsD, type PolyPathD } from 'clipper2-ts';
 import type { Polygon, Ring } from './types';
@@ -59,4 +59,10 @@ export function intersectAreas(a: readonly Polygon[], b: readonly Polygon[]): Po
 /** What lies in `a` or in `b`, as areas that do not overlap. */
 export function uniteAreas(a: readonly Polygon[], b: readonly Polygon[]): Polygon[] {
   return a.length || b.length ? clip(ClipType.Union, a, b) : [];
+}
+
+/** What lies in `a` and not in `b`. */
+export function subtractAreas(a: readonly Polygon[], b: readonly Polygon[]): Polygon[] {
+  if (!a.length) return [];
+  return b.length ? clip(ClipType.Difference, a, b) : clip(ClipType.Union, a, []);
 }

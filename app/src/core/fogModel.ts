@@ -6,7 +6,7 @@
 import { difference, union } from 'polyclip-ts';
 import type { VisibilityPoint } from './geometry';
 import { EMPTY_LEVEL_FOG, hideArea, isInside, revealArea } from './poly/fog';
-import { intersectAreas } from './poly/fast-clip';
+import { intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { circleArea } from './poly/shapes';
 import type { LevelFog, Polygon } from './poly/types';
@@ -69,12 +69,16 @@ export function sightPolygon(origin: { x: number; y: number }, radius: number, v
   return intersectAreas([vis], [circleArea([origin.x, origin.y], radius, 64)]);
 }
 
-/** Memory: whatever players see now and is not DM-revealed is remembered from now on. */
+/**
+ * Memory: whatever players see now and is not DM-revealed is remembered from now on. With every
+ * step of a dragged figure, so with the fast cuts: the slow ones held the DM's window up for longer
+ * the more was explored.
+ */
 export function rememberSeen(fog: LevelFog, visible: readonly Polygon[]): LevelFog {
   if (visible.length === 0) return fog;
-  const fresh = fog.revealed.length ? fromClip(difference(asGeom(visible), asGeom(fog.revealed))) : [...visible];
+  const fresh = subtractAreas(visible, fog.revealed);
   if (fresh.length === 0) return fog;
-  return { ...fog, remembered: fromClip(union(asGeom(fog.remembered), asGeom(fresh))) };
+  return { ...fog, remembered: uniteAreas(fog.remembered, fresh) };
 }
 
 /** Not covered by opaque fog: revealed, remembered or in sight now. */

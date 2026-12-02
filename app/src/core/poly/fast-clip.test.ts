@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { intersection, union } from 'polyclip-ts';
 import { createSampleScene } from '../../sample/crypt';
 import { litAreas, updateVision } from '../vision';
-import { intersectAreas, uniteAreas } from './fast-clip';
+import { intersectAreas, subtractAreas, uniteAreas } from './fast-clip';
 import { asGeom, fromClip } from './polygon-clip';
 import type { Polygon, Ring } from './types';
 
@@ -11,6 +11,14 @@ const ringArea = (r: Ring) => Math.abs(r.reduce((sum, [x, y], i) => { const [nx,
 const area = (ps: readonly Polygon[]) => ps.reduce((sum, p) => sum + ringArea(p.outer) - p.holes.reduce((s, h) => s + ringArea(h), 0), 0);
 
 describe('fast cuts and unions (DC-182)', () => {
+  it('takes one area out of another, and leaves it whole when there is nothing to take', () => {
+    const a = [{ outer: rect(0, 0, 100, 100), holes: [] }];
+    expect(area(subtractAreas(a, [{ outer: rect(50, 0, 100, 100), holes: [] }]))).toBeCloseTo(5000, 3);
+    expect(area(subtractAreas(a, []))).toBeCloseTo(10000, 3);
+    expect(subtractAreas(a, [{ outer: rect(-1, -1, 200, 200), holes: [] }])).toEqual([]);
+    expect(subtractAreas([], a)).toEqual([]);
+  });
+
   it('cuts two areas to what both cover', () => {
     const cut = intersectAreas([{ outer: rect(0, 0, 100, 100), holes: [] }], [{ outer: rect(50, 50, 100, 100), holes: [] }]);
     expect(cut).toHaveLength(1);

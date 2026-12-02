@@ -121,6 +121,19 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     // The area being edited shows as the command's draft instead.
     if (z.id === o.areaDraft?.editing) continue;
     const sel = z.id === o.selectedZoneId;
+    // A room that is open or switched off (DC-190) is no area: in the editor its name stands at its anchor, faint.
+    if (!z.shape.length) {
+      if (o.editMode && z.room) {
+        g.save();
+        g.font = `600 ${Math.max(12, 13 * px)}px 'Barlow Semi Condensed', sans-serif`;
+        g.fillStyle = hexToRgba(z.color, sel ? 0.9 : 0.4);
+        g.textBaseline = 'middle';
+        g.textAlign = 'center';
+        g.fillText(`○ ${z.name.toUpperCase()}`, z.room.x, z.room.y);
+        g.restore();
+      }
+      continue;
+    }
     g.save();
     // One even-odd path per area, so holes stay open.
     const path = areaPath(z.shape);
@@ -275,7 +288,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
   drawHidden(g, scene.hidden, px);
   // Changed elements: a small marker.
   for (const w of scene.walls) if (o.changed.has(w.id)) drawChangedMark(g, (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, px);
-  for (const z of scene.zones) if (o.changed.has(z.id)) { const at = labelOf(z.shape); drawChangedMark(g, at.x - 8 * px, at.y + 6 * px, px); }
+  for (const z of scene.zones) if (o.changed.has(z.id) && z.shape.length) { const at = labelOf(z.shape); drawChangedMark(g, at.x - 8 * px, at.y + 6 * px, px); }
   for (const l of scene.lights) if (o.changed.has(l.id)) drawChangedMark(g, l.x + cell * 0.25, l.y - cell * 0.25, px);
 
   // Light sources: an icon, and their bright/dim radii in the forge or when selected.

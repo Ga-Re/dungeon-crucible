@@ -5,6 +5,7 @@
  * open a room. Pure.
  */
 import { growAreas, intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
+import { isInside } from './poly/fog';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { WallLine } from './sidecar';
@@ -42,19 +43,69 @@ export function enclosedAreas(lines: readonly WallLine[], thickness: (line: Wall
   }
 }
 
-/** What a change of the walls means for the areas: rooms to add, and areas that were a room now cut up, to reshape. */
-export interface RoomChanges {
-  readonly add: Polygon[];
-  readonly reshape: { readonly id: string; readonly shape: Polygon }[];
+/** An area as far as rooms go. */
+interface AreaLike {
+  readonly id: string;
+  readonly shape: readonly Polygon[];
+  readonly room?: { readonly x: number; readonly y: number; readonly off?: boolean } | undefined;
+}
+
+/** A point well inside `room` (map px): its anchor. The middle of the widest stretch across it, half way down. */
+export function insidePoint(room: Polygon): { x: number; y: number } {
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (const [, y] of room.outer) {
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  let best = { x: room.outer[0]?.[0] ?? 0, y: room.outer[0]?.[1] ?? 0, width: -1 };
+  // A few heights: half way first, so a plain room is anchored in its middle.
+  for (const share of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+    const y = y0 + (y1 - y0) * share;
+    const xs: number[] = [];
+    for (const ring of [room.outer, ...room.holes]) {
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, ay] = ring[i]!;
+        const [bx, by] = ring[(i + 1) % ring.length]!;
+        if (ay > y !== by > y) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+      }
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const width = xs[i + 1]! - xs[i]!;
+      if (width > best.width) best = { x: (xs[i]! + xs[i + 1]!) / 2, y, width };
+    }
+    if (best.width > 0 && share === 0.5) break;
+  }
+  return { x: best.x, y: best.y };
 }
 
 /**
- * The rooms there are now (`after`) against those before the change (`before`) and the areas there
- * are: a room that is new and no area yet is added. One that an area already covers for the most
- * part gets none – unless that area was the very room a new wall has just cut up: then the area
- * becomes the largest of the pieces (it keeps its name) and the other pieces are added.
+ * The shape of every room among `areas` as the walls have it now: of the places they close (`rooms`,
+ * from `enclosedAreas`) the one round its anchor; none there, or the room switched off: empty. Two
+ * anchors in one place (the wall between two rooms gone): the first area has it, the other is empty
+ * until a wall parts them again. Only rooms are in the result, by id.
  */
-export function roomChanges(before: readonly Polygon[], after: readonly Polygon[], areas: readonly { readonly id: string; readonly shape: readonly Polygon[] }[]): RoomChanges {
+export function roomShapes(rooms: readonly Polygon[], areas: readonly AreaLike[]): Map<string, Polygon[]> {
+  const out = new Map<string, Polygon[]>();
+  const taken = new Set<Polygon>();
+  for (const area of areas) {
+    if (!area.room) continue;
+    const at: [number, number] = [area.room.x, area.room.y];
+    const room = area.room.off ? undefined : rooms.find((r) => !taken.has(r) && isInside([r], at));
+    if (room) taken.add(room);
+    out.set(area.id, room ? [room] : []);
+  }
+  return out;
+}
+
+/**
+ * Of the places the walls close now (`after`), those to make rooms of: not closed before the change
+ * (`before`), no room's anchor in them, and not already covered for the most part by an area drawn
+ * by hand. (A room cut in two by a new wall: the piece with its anchor stays that room, the other
+ * is new.)
+ */
+export function newRooms(before: readonly Polygon[], after: readonly Polygon[], areas: readonly AreaLike[]): Polygon[] {
   const share = (room: Polygon, of: readonly Polygon[]) => {
     try {
       return areaOf(intersectAreas([room], of)) / Math.max(1, areaOf([room]));
@@ -68,20 +119,9 @@ export function roomChanges(before: readonly Polygon[], after: readonly Polygon[
     const sb = areaOf([b]);
     return Math.abs(sa - sb) <= 0.02 * Math.max(sa, sb) && share(a, [b]) >= 0.98;
   };
-  const fresh = after.filter((room) => !before.some((old) => same(room, old)));
-  const gone = before.filter((old) => !after.some((room) => same(room, old)));
-  const add: Polygon[] = [];
-  const pieces = new Map<string, Polygon[]>();
-  for (const room of fresh) {
-    const owner = areas.find((a) => share(room, a.shape) >= 0.5);
-    if (!owner) add.push(room);
-    else if (owner.shape.length === 1 && gone.some((old) => same(owner.shape[0]!, old))) pieces.set(owner.id, [...(pieces.get(owner.id) ?? []), room]);
-  }
-  const reshape: { id: string; shape: Polygon }[] = [];
-  for (const [id, rooms] of pieces) {
-    const [largest, ...rest] = [...rooms].sort((a, b) => areaOf([b]) - areaOf([a]));
-    reshape.push({ id, shape: largest! });
-    add.push(...rest);
-  }
-  return { add, reshape };
+  return after.filter(
+    (room) =>
+      !before.some((old) => same(room, old)) &&
+      !areas.some((a) => (a.room ? isInside([room], [a.room.x, a.room.y]) : a.shape.length > 0 && share(room, a.shape) >= 0.5)),
+  );
 }

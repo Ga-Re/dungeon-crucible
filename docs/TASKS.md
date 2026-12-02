@@ -1873,6 +1873,29 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   `rooms.campaign.test.ts`), Typprüfung, Build; in der App legt ein geschlossener Wandzug „Room 7“ an. Offen:
   Abnahme durch den DM; Wände, die mit dem Auswahlwerkzeug verschoben werden, legen keine Räume an (nur die beiden
   Werkzeuge), und gelöschte Wände nehmen ihren Raum nicht mit.
+- ◐ **DC-190 Räume folgen ihren Wänden (Anker), einzeln aus- und einschaltbar** (DM 2026-12-02, ersetzt die
+  kopierte Form aus DC-189): Ein Raum ist ein Bereich mit einem **Anker** – einem Punkt in seinem Inneren
+  (`Zone.room = { x, y, off? }`, in der Kartendatei beim Bereich). Seine Form wird nicht mehr einmal kopiert, sondern
+  ist immer das, was die Wände um den Anker gerade schließen (`roomShapes`, `core/rooms.ts`). Sie wird neu
+  bestimmt, sobald sich die Wände des gezeigten Stockwerks ändern – egal wodurch (Werkzeug, gezogener Punkt,
+  Löschen, Rückgängig), solange die Karte bearbeitet wird (`syncRooms`, vor jeder Zustandsmeldung, nur wenn die
+  Wandliste eine andere ist). Schließen die Wände dort nichts mehr, ist der Raum **offen**: kein Bereich (leere
+  Form), aber mit Name und Einstellungen noch da – wieder geschlossen ist er zurück. Wird ein Raum geteilt, bleibt
+  das Stück mit dem Anker der Raum, das andere wird (bei eingeschaltetem Schalter) ein neuer; fällt die Wand zwischen
+  zwei Räumen, hat der erste den Platz, der zweite ist leer, bis wieder eine Wand sie trennt. **Aus- und
+  einschalten:** in den Eigenschaften des Raums „Raum aktiv“ – ausgeschaltet ist er kein Bereich, was auch immer
+  seine Wände schließen, und es entsteht dort auch kein neuer; ein Schritt zum Rückgängigmachen. Offene und
+  ausgeschaltete Räume zeigt der Editor blass mit „○ Name“ am Anker; im Browser bleiben sie in der Liste. Neue
+  Räume legen weiter nur das Wand- und das Gebäudewerkzeug an (Schalter wie in DC-189). Mit „Nach dem Namen
+  fragen“ wird der neue Raum jetzt ausgewählt (Name in den Eigenschaften), statt das Bereichswerkzeug zu öffnen.
+  Wird die Form eines Raums von Hand neu gezeichnet (Bereich bearbeiten), ist er ab da ein gewöhnlicher Bereich
+  ohne Anker. **Dateiformat:** das Feld `room` ist neu und optional, die Form eines Bereichs darf leer sein; die
+  Version der Kartendatei bleibt, damit bestehende Karten lesbar bleiben (vor der ersten Veröffentlichung würde eine
+  neue Version alte Dateien ausschließen) – Abweichung von „Formatänderung hebt die Version“, bewusst. Geprüft:
+  Tests (`rooms.test.ts`: Anker, folgen, teilen, öffnen, schließen, ausschalten; `rooms.campaign.test.ts`),
+  Typprüfung, Build; in der App: Raum anlegen, auswählen, ausschalten. Offen: Abnahme durch den DM; Räume in
+  Szenen (Start- und Spielzustand) haben die Form, die die Karte beim Speichern hatte – sie folgen nur beim
+  Bearbeiten der Karte.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

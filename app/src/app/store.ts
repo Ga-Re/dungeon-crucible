@@ -21,7 +21,8 @@ import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { clampToMap, tvViewCorners } from '../core/tvView';
-import { enclosedAreas, roomChanges } from '../core/rooms';
+import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
+import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
@@ -533,6 +534,7 @@ export function setFogMode(m: 'reveal' | 'hide'): void {
  * set did not, so whatever shows only that keeps what it worked out (`getContentVersion`).
  */
 export function emit(kind?: 'move'): void {
+  if (kind !== 'move') roomsFollowWalls();
   version++;
   if (kind !== 'move') contentVersion++;
   for (const l of listeners) l();
@@ -1390,38 +1392,78 @@ export function roomsBefore(): Polygon[] | null {
 }
 
 /**
- * After walls or buildings changed: every place they close now that was not closed `before` and is
- * not an area yet becomes one (DC-189), named by number – part of the step being done. A room that
- * was an area and is cut up by a new wall: its area is the largest piece, the others become areas. With the name
- * asked for, the first one's area opens to be named.
+ * After a step of the wall or the building tool: every place the walls close now that was not closed
+ * `before`, holds no room's anchor and is not an area drawn by hand becomes a room (DC-189, DC-190) –
+ * an area with an anchor inside, named by number, part of the step being done. With the name asked
+ * for, the first one is chosen, so its name can be typed in its properties.
  */
 export function addNewRooms(before: Polygon[] | null): void {
   if (!before) return;
   const after = roomsBefore();
   if (!after) return;
-  const { add: fresh, reshape } = roomChanges(before, after, state.scene.zones);
-  // A room cut up by the new wall: its area is the largest piece from now on.
-  for (const r of reshape) {
-    const zone = state.scene.zones.find((z) => z.id === r.id);
-    if (zone) zone.shape = [r.shape];
-  }
+  // The rooms there are first take their places as the walls are now (their anchors decide which piece is theirs).
+  syncRooms(after);
+  const fresh = newRooms(before, after, state.scene.zones);
   if (!fresh.length) return;
-  const ids: string[] = [];
+  const made: Zone[] = [];
   for (const room of fresh) {
-    let n = state.scene.zones.length + 1;
-    while (state.scene.zones.some((z) => z.name === roomName(n))) n++;
-    const id = freshId('area');
-    state.scene.zones.push({ id, name: roomName(n), shape: [room], secret: false, color: AREA_COLOR, discovered: true });
-    ids.push(id);
+    let n = state.scene.zones.length + made.length + 1;
+    while ([...state.scene.zones, ...made].some((z) => z.name === roomName(n))) n++;
+    made.push({ id: freshId('area'), name: roomName(n), shape: [room], secret: false, color: AREA_COLOR, discovered: true, room: insidePoint(room) });
   }
+  state.scene.zones = [...state.scene.zones, ...made];
   log('log.roomsCreated', { n: fresh.length });
-  if (state.roomAsk) {
-    const first = ids[0]!;
-    // Once the tool at work has finished its step.
-    setTimeout(() => {
-      if (state.layer === 'map' && state.scene.zones.some((z) => z.id === first)) startAreaCommand(first);
-    }, 0);
+  if (state.roomAsk) state.selectedZoneId = made[0]!.id;
+}
+
+/** The walls the rooms' shapes were last worked out for (the list itself: it is another one once a wall changed). */
+let roomsSynced: { lines: unknown; cell: number } | null = null;
+
+/**
+ * Rooms follow their walls (DC-190): the shape of every area that is a room is what the walls close
+ * round its anchor now – nothing while they close nothing there or the room is switched off. Worked
+ * out when the walls of the storey shown changed, whatever changed them (a tool, a dragged point, an
+ * undo), while the map is edited; `rooms`: the places closed now, if already known.
+ */
+export function syncRooms(rooms?: Polygon[]): void {
+  if (state.layer !== 'map' || !state.scene.zones.some((z) => z.room)) return;
+  const cell = state.scene.map.grid.cellWidth;
+  const closed = rooms ?? enclosedAreas(allWallLines(state.scene.mapAside), (l) => wallThickness(l, cell), cell * cell);
+  const shapes = roomShapes(closed, state.scene.zones);
+  let changed = false;
+  const zones = state.scene.zones.map((z) => {
+    const shape = shapes.get(z.id);
+    if (!shape || areasKey(shape) === areasKey(z.shape)) return z;
+    changed = true;
+    return { ...z, shape };
+  });
+  if (changed) state.scene.zones = zones;
+  roomsSynced = { lines: allWallLines(state.scene.mapAside), cell };
+}
+
+/** Before a change is told: rooms take the shape of walls that changed since they were last worked out. */
+function roomsFollowWalls(): void {
+  if (state.layer !== 'map') return;
+  const lines = allWallLines(state.scene.mapAside);
+  const cell = state.scene.map.grid.cellWidth;
+  if (roomsSynced && roomsSynced.lines === lines && roomsSynced.cell === cell) return;
+  if (!state.scene.zones.some((z) => z.room)) {
+    roomsSynced = { lines, cell };
+    return;
   }
+  syncRooms();
+}
+
+/** Switches a room off – it is no area then, whatever its walls close – or on again (one step to undo). */
+export function setRoomActive(id: string, on: boolean): void {
+  const z = state.scene.zones.find((x) => x.id === id);
+  if (!z?.room || state.layer !== 'map' || !z.room.off === on) return;
+  checkpoint();
+  const { off: _off, ...anchor } = z.room;
+  state.scene.zones = state.scene.zones.map((x) => (x.id === id ? { ...x, room: on ? anchor : { ...anchor, off: true } } : x));
+  syncRooms();
+  recomputeVision();
+  emit();
 }
 
 
@@ -2552,6 +2594,8 @@ export function finishAreaCommand(): boolean {
   let id: string;
   if (existing) {
     id = existing.id;
+    // A room whose shape was drawn anew by hand is a plain area from now on: it no longer follows its walls.
+    if (existing.room && areasKey(c.shape) !== areasKey(existing.shape)) delete existing.room;
     Object.assign(existing, fields, { discovered: !c.secret || existing.discovered });
     if (c.biome) existing.biome = c.biome;
     else delete existing.biome;

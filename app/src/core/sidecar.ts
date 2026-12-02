@@ -55,10 +55,13 @@ export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secre
 export const mapAreaSchema = z.object({
   id,
   name: z.string(),
-  shape: z.array(polygonSchema).min(1),
+  // Empty only for a room (below) that is open or switched off.
+  shape: z.array(polygonSchema),
   secret: z.boolean().default(false),
   color,
   biome: biome.optional(),
+  /** A room (DC-190): the shape follows the walls round this point; `off`: switched off. No new version: files without it read as before. */
+  room: z.object({ x: z.number(), y: z.number(), off: z.boolean().optional() }).optional(),
   // An area has its name already.
   ...editorShowFlags,
 });

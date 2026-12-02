@@ -25,7 +25,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, setRoomActive, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -356,6 +356,12 @@ function ZoneProperties({ id, editable }: { id: string; editable: boolean }) {
         </select>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={zone.secret} onChange={(e) => updateZone(id, { secret: e.target.checked })} />{t('area.cmd.secret')}</label>
+      {zone.room && (
+        <>
+          <label className="cmd-check" title={t('rooms.activeHint')}><input type="checkbox" checked={!zone.room.off} onChange={(e) => setRoomActive(id, e.target.checked)} />{t('rooms.active')}</label>
+          <p className="hint">{zone.room.off ? t('rooms.isOff') : zone.shape.length ? t('rooms.follows') : t('rooms.isOpen')}</p>
+        </>
+      )}
       <button className="btn sm" onClick={() => startAreaCommand(id)}><Icon name="zone" />{t('area.edit')} …</button>
       <button className="btn sm danger" onClick={() => deleteArea(id)}><Icon name="trash" />{t('area.delete')}</button>
     </>

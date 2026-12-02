@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ringArea } from './poly/shapes';
 import type { Polygon } from './poly/types';
-import { enclosedAreas, roomChanges } from './rooms';
+import { isInside } from './poly/fog';
+import { enclosedAreas, insidePoint, newRooms, roomShapes } from './rooms';
 import type { WallLine } from './sidecar';
 
 const wall = (id: string, points: [number, number][], closed = false): WallLine => ({ id, style: null, thickness: 10, shadow: false, rounded: false, order: 'over', sight: 'block', ...(closed ? { closed: true } : {}), points: points.map(([x, y]) => ({ x, y })) }) as WallLine;
@@ -36,32 +37,49 @@ describe('rooms that walls close (DC-189)', () => {
     expect(withPillar[0]!.holes).toHaveLength(1);
   });
 
-  it('tells new rooms from those there before and from those that already are an area', () => {
+  it('tells new rooms from those there before, those that hold a room\'s anchor and those drawn by hand', () => {
     const box = wall('box', [[0, 0], [300, 0], [300, 100], [0, 100]], true);
     const before = rooms([box]);
     const other = wall('o', [[400, 0], [500, 0], [500, 100], [400, 100]], true);
     const after = rooms([box, other]);
-    const fresh = roomChanges(before, after, []);
-    expect(fresh.add).toHaveLength(1);
-    expect(fresh.add[0]!.outer.every(([x]) => x > 350)).toBe(true);
-    // Already an area drawn by hand: none.
-    expect(roomChanges(before, after, [{ id: 'hand', shape: [{ outer: [[395, -5], [505, -5], [505, 105], [395, 105]], holes: [] }] }])).toEqual({ add: [], reshape: [] });
-    // Nothing changed: nothing new.
-    expect(roomChanges(before, before, [])).toEqual({ add: [], reshape: [] });
+    const fresh = newRooms(before, after, []);
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.outer.every(([x]: [number, number]) => x > 350)).toBe(true);
+    // Already an area drawn by hand: none. A room's anchor in it (even switched off): none.
+    expect(newRooms(before, after, [{ id: 'hand', shape: [{ outer: [[395, -5], [505, -5], [505, 105], [395, 105]], holes: [] }] }])).toEqual([]);
+    expect(newRooms(before, after, [{ id: 'room', shape: [], room: { x: 450, y: 50, off: true } }])).toEqual([]);
+    expect(newRooms(before, before, [])).toEqual([]);
   });
 
-  it('a wall across a room that is an area: the area becomes the larger piece, the other is added', () => {
-    const box = wall('box', [[0, 0], [300, 0], [300, 100], [0, 100]], true);
-    const before = rooms([box]);
-    const halves = rooms([box, wall('x', [[100, -5], [100, 105]])]);
-    const cut = roomChanges(before, halves, [{ id: 'room', shape: before }]);
-    expect(cut.reshape).toHaveLength(1);
-    expect(cut.reshape[0]!.id).toBe('room');
-    expect(cut.add).toHaveLength(1);
-    expect(size(cut.reshape[0]!.shape)).toBeGreaterThan(size(cut.add[0]!));
-    // Without any area, both are new; an area drawn by hand over it all (not the room itself) stays as it is.
-    expect(roomChanges(before, halves, []).add).toHaveLength(2);
-    const hand = [{ id: 'hand', shape: [{ outer: [[-50, -50], [350, -50], [350, 150], [-50, 150]] as [number, number][], holes: [] }] }];
-    expect(roomChanges(before, halves, hand)).toEqual({ add: [], reshape: [] });
+  it('anchors a room well inside it, also one bent round a corner', () => {
+    const l: Polygon = { outer: [[0, 0], [300, 0], [300, 40], [40, 40], [40, 300], [0, 300]], holes: [] };
+    const p = insidePoint(l);
+    expect(isInside([l], [p.x, p.y])).toBe(true);
+    const plain = insidePoint({ outer: [[0, 0], [200, 0], [200, 100], [0, 100]], holes: [] });
+    expect(plain).toEqual({ x: 100, y: 50 });
+  });
+
+  it('rooms follow their walls: moved, cut in two, opened, closed again, switched off', () => {
+    const box = (w: number) => wall('box', [[0, 0], [w, 0], [w, 100], [0, 100]], true);
+    const area = { id: 'r1', shape: [] as Polygon[], room: { x: 50, y: 50 } };
+    // The wall moved out: the room is larger.
+    const small = roomShapes(rooms([box(200)]), [area]).get('r1')!;
+    const large = roomShapes(rooms([box(400)]), [area]).get('r1')!;
+    expect(size(large[0]!)).toBeGreaterThan(size(small[0]!) * 1.8);
+    // A wall across: the piece round the anchor is the room; the other is new.
+    const cut = rooms([box(400), wall('x', [[150, -5], [150, 105]])]);
+    const piece = roomShapes(cut, [area]).get('r1')!;
+    expect(piece[0]!.outer.every(([x]: [number, number]) => x < 160)).toBe(true);
+    expect(newRooms(rooms([box(400)]), cut, [{ ...area, shape: piece }])).toHaveLength(1);
+    // Opened (a side gone): no shape; closed again: back. Switched off: none, whatever the walls do.
+    const open = rooms([wall('u', [[0, 0], [0, 100], [200, 100], [200, 0]])]);
+    expect(roomShapes(open, [area]).get('r1')).toEqual([]);
+    expect(roomShapes(rooms([box(200)]), [{ ...area, room: { ...area.room, off: true } }]).get('r1')).toEqual([]);
+    // Two anchors in one place (the wall between gone): the first has it.
+    const both = roomShapes(rooms([box(400)]), [area, { id: 'r2', shape: [], room: { x: 300, y: 50 } }]);
+    expect(both.get('r1')).toHaveLength(1);
+    expect(both.get('r2')).toEqual([]);
+    // Areas drawn by hand are left alone.
+    expect(roomShapes(rooms([box(200)]), [{ id: 'hand', shape: small }]).size).toBe(0);
   });
 });

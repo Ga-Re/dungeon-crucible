@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { drawBuildingPart } from './buildings';
-import { addWallPoint, finishWallCommand, setAutoRooms, setRoomNamer, setTool, setWorkspace, startWallCommand, state, undo } from './store';
+import { addWallPoint, emit, finishWallCommand, setAutoRooms, setRoomActive, setRoomNamer, setTool, setWorkspace, startWallCommand, state, undo } from './store';
 
 /** Draws a wall through `points` in the Map Forge; `closed`: back to its start. */
 function drawWall(points: [number, number][], closed = false): void {
@@ -39,16 +39,44 @@ describe('rooms from closed walls and buildings (DC-189)', () => {
     expect(state.scene.zones.length).toBe(areas + 1);
   });
 
-  it('a wall across such a room makes two of it', () => {
+  it('a wall across such a room makes two of it: the one with the anchor keeps its name', () => {
     const areas = state.scene.zones.length;
     drawWall([[7000, 3000], [7600, 3000], [7600, 3300], [7000, 3300]], true);
-    const room = state.scene.zones.at(-1)!;
-    const name = room.name;
+    const id = state.scene.zones.at(-1)!.id;
+    const room = () => state.scene.zones.find((z) => z.id === id)!;
+    const name = room().name;
+    expect(room().room).toEqual({ x: 7300, y: 3150 });
     drawWall([[7200, 2990], [7200, 3310]]);
     expect(state.scene.zones.length).toBe(areas + 2);
-    // The first keeps its name and is the larger piece now.
-    expect(room.name).toBe(name);
-    expect(Math.min(...room.shape[0]!.outer.map(([x]) => x))).toBeGreaterThan(7150);
+    expect(room().name).toBe(name);
+    expect(Math.min(...room().shape[0]!.outer.map(([x]) => x))).toBeGreaterThan(7150);
+  });
+
+  it('a room follows its walls whatever changes them, and can be switched off and on', () => {
+    drawWall([[8000, 3000], [8400, 3000], [8400, 3300], [8000, 3300]], true);
+    const id = state.scene.zones.at(-1)!.id;
+    const room = () => state.scene.zones.find((z) => z.id === id)!;
+    const width = () => Math.max(...room().shape[0]!.outer.map(([x]) => x)) - Math.min(...room().shape[0]!.outer.map(([x]) => x));
+    const before = width();
+    // The wall changed by something else than the wall tool: wider.
+    const walls = state.scene.mapAside!.walls;
+    const wall = walls.at(-1)!;
+    state.scene = { ...state.scene, mapAside: { ...state.scene.mapAside!, walls: [...walls.slice(0, -1), { ...wall, points: wall.points.map((p) => (p.x > 8200 ? { ...p, x: p.x + 300 } : p)) }] } };
+    emit();
+    expect(width()).toBeCloseTo(before + 300, 0);
+    // Opened: no area. Back: the room again, with its name.
+    state.scene = { ...state.scene, mapAside: { ...state.scene.mapAside!, walls: walls.slice(0, -1) } };
+    emit();
+    expect(room().shape).toEqual([]);
+    state.scene = { ...state.scene, mapAside: { ...state.scene.mapAside!, walls } };
+    emit();
+    expect(room().shape).toHaveLength(1);
+    setRoomActive(id, false);
+    expect(room().shape).toEqual([]);
+    expect(room().room?.off).toBe(true);
+    setRoomActive(id, true);
+    expect(room().shape).toHaveLength(1);
+    expect(room().room?.off).toBeUndefined();
   });
 
   it('switched off, none is made; a building makes one when it is on', () => {

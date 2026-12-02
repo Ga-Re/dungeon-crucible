@@ -1686,6 +1686,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   App (Beispiel-Gruft, Software-Grafik) kommen alle Zwischenpositionen eines Zugs am TV an und die Endposition ist
   eingerastet. Offen: Prüfung am echten TV durch den DM (Verzögerung dort nicht messbar gewesen), `npm run bench`;
   der Nebel folgt beim Ziehen weiter gedrosselt (Sichtberechnung, bei Bedarf als eigene Aufgabe in einen Worker).
+- ◐ **DC-182 Nebel, Licht und Sicht folgen der Figur schneller** (DM 2026-12-02): Nach DC-181 hinken Nebel, Licht
+  und Sicht beim Ziehen noch hinterher. Gemessen (Beispiel-Gruft, Profil im DM- und TV-Fenster): (1) die
+  Sichtberechnung kostet je Schritt ~27 ms, fast alles in der Polygon-Bibliothek (`polyclip-ts` rechnet mit
+  BigNumber); (2) jede Nebeländerung baut im DM-Fenster **und** am TV je drei weiche Masken neu (Nebel, Erinnerung,
+  Dunkelheit: zeichnen, auslesen, schrumpfen, weichzeichnen, als Textur hochladen, dazu die Überblendung) – auf der
+  CPU im Hauptthread, das DM-Fenster zuerst, erst danach geht das Bild zum TV. Erledigt: die Sicht einer Figur, die
+  sich nicht bewegt hat, wird nicht neu gerechnet (Zwischenspeicher je Standort bei gleichen Wänden, Türen, Masken
+  und Lichtern; ~27 → ~12 ms bei einer von drei Figuren). Offen (Entscheidung DM): die Masken beim Ziehen billiger
+  machen (gröber rechnen und ohne Überblendung, nach dem Loslassen fein), in einen Worker legen oder auf der
+  Grafikkarte rechnen; eine schnellere Polygon-Bibliothek wäre eine neue Abhängigkeit.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

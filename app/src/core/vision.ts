@@ -154,7 +154,18 @@ function withCoverFallback<T>(covers: readonly Polygon[], work: (showMasks: bool
 
 /** Light areas by light (place, reach), for unchanged walls, doors and masks: a moving token does not relight the map. */
 const lightCache = new WeakMap<readonly Wall[], WeakMap<object, Map<string, Polygon[]>>>();
+/** What a viewer sees by where it stands, for unchanged walls, doors, masks and lights (see `updateVision`). */
+const sightCache = new WeakMap<readonly Wall[], WeakMap<object, Map<string, Pick<ViewerVision, 'outline' | 'sight'>>>>();
 const NO_COVERS: readonly Polygon[] = [];
+
+/** The cache for these walls and masks (both by identity: a changed list starts anew). */
+function cacheFor<T>(caches: WeakMap<readonly Wall[], WeakMap<object, Map<string, T>>>, walls: readonly Wall[], covers: readonly Polygon[]): Map<string, T> {
+  let byCovers = caches.get(walls);
+  if (!byCovers) caches.set(walls, (byCovers = new WeakMap()));
+  let cache = byCovers.get(covers);
+  if (!cache) byCovers.set(covers, (cache = new Map()));
+  return cache;
+}
 
 function wallsKey(walls: readonly Wall[]): string {
   let sum = 0;
@@ -176,10 +187,7 @@ export function litSources(scene: Scene, extras: VisionExtras = {}): LitSource[]
       .filter((t) => (t.lightFt ?? 0) > 0 && t.hp > 0)
       .map((t) => ({ x: t.x, y: t.y, bright: t.lightFt ?? 0, dim: (t.lightFt ?? 0) * 2, color: '#ffb14a', animation: undefined })),
   ];
-  let byCovers = lightCache.get(scene.walls);
-  if (!byCovers) lightCache.set(scene.walls, (byCovers = new WeakMap()));
-  let cache = byCovers.get(covers);
-  if (!cache) byCovers.set(covers, (cache = new Map()));
+  const cache = cacheFor(lightCache, scene.walls, covers);
   const wk = wallsKey(scene.walls);
   return sources.map((s) => {
     const dimPx = feetToPx(scene, s.dim);
@@ -200,13 +208,24 @@ export function litSources(scene: Scene, extras: VisionExtras = {}): LitSource[]
  */
 export function updateVision(scene: Scene, extras: VisionExtras = {}): ViewerVision[] {
   const reach = Math.hypot(scene.map.widthPx, scene.map.heightPx);
-  const covers = extras.covers ?? [];
-  const lit = scene.ambient === 'lit' ? [] : litAreas(scene, extras);
+  const covers = extras.covers ?? NO_COVERS;
+  const sources = scene.ambient === 'lit' ? [] : litSources(scene, extras);
+  const lit = sources.flatMap((s) => s.area);
+  // What a viewer sees depends on the walls, the masks, the lights and where it stands: one that
+  // did not move is not computed again while another is dragged (the clipping is slow, DC-182).
+  const cache = cacheFor(sightCache, scene.walls, covers);
+  const world = `${wallsKey(scene.walls)}|${scene.ambient}|${reach}|${sources.map((s) => `${s.x},${s.y},${s.dimPx}`).join(';')}`;
   const out: ViewerVision[] = [];
   for (const t of scene.tokens) {
     if (t.kind !== 'pc' || t.hp <= 0) continue;
     const origin = { x: t.x, y: t.y };
     const radius = feetToPx(scene, t.visionFt);
+    const key = `${world}|${t.x},${t.y},${radius}`;
+    const known = cache.get(key);
+    if (known) {
+      out.push({ tokenId: t.id, origin, radius, ...known });
+      continue;
+    }
     // Each viewer has its own blockers: a cliff blocks only those below it, a mask not the one
     // the viewer stands in.
     const { outline, sight } = withCoverFallback(
@@ -221,6 +240,8 @@ export function updateVision(scene: Scene, extras: VisionExtras = {}): ViewerVis
       },
       { outline: [], sight: [] },
     );
+    if (cache.size > 500) cache.clear();
+    cache.set(key, { outline, sight });
     out.push({ tokenId: t.id, origin, radius, outline, sight });
   }
   return out;

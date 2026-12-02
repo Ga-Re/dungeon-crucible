@@ -3,6 +3,7 @@ import { LightAnimationFields } from './LightAnimationFields';
 import { sceneIssues, type ElementChange } from '../core/persistence';
 import { FOG_BIOMES, type FogBiome, type TableRotation, type Wall, type WallKind } from '../core/scene';
 import { updateZone } from '../app/shapeSelection';
+import { MapForgeTree } from './MapForgeTree';
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
@@ -84,23 +85,14 @@ export function BrowserPanel() {
             </ul>
           </li>
         )}
-        <li>
-          {ws === 'forge' ? (
-            <button className="tn" title={t('tool.mapSettings')} onDoubleClick={() => openMapSettings()} onKeyDown={(e) => e.key === 'Enter' && openMapSettings()}>
-              <Icon name="map" /><span className="nm">{scene.map.name}</span>
-            </button>
-          ) : (
-            <div className="tn"><Icon name="map" /><span className="nm">{scene.map.name}</span></div>
-          )}
+        {ws === 'forge' ? <MapForgeTree /> : <li>
+          <div className="tn"><Icon name="map" /><span className="nm">{scene.map.name}</span></div>
           <ul>
             {scene.zones.map((z) => (
               <li key={z.id}>
                 <button
                   className={`tn ${z.id === selZone ? 'sel' : ''}`}
                   onClick={() => selectZone(z.id)}
-                  // Map Forge: double-click or Enter edits the area.
-                  onDoubleClick={() => ws === 'forge' && startAreaCommand(z.id)}
-                  onKeyDown={(e) => e.key === 'Enter' && ws === 'forge' && startAreaCommand(z.id)}
                 >
                   <span className="swatch" style={{ background: z.color }} />
                   <span className="nm">{z.name}</span>
@@ -109,7 +101,7 @@ export function BrowserPanel() {
               </li>
             ))}
           </ul>
-        </li>
+        </li>}
         {ws !== 'forge' && <li>
           <div className="tn"><Icon name="users" /><span className="nm">Tokens</span><span className="meta">{scene.tokens.length}</span></div>
           <ul>

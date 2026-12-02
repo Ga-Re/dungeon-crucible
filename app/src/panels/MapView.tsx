@@ -49,6 +49,7 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
+import { elementMarks } from '../app/mapBrowser';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -608,6 +609,7 @@ function DmMap() {
       waterMask: waterMaskOf(d),
       lineEdit: selectedWallDraft(),
       chosenMore: state.tool === 'select' && state.layer === 'map' ? chosenMoreMarks() : null,
+      hoverMarks: state.browserHover && state.layer === 'map' ? elementMarks(state.browserHover.kind, state.browserHover.id) : null,
       assets: [
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),

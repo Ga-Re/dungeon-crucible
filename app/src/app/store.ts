@@ -9,6 +9,7 @@ import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
+import type { BrowserKind } from './mapBrowser';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
 import { inHole } from '../core/holes';
 import { holeMask } from './holes';
@@ -292,6 +293,8 @@ export interface AppState {
   selectedAssetId: string | null;
   /** Other placed assets chosen with it (E-110: Shift + click): turned, scaled, mirrored and deleted together. */
   assetMore: string[];
+  /** The element pointed at in the Map Forge's browser (DC-177): marked on the map. */
+  browserHover: { kind: BrowserKind; id: string } | null;
   /** Play-once effects started in this session, by placement id → when (DC-110; not saved). */
   effectRuns: Record<string, number>;
   /** The placing mode while on (E-31, DC-116): an asset placed with each click, previewed under the pointer. */
@@ -444,6 +447,7 @@ function initial(): AppState {
     assetInfo: {},
     selectedAssetId: null,
     assetMore: [],
+    browserHover: null,
     effectRuns: {},
     interiorAsks: [],
     placing: null,
@@ -1474,7 +1478,7 @@ function dropShapeSelection(): void {
   state.shapePoint = null;
 }
 
-type SelectionKind = 'shape' | 'walls' | 'asset' | 'light' | 'sound' | 'zone';
+type SelectionKind = 'shape' | 'walls' | 'asset' | 'light' | 'sound' | 'zone' | 'none';
 
 /** One kind of selection at a time (E-110: the Properties show only what is chosen): the others end. */
 function selectOnly(keep: SelectionKind): void {
@@ -1503,6 +1507,12 @@ export function choosingMore<T>(work: () => T): T {
   } finally {
     adding = false;
   }
+}
+
+/** Nothing chosen any more (E-110: the Properties show the map). */
+export function chooseNothing(): void {
+  selectOnly('none');
+  emit();
 }
 
 /**

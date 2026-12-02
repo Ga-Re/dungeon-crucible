@@ -849,10 +849,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel
   „Texturen“.
-- **DC-177 Browser der Kartenschmiede**: listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
+- ◐ **DC-177 Browser der Kartenschmiede** (E-110): listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
   Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
   zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,
   2 …“ und Hervorheben auf der Karte beim Zeigen.
+  Stand (a): Der Browser der Kartenschmiede zeigt den Kartennamen (Klick: nichts gewählt, die Eigenschaften zeigen die
+  Karte), darunter die Stockwerke (oben zuerst; Klick zeigt eines, das gezeigte ist aufgeklappt) mit ihren Arten in der
+  Reihenfolge aus E-110 und Anzahl; aufgeklappt die Elemente (Name, Textur oder Asset, sonst Art und Nummer). Ein Klick
+  zeigt das Stockwerk, wählt das Element wie „Auswählen“ und fährt hin; Zeigen (Maus oder Fokus) lässt es auf der Karte
+  leuchten. In der App geprüft. Offen: (b) Stockwerke mit ihren Funktionen in den Browser (Panel entfällt, auch im
+  Spieltisch; Ziehen ordnet, Rechtsklick „Neues Stockwerk“), (c) Kartendatei Version 28: Namen, Auge, Schloss.
 - ✓ **DC-178 Ribbon-Bereich „Gebäude“** (E-110): eigener Reiter GEBÄUDE (nach DESIGN) mit Gebäude, Wände, Öffnungen
   und Dach; DESIGN behält Auswählen, Muster, Übergang und Bearbeiten. In der App geprüft.
 - **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des

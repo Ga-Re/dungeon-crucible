@@ -24,6 +24,8 @@ export interface OverlayState {
   editMode: boolean;
   /** Others chosen with the one chosen (E-110, Shift): outlines and lines, marked dashed. */
   chosenMore?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[] } | null;
+  /** The element pointed at in the Map Forge's browser (DC-177): marked brightly. */
+  hoverMarks?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[]; readonly points: readonly Point[] } | null;
   selectedTokenId: string | null;
   selectedZoneId: string | null;
   selectedLightId: string | null;
@@ -172,6 +174,33 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     for (const line of o.chosenMore.lines) {
       g.beginPath();
       line.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
+    g.restore();
+  }
+  // The element pointed at in the browser (DC-177): a glowing outline, a ring round a point.
+  if (o.hoverMarks) {
+    g.save();
+    g.lineWidth = 3 * px;
+    g.strokeStyle = '#ffb14a';
+    g.shadowColor = 'rgba(255, 177, 74, 0.8)';
+    g.shadowBlur = 8 * px;
+    for (const poly of o.hoverMarks.areas) {
+      g.beginPath();
+      for (const ring of [poly.outer, ...poly.holes]) {
+        ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+      }
+      g.stroke();
+    }
+    for (const line of o.hoverMarks.lines) {
+      g.beginPath();
+      line.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.stroke();
+    }
+    for (const q of o.hoverMarks.points) {
+      g.beginPath();
+      g.arc(q.x, q.y, scene.map.grid.cellWidth * 0.45, 0, Math.PI * 2);
       g.stroke();
     }
     g.restore();

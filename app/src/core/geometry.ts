@@ -73,19 +73,63 @@ export function visibilityPolygon(origin: Point, radius: number, segments: reado
   // Extra rays keep curved clipping smooth in open areas.
   for (let i = 0; i < 64; i++) angles.push(-Math.PI + (i / 64) * Math.PI * 2);
 
+  // A ray can only hit segments that lie in its direction: each segment is filed under the
+  // directions it spans as seen from the origin, and a ray is tested against those alone – the
+  // same nearest hit as testing every segment, at a fraction of the work on maps with many walls.
+  const sectors = sectorsOf(origin, segs);
   const out: VisibilityPoint[] = [];
   for (const angle of angles) {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     let best = Infinity;
-    for (const s of segs) {
-      const t = raySegmentDistance(origin, dx, dy, s);
+    const inSector = sectors[sectorAt(angle)]!;
+    for (let k = 0; k < inSector.length; k++) {
+      const t = raySegmentDistance(origin, dx, dy, segs[inSector[k]!]!);
       if (t < best) best = t;
     }
     if (best < Infinity) out.push({ angle, x: origin.x + dx * best, y: origin.y + dy * best });
   }
   out.sort((a, b) => a.angle - b.angle);
   return out;
+}
+
+/** Directions round the origin are split into this many sectors. */
+const SECTORS = 2048;
+const TWO_PI = Math.PI * 2;
+
+/** The sector a direction (radians, any turn) falls in. */
+function sectorAt(angle: number): number {
+  const turn = (angle + Math.PI) / TWO_PI;
+  return Math.floor((turn - Math.floor(turn)) * SECTORS) % SECTORS;
+}
+
+/**
+ * For every sector the segments (by index) a ray in it may hit: those spanning it as seen from
+ * `origin`, a sector more on either side (a ray may hit a hair beyond a segment's end). A segment
+ * whose line runs through the origin, or nearly, is filed under every sector.
+ */
+function sectorsOf(origin: Point, segs: readonly Segment[]): number[][] {
+  const sectors: number[][] = Array.from({ length: SECTORS }, () => []);
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i]!;
+    const ax = s.x1 - origin.x;
+    const ay = s.y1 - origin.y;
+    const bx = s.x2 - origin.x;
+    const by = s.y2 - origin.y;
+    const cross = ax * by - ay * bx;
+    // How far the origin is from the segment's line, against the segment's length.
+    const length = Math.hypot(bx - ax, by - ay);
+    if (Math.abs(cross) <= 1e-6 * Math.max(1, length * length)) {
+      for (let k = 0; k < SECTORS; k++) sectors[k]!.push(i);
+      continue;
+    }
+    // Seen from the origin a segment spans less than half a turn: from the end the other lies counter-clockwise of.
+    const from = sectorAt(cross > 0 ? Math.atan2(ay, ax) : Math.atan2(by, bx));
+    const to = sectorAt(cross > 0 ? Math.atan2(by, bx) : Math.atan2(ay, ax));
+    const span = (to - from + SECTORS) % SECTORS;
+    for (let k = -1; k <= span + 1; k++) sectors[(from + k + SECTORS) % SECTORS]!.push(i);
+  }
+  return sectors;
 }
 
 export function pointInPolygon(p: Point, poly: readonly Point[]): boolean {

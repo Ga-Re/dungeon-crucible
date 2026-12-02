@@ -58,6 +58,7 @@ export function buildingWallLines(b: Building): WallLine[] {
     ...(b.thickness !== undefined ? { thickness: b.thickness } : {}),
     ...(b.wallColor ? { color: b.wallColor } : {}),
     ...(b.shadow ? { shadow: true } : {}),
+    ...(b.shadow && b.height ? { height: b.height } : {}),
     ...(b.rounded ? { rounded: true } : {}),
     sight: 'block' as const,
     closed: true,

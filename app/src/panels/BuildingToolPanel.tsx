@@ -62,6 +62,15 @@ export function BuildingToolPanel() {
         </span>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={o.shadow} disabled={!wall} onChange={(e) => setBuildingOption({ shadow: e.target.checked })} />{t('walls.shadow')}</label>
+      {o.shadow && wall && (
+        <div className="row">
+          <label htmlFor="b-height" title={t('walls.heightHint')}>{t('walls.height')}</label>
+          <span className="range-value">
+            <input id="b-height" type="range" min={0} max={40} step={1} value={o.height} onChange={(e) => setBuildingOption({ height: Number(e.target.value) })} />
+            <output htmlFor="b-height">{t('walls.feet', { n: o.height })}</output>
+          </span>
+        </div>
+      )}
       <label className="cmd-check"><input type="checkbox" checked={o.rounded} disabled={!wall} onChange={(e) => setBuildingOption({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
 
       <div className="sec">{t('buildings.floor')}</div>

@@ -231,5 +231,20 @@ describe("a piece of the cave chosen as a shape (DC-192)", () => {
     expect(dugAtPx(420, 420)).toBe(0);
     expect(dugAtPx(540, 540)).toBe(255);
   });
-});
 
+  it('a piece that reaches the map\'s border is chosen too, and moved off it', async () => {
+    const { beginShapeEdit, moveSelectedShape, pickCaveEdge, selectedCavePiece } = await import('./shapeSelection');
+    await openMap();
+    // Dug across the left border of the 700 px map.
+    digCaveShape(square(-70, 280, 210), false);
+    expect(dugAtPx(20, 350)).toBe(255);
+    setTool('select');
+    expect(pickCaveEdge({ x: 140, y: 350 }, 6)).toBe(true);
+    beginShapeEdit(true);
+    moveSelectedShape(selectedCavePiece()!, 280, 0, true);
+    expect(dugAtPx(20, 350)).toBe(0);
+    expect(dugAtPx(350, 350)).toBe(255);
+    // Its edge that lay on the border is an edge of the piece now.
+    expect(dugAtPx(250, 350)).toBe(0);
+  });
+});

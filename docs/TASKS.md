@@ -1931,6 +1931,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   oft, wie es die Karte erlaubt, statt mit jeder Bewegung. Geprüft: Tests unverändert grün, Typprüfung, Build.
   Offen: Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten (brauchen die App, nicht Node);
   Abnahme durch den DM.
+- ◐ **DC-194 Lücken von Höhlenwand, Wandhöhe und Räumen geschlossen** (DM 2026-12-02): (1) **Höhlenstücke am
+  Kartenrand** sind wählbar (DC-192): ihr Rand läuft dort am Kartenrand entlang, als läge Fels um die Karte
+  (`closedCaveEdges`); weggeschoben ist die Seite, die am Rand lag, eine Kante des Stücks. (2) **Gebäude** haben
+  eine Wandhöhe wie Wände (DC-191; `Building.height`, optional): im Gebäudewerkzeug (neue: 10 ft) und in den
+  Eigenschaften; ihre Wände werfen den Schatten danach. (3) **Räume bei verschobenen Wänden** (DC-190): schließt
+  ein gezogener Wandpunkt einen Bereich, wird er beim Loslassen ein Raum (wie beim Wandwerkzeug, Schalter wie
+  dort); eine geschlossene Wand oder ein Gebäude, im Ganzen verschoben, nimmt seinen Raum mit – der Anker wandert
+  mit, wenn dort ein geschlossener Bereich ohne Raum liegt (`carryRoomAnchors`). Geprüft: Tests
+  (`cave.campaign.test.ts`, `rooms.campaign.test.ts`), Typprüfung, Build. Offen: Abnahme durch den DM; nicht in der
+  App angeklickt.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

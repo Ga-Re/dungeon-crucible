@@ -55,6 +55,7 @@ export function lookNow(): BuildingLook | null {
     ...(o.wallColor ? { wallColor: o.wallColor } : {}),
     ...(o.rounded ? { rounded: true } : {}),
     ...(o.shadow ? { shadow: true } : {}),
+    ...(o.shadow && o.height > 0 ? { height: o.height } : {}),
   };
 }
 

@@ -273,6 +273,8 @@ export const buildingSchema = z.object({
   wallColor: color.optional(),
   rounded: z.boolean().optional(),
   shadow: z.boolean().optional(),
+  /** How high its walls are, in feet (DC-191, DC-194): their shadow is cast away from the sun. None: a plain shadow all round. */
+  height: z.number().min(0).max(200).optional(),
   ...editorFlags,
 });
 export type Building = z.infer<typeof buildingSchema>;

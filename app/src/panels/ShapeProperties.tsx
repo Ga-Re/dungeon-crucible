@@ -125,6 +125,15 @@ function BuildingProperties() {
           </div>
           <ColorRow id="sb-wcolor" value={b.wallColor ?? null} onChange={(wallColor) => updateSelectedBuilding({ wallColor })} />
           <label className="cmd-check"><input type="checkbox" checked={!!b.shadow} onChange={(e) => updateSelectedBuilding({ shadow: e.target.checked })} />{t('walls.shadow')}</label>
+          {b.shadow && (
+            <div className="row">
+              <label htmlFor="sb-height" title={t('walls.heightHint')}>{t('walls.height')}</label>
+              <span className="range-value">
+                <input id="sb-height" type="range" min={0} max={40} step={1} value={b.height ?? 0} onChange={(e) => updateSelectedBuilding({ height: Number(e.target.value) || null })} />
+                <output htmlFor="sb-height">{t('walls.feet', { n: b.height ?? 0 })}</output>
+              </span>
+            </div>
+          )}
           <label className="cmd-check"><input type="checkbox" checked={!!b.rounded} onChange={(e) => updateSelectedBuilding({ rounded: e.target.checked })} />{t('walls.rounded')}</label>
         </>
       )}

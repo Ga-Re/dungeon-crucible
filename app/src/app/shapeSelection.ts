@@ -25,7 +25,7 @@ import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../c
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { closedByEnd, insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
-import { checkpoint, emit, freshId, pickable, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
+import { addNewRooms, carryRoomAnchors, checkpoint, emit, freshId, pickable, recomputeVision, roomsBefore, selectShape, selectZone, state, zoneAt } from './store';
 import { liftCaveAt, liftedCave } from './cave';
 
 const patterns = () => patternsOf(state.scene.mapAside);
@@ -355,6 +355,18 @@ function setWall(next: WallLine | null, id: string, final = true): void {
 /** A drag of a point (or, `whole`, of the element) really begins – its first move: one undo step for all of it. */
 export function beginShapeEdit(whole = false): void {
   checkpoint(whole ? 'history.move' : 'history.points');
+  // The places closed before the change: one that a moved wall closes becomes a room (DC-194).
+  roomsAtStart = roomsBefore();
+}
+
+/** The places the walls closed when the change being made began; null: none being made, or rooms are not made by themselves. */
+let roomsAtStart: Polygon[] | null = null;
+
+/** A change of walls or buildings is done: rooms moved along (`by`: moved whole that far), then new ones for places closed by it. */
+function roomsAfterEdit(by?: { dx: number; dy: number }): void {
+  if (by) carryRoomAnchors(by.dx, by.dy);
+  addNewRooms(roomsAtStart);
+  roomsAtStart = null;
 }
 
 /** A point dragged to `to` (live; `done`: a pattern's shape is made valid again, the point found again where it is). */
@@ -375,6 +387,7 @@ export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
       const closed = closing(moved);
       setWall(closed ?? moved, wall.id, done);
       if (closed) state.shapePoint = null;
+      if (done) roomsAfterEdit();
     }
     const path = selectedPathLine();
     if (path) {
@@ -542,11 +555,17 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Stor
       holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])),
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
-    else if ('floor' in base) setBuilding({ ...base, shape }, base.id, done, true);
+    else if ('floor' in base) {
+      setBuilding({ ...base, shape }, base.id, done, true);
+      if (done) roomsAfterEdit({ dx, dy });
+    }
     else if ('shallowColor' in base) setWater({ ...base, shape }, base.id);
     else setZone({ ...base, shape }, base.id, done);
   } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
-  else setWall(moveWall(base, dx, dy), base.id, done);
+  else {
+    setWall(moveWall(base, dx, dy), base.id, done);
+    if (done) roomsAfterEdit({ dx, dy });
+  }
   emit();
 }
 
@@ -712,12 +731,12 @@ export function updateSelectedWall(patch: WallLookPatch): void {
   emit();
 }
 
-export type BuildingLookPatch = Partial<Pick<Building, 'floor' | 'wall' | 'thickness' | 'floorRotation' | 'rounded' | 'shadow'>> & { floorColor?: string | null; wallColor?: string | null };
+export type BuildingLookPatch = Partial<Pick<Building, 'floor' | 'wall' | 'thickness' | 'floorRotation' | 'rounded' | 'shadow'>> & { floorColor?: string | null; wallColor?: string | null; height?: number | null };
 
 /** The chosen building's look changed: floor (null: none), walls (null: none), thickness (px), floor turn and colour, wall colour, corners, shadow. */
 export function updateSelectedBuilding(patch: BuildingLookPatch): void {
   const all = withMore(selectedBuilding(), buildings());
-  const { floorColor, wallColor, ...rest } = patch;
+  const { floorColor, wallColor, height, ...rest } = patch;
   // Neither floor nor walls: nothing would be left to see or choose.
   const nexts = all.map((b) => ({ ...b, ...rest }));
   if (!all.length || nexts.some((n) => n.floor === null && n.wall === null)) return;
@@ -727,6 +746,9 @@ export function updateSelectedBuilding(patch: BuildingLookPatch): void {
     else if (floorColor !== undefined) next.floorColor = floorColor;
     if (wallColor === null) delete next.wallColor;
     else if (wallColor !== undefined) next.wallColor = wallColor;
+    // No height: the plain shadow all round.
+    if (height === null) delete next.height;
+    else if (height !== undefined) next.height = height;
     if (!next.floorRotation) delete next.floorRotation;
     if (!next.rounded) delete next.rounded;
     if (!next.shadow) delete next.shadow;

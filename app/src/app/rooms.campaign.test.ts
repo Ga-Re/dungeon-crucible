@@ -79,6 +79,35 @@ describe('rooms from closed walls and buildings (DC-189)', () => {
     expect(room().room?.off).toBeUndefined();
   });
 
+  it('a closed wall moved whole takes its room along; a point dragged to close a place makes one', async () => {
+    const { beginShapeEdit, moveSelectedShape, moveShapePoint, selectedWallLine } = await import('./shapeSelection');
+    const { selectShape } = await import('./store');
+    drawWall([[9000, 3000], [9400, 3000], [9400, 3300], [9000, 3300]], true);
+    const id = state.scene.zones.at(-1)!.id;
+    const room = () => state.scene.zones.find((z) => z.id === id)!;
+    const areas = state.scene.zones.length;
+    selectShape({ kind: 'wall', id: state.scene.mapAside!.walls.at(-1)!.id });
+    beginShapeEdit(true);
+    moveSelectedShape(selectedWallLine()!, 1000, 0, true);
+    // The same room, where the wall is now – no second one, none left open.
+    expect(state.scene.zones.length).toBe(areas);
+    expect(room().room!.x).toBeCloseTo(10200);
+    expect(room().shape).toHaveLength(1);
+    expect(Math.min(...room().shape[0]!.outer.map(([x]) => x))).toBeGreaterThan(9900);
+
+    // Three sides and a lid that stops short: open. Its end dragged onto the corner: a room.
+    drawWall([[12000, 3000], [12000, 3300], [12400, 3300], [12400, 3000]]);
+    drawWall([[11990, 3000], [12200, 3000]]);
+    expect(state.scene.zones.length).toBe(areas);
+    selectShape({ kind: 'wall', id: state.scene.mapAside!.walls.at(-1)!.id });
+    beginShapeEdit();
+    moveShapePoint({ part: 0, ring: 0, index: 1 }, { x: 12300, y: 3000 }, false);
+    expect(state.scene.zones.length).toBe(areas);
+    moveShapePoint({ part: 0, ring: 0, index: 1 }, { x: 12410, y: 3000 }, true);
+    expect(state.scene.zones.length).toBe(areas + 1);
+    expect(state.scene.zones.at(-1)!.room).toBeDefined();
+  });
+
   it('switched off, none is made; a building makes one when it is on', () => {
     setAutoRooms(false);
     const areas = state.scene.zones.length;

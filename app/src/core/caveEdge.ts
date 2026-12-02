@@ -64,6 +64,23 @@ export function caveEdges(m: CaveMask, tol = 0.5, minArea = 4): CaveEdge[] {
 }
 
 /**
+ * The cave's edge as closed rings only (DC-194): where the cave reaches the map's border the ring
+ * runs along it – as if rock lay round the map. For working on a piece of the cave as a shape; the
+ * edge's strip and the sight walls take `caveEdges`, where the border is no edge.
+ */
+export function closedCaveEdges(m: CaveMask, tol = 0.5, minArea = 4): CaveEdge[] {
+  const { width: w, height: h, data } = m;
+  // The dug values with a texel of rock all round.
+  const pw = w + 2;
+  const padded = new Uint8Array(pw * (h + 2));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) padded[(y + 1) * pw + x + 1] = data[(y * w + x) * 4]!;
+  const clampTo = (v: number, max: number) => Math.min(max, Math.max(0, v));
+  return fieldEdges(pw, h + 2, padded, 1, tol, minArea)
+    .filter((e) => e.closed)
+    .map((e) => ({ closed: true, points: e.points.map((p) => ({ x: clampTo(p.x - 1, w), y: clampTo(p.y - 1, h) })) }));
+}
+
+/**
  * The cave's edge as it is drawn with a rough edge (DC-188): the shader looks every spot's mask up a
  * little off (`caveRoughSpot`), which bends the edge and, when rough enough, opens pockets and
  * leaves islands the plain mask does not have. Worked out the same way here, on a grid `fine` times

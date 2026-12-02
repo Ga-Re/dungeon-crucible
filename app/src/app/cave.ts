@@ -3,7 +3,7 @@
  * (rectangle, ellipse, polygon); Alt fills it back. The first dig gives the storey its cave look; the
  * look is changed in the panel. A stroke or a shape is one undo step, dug on a fresh copy of the mask.
  */
-import { caveEdges, roughCaveEdges, type CaveEdge } from '../core/caveEdge';
+import { caveEdges, closedCaveEdges, roughCaveEdges, type CaveEdge } from '../core/caveEdge';
 import { pathStrip } from '../core/pathLines';
 import type { PathShape } from '../render/pixi/path-layer';
 import { CAVE_TEXELS_PER_CELL, computeBand, copyCave, paintCave, paintCaveShape, type CaveMask } from '../core/cave';
@@ -375,8 +375,8 @@ const dist2 = (p: Point, a: Point, b: Point) => {
 
 /**
  * Lifts the piece of the cave whose edge runs within `tol` (map px) of `p`: the dug place that edge
- * belongs to – also when the edge clicked is that of rock left standing inside it. False: no edge
- * there (or the cave reaches the map's border there: such a run is not a shape of its own).
+ * belongs to – also when the edge clicked is that of rock left standing inside it, and when the cave
+ * reaches the map's border (its edge runs along the border there). False: no edge there.
  */
 export function liftCaveAt(p: Point, tol: number): boolean {
   const key = shownTerrainKey();
@@ -384,8 +384,8 @@ export function liftCaveAt(p: Point, tol: number): boolean {
   if (!e || !shownCave() || state.layer !== 'map') return false;
   const m = state.scene.map;
   const k = maskScale(e.mask, m.widthPx, m.heightPx);
-  const rings = caveEdges(e.mask, 1, 16)
-    .filter((r) => r.closed)
+  // Closed also where the cave reaches the map's border (the ring runs along it there).
+  const rings = closedCaveEdges(e.mask, 1, 16)
     .map((r) => r.points.map((q) => ({ x: q.x * k.x, y: q.y * k.y })));
   const near = (ring: readonly Point[]) => ring.some((a, i) => dist2(p, a, ring[(i + 1) % ring.length]!) <= tol * tol);
   const hit = rings.find(near);

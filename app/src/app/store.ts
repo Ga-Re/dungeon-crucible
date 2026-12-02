@@ -193,7 +193,7 @@ export interface AppState {
    * library; wall `'none'`: the floor only), thickness in cells and the rest of its look.
    */
   /** Floor and wall: a texture, `null` the library's first, `'none'` none (only a floor or only walls). */
-  buildingOptions: { shape: 'rect' | 'ellipse' | 'free'; floor: string | 'none' | null; wall: string | 'none' | null; thickness: number; rounded: boolean; shadow: boolean; floorRotation: number; floorColor: string | null; wallColor: string | null };
+  buildingOptions: { shape: 'rect' | 'ellipse' | 'free'; floor: string | 'none' | null; wall: string | 'none' | null; thickness: number; rounded: boolean; shadow: boolean; /** Of the walls, in feet (0: a plain shadow). */ height: number; floorRotation: number; floorColor: string | null; wallColor: string | null };
   patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
   /**
    * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
@@ -414,7 +414,7 @@ function initial(): AppState {
     showBelow: false,
     transitionAsk: null,
     transitionDraft: null,
-    buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
+    buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, height: 10, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
     roofOptions: { form: 'hip', texture: null, color: null, overhang: 0.25 },
     materialOptions: { shape: 'brush', brushSize: 2, fill: null, rotation: 0, color: null, opacity: 1, softEdge: 0.25, edge: null, edgeWidth: 0.5, edgeSide: 'center' },
@@ -1415,6 +1415,36 @@ export function addNewRooms(before: Polygon[] | null): void {
   state.scene.zones = [...state.scene.zones, ...made];
   log('log.roomsCreated', { n: fresh.length });
   if (state.roomAsk) state.selectedZoneId = made[0]!.id;
+}
+
+/**
+ * Walls or a building were moved whole by (dx, dy): a room left open by that – its walls are no
+ * longer round its anchor – goes along, if a closed place without a room lies where its anchor is
+ * moved to (DC-194). So a house moved keeps its room, name and all.
+ */
+export function carryRoomAnchors(dx: number, dy: number): void {
+  if (state.layer !== 'map' || (!dx && !dy) || !state.scene.zones.some((z) => z.room)) return;
+  const closed = roomsNow();
+  syncRooms(closed);
+  let moved = false;
+  const zones = state.scene.zones.map((z) => {
+    if (!z.room || z.room.off || z.shape.length) return z;
+    const at: [number, number] = [z.room.x + dx, z.room.y + dy];
+    const place = closed.find((r) => isInside([r], at));
+    // Not into a place another room has.
+    if (!place || state.scene.zones.some((o) => o !== z && o.room && isInside([place], [o.room.x, o.room.y]))) return z;
+    moved = true;
+    return { ...z, room: { ...z.room, x: at[0], y: at[1] } };
+  });
+  if (!moved) return;
+  state.scene.zones = zones;
+  syncRooms(closed);
+}
+
+/** The places the walls of the storey shown close now. */
+function roomsNow(): Polygon[] {
+  const cell = state.scene.map.grid.cellWidth;
+  return enclosedAreas(allWallLines(state.scene.mapAside), (l) => wallThickness(l, cell), cell * cell);
 }
 
 /** The walls the rooms' shapes were last worked out for (the list itself: it is another one once a wall changed). */

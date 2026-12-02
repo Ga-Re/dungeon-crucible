@@ -20,6 +20,7 @@ import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
+import { sameData } from './sameData';
 
 export const FRAME_VERSION = 20;
 
@@ -385,6 +386,26 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     sun: scene.map.sun ?? DEFAULT_SUN,
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
+}
+
+/** What a frame shows, without what only says when it was made: its number, its time and the age of its pings. */
+const shownBy = (f: PlayerFrame) => ({ ...f, seq: 0, issuedAt: 0, pings: f.pings.map((p) => ({ x: p.x, y: p.y })) });
+
+/** Whether two frames show the same: the later one need not be sent, a heartbeat keeps the earlier one fresh. */
+export function sameFrame(a: PlayerFrame, b: PlayerFrame): boolean {
+  return sameData(shownBy(a), shownBy(b));
+}
+
+/**
+ * The heartbeat between frames: the frame with this number is still what the TV shows. It carries
+ * nothing of the scene; the table takes it only for the frame it has.
+ */
+export interface FrameBeat {
+  beat: number;
+}
+
+export function isFrameBeat(data: unknown): data is FrameBeat {
+  return typeof data === 'object' && data !== null && Number.isInteger((data as FrameBeat).beat) && Object.keys(data).length === 1;
 }
 
 export type FrameCheck = { ok: true; frame: PlayerFrame } | { ok: false; reason: string };

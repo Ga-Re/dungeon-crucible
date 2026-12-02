@@ -3,7 +3,7 @@
  * Dungeon-Manager (see-through fog for the DM); DM overlays are a 2D canvas on top. "Player
  * view" shows the table's frame with the table's own view component.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Point } from '../core/geometry';
 import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
 import { onFrameBorder } from '../core/tvView';
@@ -72,7 +72,8 @@ import { openingFrame } from '../core/openings';
 import { flattenWall, wallMiddle, wallThickness } from '../core/wallLines';
 import { bendThrough, freeformOutline, freeformPart, type FreePoint } from '../core/patterns';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
-import { TableView, type FrameSource } from '../table/TableView';
+import { TableView } from '../table/TableView';
+import { PREVIEW_SOURCE } from './previewSource';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken, moveTvView, tvFrame,
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
@@ -150,7 +151,7 @@ type Drag =
 
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
-  const source = useMemo<FrameSource>(() => ({ current: () => (state.frame ? { frame: state.frame, receivedAt: Date.now() } : null) }), []);
+  const source = PREVIEW_SOURCE;
   return viewAsPlayer ? <TableView source={source} /> : <DmMap />;
 }
 

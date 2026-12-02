@@ -1,7 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildPlayerFrame, MAX_FRAME_AGE_MS, type PlayerFrame } from '../core/projection';
-import { visiblePolygons, updateVision } from '../core/vision';
+import { litSources, visiblePolygons, updateVision } from '../core/vision';
 import { createSampleScene } from '../sample/crypt';
 import { TableApp } from './TableApp';
 import { TableView, type FrameSource } from './TableView';
@@ -48,10 +48,14 @@ vi.mock('../platform/bridge', () => ({
   },
 }));
 
+/** A frame; each number's differs in every part (a part that is as it was is not set again). */
 function frame(seq: number): PlayerFrame {
   const scene = createSampleScene();
+  scene.tokens[0]!.x += seq;
+  scene.ambient = 'dark';
+  scene.lights[0]!.x += seq;
   return buildPlayerFrame(scene, {
-    seq, now: Date.now(), showGrid: true, memoryOpacity: 0.6, movementLocked: false, zoom: 1, visible: visiblePolygons(updateVision(scene)), quick: false, activeTokenId: null, seedKey: 'builtin:crypt', lights: [],
+    seq, now: Date.now(), showGrid: true, memoryOpacity: 0.6, movementLocked: false, zoom: 1, visible: visiblePolygons(updateVision(scene)), quick: false, activeTokenId: null, seedKey: 'builtin:crypt', lights: litSources(scene),
     look: { softEdges: true, fadeSeconds: 0.65, quality: 'medium', edge: 1.2, motion: 1, speed: 5, coverFrom: 'middle' },
   });
 }
@@ -86,13 +90,13 @@ describe('TableView', () => {
     const view = shown({ current: () => latest });
     await frames();
     expect(view.host().style.visibility).toBe('hidden');
-    latest = { frame: frame(1), receivedAt: Date.now() };
+    latest = { frame: frame(1), receivedAt: Date.now(), freshAt: Date.now() };
     await frames();
     expect(view.host().style.visibility).toBe('visible');
   });
 
   it('goes black when no frame arrived for too long (heartbeat)', async () => {
-    const latest = { frame: frame(1), receivedAt: Date.now() };
+    const latest = { frame: frame(1), receivedAt: Date.now(), freshAt: Date.now() };
     const view = shown({ current: () => latest });
     await frames();
     expect(view.host().style.visibility).toBe('visible');
@@ -101,14 +105,14 @@ describe('TableView', () => {
   });
 
   it('goes black on a blackout frame', async () => {
-    const latest = { frame: { ...frame(1), blackout: true }, receivedAt: Date.now() };
+    const latest = { frame: { ...frame(1), blackout: true }, receivedAt: Date.now(), freshAt: Date.now() };
     const view = shown({ current: () => latest });
     await frames();
     expect(view.host().style.visibility).toBe('hidden');
   });
 
   it('sets the fog before the map, assets and tokens', async () => {
-    const latest = { frame: frame(1), receivedAt: Date.now() };
+    const latest = { frame: frame(1), receivedAt: Date.now(), freshAt: Date.now() };
     shown({ current: () => latest });
     await frames();
     const at = (name: string) => calls.indexOf(name);
@@ -117,12 +121,12 @@ describe('TableView', () => {
   });
 
   it.each(['setFog', 'setMemory', 'setLighting', 'setTokens', 'setCamera'])('goes black when %s fails, until another frame works', async (step) => {
-    let latest = { frame: frame(1), receivedAt: Date.now() };
+    let latest = { frame: frame(1), receivedAt: Date.now(), freshAt: Date.now() };
     const view = shown({ current: () => latest });
     await frames();
     expect(view.host().style.visibility).toBe('visible');
     throwIn = step;
-    latest = { frame: frame(2), receivedAt: Date.now() };
+    latest = { frame: frame(2), receivedAt: Date.now(), freshAt: Date.now() };
     await frames();
     expect(view.host().style.visibility).toBe('hidden');
     // The same frame is not tried again: it stays black also once the step would work.
@@ -131,15 +135,30 @@ describe('TableView', () => {
     await frames();
     expect(view.host().style.visibility).toBe('hidden');
     expect(calls.length).toBe(tried);
-    latest = { frame: frame(3), receivedAt: Date.now() };
+    latest = { frame: frame(3), receivedAt: Date.now(), freshAt: Date.now() };
     await frames();
     expect(view.host().style.visibility).toBe('visible');
     // Applied whole again: nothing of the failed frame is kept.
     expect(calls.slice(tried)).toEqual(expect.arrayContaining(['setFog', 'setTokens', 'map.set']));
   });
 
+  it('sets again only the parts of a new frame that changed', async () => {
+    const first = frame(1);
+    let latest = { frame: first, receivedAt: Date.now(), freshAt: Date.now() };
+    const view = shown({ current: () => latest });
+    await frames();
+    // The same picture under a new number, but for one figure.
+    const tokens = first.tokens.map((t, i) => (i ? t : { ...t, x: t.x + 5 }));
+    const before = calls.length;
+    latest = { frame: structuredClone({ ...first, seq: 2, tokens }), receivedAt: Date.now(), freshAt: Date.now() };
+    await frames();
+    const set = calls.slice(before).filter((c) => c.startsWith('set') && c !== 'setCamera' && c !== 'setMapSize');
+    expect(set).toEqual(['setTokens']);
+    expect(view.host().style.visibility).toBe('visible');
+  });
+
   it('stays hidden while the renderer cannot draw', async () => {
-    const latest = { frame: frame(1), receivedAt: Date.now() };
+    const latest = { frame: frame(1), receivedAt: Date.now(), freshAt: Date.now() };
     const view = shown({ current: () => latest });
     drawFailed = true;
     await frames();
@@ -166,10 +185,22 @@ describe('TableApp', () => {
     await frames();
     expect(tableHost(container).style.visibility).toBe('visible');
     expect(calls.slice(before)).not.toContain('setFog');
-    received!({ ...frame(6), tokens: 'all of them' });
+    // The heartbeat keeps the frame shown fresh – one for another frame does not.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(MAX_FRAME_AGE_MS - 500)));
+    received!({ beat: 5 });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    expect(tableHost(container).style.visibility).toBe('visible');
+    received!({ beat: 4 });
+    received!({ beat: 6 });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(MAX_FRAME_AGE_MS - 900)));
+    expect(tableHost(container).style.visibility).toBe('hidden');
+    received!(frame(6));
+    await frames();
+    expect(tableHost(container).style.visibility).toBe('visible');
+    received!({ ...frame(7), tokens: 'all of them' });
     await frames();
     expect(tableHost(container).style.visibility).toBe('hidden');
-    received!({ ...frame(7), hiddenNotes: 'unknown fields do not show' });
+    received!({ ...frame(8), hiddenNotes: 'unknown fields do not show' });
     await frames();
     expect(tableHost(container).style.visibility).toBe('visible');
   });

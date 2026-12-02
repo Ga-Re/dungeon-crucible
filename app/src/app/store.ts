@@ -11,7 +11,7 @@ import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
-import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
+import { buildPlayerFrame, sameFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
 import { holeAreas, inHole, onAsset, type HoleMask } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
@@ -3899,11 +3899,13 @@ export function moveTvView(p: Point): void {
   emit('move');
 }
 
-/** Builds the next frame for the table (and the preview). */
-export function produceFrame(now: number): PlayerFrame {
+/**
+ * Builds the next frame for the table (and the preview). With `keepSame`, a frame that shows what
+ * the one before shows is not a new one: that one is returned again, with its number.
+ */
+export function produceFrame(now: number, keepSame = false): PlayerFrame {
   // Drop pings older than 2 s.
   state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
-  state.frameSeq++;
   // No scene on the TV: black, and nothing of any scene in the frame.
   const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], docs: () => null, turn: 0, resource: '', runs: {}, mapFile: '' };
   // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.
@@ -3915,8 +3917,8 @@ export function produceFrame(now: number): PlayerFrame {
   // Only the scene's shown placements: assets it hides never reach the TV.
   // Houses as switched in the scene (E-29); the TV never sees through a roof.
   const assets = assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs });
-  state.frame = buildPlayerFrame(tv.scene, {
-    seq: state.frameSeq,
+  const next = buildPlayerFrame(tv.scene, {
+    seq: state.frameSeq + 1,
     now,
     showGrid: state.tvGrid,
     memoryOpacity: state.memoryOpacity,
@@ -3937,7 +3939,10 @@ export function produceFrame(now: number): PlayerFrame {
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
   });
-  return state.frame;
+  if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
+  state.frameSeq++;
+  state.frame = next;
+  return next;
 }
 
 /**

@@ -1816,7 +1816,10 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Zeit seit der Änderung davor, also ein Bild. Jetzt: folgt eine solche Änderung in weniger als 34 ms auf die
   vorige, wird der Nebel direkt gesetzt (`FOLLOW_DIRECT_MS`, `render/pixi/renderer.ts`); einzelne Änderungen blenden
   weiter über. Dazu behoben: der Benchmark zeichnete im Zug jedes Bild doppelt. Geprüft: Tests, Typprüfung; im
-  Browser sieht der TV beim und nach dem Ziehen aus wie vorher. Offen: neuer Lauf auf dem Gerät. Hinweis: der
+  Browser sieht der TV beim und nach dem Ziehen aus wie vorher. **Neuer Lauf auf dem Gerät (2026-12-02):** gezogene
+  Figur 59,8 FPS, 1 von 897 Bildwechseln verpasst (0,11 %), Sicht und Merken 4,8 ms, Setzen und Zeichnen 2,9 ms je
+  Schritt (Median) – Budget erfüllt bei 3440×1440 ohne Videokarte. Offen: Lauf in 4K mit Videokarte, Abnahme in der
+  App am TV. Hinweis: der
   Benchmark rechnet Sicht (DM-Fenster) und Zeichnen (TV) im selben Fenster – in der App teilen sich das zwei.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 

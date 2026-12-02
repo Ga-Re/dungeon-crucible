@@ -817,6 +817,29 @@ seit DC-148 nicht mehr gezeichnet werden können).
   geprüft (Obergeschoss mit einem Bodenstück über der Gruft: die Gruft mit ihren Figuren durch die Löcher).
 - **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
 
+### Als Nächstes: Oberfläche des Karteneditors (DM 2026-12-02)
+
+Wünsche des DM nach DC-160; Einzelheiten (Fenster oder Dialog, Gruppen, Reihenfolge) werden vor dem Start im Interview
+geklärt.
+
+- **DC-175 Eigenschaften für alles Angeklickte**: Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
+  Gebäude, Wasser, Dach, Öffnung, Asset, Licht, Klang, Bereich, Übergang, Höhle –, zeigt das Panel „Eigenschaften“
+  mit allem, was sein Werkzeug einstellt, und lässt es dort ändern (Beispiel Pfad: Textur, Art, Anfang, Ende,
+  Glättung, Breite, Reihenfolge). Zuerst ein Abgleich, was je Art fehlt.
+- **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
+  Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
+  ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel
+  „Texturen“.
+- **DC-177 Browser der Kartenschmiede**: listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
+  Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
+  zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,
+  2 …“ und Hervorheben auf der Karte beim Zeigen.
+- **DC-178 Ribbon-Bereich „Gebäude“**: Gebäude, Mauern, Dach und Öffnungen bekommen einen eigenen Bereich im Ribbon.
+- **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des
+  Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen als gebaut, Figuren von unten liegen
+  nicht darüber.
+- **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): F2 oder ein Knopf statt nur Doppelklick.
+
 ### 3.0 Fundament (zuerst)
 
 - ✓ **DC-090 Dateiregeln** (E-11): unbekannte Felder erhalten, neuere `schemaVersion` ablehnen, Migrationsgerüst,

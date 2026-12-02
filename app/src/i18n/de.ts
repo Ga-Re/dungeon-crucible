@@ -411,7 +411,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'log.materialFailed': 'Das Material ließ sich nicht berechnen: {error}',
   'log.materialNoFill': 'Die Bibliothek hat noch keine Mustertextur für ein Material.',
   'log.librarySettingsFailed': 'Die Bibliothekseinstellungen konnten nicht gespeichert werden: {error}',
-  'log.librarySettingsUnreadable': 'Die Bibliothekseinstellungen (library/library.json) sind nicht lesbar; Favoriten und zuletzt benutzte Texturen werden nicht gespeichert, bis die Datei repariert oder entfernt ist.',
+  'log.librarySettingsUnreadable': 'Die Bibliothekseinstellungen (library/library.json) sind nicht lesbar; Favoriten, zuletzt benutzte Texturen und Material-Voreinstellungen werden nicht gespeichert, bis die Datei repariert oder entfernt ist.',
   'log.buildingNoLook': 'Kein Gebäude gezeichnet: Die Bibliothek hat noch keine Bodentextur und keinen Wandstil.',
   'panel.toolWater': 'Wasser',
   'hint.water': 'Wasser zeichnen · Alt schneidet aus · Freiform: Umschalt biegt, Enter schließt',

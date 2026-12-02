@@ -5,11 +5,11 @@
  * cuts out of every one it touches. Every shape is one undo step.
  */
 import type { Point } from '../core/geometry';
-import { addMaterial, cutMaterials, materialEdgeRings, materialFill, type MaterialLook } from '../core/materials';
+import { addMaterial, cutMaterials, materialEdgeRings, materialFill, MAX_SOFT_EDGE, type MaterialLook } from '../core/materials';
 import { pathStrip } from '../core/pathLines';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
-import type { Material } from '../core/sidecar';
+import type { Material, Pattern } from '../core/sidecar';
 import { materialsOf, withMaterials } from '../core/storeys';
 import { frayed } from '../core/waters';
 import type { PathShape } from '../render/pixi/path-layer';
@@ -37,7 +37,7 @@ export function setMaterialOption(patch: Partial<MaterialOptions>): void {
   o.brushSize = Math.max(0.5, Math.min(12, o.brushSize));
   o.opacity = Math.max(0.05, Math.min(1, o.opacity));
   o.edgeWidth = Math.max(0, Math.min(4, o.edgeWidth));
-  o.softEdge = Math.max(0, Math.min(4, o.softEdge));
+  o.softEdge = Math.max(0, Math.min(MAX_SOFT_EDGE, o.softEdge));
   o.rotation = ((o.rotation % 360) + 360) % 360;
   state.materialOptions = o;
   emit();
@@ -112,18 +112,22 @@ export function drawMaterialPart(drawnPart: Polygon, cut: boolean): void {
 }
 
 /**
- * "Füllen" (E-111): the room closed by walls around `p` gets the material – doors, windows and secret
- * doors count as wall, open or not. Not closed (the flood runs out of the map): said, nothing made.
+ * "Füllen" (E-111): the room closed by walls around `p` gets the material – or, with `cut` (Alt), is
+ * cut out of the materials in it. Doors, windows and secret doors count as wall, open or not. Not
+ * closed (the flood runs out of the map): said, nothing changed.
  */
-export function fillMaterialRoom(p: Point): void {
+export function fillMaterialRoom(p: Point, cut = false): void {
   const sc = state.scene;
   const cell = sc.map.grid.cellWidth;
-  // Every wall closed, so an open door does not let the room run on.
-  const closed = { ...sc, openingsOpen: {}, assetDoorsOpen: {}, walls: sc.walls.map((w) => ({ ...w, open: false })) };
-  const area = roomArea([...sightWalls(closed), ...sc.walls], sc.map.widthPx, sc.map.heightPx, p, Math.max(4, cell / 4));
+  // Sight's walls: doors are in them open or shut (marked open), and the room takes each as wall.
+  const area = roomArea(sightWalls(sc), sc.map.widthPx, sc.map.heightPx, p, Math.max(4, cell / 4));
   if (!area) {
     log('log.materialNotClosed');
     emit();
+    return;
+  }
+  if (cut) {
+    changeMaterials((before) => area.reduce<readonly Material[]>((list, part) => cutMaterials(list, part), before));
     return;
   }
   const look = materialLookNow();
@@ -132,8 +136,9 @@ export function fillMaterialRoom(p: Point): void {
     emit();
     return;
   }
-  const id = freshId('material');
-  changeMaterials((before) => area.reduce<readonly Material[]>((list, part) => addMaterial(list, part, look, id), before));
+  // Parts apart from each other are materials of their own (melted where they meet).
+  const ids = area.map(() => freshId('material'));
+  changeMaterials((before) => area.reduce<readonly Material[]>((list, part, i) => addMaterial(list, part, look, ids[i]!), before));
 }
 
 /** A brush stroke's area, its edge frayed. */
@@ -146,7 +151,14 @@ function strokePart(path: readonly Point[]): Polygon | null {
 
 /** A brush stroke along `path` (map px): a material – or, with `cut`, erased. */
 export function paintMaterialStroke(path: readonly Point[], cut: boolean): void {
-  const part = strokePart(path);
+  let part: Polygon | null;
+  try {
+    part = strokePart(path);
+  } catch (e) {
+    log('log.materialFailed', { error: String(e) });
+    emit();
+    return;
+  }
   if (!part) return;
   if (cut) {
     changeMaterials((before) => cutMaterials(before, part));
@@ -168,10 +180,18 @@ export function materialBrushMask(path: readonly Point[]): Polygon | null {
 }
 
 const edgeCache = new WeakMap<Material, { cell: number; image: unknown; shapes: PathShape[] }>();
+/** Each material's fill, the same object while the material is: the layer rebuilds a fill (and its soft mask) only when it changed. */
+const fillCache = new WeakMap<Material, Pattern>();
+
+function fillOf(m: Material): Pattern {
+  let fill = fillCache.get(m);
+  if (!fill) fillCache.set(m, (fill = materialFill(m)));
+  return fill;
+}
 
 /** How materials are drawn (the map view, the storey picture): their fills as patterns, their edges as strips. */
 export function materialShapes(materials: readonly Material[], cell = state.scene.map.grid.cellWidth): { fills: PatternShape[]; edges: PathShape[] } {
-  const fills = shapesOfPatterns(materials.map(materialFill), cell);
+  const fills = shapesOfPatterns(materials.map(fillOf), cell);
   const edges = materials.flatMap((m) => {
     if (!m.edge) return [];
     const image = textureImage(m.edge);

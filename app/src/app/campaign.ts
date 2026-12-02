@@ -77,6 +77,8 @@ const older = new Set<string>();
 
 /** Reads a JSON document (root-relative path): version check, validation. Never throws. */
 export async function readDoc<T>(rel: string, kind: DocumentKind, schema: z.ZodType<T>, opts: { quiet?: boolean } = {}): Promise<T | null> {
+  // What a read found before (another root folder's file, an earlier state) says nothing now.
+  older.delete(rel);
   let text: string;
   try {
     text = await readText(rel);
@@ -421,6 +423,7 @@ export async function closeCampaign({ toStart = true, save = true } = {}): Promi
   originals.clear();
   bases.clear();
   readOnly.clear();
+  older.clear();
   replaceScene(emptyScene(state.scene.table), { resource: '', fileName: '', scenePath: null, sceneName: '' });
   clearTabs();
   if (toStart) state.home = true;

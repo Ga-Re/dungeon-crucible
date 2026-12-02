@@ -4,9 +4,9 @@ import { DEFAULT_GRID } from '../core/grid';
 import { rectPolygon } from '../core/fogModel';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { setTool, setWorkspace, state, undo } from './store';
-import { drawMaterialPart, fillMaterialRoom, setMaterialOption, shownMaterials } from './materials';
+import { drawMaterialPart, fillMaterialRoom, paintMaterialStroke, setMaterialOption, shownMaterials } from './materials';
 import { deleteSelectedShape, pickMaterial, selectedMaterial, updateSelectedMaterial } from './shapeSelection';
-import { browserTree } from './mapBrowser';
+import { browserTree, setElementFlags } from './mapBrowser';
 
 /** Materials (DC-161, E-111): drawn, melted, chosen, changed, saved; a room filled. */
 let files: Map<string, string>;
@@ -76,5 +76,38 @@ describe('materials in the Map Forge (DC-161)', () => {
     expect(shownMaterials()[0]!.edge).toBeNull();
     fillMaterialRoom({ x: 200, y: 200 });
     expect(shownMaterials()).toHaveLength(1);
+    // Alt: the room cut out of what lies in it.
+    fillMaterialRoom({ x: 875, y: 875 }, true);
+    expect(shownMaterials()).toEqual([]);
+  });
+
+  it('an open door closes the room as a wall does', async () => {
+    const doc = JSON.parse(files.get(MAP)!);
+    doc.storeys[0].openings = [{ id: 'd1', kind: 'door', wall: 'w1', at: 175, width: 70, open: true }];
+    files.set(MAP, JSON.stringify(doc));
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setWorkspace('forge');
+    setMaterialOption({ shape: 'fill' });
+    fillMaterialRoom({ x: 875, y: 875 });
+    expect(shownMaterials()).toHaveLength(1);
+  });
+
+  it('one locked or hidden in the editor is left alone by the brush, a shape and the fill', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setWorkspace('forge');
+    setMaterialOption({ shape: 'rect', edge: 'none' });
+    drawMaterialPart(rectPolygon(700, 700, 1050, 1050), false);
+    const id = shownMaterials()[0]!.id;
+    for (const flag of [{ locked: true }, { editorHidden: true }]) {
+      setElementFlags('material', [id], flag);
+      const before = shownMaterials();
+      paintMaterialStroke([{ x: 800, y: 800 }, { x: 900, y: 800 }], true);
+      drawMaterialPart(rectPolygon(700, 700, 900, 900), true);
+      fillMaterialRoom({ x: 875, y: 875 }, true);
+      expect(shownMaterials()).toBe(before);
+      setElementFlags('material', [id], { locked: false, editorHidden: false });
+    }
   });
 });

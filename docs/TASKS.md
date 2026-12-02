@@ -827,7 +827,8 @@ seit DC-148 nicht mehr gezeichnet werden können).
   Füllung zeichnet wie ein Muster, der Rand als Streifen entlang jedes Rings; beides über Untergrund und Höhle, unter
   den Mustern – in der Ansicht und im Stockwerk-Bild. In der App geprüft.
   Stand (b): „Füllen“ – ein Klick in einen von Wänden umschlossenen Raum füllt ihn bis zur Wandmitte (Türen, Fenster und
-  Geheimtüren zählen als Wand, offen oder nicht); ohne geschlossenen Raum eine Meldung. Materialien sind mit
+  Geheimtüren zählen als Wand, offen oder nicht), mit Alt wird der Raum aus den Materialien ausgeschnitten; ohne
+  geschlossenen Raum eine Meldung. Materialien sind mit
   „Auswählen“ wählbar (Filter „Materialien“, unter den Mustern), Ecken und Kanten wie Wasser, Strg zieht, Umschalt
   wählt mehrere; die Eigenschaften zeigen Füllung und Rand wie das Werkzeug; im Browser als Gruppe mit Auge, Schloss
   und Namen. In der App geprüft.

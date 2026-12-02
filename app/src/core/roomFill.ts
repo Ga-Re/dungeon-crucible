@@ -23,9 +23,11 @@ export function roomArea(walls: readonly Segment[], mapW: number, mapH: number, 
     const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
     const n = Math.max(1, Math.ceil(len / (step / 3)));
     for (let i = 0; i <= n; i++) {
-      const x = Math.floor((w.x1 + ((w.x2 - w.x1) * i) / n) / step);
-      const y = Math.floor((w.y1 + ((w.y2 - w.y1) * i) / n) / step);
-      if (x >= 0 && y >= 0 && x < cols && y < rows) blocked[y * cols + x] = 1;
+      const px = w.x1 + ((w.x2 - w.x1) * i) / n;
+      const py = w.y1 + ((w.y2 - w.y1) * i) / n;
+      if (px < 0 || py < 0 || px > mapW || py > mapH) continue;
+      // A wall on the map's right or bottom border lies in the last cell, not past it.
+      blocked[Math.min(rows - 1, Math.floor(py / step)) * cols + Math.min(cols - 1, Math.floor(px / step))] = 1;
     }
   }
   const start = Math.floor(p.y / step) * cols + Math.floor(p.x / step);

@@ -674,6 +674,8 @@ function DmMap() {
         const shape = state.tool === 'patterns' ? state.patternOptions.shape : paintsMask() ? maskToolOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
         if (shape === 'brush') return null;
+        // "Füllen" takes the point clicked as it is.
+        if (shape === 'fill') return { p, mode: alt ? 'cut' : 'draw' };
         // Alt cuts here, so snapping follows only the grid switch.
         const cut = d?.kind === 'pattern-drag' ? d.cut : alt;
         return { p: state.snap ? snapToCorner(state.scene.map.grid, p) : p, mode: cut ? 'cut' : 'draw' };
@@ -1223,7 +1225,7 @@ function DmMap() {
         const o = maskToolOptions();
         // "Füllen" (DC-161): the room clicked into.
         if (o.shape === 'fill') {
-          fillMaterialRoom(p);
+          fillMaterialRoom(p, e.altKey);
           return;
         }
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'water' };

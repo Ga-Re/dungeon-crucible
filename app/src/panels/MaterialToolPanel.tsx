@@ -12,6 +12,7 @@ import { state, useStore } from '../app/store';
 import { loadLibrarySettings, materialPresets, removeMaterialPreset, saveMaterialPreset } from '../app/textureChoice';
 import { materialEdgeNow, materialFillNow, setMaterialOption, type MaterialOptions } from '../app/materials';
 import { TextureField } from './TextureField';
+import { MAX_SOFT_EDGE } from '../core/materials';
 
 const SHAPES: { id: MaterialOptions['shape']; icon: IconName; label: MessageKey }[] = [
   { id: 'brush', icon: 'brush', label: 'patterns.brush' },
@@ -139,7 +140,7 @@ export function MaterialLookRows({ idPrefix, rotation, color, opacity, softEdge,
       <div className="row">
         <label htmlFor={id('soft')}>{t('material.softEdge')}</label>
         <span className="range-value">
-          <input id={id('soft')} type="range" min={0} max={2} step={0.05} value={softEdge} onChange={(e) => onChange({ softEdge: Number(e.target.value) })} />
+          <input id={id('soft')} type="range" min={0} max={MAX_SOFT_EDGE} step={0.05} value={softEdge} onChange={(e) => onChange({ softEdge: Number(e.target.value) })} />
           <output htmlFor={id('soft')}>{t('ground.cells', { n: softEdge })}</output>
         </span>
       </div>

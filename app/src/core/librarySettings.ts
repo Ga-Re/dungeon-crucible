@@ -3,6 +3,7 @@
  * marked as favourites and those chosen last – the same on every device with this folder. Pure.
  */
 import { z } from 'zod';
+import { MAX_SOFT_EDGE } from './materials';
 
 /** Where the library's settings lie, from the root folder. */
 export const LIBRARY_SETTINGS = 'library/library.json';
@@ -14,9 +15,9 @@ export const materialPresetSchema = z.object({
   name: z.string().min(1).max(80),
   fill: z.string().min(1),
   rotation: z.number().default(0),
-  color: z.string().nullable().default(null),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().default(null),
   opacity: z.number().min(0).max(1).default(1),
-  softEdge: z.number().min(0).default(0),
+  softEdge: z.number().min(0).max(MAX_SOFT_EDGE).default(0),
   edge: z.string().min(1).nullable().default(null),
   edgeWidth: z.number().min(0).default(0),
   edgeSide: z.enum(['outside', 'center', 'inside']).default('center'),

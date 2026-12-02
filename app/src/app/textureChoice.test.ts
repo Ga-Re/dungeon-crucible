@@ -65,11 +65,27 @@ describe('material presets (DC-161)', () => {
     expect(JSON.parse(files.get('library/library.json')!).materials.map((p: { name: string }) => p.name)).toEqual(['Schlamm']);
   });
 
-  it('a file of an earlier version is replaced on the next change; one that cannot be read is left alone', async () => {
+  it('a file of an earlier version is replaced on the next change', async () => {
     files.set('library/library.json', JSON.stringify({ kind: 'library', schemaVersion: 1, textures: { favourites: ['x'], recent: [] } }));
     await loadLibrarySettings();
     setFavouriteTexture('pack:p/a.webp', true);
     await new Promise((r) => setTimeout(r, 0));
     expect(JSON.parse(files.get('library/library.json')!).schemaVersion).toBe(2);
+  });
+
+  it('a newer app’s file or a broken one is left alone – also after another root folder had one of an earlier version', async () => {
+    for (const text of ['{ broken', JSON.stringify({ kind: 'library', schemaVersion: 3, textures: { favourites: [], recent: [] } })]) {
+      state.root = { root: `/root-${Math.random()}`, suggested: '/root' };
+      files.set('library/library.json', JSON.stringify({ kind: 'library', schemaVersion: 1, textures: { favourites: [], recent: [] } }));
+      await loadLibrarySettings();
+      // Another root folder, its file not readable by this app.
+      state.root = { root: `/root-${Math.random()}`, suggested: '/root' };
+      files.set('library/library.json', text);
+      await loadLibrarySettings();
+      setFavouriteTexture('pack:p/a.webp', true);
+      saveMaterialPreset({ name: 'Schlamm', fill: 'pack:p/dirt.webp', rotation: 0, color: null, opacity: 1, softEdge: 0, edge: null, edgeWidth: 0, edgeSide: 'center' });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(files.get('library/library.json')).toBe(text);
+    }
   });
 });

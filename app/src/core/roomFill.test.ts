@@ -20,4 +20,7 @@ describe('a room closed by walls (DC-161)', () => {
     expect(roomArea(box(100, 100, 300, 200), 500, 400, { x: 100, y: 150 }, 10)).toBeNull();
     expect(roomArea([], 500, 400, { x: 150, y: 150 }, 10)).toBeNull();
   });
+  it('walled along the map\u2019s right and bottom border, it is closed', () => {
+    expect(roomArea(box(300, 200, 500, 400), 500, 400, { x: 400, y: 300 }, 10)).not.toBeNull();
+  });
 });

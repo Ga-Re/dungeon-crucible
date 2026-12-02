@@ -411,7 +411,7 @@ export const en = {
   'log.materialFailed': 'The material could not be worked out: {error}',
   'log.materialNoFill': 'The library has no pattern texture for a material yet.',
   'log.librarySettingsFailed': 'The library settings could not be saved: {error}',
-  'log.librarySettingsUnreadable': 'The library settings (library/library.json) cannot be read; favourites and textures chosen lately are not saved until the file is fixed or removed.',
+  'log.librarySettingsUnreadable': 'The library settings (library/library.json) cannot be read; favourites, textures chosen lately and material presets are not saved until the file is fixed or removed.',
   'log.buildingNoLook': 'No building drawn: the library has no floor texture or wall style yet.',
   'panel.toolWater': 'Water',
   'hint.water': 'Draw water · Alt cuts out · freeform: Shift bends, Enter closes',

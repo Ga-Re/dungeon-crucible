@@ -133,8 +133,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **Editor-Merkmale** (Version 28, DC-177, E-110): jedes Element (Muster, Gebäude, Wasser, Wände als Linien, Öffnungen,
   Pfade, Dächer, Übergänge, Bereiche, Licht, Klänge, Assets) kann `name` (eigener Name; nicht bei Bereichen, die haben
   ihren), `editorHidden` (in der Kartenschmiede ausgeblendet) und `locked` (dort nicht anklickbar) tragen; fehlt: kein
-  Name, sichtbar, frei. Nur die Kartenschmiede beim Bearbeiten der Karte beachtet sie; Spieltisch, Stockwerk-Bild und TV
-  nicht. Eine Wand oder Klippe mit einem davon bleibt eine Linie (kein einfaches Segment).
+  Name, sichtbar, frei. Nur die Kartenschmiede beim Bearbeiten der Karte beachtet sie (auch ihre Werkzeuge lassen solche
+  Elemente in Ruhe); Spieltisch, Stockwerk-Bild und TV nicht. Eine Wand oder Klippe mit einem davon bleibt eine Linie (kein einfaches Segment).
 - Materialien kommen mit ihrer Stufe als weitere Liste dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.

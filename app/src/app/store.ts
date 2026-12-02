@@ -15,6 +15,7 @@ import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../c
 import { inHole } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
+import { sparedByTools } from '../core/scene';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
@@ -1664,14 +1665,15 @@ export function copySelection(): boolean {
     const c = toCellSpace(grid, p);
     return { x: c.x - anchor.x, y: c.y - anchor.y };
   };
-  const inside = (p: Point) => isInside(shape, [p.x, p.y]);
+  // Hidden or locked in the editor (E-110): not taken along.
+  const inside = (p: Point & { editorHidden?: boolean; locked?: boolean }) => !sparedByTools(p) && isInside(shape, [p.x, p.y]);
   // A copy is a new element: not hidden, locked or named in the editor as the original (E-110).
   const plain = <T extends object>(x: T, keepName = false): T => {
     const { name, editorHidden: _hidden, locked: _locked, ...rest } = x as T & { name?: string; editorHidden?: boolean; locked?: boolean };
     return (keepName && name !== undefined ? { ...rest, name } : rest) as T;
   };
   const anchored = <T extends { x: number; y: number }>(list: readonly T[] | undefined) => (list ?? []).filter(inside).map((x) => plain({ ...x, ...rel(x) }));
-  const zones = sc.zones.flatMap((z) => {
+  const zones = sc.zones.filter((z) => !sparedByTools(z)).flatMap((z) => {
     const part = fromClip(intersection(asGeom(z.shape), asGeom(shape)));
     // An area keeps its name (its own, not an editor one).
     return part.length ? [{ ...plain(z, true), shape: part.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(rel({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(rel({ x, y })))) })) }] : [];
@@ -1702,7 +1704,8 @@ export function cutSelection(): boolean {
   if (!copySelection() || !shape || !state.mapFile) return false;
   checkpoint('tool.cut');
   const sc = state.scene;
-  const inside = (p: Point) => isInside(shape, [p.x, p.y]);
+  // Hidden or locked in the editor (E-110): left where they are.
+  const inside = (p: Point & { editorHidden?: boolean; locked?: boolean }) => !sparedByTools(p) && isInside(shape, [p.x, p.y]);
   const keep = <T extends { x: number; y: number }>(list: readonly T[]) => list.filter((x) => !inside(x));
   const everywhere = [rectPolygon(-1e7, -1e7, 1e7, 1e7)];
   const outside = fromClip(difference(asGeom(everywhere), asGeom(shape)));
@@ -1711,6 +1714,7 @@ export function cutSelection(): boolean {
   sc.lights = keep(sc.lights);
   sc.sounds = keep(sc.sounds);
   sc.zones = sc.zones.flatMap((z) => {
+    if (sparedByTools(z)) return [z];
     const rest = fromClip(difference(asGeom(z.shape), asGeom(shape)));
     return rest.length ? [{ ...z, shape: rest }] : [];
   });
@@ -1933,7 +1937,8 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length > 0) return false;
   for (const w of shownLines()) {
-    if (isClosed(w)) continue;
+    // Closed, or hidden or locked in the editor (E-110): not drawn on.
+    if (isClosed(w) || sparedByTools(w)) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     if (Math.hypot(b.x - p.x, b.y - p.y) <= tolerance) {
@@ -1968,7 +1973,7 @@ export function mergeWallAt(p: Point, tolerance: number): boolean {
   const c = state.wallCommand;
   if (!c || c.points.length === 0 || state.layer !== 'map') return false;
   for (const w of shownLines()) {
-    if (isClosed(w) || w.id === c.continues) continue;
+    if (isClosed(w) || w.id === c.continues || sparedByTools(w)) continue;
     const a = w.points[0]!;
     const b = w.points.at(-1)!;
     const tail = Math.hypot(a.x - p.x, a.y - p.y) <= tolerance ? w.points : Math.hypot(b.x - p.x, b.y - p.y) <= tolerance ? reversedLine(w.points) : null;

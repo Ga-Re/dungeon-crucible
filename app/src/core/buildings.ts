@@ -10,6 +10,7 @@ import { difference, intersection, union } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import type { Polygon } from './poly/types';
 import type { Building, MapAside, Pattern, WallLine } from './sidecar';
+import { sparedByTools } from './scene';
 
 /** How a new building looks (the tool's options). */
 export type BuildingLook = Omit<Building, 'id' | 'shape'>;
@@ -29,7 +30,8 @@ function meets(shape: readonly Polygon[], part: Polygon): boolean {
  * else a new building `id` on top.
  */
 export function addBuilding(buildings: readonly Building[], part: Polygon, look: BuildingLook, id: string): Building[] {
-  const touched = buildings.filter((b) => meets(b.shape, part));
+  // Not into one hidden or locked in the editor (E-110): the tools leave those alone.
+  const touched = buildings.filter((b) => !sparedByTools(b) && meets(b.shape, part));
   if (touched.length === 0) return [...buildings, { id, shape: [part], ...look }];
   const top = touched.at(-1)!;
   const shape = fromClip(union(asGeom([part]), ...touched.map((b) => asGeom(b.shape))));
@@ -40,7 +42,7 @@ export function addBuilding(buildings: readonly Building[], part: Polygon, look:
 /** Alt: `part` cut out of every building it touches; one with nothing left goes. */
 export function cutBuildings(buildings: readonly Building[], part: Polygon): Building[] {
   return buildings.flatMap((b) => {
-    if (!overlaps(b.shape, part)) return [b];
+    if (sparedByTools(b) || !overlaps(b.shape, part)) return [b];
     const shape = fromClip(difference(asGeom(b.shape), asGeom([part])));
     return shape.length ? [{ ...b, shape }] : [];
   });

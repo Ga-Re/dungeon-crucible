@@ -879,6 +879,9 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Beim Bearbeiten der Karte wird Ausgeblendetes nicht gezeichnet (auch Boden und Wände eines Gebäudes) und nicht gewählt,
   Gesperrtes gezeichnet, aber nicht gewählt (aus dem Browser schon); Spieltisch, Stockwerk-Bild und TV zeigen alles wie
   bisher. Einfache Wände früherer Karten haben keinen Platz für die Merkmale. In der App geprüft (Bereiche).
+  Nachgereicht (DM 2026-12-02, wie Dungeondraft): Ausgeblendetes und Gesperrtes lassen auch die Werkzeuge in Ruhe –
+  Pinsel und Formen verschmelzen nicht damit, Alt-Schnitt und Ausschneiden lassen es stehen, Kopieren nimmt es nicht
+  mit, der Streu-Radierer löscht es nicht, an seine Enden wird nicht angesetzt.
 - ✓ **DC-178 Ribbon-Bereich „Gebäude“** (E-110): eigener Reiter GEBÄUDE (nach DESIGN) mit Gebäude, Wände, Öffnungen
   und Dach; DESIGN behält Auswählen, Muster, Übergang und Bearbeiten. In der App geprüft.
 - **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des

@@ -5,6 +5,7 @@
  * brush strokes melt into touching patterns that look the same, and edges can be soft. No layers
  * yet (DM 2026-11-30): patterns draw in the order they were made. Pure.
  */
+import { sparedByTools } from './scene';
 import { difference, intersection, union } from 'polyclip-ts';
 import type { Point } from './geometry';
 import { asGeom, fromClip } from './poly/polygon-clip';
@@ -46,7 +47,7 @@ function overlaps(shape: readonly Polygon[], part: Polygon): boolean {
  */
 export function paintPattern(patterns: readonly Pattern[], part: Polygon, look: PatternLook, id: string): { patterns: Pattern[]; id: string } {
   // Not into one hidden or locked in the editor (E-110): the stroke would vanish into it or change it.
-  const touched = patterns.filter((p) => !p.editorHidden && !p.locked && sameLook(p, look) && overlaps(p.shape, part));
+  const touched = patterns.filter((p) => !sparedByTools(p) && sameLook(p, look) && overlaps(p.shape, part));
   if (touched.length === 0) return { patterns: addPattern(patterns, part, look, id), id };
   const top = touched.at(-1)!;
   const shape = fromClip(union(asGeom([part]), ...touched.map((p) => asGeom(p.shape))));
@@ -57,7 +58,8 @@ export function paintPattern(patterns: readonly Pattern[], part: Polygon, look: 
 /** Holes (Alt): `part` cut out of every pattern it touches; a pattern with nothing left goes. */
 export function cutPatterns(patterns: readonly Pattern[], part: Polygon): Pattern[] {
   return patterns.flatMap((p) => {
-    if (!overlaps(p.shape, part)) return [p];
+    // Hidden or locked in the editor (E-110): left as it is.
+    if (sparedByTools(p) || !overlaps(p.shape, part)) return [p];
     const shape = fromClip(difference(asGeom(p.shape), asGeom([part])));
     return shape.length ? [{ ...p, shape }] : [];
   });

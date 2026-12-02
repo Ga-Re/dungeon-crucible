@@ -6,6 +6,7 @@
  * Alt cuts out of every water it touches. Only a look: it blocks nothing. Pure; the table window may
  * import it (no file code, only types).
  */
+import { sparedByTools } from './scene';
 import { difference, intersection, union } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { simplify } from './poly/shapes';
@@ -43,7 +44,8 @@ export function simplifyShape(shape: readonly Polygon[], tolerance = 1): Polygon
 
 export function addWater(waters: readonly Water[], part: Polygon, look: WaterLook, id: string): { waters: Water[]; id: string } {
   // Only the same kind melts (E-105): lava drawn against a lake stays lava, the lake water.
-  const touched = waters.filter((w) => (w.kind ?? 'water') === (look.kind ?? 'water') && meets(w.shape, part));
+  // Not into one hidden or locked in the editor (E-110).
+  const touched = waters.filter((w) => !sparedByTools(w) && (w.kind ?? 'water') === (look.kind ?? 'water') && meets(w.shape, part));
   if (touched.length === 0) return { waters: [...waters, { id, shape: simplifyShape([part]), ...look }], id };
   const top = touched.at(-1)!;
   const shape = simplifyShape(fromClip(union(asGeom([part]), ...touched.map((w) => asGeom(w.shape)))));
@@ -53,9 +55,9 @@ export function addWater(waters: readonly Water[], part: Polygon, look: WaterLoo
 
 /** Alt: `part` cut out of every water it touches; water with nothing left goes. Nothing touched: the same list. */
 export function cutWaters(waters: readonly Water[], part: Polygon): readonly Water[] {
-  if (!waters.some((w) => overlaps(w.shape, part))) return waters;
+  if (!waters.some((w) => !sparedByTools(w) && overlaps(w.shape, part))) return waters;
   return waters.flatMap((w) => {
-    if (!overlaps(w.shape, part)) return [w];
+    if (sparedByTools(w) || !overlaps(w.shape, part)) return [w];
     const shape = simplifyShape(fromClip(difference(asGeom(w.shape), asGeom([part]))));
     return shape.length ? [{ ...w, shape }] : [];
   });

@@ -30,6 +30,9 @@ export interface EditorFlags {
   locked?: boolean;
 }
 
+/** Hidden or locked in the editor (E-110, DM 2026-12-02): the tools leave it as it is. */
+export const sparedByTools = (x: Pick<EditorFlags, 'editorHidden' | 'locked'>): boolean => !!(x.editorHidden || x.locked);
+
 export interface Zone extends Omit<EditorFlags, 'name'> {
   id: string;
   name: string;

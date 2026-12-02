@@ -194,6 +194,26 @@ describe('transitions between storeys (DC-160)', () => {
   });
 });
 
+describe('the TV storey without a choice (DM 2026-12-02)', () => {
+  it('is the first: the TV stays there while the DM looks at another storey', async () => {
+    await newCampaign('C', false);
+    files.set(SCENE, JSON.stringify({
+      kind: 'scene', schemaVersion: 20, name: 'Turm', map: MAP,
+      fogs: { eg: fog(700), og: fog(700) },
+      tokens: [
+        { id: 't1', name: 'Held', label: 'H', kind: 'pc', x: 100, y: 100, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'eg' },
+        { id: 't2', name: 'Elfe', label: 'E', kind: 'pc', x: 100, y: 100, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'og' },
+      ],
+    }));
+    setWorkspace('play');
+    await switchScene('scenes/turm.scene.json');
+    state.tvScenePath = state.scenePath;
+    await showStorey('og');
+    expect(tvStorey()).toBe('eg');
+    expect(produceFrame(Date.now()).tokens.map((t) => t.id)).toEqual(['t1']);
+  });
+});
+
 describe('holes on the TV (DC-160)', () => {
   it('on an upper storey the TV gets the storey below; its figures only once the holes are known', async () => {
     await newCampaign('C', false);

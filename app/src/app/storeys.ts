@@ -24,7 +24,8 @@ export function shownStorey(): string {
 
 /** The storey the TV shows in the scene shown (none set: the one shown). */
 export function tvStorey(): string {
-  return state.scene.sceneAside?.tvStorey ?? shownStorey();
+  // None chosen: the first (DM 2026-12-02) – the TV does not follow the DM looking at another.
+  return state.scene.sceneAside?.tvStorey ?? shownStoreys()[0]?.id ?? shownStorey();
 }
 
 /**

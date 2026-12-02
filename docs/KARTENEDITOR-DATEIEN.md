@@ -138,7 +138,7 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 
 - `fog` wird zu `fogs: { "<stockwerk>": { revealed, remembered } }`, ebenso `start.fog` → `start.fogs` (Nebel je
   Stockwerk, E-102).
-- neu `tvStorey`: welches Stockwerk der TV zeigt (fehlt: das gezeigte; DC-160).
+- neu `tvStorey`: welches Stockwerk der TV zeigt (fehlt: das erste – DM 2026-12-02; der TV folgt nicht dem, das der DM gerade ansieht; DC-160).
 - Version 20 (DC-160): `roofs` – je Dach-Id von Hand geöffnet (`true`) oder geschlossen (`false`); fehlt: wie die
   Figuren es ergeben.
 - Figuren bekommen `storey` (fehlt: das erste).

@@ -1821,6 +1821,20 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Schritt (Median) – Budget erfüllt bei 3440×1440 ohne Videokarte. Offen: Lauf in 4K mit Videokarte, Abnahme in der
   App am TV. Hinweis: der
   Benchmark rechnet Sicht (DM-Fenster) und Zeichnen (TV) im selben Fenster – in der App teilen sich das zwei.
+- ◐ **DC-187 Editor: Wasser- und Materialpinsel flüssig („Block D“, erster Teil)** (DM 2026-12-02, eigener Zweig
+  `claude/editor-performance-block-d`, auf DC-183 – DC-186): Gemessen in der echten App (Electron, Beispiel-Gruft,
+  je ein Strich mit 80 Mausbewegungen unter dem Profiler, Skriptzeit je Bewegung): Boden 3,3 ms, Höhle 5,3 ms,
+  Muster 2,9 ms, Wandpunkt ziehen 1,9 ms – aber **Wasser 34 ms und Material 34 ms**: die Vorschau des Pinsels
+  vereinigt den ganzen Strich mit jedem Bild neu (`strokeArea`) und franst ihn aus (`frayed`), beides mit
+  `polyclip-ts` (BigNumber). Jetzt rechnen beide zuerst mit `clipper2-ts` (`core/poly/fast-clip.ts`); der langsame
+  Weg bleibt als Rückfall, wenn der schnelle scheitert oder nicht jeden Punkt des Strichs enthält. Danach: Wasser
+  6,9 ms, Material 5,5 ms je Bewegung. `strokeArea` nutzen auch der Nebelpinsel und der Musterpinsel (beim
+  Loslassen). Geprüft: Tests (Formen, Wasser, Materialien unverändert grün), Typprüfung, Build; in der App sieht der
+  Wasserstrich mit ausgefranstem Rand aus wie vorher. Offen: die Messung lief auf der kleinen Beispielkarte – was
+  mit der Kartengröße wächst (Höhlenband und -rand über die ganze Maske, Boden-Texturen ganz hochladen, das
+  Stockwerksbild beim Speichern, der Rückgängig-Schritt als ganzes JSON), zeigt sie nicht; dafür braucht es eine
+  große Testkarte oder die Rückmeldung des DM, welches Werkzeug auf seinen Karten hakt. Beim ersten Benutzen eines
+  Werkzeugs werden dessen Shader übersetzt (einmalig, im Profil sichtbar).
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

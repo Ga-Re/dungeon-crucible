@@ -798,7 +798,18 @@ seit DC-148 nicht mehr gezeichnet werden können).
   eine Ende, das Panel bietet das Ziel-Stockwerk an (zeigt es), ein Klick dort setzt das andere – ein Paar, hin und zurück,
   ein Rückgängig-Schritt; Alt+Klick entfernt ein Paar; Esc oder ein anderes Werkzeug verwirft ein halbes. Die Punkte
   zeichnet nur das DM-Fenster (Ring mit ⇅ und Ziel). Eine Figur, die auf einem Ende losgelassen wird, fragt „nach … wechseln?“;
-  Ja setzt sie ans andere Ende auf das andere Stockwerk. In der App geprüft. Offen: (c) Dächer, (d) Löcher auf dem TV.
+  Ja setzt sie ans andere Ende auf das andere Stockwerk. In der App geprüft.
+  Stand (c): `roofs` je Stockwerk, kartenweit `sun`, Szene Version 20 mit `roofs` (von Hand offen/zu). Werkzeug „Dach“
+  (Ribbon DESIGN): Klick auf ein Gebäude deckt es (ein zweiter Klick wählt sein Dach), ein gezogenes Rechteck bekommt ein
+  eigenes Dach (Ecken mit „Auswählen“). Optionen: Sattel/Walm/Flach/Kegel, Überstand, Farbe, Textur (Unterart „Dächer“
+  zuerst; ohne Textur Ziegel in der Farbe), Sonne. Ein Satteldach bekommt den First längs der längeren Seite; in den
+  Eigenschaften Form, First, Überstand, Farbe, Textur, Löschen. Gezeichnet per Shader: Ziegelreihen entlang der Traufe,
+  Flächen zur Sonne heller, First- und Gratlinien, Rand am Flachdach, Schatten von der Sonne weg. Ein Dach geht mit seinem
+  Gebäude. DM-Fenster: Dächer aus / durchscheinend / voll (Panel „Stockwerke“); „Auswählen“ trifft Dächer nur bei „voll“;
+  im Spieltisch fehlen dort, wie auf dem TV, offene Dächer. TV (Frame Version 20): ein Dach ist zu, bis eine Spielerfigur
+  auf seinem Grundriss steht, oder wie der DM es je Dach im Panel „Stockwerke“ stellt; gesendet wird nur ein Dach, von
+  dem die Spieler einen Teil gesehen haben (dann ganz, über dem Nebel, dunkler wo nur erinnert oder ohne Licht). In der
+  App geprüft (alle vier Formen, TV-Ansicht, Figur betritt das Haus → Dach weg). Offen: (d) Löcher auf dem TV.
 - **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
 
 ### 3.0 Fundament (zuerst)

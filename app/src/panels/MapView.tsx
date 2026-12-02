@@ -48,6 +48,7 @@ import { caveVersion } from '../app/caveState';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
+import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -56,9 +57,9 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
-  selectedOpening, frameOf,
+  selectedOpening, frameOf, pickRoof,
 } from '../app/shapeSelection';
-import type { Building, Opening, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
+import type { Building, Opening, PathLine, Pattern, Roof, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -87,7 +88,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -120,7 +121,7 @@ type Drag =
   | { kind: 'ground'; stroke: GroundStroke; last: Point; at: Point; time: number }
   /** The pattern tool (DC-147): a rectangle or circle dragged, a brush stroke, a corner dragged; `cut`: Alt, holes. */
   /** A rectangle or circle dragged for a pattern, a building or water (DC-147, DC-154, DC-157). */
-  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' | 'cave' }
+  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' | 'cave' | 'roof' }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
   | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
   /** A water or lava brush stroke (DC-157): shown as a mask until let go (DM 2026-12-01, as Dungeondraft). */
@@ -131,7 +132,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -192,6 +193,7 @@ function DmMap() {
     let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; caveEdges: unknown; key: string } = { list: null, waters: null, caveEdges: null, key: '' };
     let pushedWaters: unknown = null;
+    let pushedRoofs: { shapes: unknown; alpha: number } = { shapes: null, alpha: 1 };
     let pushedAnimations = true;
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
@@ -371,6 +373,12 @@ function DmMap() {
         if (waters !== pushedWaters) {
           pushedWaters = waters;
           r.setWaters(waterShapes(waters));
+        }
+        // Roofs (DC-160): as the DM's view shows them; built again only when they changed.
+        const roofs = roofShapes();
+        if (roofs.shapes !== pushedRoofs.shapes || roofs.alpha !== pushedRoofs.alpha) {
+          pushedRoofs = roofs;
+          r.setRoofs(roofs.shapes, roofs.alpha);
         }
         // Paths (DC-156): changed, their pictures loaded, the grid changed. A path being drawn shows as
         // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
@@ -641,9 +649,10 @@ function DmMap() {
         return { p: wallTarget(p, alt), mode: alt ? 'free' : 'draw' };
       case 'patterns':
       case 'buildings':
+      case 'roofs':
       case 'water':
       case 'lava': {
-        const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.buildingOptions.shape;
+        const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
         if (shape === 'brush') return null;
         // Alt cuts here, so snapping follows only the grid switch.
@@ -956,7 +965,7 @@ function DmMap() {
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if (selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
+            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -969,6 +978,13 @@ function DmMap() {
             selectShapePoint(at);
             const q = shapePointPosition(at)!;
             drag.current = { kind: 'shape-point', at, ox: q.x - p.x, oy: q.y - p.y, moved: false, to: q };
+            return;
+          }
+          // A roof shown full (DC-160) lies over everything: chosen first, its own outline dragged with Ctrl.
+          if (roofsPickable() && !shapeEdgeAt(p, tol) && pickRoof(p)) {
+            selectWall(null);
+            selectZone(null);
+            selectPlacedAsset(null);
             return;
           }
           // An opening (DC-149): over its wall – chosen, and dragged along it (before the chosen wall's edges).
@@ -1147,6 +1163,12 @@ function DmMap() {
           if (pts.length >= 3 && Math.hypot(pts[0]!.x - p.x, pts[0]!.y - p.y) * view.current.zoom < 10) finishFree(e.altKey);
           else freeDraft.current = [...pts, q];
         }
+        return;
+      }
+      // Roofs (DC-160): a click on a building roofs it (or chooses its roof); a rectangle dragged gets one of its own.
+      case 'roofs': {
+        if (roofToolClick(p)) return;
+        drag.current = { kind: 'pattern-drag', tool: 'rect', a: p, b: p, cut: false, target: 'roof' };
         return;
       }
       // Water is drawn as patterns are (DC-157).
@@ -1425,6 +1447,7 @@ function DmMap() {
       if (part && d.target === 'cave') digCaveShape(part, d.cut);
       else if (part && d.target === 'building') drawBuildingPart(part, d.cut);
       else if (part && d.target === 'water') drawWaterPart(part, d.cut);
+      else if (part && d.target === 'roof') drawRoofPart(part);
       else if (part) drawPatternPart(part, d.cut);
     } else if (d.kind === 'pattern-brush') {
       paintPatternStroke(d.path, d.cut);
@@ -1781,6 +1804,11 @@ function TvMapPending() {
 /** The direction from `pivot` to `p` in degrees, clockwise from up (as an asset's turn). */
 function angleOf(pivot: Point, p: Point): number {
   return (Math.atan2(p.x - pivot.x, pivot.y - p.y) * 180) / Math.PI;
+}
+
+/** Roofs are chosen with "Auswählen" only while the DM's view shows them full: see-through, what is under them is. */
+function roofsPickable(): boolean {
+  return state.roofView === 'full' && selectable('roofs');
 }
 
 /** The water and lava tools draw the same way (E-105). */

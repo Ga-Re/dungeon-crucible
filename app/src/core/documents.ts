@@ -21,7 +21,7 @@ export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'player' 
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 2,
   map: 27,
-  scene: 19,
+  scene: 20,
   creature: 2,
   player: 1,
   asset: 6,

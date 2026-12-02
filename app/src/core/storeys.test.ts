@@ -216,7 +216,7 @@ describe('scene files', () => {
 
   it('a scene with two storeys: the TV storey shown, the other kept as it was', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 19, name: 'S', map: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 20, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });
@@ -234,7 +234,7 @@ describe('scene files', () => {
 describe('the scene follows the storey the map shows', () => {
   it('a scene file read for another storey is shown with the map’s storey', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 19, name: 'S', map: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 20, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });

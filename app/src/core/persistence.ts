@@ -53,6 +53,7 @@ export function startOf(ov: SceneOverride): SceneStart {
     assets: ov.assets.map((a) => ({ ...a })),
     effects: { ...ov.effects },
     interiors: { ...ov.interiors },
+    roofs: { ...ov.roofs },
   };
 }
 
@@ -79,6 +80,7 @@ export function commitStart(previous: SceneOverride, fromView: SceneOverride, am
       assets: fromView.assets,
       effects: fromView.effects,
       interiors: fromView.interiors,
+      roofs: fromView.roofs,
     },
   };
 }
@@ -105,6 +107,7 @@ export function resetToStart(ov: SceneOverride): SceneOverride {
     assets: start.assets.map((a) => ({ ...a })),
     effects: { ...start.effects },
     interiors: { ...start.interiors },
+    roofs: { ...start.roofs },
     templates: [],
     combat: { round: 1, turn: 0 },
     start,
@@ -181,6 +184,7 @@ export function mapSidecarFromScene(scene: Scene, resource: string, layer: ViewL
     ambient: scene.ambient,
     ...((fromView ? m.ambientSound : previous.ambientSound) ? { ambientSound: { ...(fromView ? m.ambientSound : previous.ambientSound)! } } : {}),
     ...((fromView ? m.transition : previous.transition) ? { transition: { ...(fromView ? m.transition : previous.transition)! } } : {}),
+    ...((fromView ? m.sun : previous.sun) !== undefined ? { sun: (fromView ? m.sun : previous.sun)! } : {}),
     ...(startFog ? { startFog: copyFog(startFog) } : {}),
     ...(aside ? { aside } : {}),
   };
@@ -212,6 +216,9 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapFile: stri
   const ofPlacement = (key: string) => placements.has(key.replace(/:(door|in\d+)$/, ''));
   const assetDoors = Object.fromEntries(Object.entries(scene.assetDoorsOpen).filter(([k]) => ofPlacement(k)));
   const interiors = Object.fromEntries(Object.entries(scene.interiorsOn).filter(([k]) => placements.has(k)));
+  // Roofs opened or closed by hand (DC-160) – of roofs still there, on any storey.
+  const roofIds = new Set((scene.mapAside?.storeys ?? []).flatMap((s) => (s.roofs ?? []).map((r) => r.id)));
+  const roofs = Object.fromEntries(Object.entries(scene.roofsOpen ?? {}).filter(([k]) => roofIds.has(k)));
   const ofAside = <T>(r: Readonly<Record<string, T>> | undefined) => Object.fromEntries(Object.entries(r ?? {}).filter(([k]) => aside.has(k)));
   const keptDoors = ofAside(previous?.doors);
   const keptLights = ofAside(previous?.lights);
@@ -233,6 +240,7 @@ export function sceneOverrideFromScene(scene: Scene, name: string, mapFile: stri
     assets: own.map((a) => ({ ...a })),
     effects: { ...scene.effectsOn },
     interiors,
+    roofs,
     tokens: scene.tokens.map((t) => ({ ...t, conditions: [...t.conditions] })),
     templates: scene.templates.map((t) => ({ ...t })),
     combat: { ...combat },
@@ -321,12 +329,14 @@ export function sceneFromDocuments(map: MapSidecar, read: SceneOverride | null, 
       assets: shown(mapAssets),
       ...(map.ambientSound ? { ambientSound: { ...map.ambientSound } } : {}),
       ...(map.transition ? { transition: { ...map.transition } } : {}),
+      ...(map.sun !== undefined ? { sun: map.sun } : {}),
     },
     walls: shown(walls),
     zones: shown(zones),
     lights: shown(lights),
     sounds: shown(sounds),
     interiorsOn: onMap ? {} : { ...(state?.interiors ?? {}) },
+    roofsOpen: onMap ? {} : { ...(state?.roofs ?? {}) },
     hidden: { walls: hiddenOf(walls), zones: hiddenOf(zones), lights: hiddenOf(lights), sounds: hiddenOf(sounds), assets: hiddenOf([...mapAssets, ...ownAssets]) },
     ...(map.aside ? { mapAside: map.aside } : {}),
     ...(override?.aside ? { sceneAside: override.aside } : {}),
@@ -351,7 +361,7 @@ export function sceneFromDocuments(map: MapSidecar, read: SceneOverride | null, 
 export function asideIds(scene: Pick<Scene, 'mapAside' | 'sceneAside'>): string[] {
   const m = scene.mapAside;
   const sc = scene.sceneAside;
-  const ofStorey = (s: Storey) => [...s.patterns, ...s.buildings, ...s.waters, ...s.walls, ...s.openings, ...s.paths, ...s.zones, ...s.pois, ...s.lights, ...s.sounds, ...s.assets];
+  const ofStorey = (s: Storey) => [...s.patterns, ...s.buildings, ...s.waters, ...s.walls, ...s.openings, ...s.paths, ...s.zones, ...s.pois, ...s.lights, ...s.sounds, ...s.assets, ...(s.transitions ?? []), ...(s.roofs ?? [])];
   return [
     ...(m ? [...m.storeys.flatMap(ofStorey), ...m.walls, ...m.openings, ...m.paths] : []),
     ...(sc ? [...sc.tokens, ...(sc.startTokens ?? []), ...Object.values(sc.added).flatMap((a) => [...a.walls, ...a.zones, ...a.lights, ...a.sounds])] : []),

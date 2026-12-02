@@ -125,6 +125,7 @@ export function createSampleScene(): Scene {
     assetDoorsOpen: {},
     openingsOpen: {},
     interiorsOn: {},
+    roofsOpen: {},
     effectsOn: {},
     tokens,
     templates: [],

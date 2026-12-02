@@ -20,7 +20,7 @@ const SHAPES: { id: BuildingOptions['shape']; icon: IconName; label: MessageKey 
 ];
 
 /** A grid of textures to pick one from; the first tile picks none. */
-function TextureGrid({ label, search, entries, chosen, none, onPick }: {
+export function TextureGrid({ label, search, entries, chosen, none, onPick }: {
   label: MessageKey;
   search: MessageKey;
   entries: readonly PackEntry[];

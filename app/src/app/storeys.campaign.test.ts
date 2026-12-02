@@ -70,7 +70,7 @@ describe('editing a map with storeys', () => {
     expect(eg.openings).toEqual([{ id: 'o1', kind: 'door', look: null, from: { x: 140, y: 0 }, to: { x: 210, y: 0 } }]);
     expect(eg.patterns[0]).toMatchObject({ id: 'pt1', futureField: 'kept' });
     expect(eg.ground).toEqual(mapFile.storeys[0]!.ground);
-    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [], transitions: [] });
+    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [], transitions: [], roofs: [] });
   });
 });
 
@@ -78,7 +78,7 @@ describe('a scene with storeys', () => {
   it('playing on the first storey keeps the other storey’s fog and figures', async () => {
     await newCampaign('C', false);
     files.set(SCENE, JSON.stringify({
-      kind: 'scene', schemaVersion: 19, name: 'Turm', map: MAP,
+      kind: 'scene', schemaVersion: 20, name: 'Turm', map: MAP,
       fogs: { eg: fog(70), og: fog(140) },
       tokens: [{ id: 't9', name: 'Wache', label: 'W', kind: 'npc', x: 1, y: 1, size: 1, ringColor: '#ffffff', visionFt: 0, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'og' }],
     }));
@@ -123,7 +123,7 @@ describe('several storeys (DC-160)', () => {
   it('the TV shows the storey chosen for the scene, with its own figures; a figure put on another storey goes there', async () => {
     await newCampaign('C', false);
     files.set(SCENE, JSON.stringify({
-      kind: 'scene', schemaVersion: 19, name: 'Turm', map: MAP,
+      kind: 'scene', schemaVersion: 20, name: 'Turm', map: MAP,
       fogs: { eg: fog(70), og: fog(140) },
       tokens: [
         { id: 't1', name: 'Held', label: 'H', kind: 'pc', x: 100, y: 100, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'eg' },
@@ -179,7 +179,7 @@ describe('transitions between storeys (DC-160)', () => {
     files.set(MAP, JSON.stringify(withPair));
     await newCampaign('C', false);
     files.set(SCENE, JSON.stringify({
-      kind: 'scene', schemaVersion: 19, name: 'Turm', map: MAP, fogs: {},
+      kind: 'scene', schemaVersion: 20, name: 'Turm', map: MAP, fogs: {},
       tokens: [{ id: 't1', name: 'Held', label: 'H', kind: 'pc', x: 455, y: 455, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'eg' }],
     }));
     setWorkspace('play');

@@ -165,6 +165,8 @@ export interface MapInfo {
   ambientSound?: { sound: string; volume: number };
   /** How the TV changes to a scene on this map (E-38); none: the default fade. */
   transition?: Transition;
+  /** Where the light comes from for the roofs (DC-160), degrees clockwise from north; none: `DEFAULT_SUN`. */
+  sun?: number;
 }
 
 export type MapType = 'dungeon' | 'building' | 'region' | 'world' | 'arena';
@@ -237,6 +239,8 @@ export interface Scene {
   openingsOpen: Record<string, boolean>;
   /** Houses showing their interior (E-29), by placement id. Not listed: outside. */
   interiorsOn: Record<string, boolean>;
+  /** Roofs opened (`true`) or closed (`false`) by hand in this scene (DC-160); not listed: as the figures make it. */
+  roofsOpen: Record<string, boolean>;
   tokens: Token[];
   templates: AreaTemplate[];
   pings: Ping[];

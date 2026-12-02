@@ -9,13 +9,14 @@ import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } fr
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
 import type { Polygon } from '../core/poly/types';
-import type { Building, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
+import type { Building, PathLine, Pattern, Roof, WallLine, Water } from '../core/sidecar';
 import { pathMiddle, pathWidth } from '../core/pathLines';
 import type { Wall, Zone } from '../core/scene';
 import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } from '../core/walls';
 import { allWallLines, buildingsOf, patternsOf, withLineWalls, withOpenings, withPaths, withPatterns } from '../core/storeys';
 import { setBuildings } from './buildings';
 import { setWaters, shownWaters } from './waters';
+import { roofAt, setRoofs, shownRoofs } from './roofs';
 import type { WaterLook } from '../core/waters';
 import { snappedOpeningSpot } from './openings';
 import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../core/openings';
@@ -115,6 +116,40 @@ function setWater(next: Water | null, id: string): void {
   setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id));
 }
 
+export function selectedRoof(): Roof | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'roof' ? (shownRoofs().find((r) => r.id === s.id) ?? null) : null;
+}
+
+/** The topmost roof under the pointer (its overhang included): chosen (DC-160). */
+export function pickRoof(p: Point): boolean {
+  const hit = roofAt(p);
+  if (!hit) return false;
+  state.shapeSelection = { kind: 'roof', id: hit.id };
+  state.shapePoint = null;
+  emit();
+  return true;
+}
+
+function setRoof(next: Roof | null, id: string): void {
+  setRoofs(next ? shownRoofs().map((r) => (r.id === id ? next : r)) : shownRoofs().filter((r) => r.id !== id));
+}
+
+export type RoofLookPatch = Partial<Pick<Roof, 'form' | 'texture' | 'overhang' | 'ridge'>> & { color?: string | null };
+
+/** The chosen roof's look changed (DC-160): form, texture (null: tiles), colour (null: none), overhang (px), ridge (degrees). */
+export function updateSelectedRoof(patch: RoofLookPatch): void {
+  const r = selectedRoof();
+  if (!r) return;
+  lookStep(r.id, patch);
+  const { color, ...rest } = patch;
+  const next: Roof = { ...r, ...rest };
+  if (color === null) delete next.color;
+  else if (color !== undefined) next.color = color;
+  setRoof(next, r.id);
+  emit();
+}
+
 const pathLines = (): readonly PathLine[] => state.scene.mapAside?.paths ?? [];
 
 export function selectedPathLine(): PathLine | null {
@@ -176,6 +211,9 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   if (building) return { shape: building.shape, set: (shape) => setBuilding(shape ? { ...building, shape } : null, building.id, final) };
   const water = selectedWater();
   if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
+  // A roof of its own outline (one on a building takes the building's).
+  const roof = selectedRoof();
+  if (roof?.shape) return { shape: roof.shape, set: (shape) => setRoof(shape ? { ...roof, shape } : null, roof.id) };
   const zone = selectedZone();
   if (zone) return { shape: zone.shape, set: (shape) => setZone(shape ? { ...zone, shape } : null, zone.id, final) };
   return null;
@@ -308,8 +346,11 @@ export function deleteSelectedShape(): void {
   const wall = selectedWallLine();
   const opening = selectedOpening();
   const path = selectedPathLine();
-  if (!area && !wall && !opening && !path) return;
+  // A roof on a building is no area of its own: it goes by itself.
+  const roof = area ? null : selectedRoof();
+  if (!area && !wall && !opening && !path && !roof) return;
   checkpoint('history.delete');
+  if (roof) setRoof(null, roof.id);
   if (path) setPath(null, path.id);
   if (area) area.set(null);
   if (wall) {
@@ -323,7 +364,13 @@ export function deleteSelectedShape(): void {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | Water | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | Roof | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+  // A roof moves with its own outline; one on a building stays on it.
+  if ('form' in base) {
+    if (base.shape) setRoof({ ...base, shape: base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })) }, base.id);
+    emit();
+    return;
+  }
   if ('shape' in base) {
     const shape: Polygon[] = base.shape.map((poly) => ({
       outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]),
@@ -339,8 +386,8 @@ export function moveSelectedShape(base: Pattern | Building | Water | WallLine | 
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | Water | WallLine | PathLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | Roof | WallLine | PathLine | Opening | Zone | null {
+  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedRoof() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */

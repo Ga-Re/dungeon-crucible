@@ -13,7 +13,7 @@ export interface PanelStorage {
 
 /** What each layout offers until the DM chooses: its own panels and those that fit its work. */
 export const DEFAULT_PANELS: Record<LayoutId, PanelId[]> = {
-  forge: ['browser', 'properties', 'storeys', 'toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog', 'log', 'history', 'preview', 'table'],
+  forge: ['browser', 'properties', 'storeys', 'toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog', 'log', 'history', 'preview', 'table'],
   catalog: ['browser', 'properties'],
   vault: ['browser', 'asset', 'log'],
   creatures: ['browser', 'dice', 'log', 'party', 'encounter'],

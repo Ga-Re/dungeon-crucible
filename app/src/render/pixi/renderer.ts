@@ -34,6 +34,7 @@ import { createCaveLayer, type CaveLook } from "./cave-layer";
 import { createPatternLayer, type PatternShape, type PatternStroke } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
+import { createRoofLayer, type RoofShape } from "./roof-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
 import { lightAt, mixColor, type LightAnimation } from "../../core/lightAnimation";
 import { paintMapPicture, type PictureInput } from "./map-picture";
@@ -305,6 +306,11 @@ export interface Renderer {
    * the TV gets them in the storey picture.
    */
   setWaters(waters: readonly WaterShape[]): void;
+  /**
+   * Roofs (DC-160): over everything on the map, the fog included – the TV is sent only roofs its
+   * players have seen part of (`tvRoofs`). `alpha` below 1: see-through (the DM's view).
+   */
+  setRoofs(roofs: readonly RoofShape[], alpha?: number): void;
   /**
    * Animations on or off (DM 2026-12-01, the map's toolbar; the DM's view only): off, lights do not
    * flicker, living fog does not drift, videos pause – and the view no longer draws every frame. On
@@ -605,6 +611,9 @@ export async function createRenderer(
   // The fog on top of everything, in the map's own space like the other area layers (E-33).
   const fogHost = new Container();
   world.addChild(fogHost);
+  // Roofs over the fog (DC-160): a roof seen in part shows whole, as from outside a house.
+  const roofLayer = createRoofLayer();
+  world.addChild(roofLayer.container);
   let memoryInput: { readonly clear: readonly Polygon[]; readonly opacity: number; readonly softEdge: number } | null = null;
   let memoryBuiltFrom: string | null = null;
   // Per token id: what its look was built from, and the container drawn at its centre.
@@ -1381,6 +1390,10 @@ export async function createRenderer(
       waterLayer.set(waters);
       requestDraw();
     },
+    setRoofs(roofs, alpha = 1) {
+      roofLayer.set(roofs, alpha);
+      requestDraw();
+    },
     setAnimations(on) {
       if (animate === on) return;
       animate = on;
@@ -1479,6 +1492,8 @@ export async function createRenderer(
       pathLayer.destroy();
       world.removeChild(waterLayer.container);
       waterLayer.destroy();
+      world.removeChild(roofLayer.container);
+      roofLayer.destroy();
       world.removeChild(patternLayer.container);
       patternLayer.destroy();
       world.removeChild(terrainLayer.container);

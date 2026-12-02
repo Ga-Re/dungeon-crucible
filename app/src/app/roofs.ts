@@ -1,0 +1,167 @@
+/**
+ * Roofs (DC-160, E-109): the roof tool puts a roof on a building clicked (one there: it is chosen) or
+ * over a rectangle dragged; its form, texture, colour and overhang come from the tool's options, a
+ * gable roof's ridge along the longer side. The map's sun lights them all. The DM's view shows them
+ * not at all, see-through or full; while a scene is played it leaves out those the TV has open – a
+ * player character under one, or opened by hand (`roofsOpen`). Every change is one undo step.
+ */
+import type { Polygon } from '../core/poly/types';
+import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from '../core/roofs';
+import type { Building, Roof } from '../core/sidecar';
+import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
+import type { RoofShape } from '../render/pixi/roof-layer';
+import { checkpoint, emit, freshId, setTool, state } from './store';
+import { textureImage, textureImagesVersion } from './textureImages';
+
+export type RoofOptions = typeof state.roofOptions;
+export type RoofView = typeof state.roofView;
+
+export function shownRoofs(): readonly Roof[] {
+  return roofsOf(state.scene.mapAside);
+}
+
+function shownBuildings(): readonly Building[] {
+  return buildingsOf(state.scene.mapAside);
+}
+
+/** The roofs of the storey shown replaced (only a look: sight stays as it is). */
+export function setRoofs(roofs: readonly Roof[]): void {
+  state.scene = { ...state.scene, mapAside: withRoofs(state.scene.mapAside, roofs) };
+}
+
+/** Changes an option; any change makes the roof tool the one in use. */
+export function setRoofOption(patch: Partial<RoofOptions>): void {
+  if (state.tool !== 'roofs') setTool('roofs');
+  const o = { ...state.roofOptions, ...patch };
+  o.overhang = Math.max(0, Math.min(2, o.overhang));
+  state.roofOptions = o;
+  emit();
+}
+
+/** How the DM's view shows roofs. */
+export function setRoofView(view: RoofView): void {
+  state.roofView = view;
+  emit();
+}
+
+/** Where the light comes from for the map's roofs, degrees clockwise from north (one undo step). */
+export function setSun(degrees: number): void {
+  const sun = ((Math.round(degrees) % 360) + 360) % 360;
+  if (sun === (state.scene.map.sun ?? DEFAULT_SUN)) return;
+  checkpoint('roofs.sun');
+  state.scene = { ...state.scene, map: { ...state.scene.map, sun } };
+  emit();
+}
+
+/** The topmost roof whose outline (overhang included) holds `p`. */
+export function roofAt(p: { x: number; y: number }): Roof | null {
+  const buildings = shownBuildings();
+  return [...shownRoofs()].reverse().find((r) => inShape(roofOutline(r, buildings), p)) ?? null;
+}
+
+/** A new roof as the tool's options say, over `shape` (a gable's ridge along its longer side). */
+function newRoof(over: { building: string } | { shape: Polygon[] }, shape: readonly Polygon[]): Roof {
+  const o = state.roofOptions;
+  return {
+    id: freshId('roof'),
+    ...over,
+    form: o.form,
+    texture: o.texture,
+    ...(o.color ? { color: o.color } : {}),
+    overhang: o.overhang * state.scene.map.grid.cellWidth,
+    ridge: autoRidge(shape),
+  };
+}
+
+function choose(id: string): void {
+  state.shapeSelection = { kind: 'roof', id };
+  state.shapePoint = null;
+}
+
+/**
+ * A click with the roof tool: a roof there is chosen; else a building there without a roof gets one.
+ * False: neither (a rectangle may be dragged instead).
+ */
+export function roofToolClick(p: { x: number; y: number }): boolean {
+  const there = roofAt(p);
+  if (there) {
+    choose(there.id);
+    emit();
+    return true;
+  }
+  const roofed = new Set(shownRoofs().flatMap((r) => (r.building ? [r.building] : [])));
+  const building = [...shownBuildings()].reverse().find((b) => !roofed.has(b.id) && inShape(b.shape, p));
+  if (!building) return false;
+  const roof = newRoof({ building: building.id }, building.shape);
+  checkpoint('tool.roof');
+  setRoofs([...shownRoofs(), roof]);
+  choose(roof.id);
+  emit();
+  return true;
+}
+
+/** A rectangle dragged with the roof tool: a roof of its own over it. */
+export function drawRoofPart(part: Polygon): void {
+  const roof = newRoof({ shape: [part] }, [part]);
+  checkpoint('tool.roof');
+  setRoofs([...shownRoofs(), roof]);
+  choose(roof.id);
+  emit();
+}
+
+/* ---------- on the TV, by hand (DC-160) ---------- */
+
+/** Whether the TV shows roof `roof` closed now: as set by hand in the scene, else while no player character is under it. */
+export function roofClosedNow(roof: Roof): boolean {
+  const pcs = state.scene.tokens.filter((t) => t.kind === 'pc');
+  return roofClosed(roofFootprint(roof, shownBuildings()), pcs, state.scene.roofsOpen[roof.id]);
+}
+
+/** Roof `id` opened (`true`) or closed (`false`) by hand in the scene, or left to the figures (`undefined`). */
+export function setRoofOpen(id: string, open: boolean | undefined): void {
+  if (state.scene.roofsOpen[id] === open) return;
+  checkpoint('roofs.byHand');
+  const roofsOpen = { ...state.scene.roofsOpen };
+  if (open === undefined) delete roofsOpen[id];
+  else roofsOpen[id] = open;
+  state.scene = { ...state.scene, roofsOpen };
+  emit();
+}
+
+/* ---------- the DM's view ---------- */
+
+/** The same empty list every time: the view compares by identity. */
+const NO_ROOFS: readonly RoofShape[] = [];
+
+let drawn: { inputs: readonly unknown[]; shapes: RoofShape[] } | null = null;
+
+/**
+ * The roofs the DM's view draws and how see-through: none when switched off; while a scene is played,
+ * not those the TV has open. A roof whose texture is still loading waits for it.
+ */
+export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
+  const view = state.roofView;
+  if (view === 'off') return { shapes: NO_ROOFS, alpha: 1 };
+  const roofs = shownRoofs();
+  const buildings = shownBuildings();
+  const cell = state.scene.map.grid.cellWidth;
+  const sun = state.scene.map.sun ?? DEFAULT_SUN;
+  const playing = state.ws === 'play' && state.layer === 'scene';
+  // Built again only when something they are made of changed.
+  const inputs = [roofs, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null];
+  if (!drawn || drawn.inputs.length !== inputs.length || drawn.inputs.some((x, i) => x !== inputs[i])) {
+    const shown = playing ? roofs.filter(roofClosedNow) : roofs;
+    drawn = {
+      inputs,
+      shapes: shown.flatMap((roof) => {
+        const image = roof.texture ? textureImage(roof.texture) : null;
+        if (roof.texture && !image) return [];
+        return roofOutline(roof, buildings).map((part, i) => ({
+          key: `${roof.id}:${i}:${JSON.stringify(part)}:${roof.form}:${roof.ridge}:${roof.color ?? ''}:${image ? roof.texture : ''}:${cell}:${sun}`,
+          part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, image, cellPx: cell, sun, brightness: 1,
+        }));
+      }),
+    };
+  }
+  return { shapes: drawn.shapes, alpha: view === 'translucent' ? 0.45 : 1 };
+}

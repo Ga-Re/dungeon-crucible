@@ -2,13 +2,63 @@
  * Panel "Stockwerke" (DC-160, E-109), as Dungeondraft's levels: the map's storeys, the top one first;
  * a click shows one, a double click renames it, the arrows order them, the bin removes one (asked
  * first: everything on it goes). In a scene the TV button chooses the storey the TV shows. "Darunter
- * zeigen" lays the storey below under the one shown, dimmed (the DM's window only).
+ * zeigen" lays the storey below under the one shown, dimmed (the DM's window only). Under "Dächer"
+ * the DM's view shows roofs not at all, see-through or full; in a scene each roof of the storey is
+ * open or closed on the TV as the figures make it, or by hand.
  */
 import { useState } from 'react';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { setShowBelow, useStore } from '../app/store';
+import { roofClosedNow, setRoofOpen, setRoofView, shownRoofs, type RoofView } from '../app/roofs';
+import type { MessageKey } from '../i18n/en';
 import { addStorey, moveStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from '../app/storeys';
+
+const ROOF_VIEWS: { id: RoofView; label: MessageKey }[] = [
+  { id: 'off', label: 'roofs.viewOff' },
+  { id: 'translucent', label: 'roofs.viewTranslucent' },
+  { id: 'full', label: 'roofs.viewFull' },
+];
+
+/** The roofs: how the DM's view shows them; in a scene, each one open or closed on the TV. */
+function RoofsSection({ inScene }: { inScene: boolean }) {
+  const { t } = useI18n();
+  const view = useStore((s) => s.roofView);
+  // Open or closed follows the figures.
+  useStore((s) => s.scene.tokens);
+  const byHand = useStore((s) => s.scene.roofsOpen);
+  const roofs = shownRoofs();
+  return (
+    <>
+      <div className="sec">{t('roofs.title')}</div>
+      {/* Alone on its line: three choices do not fit beside a label in a narrow panel. */}
+      <div className="seg" role="radiogroup" aria-label={t('roofs.view')} title={t('roofs.view')}>
+        {ROOF_VIEWS.map((v) => (
+          <button key={v.id} type="button" role="radio" aria-checked={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => setRoofView(v.id)}>{t(v.label)}</button>
+        ))}
+      </div>
+      {inScene && roofs.length > 0 && (
+        <>
+          <p className="hint">{t('roofs.tvHint')}</p>
+          {roofs.map((r, i) => {
+            const by = byHand[r.id] === undefined ? 'auto' : byHand[r.id] ? 'open' : 'closed';
+            const name = t('roofs.numbered', { n: i + 1 });
+            return (
+              <div className="row" key={r.id}>
+                <label htmlFor={`roof-tv-${r.id}`}>{name}</label>
+                <select id={`roof-tv-${r.id}`} value={by} onChange={(e) => setRoofOpen(r.id, e.target.value === 'auto' ? undefined : e.target.value === 'open')}>
+                  <option value="auto">{t('roofs.auto', { now: t(roofClosedNow(r) ? 'roofs.closed' : 'roofs.open') })}</option>
+                  <option value="open">{t('roofs.open')}</option>
+                  <option value="closed">{t('roofs.closed')}</option>
+                </select>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+}
 
 export function StoreysPanel() {
   const { t } = useI18n();
@@ -84,6 +134,7 @@ export function StoreysPanel() {
         </div>
       )}
       <label className="cmd-check"><input type="checkbox" checked={below} onChange={(e) => setShowBelow(e.target.checked)} />{t('storeys.showBelow')}</label>
+      <RoofsSection inScene={inScene} />
     </div>
   );
 }

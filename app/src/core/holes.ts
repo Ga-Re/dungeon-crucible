@@ -14,6 +14,18 @@ export interface HoleMask {
 /** Below this opacity a pixel counts as a hole. */
 const SEE_THROUGH = 128;
 
+/** Whether `p` lies on one of `assets` (centred, `rotation` degrees): above, a placed asset counts as built (DC-179). */
+export function onAsset(assets: readonly { x: number; y: number; width: number; height: number; rotation: number }[], p: { x: number; y: number }): boolean {
+  return assets.some((a) => {
+    const r = (-a.rotation * Math.PI) / 180;
+    const dx = p.x - a.x;
+    const dy = p.y - a.y;
+    const lx = dx * Math.cos(r) - dy * Math.sin(r);
+    const ly = dx * Math.sin(r) + dy * Math.cos(r);
+    return Math.abs(lx) <= a.width / 2 && Math.abs(ly) <= a.height / 2;
+  });
+}
+
 /** Whether `p` (map px; the map `mapW` × `mapH`) lies in a hole of `mask`; off the map: no. */
 export function inHole(mask: HoleMask, mapW: number, mapH: number, p: { x: number; y: number }): boolean {
   if (!(mapW > 0 && mapH > 0) || p.x < 0 || p.y < 0 || p.x >= mapW || p.y >= mapH) return false;

@@ -12,7 +12,7 @@ import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
-import { inHole } from '../core/holes';
+import { inHole, onAsset } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { sparedByTools } from '../core/scene';
@@ -25,7 +25,7 @@ import type { InteriorTrigger, PathLine, RoofForm, WallLine } from '../core/side
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
-import { assetShapes, footprintOf, hitsPlacement, nextVariant, snapPlacement, type Footprint } from '../core/placement';
+import { assetShapes, footprintOf, hitsPlacement, nextVariant, snapPlacement, type AssetDraw, type Footprint } from '../core/placement';
 import { rollDice, type RollResult } from '../core/rules/dice';
 import type { Condition } from '../core/rules/rules2024';
 import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerVision, type VisionExtras } from '../core/vision';
@@ -3741,6 +3741,9 @@ export function produceFrame(now: number): PlayerFrame {
   const activeTokenId = state.ws === 'play' && tv.scene === state.scene ? initiativeOrder()[tv.turn]?.id ?? null : null;
   // The storey picture (DC-152): not painted while the TV's map waits for the DM (E-30).
   const pictureKey = tv.mapFile ? terrainKey(tv.mapFile, tv.scene.mapAside?.storey ?? 'eg') : '';
+  // Only the scene's shown placements: assets it hides never reach the TV.
+  // Houses as switched in the scene (E-29); the TV never sees through a roof.
+  const assets = assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs });
   state.frame = buildPlayerFrame(tv.scene, {
     seq: state.frameSeq,
     now,
@@ -3754,16 +3757,14 @@ export function produceFrame(now: number): PlayerFrame {
     activeTokenId,
     seedKey: tv.resource,
     lights: tv.lights,
-    // Only the scene's shown placements: assets it hides never reach the TV.
-    // Houses as switched in the scene (E-29); the TV never sees through a roof.
-    assets: assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs }),
+    assets,
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
     pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,
-    below: tvBelow(tv),
+    below: tvBelow(tv, assets),
   });
   return state.frame;
 }
@@ -3772,7 +3773,7 @@ export function produceFrame(now: number): PlayerFrame {
  * The storey below the TV's (DC-160): its pictures, its figures, and where the TV's storey has holes
  * – its picture see-through. Until that picture is read there are no holes (no figure from below).
  */
-function tvBelow(tv: TvView): ProjectionOptions['below'] {
+function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['below'] {
   const aside = tv.scene.mapAside;
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
   // A storey with its own picture or video is covered everywhere: no holes.
@@ -3789,7 +3790,8 @@ function tvBelow(tv: TvView): ProjectionOptions['below'] {
     pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
     // A figure without a storey stands on the first.
     tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
-    inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p),
+    // An asset above (a bridge, a rug) counts as built (DC-179): no hole under it.
+    inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p) && !onAsset(above, p),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inHole, type HoleMask } from './holes';
+import { inHole, onAsset, type HoleMask } from './holes';
 import { buildPlayerFrame, parsePlayerFrame } from './projection';
 import { createSampleScene } from '../sample/crypt';
 import type { Token } from './scene';
@@ -39,5 +39,16 @@ describe('holes in a storey (DC-160)', () => {
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
     const lowest = buildPlayerFrame(scene, { seq: 2, now: 0, showGrid: false, memoryOpacity: 0.6, movementLocked: false, zoom: 1, visible: [], quick: false, activeTokenId: null, seedKey: 'k', lights: [], look: { softEdges: true, fadeSeconds: 0.65, quality: 'medium', edge: 1.2, motion: 1, speed: 5, coverFrom: 'middle' } });
     expect(lowest.map.below).toBeNull();
+  });
+});
+
+describe('an asset above counts as built (DC-179)', () => {
+  it('a point on an asset, turned or not, is on it; beside it not', () => {
+    const bridge = { x: 100, y: 100, width: 200, height: 40, rotation: 0 };
+    expect(onAsset([bridge], { x: 190, y: 110 })).toBe(true);
+    expect(onAsset([bridge], { x: 100, y: 130 })).toBe(false);
+    const turned = { ...bridge, rotation: 90 };
+    expect(onAsset([turned], { x: 110, y: 190 })).toBe(true);
+    expect(onAsset([turned], { x: 190, y: 110 })).toBe(false);
   });
 });

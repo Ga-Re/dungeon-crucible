@@ -837,9 +837,12 @@ export function sessionSaved(id: string, at: number): void {
   state.tabs = state.tabs.map((x) => (x.id === id && x.unsaved ? { id: x.id, kind: x.kind, name: x.name } : x));
 }
 
-/** The newest state of map file `mapFile` among the open documents (the one shown first), if one is open. */
+/**
+ * The newest state of map file `mapFile` among the open documents (the one shown first), if one is open.
+ * The view counts only in a tab: the sample shown at start is built in code, not read from its file.
+ */
 export function latestMap(mapFile: string): MapSidecar | null {
-  if (mapFile === state.mapFile && state.mapDoc) {
+  if (mapFile === state.mapFile && state.mapDoc && state.activeTab) {
     commitView();
     return state.mapDoc;
   }

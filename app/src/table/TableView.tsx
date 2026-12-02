@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame } from '../core/projection';
+import { tokenGlideMs } from '../core/tokenGlide';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
 import { fogOptions, lookFromWire } from '../render/fogOptions';
@@ -54,6 +55,8 @@ export function TableView({ source }: { source: FrameSource }) {
     let disposed = false;
     let raf = 0;
     let lastSeq = -1;
+    /** The figures as last applied: where they moved from (DC-181). */
+    let shownTokens: PlayerFrame['tokens'] = [];
     /** A frame that could not be applied (DC-166): black until another one comes. */
     let failedSeq = -1;
     let map: ReturnType<typeof bindMap> | null = null;
@@ -291,7 +294,8 @@ export function TableView({ source }: { source: FrameSource }) {
         r.setRoofs(roofShapes(f));
         r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
-        r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: 120 });
+        r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
+        shownTokens = f.tokens;
         // Applied whole: only now it counts as shown.
         lastSeq = f.seq;
       }

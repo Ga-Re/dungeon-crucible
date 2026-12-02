@@ -1676,6 +1676,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - **DC-060 Würfel auf dem TV**, Würfe für viele Ziele (T-211, T-222).
 - **DC-061 Videokarten synchron, Render-Auflösung, kein Webview-Kontextmenü** (T-128, T-116, T-239).
 - **DC-102 Vorschau-Drehung umschaltbar** (E-22): Knopf an der Vorschau – folgt der TV-Drehung oder immer aufrecht.
+- ◐ **DC-181 Figuren ohne Verzögerung auf dem TV** (DM 2026-12-02): Eine gezogene Figur lief auf dem TV sichtbar
+  hinterher – ein Bild ging nur alle 100 ms hinaus, und der TV ließ jede neue Position 120 ms gleiten. Jetzt geht
+  nach jeder Änderung sofort ein Bild hinaus (höchstens eines je 16 ms; nach einem teuren Bild wartet das nächste
+  doppelt so lange, wie es gekostet hat; `core/framePacing.ts`), das Bild alle 100 ms bleibt als Lebenszeichen. Der TV
+  zeigt eine Figur zwischen den Feldern (gezogen) sofort dort und lässt sie nur gleiten, wenn sie auf einer Feldmitte
+  ankommt (Einrasten beim Loslassen, Zug in einem Schritt; `core/tokenGlide.ts`) – die Daten an den TV sind
+  unverändert. Ohne Einrasten gibt es beim Loslassen keinen Sprung, also auch kein Gleiten. Geprüft: Tests; in der
+  App (Beispiel-Gruft, Software-Grafik) kommen alle Zwischenpositionen eines Zugs am TV an und die Endposition ist
+  eingerastet. Offen: Prüfung am echten TV durch den DM (Verzögerung dort nicht messbar gewesen), `npm run bench`;
+  der Nebel folgt beim Ziehen weiter gedrosselt (Sichtberechnung, bei Bedarf als eigene Aufgabe in einen Worker).
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

@@ -139,9 +139,9 @@ export function TableView({ source }: { source: FrameSource }) {
       });
     };
 
-    /** The door and window pictures of the frame, those loaded; the others ask to be loaded. */
-    const doorPictures = (f: PlayerFrame): OpeningPicture[] =>
-      f.openings.map((o) => {
+    /** The door and window pictures of the frame (or of the storey below), those loaded; the others ask to be loaded. */
+    const doorPictures = (f: PlayerFrame, openings: PlayerFrame['openings'] = f.openings): OpeningPicture[] =>
+      openings.map((o) => {
         const image = framePicture(o.url);
         return { key: `${o.url}|${o.x}|${o.y}|${o.angle}|${o.length}|${image ? 1 : 0}`, image, x: o.x, y: o.y, angle: o.angle, length: o.length };
       });
@@ -284,6 +284,8 @@ export function TableView({ source }: { source: FrameSource }) {
         void map?.set(f.map.imageUrl, f.map.isVideo);
         showPicture(r, f.map.pictureUrl);
         showBelow(r, f.map.below);
+        // What of the storey below shows through the holes (DC-179): its assets and doors.
+        r.setBelowExtras((f.map.below?.assets ?? []).map((a, i) => ({ ...a, id: `below-${i}` })), doorPictures(f, f.map.below?.openings ?? []));
         r.setPictureCuts(f.pictureCuts);
         r.setWalls([], doorPictures(f));
         r.setRoofs(roofShapes(f));

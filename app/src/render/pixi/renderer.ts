@@ -256,6 +256,11 @@ export interface Renderer {
    */
   setBelow(images: readonly MapImage[], alpha?: number): void;
   /**
+   * The storey below's placed assets and door pictures (DC-179, the TV): over its pictures, under the
+   * storey shown – they show where it has holes. Pictures only (a video shows still).
+   */
+  setBelowExtras(assets: readonly AssetShape[], openings: readonly OpeningPicture[]): void;
+  /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
    * playing, removing). It stays hidden until a frame was drawn with the fog known, and on
@@ -387,6 +392,10 @@ export async function createRenderer(
   app.stage.addChild(world);
   // The painted ground (DC-146): above the map (which goes in at index 0), below the grid.
   const terrainLayer = createTerrainLayer();
+  // The storey below's assets and door pictures (DC-179): over its pictures, under the storey shown.
+  const belowExtras = new Container();
+  belowExtras.label = "below-extras";
+  world.addChild(belowExtras);
   world.addChild(terrainLayer.container);
   // The cave (DC-155): over the ground, under the patterns.
   const caveLayer = createCaveLayer();
@@ -491,6 +500,43 @@ export async function createRenderer(
   };
   /** The texture an asset shows: its file, a play-once run of it, or its picture tinted (E-96). */
   const assetKey = (a: AssetShape) => (a.once !== undefined ? `${a.url}#once:${a.id}` : a.tint && !a.video ? `${a.url}#tint:${a.tint.hue},${a.tint.value}` : a.url);
+  // The storey below's assets (DC-179): plain pictures, by what they show.
+  const belowAssets = new Map<string, Sprite>();
+  let belowAssetKeys: string[] = [];
+  // The assets in their order, the door pictures over them.
+  const belowAssetLayer = new Container();
+  const belowDoors = createWallLayer(app.renderer);
+  belowExtras.addChild(belowAssetLayer, belowDoors.container);
+  const drawBelowExtras = (assets: readonly AssetShape[], openings: readonly OpeningPicture[]) => {
+    const keyOf = (a: AssetShape) => `${assetKey(a)}|${a.x}|${a.y}|${a.rotation}|${a.width}|${a.height}|${a.flip ? 1 : 0}`;
+    const keep = new Set(assets.map(keyOf));
+    for (const [k, sprite] of belowAssets) {
+      if (keep.has(k)) continue;
+      dropSprite(sprite);
+      belowAssets.delete(k);
+    }
+    for (const a of assets) {
+      const k = keyOf(a);
+      if (belowAssets.has(k)) continue;
+      const sprite = new Sprite();
+      sprite.anchor.set(0.5);
+      sprite.position.set(a.x, a.y);
+      sprite.angle = a.rotation;
+      belowAssets.set(k, sprite);
+      void loadAssetTexture(assetKey(a), a.video).then((texture) => {
+        if (destroyed || belowAssets.get(k) !== sprite || !texture) return;
+        sprite.texture = texture;
+        sprite.setSize(a.width, a.height);
+        sprite.scale.x = Math.abs(sprite.scale.x) * (a.flip ? -1 : 1);
+        requestDraw();
+      });
+    }
+    // In the order given, as the storey below has them.
+    assets.forEach((a, i) => belowAssetLayer.addChildAt(belowAssets.get(keyOf(a))!, Math.min(i, belowAssetLayer.children.length)));
+    belowAssetKeys = assets.map(assetKey);
+    belowDoors.set([], openings);
+    requestDraw();
+  };
   const drawAssets = (next: readonly AssetShape[]) => {
     const keep = new Set(next.map((a) => a.id));
     for (const [id, built] of builtAssets) {
@@ -586,6 +632,8 @@ export async function createRenderer(
     const used = new Set([
       ...next.map(assetKey),
       ...fadingOut.map((f) => f.key),
+      // The storey below's (DC-179) share the files.
+      ...belowAssetKeys,
       ...[...builtAssets.values()].flatMap((b) => (b.previous ? [b.previous.key] : [])),
     ]);
     for (const [url, entry] of assetTextures) {
@@ -1288,6 +1336,9 @@ export async function createRenderer(
       }
       requestDraw();
     },
+    setBelowExtras(assets, openings) {
+      drawBelowExtras(assets, openings);
+    },
     setBelow(images, alpha = 0.4) {
       if (below) {
         world.removeChild(below.node);
@@ -1304,6 +1355,9 @@ export async function createRenderer(
         node.alpha = alpha;
         // Over the map, under the storey picture, the painted ground and all else.
         world.addChildAt(node, world.getChildIndex(picture ? picture.node : terrainLayer.container));
+        // Its assets and doors right over it (DC-179): taken out first, so the place is counted without them.
+        world.removeChild(belowExtras);
+        world.addChildAt(belowExtras, world.getChildIndex(node) + 1);
         below = { node, parts };
         placeBelow();
       }
@@ -1494,6 +1548,9 @@ export async function createRenderer(
       glowTexture?.destroy(true);
       world.removeChild(wallLayer.container);
       wallLayer.destroy();
+      drawBelowExtras([], []);
+      belowDoors.destroy();
+      belowExtras.destroy({ children: true });
       world.removeChild(pathLayer.container);
       pathLayer.destroy();
       world.removeChild(waterLayer.container);

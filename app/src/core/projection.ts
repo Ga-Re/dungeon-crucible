@@ -9,6 +9,7 @@ import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
 import { clearArea, openArea, seenNow } from './fogModel';
+import { isInside } from './poly/fog';
 import { polygonSchema, type Polygon } from './poly/types';
 import type { Scene, Token } from './scene';
 import type { TransitionPlay } from './transition';
@@ -43,6 +44,9 @@ export const fogLookSchema = z.object({
 });
 export type FogLookWire = z.infer<typeof fogLookSchema>;
 
+/** A placed asset as the TV draws it: a picture or video by URL, where and how. */
+const frameAssetSchema = z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() });
+
 /** What the TV shows. */
 export const PlayerFrameSchema = z.object({
   version: z.literal(FRAME_VERSION),
@@ -72,7 +76,13 @@ export const PlayerFrameSchema = z.object({
      * The storey below (DC-160): its own picture and its built picture, shown through the holes of the
      * storey above – where nothing is built there –, under its fog. None on the lowest storey.
      */
-    below: z.object({ imageUrl: z.string().nullable(), pictureUrl: z.string().nullable() }).nullable().default(null),
+    below: z.object({
+      imageUrl: z.string().nullable(),
+      pictureUrl: z.string().nullable(),
+      /** Its placed assets and door pictures in a hole that players have seen (DC-179), drawn under the storey above. */
+      assets: z.array(frameAssetSchema).default([]),
+      openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
+    }).nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -153,7 +163,7 @@ export const PlayerFrameSchema = z.object({
   /** Where the light comes from for the roofs, degrees clockwise from north. */
   sun: z.number().finite().default(DEFAULT_SUN),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
-  assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
+  assets: z.array(frameAssetSchema.extend({ once: z.number().optional() })).default([]),
 });
 
 export type PlayerFrame = z.infer<typeof PlayerFrameSchema>;
@@ -189,7 +199,20 @@ export interface ProjectionOptions {
    * The storey below the TV's (DC-160): its pictures, and its figures with where the storey shown has
    * holes – only those standing in a hole, and seen, go to the TV.
    */
-  below?: { imageUrl: string | null; pictureUrl: string | null; tokens: readonly Token[]; inHole: (p: { x: number; y: number }) => boolean };
+  below?: {
+    imageUrl: string | null;
+    pictureUrl: string | null;
+    tokens: readonly Token[];
+    inHole: (p: { x: number; y: number }) => boolean;
+    /** The storey below as a scene (DC-179): its doors as they are now. */
+    scene?: Scene;
+    /** Its placed assets as drawn. */
+    assets?: readonly AssetDraw[];
+    /** Its lights that are on (lit with its own walls). */
+    lights?: readonly LitSource[];
+    /** Its holes as areas: what of its light may show. */
+    areas?: readonly Polygon[];
+  };
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
 }
@@ -265,14 +288,48 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }
 
+/** The box round `areas`, or null for none. */
+function boxOf(areas: readonly Polygon[]): { x0: number; y0: number; x1: number; y1: number } | null {
+  const pts = areas.flatMap((p) => p.outer);
+  if (!pts.length) return null;
+  const xs = pts.map(([x]) => x);
+  const ys = pts.map(([, y]) => y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/** What of the storey below shows through the holes (DC-179): its assets and doors in a hole and seen, its light in the holes seen now. */
+function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon[], clear: readonly Polygon[]): { assets: NonNullable<PlayerFrame['map']['below']>['assets']; openings: PlayerFrame['openings']; lighting: PlayerFrame['lighting'] | null } {
+  const b = o.below;
+  if (!b) return { assets: [], openings: [], lighting: null };
+  const shows = (p: { x: number; y: number }) => b.inHole(p) && isInside(open, [p.x, p.y]);
+  const assets = (b.assets ?? []).filter(shows).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) }));
+  const openings = b.scene ? frameOpenings(b.scene, o).filter(shows) : [];
+  // Its light only within the holes seen now; a failure of the clipping library: none.
+  let lighting: PlayerFrame['lighting'] | null = null;
+  // A lit map needs no light; a light whose reach misses every hole gives none.
+  const box = boxOf(b.areas ?? []);
+  const reaching = scene.ambient === 'lit' || !box ? [] : (b.lights ?? []).filter((l) => l.x + l.dimPx >= box.x0 && l.x - l.dimPx <= box.x1 && l.y + l.dimPx >= box.y0 && l.y - l.dimPx <= box.y1);
+  if (reaching.length && b.areas?.length && clear.length) {
+    try {
+      const inHoles = fromClip(intersection(asGeom(clear), asGeom(b.areas)));
+      if (inHoles.length) lighting = playerLighting(scene, reaching, inHoles);
+    } catch {
+      lighting = null;
+    }
+  }
+  return { assets, openings, lighting };
+}
+
 export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFrame {
   const open = openArea(scene.fog, o.visible);
   const clear = clearArea(scene.fog, o.visible);
-  const lighting = playerLighting(scene, o.lights, clear);
+  const above = playerLighting(scene, o.lights, clear);
+  const below = belowInHoles(scene, o, open, clear);
+  const lighting = below.lighting ? { ...above, lit: [...above.lit, ...below.lighting.lit], glows: [...above.glows, ...below.lighting.glows] } : above;
   // Figures below (DC-160) only in a hole, seen from above.
   // Seen counts for them all – the players' own characters below too.
-  const below = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t) && seenNow(scene.fog, o.visible, t)) : [];
-  const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...below];
+  const belowTokens = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t) && seenNow(scene.fog, o.visible, t)) : [];
+  const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
   const copy = (ps: readonly Polygon[]) => ps.map((p) => ({ outer: p.outer.map(([x, y]) => [x, y] as [number, number]), holes: p.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number])) }));
@@ -290,7 +347,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       imageUrl: scene.map.imageUrl,
       isVideo: scene.map.isVideo,
       pictureUrl: o.pictureUrl ?? null,
-      below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl } : null,
+      below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl, assets: below.assets, openings: below.openings } : null,
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,

@@ -149,6 +149,9 @@ type Drag =
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
+/** The overlay is drawn again at least this often (ms) while nothing tells it changed. */
+const OVERLAY_REFRESH_MS = 250;
+
 export function MapView() {
   const viewAsPlayer = useStore((s) => s.viewAsPlayer);
   const source = PREVIEW_SOURCE;
@@ -311,6 +314,13 @@ function DmMap() {
       r.setFog(openArea(sc.fog, state.visible), fogOptions({ look: state.fogLook, cellSizePx: cell, seedKey: state.mapResource || state.mapFile, effect, opacity: see, quick: state.fogQuick }));
     };
 
+    /** Something was done with pointer or keys since the overlay was drawn. */
+    let touched = true;
+    let drawnOverlay = { key: '', at: 0 };
+    const touch = () => (touched = true);
+    const TOUCHES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'wheel', 'dragover', 'drop'] as const;
+    for (const type of TOUCHES) window.addEventListener(type, touch, true);
+
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const r = renderer;
@@ -445,6 +455,8 @@ function DmMap() {
           const c = toMap(v2, { x: s.width / 2, y: s.height / 2 });
           r.setCamera({ centerX: c.x, centerY: c.y, zoom: v2.zoom, rotation: v2.rot });
         }
+        // Drawn in this animation frame, with the overlay below – not a frame behind the pointer.
+        r.flush();
       }
       const dpr = window.devicePixelRatio || 1;
       if (overlay.width !== Math.round(s.width * dpr) || overlay.height !== Math.round(s.height * dpr)) {
@@ -458,11 +470,22 @@ function DmMap() {
       // Hidden in the editor (E-110): areas, lights and sounds left out while the map is edited.
       const sc = state.scene;
       const shownSc = editingMap() ? { ...sc, zones: [...shownInEditor(sc.zones)], lights: [...shownInEditor(sc.lights)], sounds: [...shownInEditor(sc.sounds)] } : sc;
+      // The overlay is worked out and drawn again when something it shows may have changed: the state,
+      // the view, anything done with pointer or keys, a ping running – and a few times a second for
+      // what none of these tell (a picture that came).
+      const at = performance.now();
+      const v3 = view.current;
+      const overlayKey = `${getVersion()}|${v3.zoom}|${v3.x}|${v3.y}|${v3.rot}|${overlay.width}x${overlay.height}`;
+      const due = touched || overlayKey !== drawnOverlay.key || state.scene.pings.length > 0 || at - drawnOverlay.at > OVERLAY_REFRESH_MS;
+      if (!due) return;
+      touched = false;
+      drawnOverlay = { key: overlayKey, at };
       if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...shownSc, walls: [...sc.walls, ...assetDoors(sc), ...sightOnlyWallSegments(), ...openingSegments()] } : withAssetDoors(sc), state.vision, view.current, dpr, overlayState(), Date.now());
     };
     raf = requestAnimationFrame(tick);
     return () => {
       disposed = true;
+      for (const type of TOUCHES) window.removeEventListener(type, touch, true);
       cancelAnimationFrame(raf);
       map?.dispose();
       dropPainter?.();

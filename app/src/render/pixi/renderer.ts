@@ -346,6 +346,11 @@ export interface Renderer {
   setAssets(assets: readonly AssetShape[]): void;
   setCamera(camera: Camera): void;
   resize(size: Size): void;
+  /**
+   * Draws now what is waiting to be drawn, instead of in the next animation frame. For a caller that
+   * sets what changed from its own animation frame: the picture then shows a frame earlier.
+   */
+  flush(): void;
   /** Resolves after the next draw has been submitted (for screenshots, tests and previews). */
   drawn(): Promise<void>;
   /**
@@ -1305,7 +1310,10 @@ export async function createRenderer(
   let failedDraw = false;
   const requestDraw = () => {
     if (frame !== null || destroyed) return;
-    frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(draw);
+  };
+  const draw = () => {
+    {
       frame = null;
       try {
         stepFade();
@@ -1341,7 +1349,7 @@ export async function createRenderer(
       });
       // A fade, a glide or drifting fog draws every frame; otherwise drawing stays on demand.
       if (fade || outgoing || glides.size > 0 || drifting()) requestDraw();
-    });
+    }
   };
 
   return {
@@ -1562,6 +1570,9 @@ export async function createRenderer(
       requestDraw();
     },
     setCamera(next) {
+      // The same view again (the player view sets it with every frame): nothing to draw – unless the
+      // last draw failed, then it is tried again.
+      if (camera && !failedDraw && camera.centerX === next.centerX && camera.centerY === next.centerY && camera.zoom === next.zoom && camera.rotation === next.rotation) return;
       camera = next;
       const resolution = labelResolution(next.zoom, options.resolution ?? 1);
       if (resolution !== tokenLabelResolution) {
@@ -1578,6 +1589,11 @@ export async function createRenderer(
       hideVideo();
       app.renderer.resize(next.width, next.height);
       requestDraw();
+    },
+    flush() {
+      if (frame === null || destroyed) return;
+      cancelAnimationFrame(frame);
+      draw();
     },
     drawn() {
       if (destroyed) return Promise.resolve();

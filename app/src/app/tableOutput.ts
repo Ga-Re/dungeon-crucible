@@ -27,6 +27,8 @@ let producing = false;
 /** The number of the frame the table has, and when it was last sent whole. */
 let sentSeq = -1;
 let sentWholeAt = 0;
+/** When the table last heard anything: a frame or a heartbeat. */
+let toldAt = 0;
 /** When a preview last asked for the frame. */
 let wantedAt = 0;
 
@@ -51,7 +53,12 @@ function frameNow(whole = false): void {
       send(frame);
       sentSeq = frame.seq;
       sentWholeAt = now;
-    } else send({ beat: frame.seq });
+      toldAt = now;
+    } else if (now - toldAt >= HEARTBEAT_MS / 2) {
+      // Changes that show nothing new on the TV come often; the heartbeat need not.
+      send({ beat: frame.seq });
+      toldAt = now;
+    }
   } finally {
     producing = false;
     lastCostMs = performance.now() - started;

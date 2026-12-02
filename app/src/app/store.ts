@@ -3412,9 +3412,18 @@ export function clearTemplates(): void {
   emit();
 }
 
+/** How long a ping is kept (ms); it shows for less. */
+const PING_MS = 2000;
+
 export function addPing(p: Point): void {
-  state.scene.pings.push({ id: String(Date.now()), x: p.x, y: p.y, at: Date.now() });
+  const at = Date.now();
+  state.scene.pings.push({ id: String(at), x: p.x, y: p.y, at });
   emit();
+  // Gone once it has run out – also while no frame is built (nobody showing one), which drops them otherwise.
+  setTimeout(() => {
+    const left = state.scene.pings.filter((x) => Date.now() - x.at < PING_MS);
+    if (left.length !== state.scene.pings.length) state.scene.pings = left;
+  }, PING_MS + 50);
 }
 
 /* ---------- Combat ---------- */
@@ -3904,8 +3913,8 @@ export function moveTvView(p: Point): void {
  * the one before shows is not a new one: that one is returned again, with its number.
  */
 export function produceFrame(now: number, keepSame = false): PlayerFrame {
-  // Drop pings older than 2 s.
-  state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
+  // Drop pings that have run out.
+  state.scene.pings = state.scene.pings.filter((p) => now - p.at < PING_MS);
   // No scene on the TV: black, and nothing of any scene in the frame.
   const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], docs: () => null, turn: 0, resource: '', runs: {}, mapFile: '' };
   // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.

@@ -327,6 +327,8 @@ export function TableView({ source }: { source: FrameSource }) {
         lastSeq = f.seq;
       }
       r.setCamera(camera);
+      // Drawn in this animation frame, not the next: the TV is a frame closer to the DM's hand.
+      r.flush();
       drawOverlay(overlay, f, camera, s, age);
       // A frame the renderer could not draw stays hidden until it draws again.
       host.style.visibility = r.drawFailed() ? 'hidden' : 'visible';

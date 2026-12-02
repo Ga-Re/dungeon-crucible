@@ -25,7 +25,7 @@ export interface RibbonTab {
 }
 
 export type PanelId =
-  | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
+  | 'map' | 'browser' | 'properties' | 'storeys' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
   | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
 
@@ -200,7 +200,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     ],
     layout: {
       center: 'map',
-      left: ['browser', 'properties'],
+      left: ['browser', 'properties', 'storeys'],
       right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
@@ -305,7 +305,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     ],
     layout: {
       center: 'map',
-      left: ['browser', 'assets', 'fog'],
+      left: ['browser', 'assets', 'fog', 'storeys'],
       right: ['initiative', 'party', 'mapSound', 'table'],
       bottom: ['sound', 'dice', 'log'],
       floating: [{ id: 'preview', width: 360, height: 260 }],
@@ -382,6 +382,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolSelect: 'panel.toolSelect',
   toolWalls: 'panel.toolWalls',
   toolGround: 'panel.toolGround',
+  storeys: 'panel.storeys',
   toolCave: 'panel.toolCave',
   toolPatterns: 'panel.toolPatterns',
   toolOpenings: 'panel.toolOpenings',

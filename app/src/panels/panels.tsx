@@ -28,6 +28,7 @@ import { VaultBrowser } from './VaultPanels';
 import { MapCatalogBrowser, MapDetails } from './MapCatalog';
 import { BUILTIN_PREFIX, BUILTIN_SFX, masterLevel } from '../app/audio';
 import { importAudio, setMaster, setTrackVolume, stopAll, toggleAmbience, trackFileName, triggerSfx } from '../app/soundboard';
+import { moveTokenToStorey, shownStorey, shownStoreys } from '../app/storeys';
 
 /* ---------- Browser ---------- */
 
@@ -519,6 +520,8 @@ export function InitiativePanel() {
   const players = useStore((s) => s.players);
   const [amount, setAmount] = useState(5);
   const [condFor, setCondFor] = useState<string | null>(null);
+  useStore((s) => s.scene.mapAside);
+  const storeys = shownStoreys();
   const order = initiativeOrder();
   return (
     <div className="panel-body">
@@ -548,6 +551,13 @@ export function InitiativePanel() {
                   <input type="number" min={0} value={amount} aria-label={t('init.damageHeal')} onChange={(e) => setAmount(Math.max(0, Number(e.target.value)))} />
                   <button className="btn sm" aria-label="heal" onClick={() => changeHp(k.id, amount)}><Icon name="plus" /></button>
                   <button className="btn sm danger" title={t('token.remove')} aria-label={t('token.remove')} onClick={() => removeToken(k.id)}><Icon name="trash" /></button>
+                  {/* Another storey (DC-160): the figure stands there, where it is. */}
+                  {storeys.length > 1 && (
+                    <select aria-label={t('storeys.moveToken')} value="" onChange={(e) => e.target.value && moveTokenToStorey(k.id, e.target.value)}>
+                      <option value="">{t('storeys.moveToken')}</option>
+                      {storeys.filter((x) => x.id !== shownStorey()).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  )}
                 </>
               )}
               {condFor === k.id && (

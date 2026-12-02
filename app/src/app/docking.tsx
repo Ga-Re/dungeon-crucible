@@ -20,6 +20,7 @@ import { HistoryPanel } from '../panels/HistoryPanel';
 import { TexturesPanel } from '../panels/TexturesPanel';
 import { AreasToolPanel, CalibrateToolPanel, LightToolPanel, SelectToolPanel, WallsToolPanel } from '../panels/ToolPanels';
 import { CaveToolPanel } from '../panels/CaveToolPanel';
+import { StoreysPanel } from '../panels/StoreysPanel';
 import { GroundToolPanel } from '../panels/GroundToolPanel';
 import { PatternToolPanel } from '../panels/PatternToolPanel';
 import { OpeningToolPanel } from '../panels/OpeningToolPanel';
@@ -57,6 +58,7 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   toolSelect: () => <SelectToolPanel />,
   toolWalls: () => <WallsToolPanel />,
   toolGround: () => <GroundToolPanel />,
+  storeys: () => <StoreysPanel />,
   toolCave: () => <CaveToolPanel />,
   toolPatterns: () => <PatternToolPanel />,
   toolOpenings: () => <OpeningToolPanel />,

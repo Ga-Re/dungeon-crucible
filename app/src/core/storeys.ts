@@ -294,3 +294,68 @@ export function readSceneFile(json: string): ReadResult<SceneOverride> {
   const r = readDocument('scene', SceneFileSchema, json);
   return r.ok ? { ...r, value: sceneFromFile(r.value) } : r;
 }
+
+/* ---------- several storeys (DC-160, E-109) ---------- */
+
+/** A storey's name and id. */
+export interface StoreyInfo {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The storeys of a flat map, from the bottom up (the list order, E-109); a map without any: the first. */
+export function storeysOf(map: MapSidecar | null | undefined): StoreyInfo[] {
+  const list = map?.aside?.storeys ?? [];
+  return list.length ? list.map((x) => ({ id: x.id, name: x.name })) : [{ id: FIRST_STOREY.id, name: FIRST_STOREY.name }];
+}
+
+/** The storey a flat map shows. */
+export function shownStoreyOf(map: MapSidecar | null | undefined): string {
+  return map?.aside?.storey ?? FIRST_STOREY.id;
+}
+
+/** A flat map with its storeys as `change` makes them (the shown one kept in its flat form). */
+function withStoreys(map: MapSidecar, change: (storeys: Storey[]) => Storey[]): MapSidecar {
+  const file = mapToFile(map);
+  const next = change(file.storeys);
+  return mapFromFile({ ...file, storeys: next }, next.some((x) => x.id === shownStoreyOf(map)) ? shownStoreyOf(map) : next[0]!.id);
+}
+
+/** A new empty storey `id` named `name`, on top. */
+export function withStoreyAdded(map: MapSidecar, id: string, name: string): MapSidecar {
+  return withStoreys(map, (list) => [...list, { ...emptyStorey(), id, name }]);
+}
+
+export function withStoreyRenamed(map: MapSidecar, id: string, name: string): MapSidecar {
+  return withStoreys(map, (list) => list.map((x) => (x.id === id ? { ...x, name } : x)));
+}
+
+/** Storey `id` taken out with everything on it; the last one stays. */
+export function withStoreyRemoved(map: MapSidecar, id: string): MapSidecar {
+  return withStoreys(map, (list) => (list.length > 1 ? list.filter((x) => x.id !== id) : list));
+}
+
+/** Storey `id` one place up (`1`) or down (`-1`) in the order. */
+export function withStoreyMoved(map: MapSidecar, id: string, dir: 1 | -1): MapSidecar {
+  return withStoreys(map, (list) => {
+    const i = list.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return list;
+    const out = [...list];
+    [out[i], out[j]] = [out[j]!, out[i]!];
+    return out;
+  });
+}
+
+/** The map and its scene shown on storey `id` instead (the other storeys as they are). */
+export function atStorey(map: MapSidecar, ov: SceneOverride | null, id: string): { map: MapSidecar; ov: SceneOverride | null } {
+  if (shownStoreyOf(map) === id) return { map, ov: ov ? sceneForStorey(ov, id) : null };
+  return { map: mapFromFile(mapToFile(map), id), ov: ov ? sceneForStorey(ov, id) : null };
+}
+
+/** The storey below `id` in the order (none: it is the lowest). */
+export function storeyBelow(map: MapSidecar | null | undefined, id: string): StoreyInfo | null {
+  const list = storeysOf(map);
+  const i = list.findIndex((x) => x.id === id);
+  return i > 0 ? list[i - 1]! : null;
+}

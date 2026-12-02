@@ -4,7 +4,8 @@ import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab, readDoc, saveCampaign, switchScene, writeDoc } from './campaign';
 import { MAP_VERSION, MapFileSchema, MapSidecarSchema } from '../core/sidecar';
 import { mapFromFile } from '../core/storeys';
-import { addLight, setWorkspace, sightWalls, state } from './store';
+import { addLight, produceFrame, setWorkspace, sightWalls, state, undo } from './store';
+import { addStorey, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
@@ -88,6 +89,62 @@ describe('a scene with storeys', () => {
     const saved = JSON.parse(files.get(SCENE)!);
     expect(saved.fogs.og).toEqual(fog(140));
     expect(saved.tokens.map((t: { id: string; storey: string }) => [t.id, t.storey])).toEqual([['t9', 'og']]);
+  });
+});
+
+describe('several storeys (DC-160)', () => {
+  it('another storey shown: its elements; added, renamed, removed (undoable) – saved as the file has them', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    expect(shownStoreys().map((x) => x.id)).toEqual(['eg', 'og']);
+    await showStorey('og');
+    expect(shownStorey()).toBe('og');
+    expect(state.scene.lights.map((l) => l.id)).toEqual(['l9']);
+    expect(state.scene.walls).toEqual([]);
+    await addStorey('Dach');
+    expect(shownStoreys().map((x) => x.name)).toEqual(['Erdgeschoss', 'Obergeschoss', 'Dach']);
+    const roof = shownStorey();
+    expect(roof).not.toBe('og');
+    renameStorey(roof, 'Dachboden');
+    expect(shownStoreys()[2]!.name).toBe('Dachboden');
+    await removeStorey('og');
+    expect(shownStoreys().map((x) => x.id)).toEqual(['eg', roof]);
+    undo();
+    expect(shownStoreys().map((x) => x.id)).toEqual(['eg', 'og', roof]);
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(MAP)!);
+    expect(saved.storeys.map((x: { id: string; name: string }) => [x.id, x.name])).toEqual([['eg', 'Erdgeschoss'], ['og', 'Obergeschoss'], [roof, 'Dachboden']]);
+    expect(saved.storeys[1].lights).toHaveLength(1);
+    expect(saved.storeys[0].walls.map((w: { id: string }) => w.id)).toEqual(['w1', 'w2']);
+  });
+
+  it('the TV shows the storey chosen for the scene, with its own figures; a figure put on another storey goes there', async () => {
+    await newCampaign('C', false);
+    files.set(SCENE, JSON.stringify({
+      kind: 'scene', schemaVersion: 19, name: 'Turm', map: MAP,
+      fogs: { eg: fog(70), og: fog(140) },
+      tokens: [
+        { id: 't1', name: 'Held', label: 'H', kind: 'pc', x: 100, y: 100, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'eg' },
+        { id: 't9', name: 'Wache', label: 'W', kind: 'npc', x: 1, y: 1, size: 1, ringColor: '#ffffff', visionFt: 0, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'og' },
+      ],
+    }));
+    setWorkspace('play');
+    await switchScene('scenes/turm.scene.json');
+    state.tvScenePath = state.scenePath;
+    expect(tvStorey()).toBe('eg');
+    expect(state.scene.tokens.map((t) => t.id)).toEqual(['t1']);
+    setTvStorey('og');
+    expect(tvStorey()).toBe('og');
+    // The DM still sees the ground floor; the TV the upper one, its fog.
+    expect(state.scene.tokens.map((t) => t.id)).toEqual(['t1']);
+    const frame = produceFrame(Date.now());
+    expect(JSON.stringify(frame)).not.toContain('"t1"');
+    moveTokenToStorey('t1', 'og');
+    expect(state.scene.tokens).toEqual([]);
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(SCENE)!);
+    expect(saved.tvStorey).toBe('og');
+    expect(saved.tokens.map((t: { id: string; storey: string }) => [t.id, t.storey]).sort()).toEqual([['t1', 'og'], ['t9', 'og']]);
   });
 });
 

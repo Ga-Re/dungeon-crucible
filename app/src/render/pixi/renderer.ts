@@ -249,6 +249,11 @@ export interface Renderer {
   /** Gaps cut out of the storey picture (map px; DC-152: open secret doors, which it shows as wall). */
   setPictureCuts(cuts: readonly Polygon[]): void;
   /**
+   * The storey below (DC-160, the DM's window): its picture dimmed under the painted ground of the one
+   * shown, scaled to the map. `null` removes it. The renderer owns its texture from now on.
+   */
+  setBelow(image: MapImage | null): void;
+  /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
    * playing, removing). It stays hidden until a frame was drawn with the fog known, and on
@@ -783,6 +788,8 @@ export async function createRenderer(
   // The size without picture or video (`setMapSize`), and the built storey's picture over the map.
   let fallbackSize: Size | null = null;
   let picture: { node: Container; width: number; height: number } | null = null;
+  /** The storey below, dimmed (DC-160). */
+  let below: { node: Container; width: number; height: number } | null = null;
   let pictureCuts: readonly Polygon[] = [];
   let pictureCutsKey = "[]";
   let cutMask: Graphics | null = null;
@@ -803,7 +810,13 @@ export async function createRenderer(
     picture.node.setMask({ mask: g, inverse: true });
     cutMask = g;
   };
+  const placeBelow = () => {
+    if (!below) return;
+    below.node.visible = mapSize !== null;
+    if (mapSize) below.node.scale.set(mapSize.width / below.width, mapSize.height / below.height);
+  };
   const placePicture = () => {
+    placeBelow();
     if (!picture) return;
     picture.node.visible = mapSize !== null;
     if (mapSize) picture.node.scale.set(mapSize.width / picture.width, mapSize.height / picture.height);
@@ -1262,6 +1275,22 @@ export async function createRenderer(
         picture = { node, width: image.width, height: image.height };
         placePicture();
         applyCuts();
+      }
+      requestDraw();
+    },
+    setBelow(image) {
+      if (below) {
+        world.removeChild(below.node);
+        below.node.destroy({ children: true, texture: true, textureSource: true });
+        below = null;
+      }
+      if (image) {
+        const node = mapSprites(image, maxTextureSize);
+        node.alpha = 0.4;
+        // Over the map, under the storey picture, the painted ground and all else.
+        world.addChildAt(node, world.getChildIndex(picture ? picture.node : terrainLayer.container));
+        below = { node, width: image.width, height: image.height };
+        placeBelow();
       }
       requestDraw();
     },

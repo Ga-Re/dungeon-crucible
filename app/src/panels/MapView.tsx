@@ -72,6 +72,10 @@ import {
   addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
+import { shownStoreyOf, storeyBelow } from '../core/storeys';
+import { pictureUrl, pictureVersion } from '../app/mapPicture';
+import { loadImageOnce } from '../render/mapImages';
+import { terrainKey as storeyKey } from '../app/terrainState';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
 export const CREATURE_DRAG = 'application/x-dc-creature';
@@ -180,6 +184,8 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedCave = '';
+    let pushedBelow: string | null = null;
+    let belowToken = 0;
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; caveEdges: unknown; key: string } = { list: null, waters: null, caveEdges: null, key: '' };
@@ -315,6 +321,17 @@ function DmMap() {
         if (terrainKey !== pushedTerrain) {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
+        }
+        // The storey below (DC-160): its picture dimmed, while "Darunter zeigen" is on.
+        const viewMap = state.mapDoc ? { ...state.mapDoc, aside: state.scene.mapAside ?? state.mapDoc.aside } : null;
+        const lower = state.showBelow && viewMap ? storeyBelow(viewMap, shownStoreyOf(viewMap)) : null;
+        const lowerKey = lower ? storeyKey(state.mapFile, lower.id) : '';
+        const lowerUrl = lowerKey ? pictureUrl(lowerKey, pictureVersion(lowerKey)) : null;
+        if (lowerUrl !== pushedBelow) {
+          pushedBelow = lowerUrl;
+          const mine = ++belowToken;
+          if (!lowerUrl) r.setBelow(null);
+          else loadImageOnce(lowerUrl).then((img) => mine === belowToken && r.setBelow(img), () => mine === belowToken && r.setBelow(null));
         }
         // The cave (DC-155): another map or storey, dug, its look changed.
         const caveKey = `${shownTerrainKey()}|${caveVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}|${state.scene.map.grid.cellWidth}|${textureImagesVersion()}`;

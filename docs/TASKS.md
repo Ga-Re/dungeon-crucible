@@ -269,8 +269,8 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 |---|---|---|---|
 | Vollbild auf gewähltem Monitor, Drehung, Blackout, Vorschau | ✓ | ✓ | |
 | Echte Feldgröße per Kalibrierung | ✓ | ✓ | E-8 |
-| Rasterlinien auf dem TV schaltbar | ✓ | ? | prüfen |
-| Ausschnitt des TV im DM-Fenster verschieben | ✓ | ◐ | DC: Tisch-Mitte im Modell |
+| Rasterlinien auf dem TV schaltbar | ✓ | ✓ | DC-055 |
+| Ausschnitt des TV im DM-Fenster verschieben | ✓ | ✓ | DC-055 |
 | Szenenübergänge (Überblenden, Schwarz, sofort) | ✗ | ◐ | DC: Blackout beim Szenenwechsel |
 | Pause- und Titelbild | ✗ | ✗ | T-175 |
 | Vorschau als Fenster auf weiterem DM-Monitor | ✗ | ◐ | DC: Vorschau-Panel als echtes Fenster abdockbar |
@@ -1666,8 +1666,21 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - **DC-052 Zustände mit Rundendauer, temporäre TP** (T-112a/b) – Stand in DC prüfen.
 - **DC-053 Sichtbarkeit pro Element** mit „ungefähr“ für TP (T-110).
 - ◐ **DC-054 TV-Kalibrierung per Prüfquadrat**, Feldgröße in Zoll oder cm, Standard-Einheit in den Einstellungen
-  (T-106d). Prüfquadrat mit Messung in cm oder Zoll erledigt (E-101); offen: Feldgröße in cm, Standard-Einheit.
-- **DC-055 TV-Ausschnitt im DM-Fenster ziehen, Rasterlinien auf dem TV** (T-106b/c).
+  (T-106d). Prüfquadrat mit Messung in cm oder Zoll erledigt (E-101). **Feldgröße in cm oder Zoll** (DM
+  2026-12-02): in den Einstellungen unter „Tisch / TV“ steht „Feldgröße auf dem Tisch“ mit Einheit cm/Zoll (1 Zoll
+  ab Werk, z. B. 2 cm; Komma oder Punkt; 0,5–30 cm, sonst Hinweis und der Maßstab bleibt). Die Einheit ist die des
+  Geräts, dieselbe wie beim Prüfquadrat; gespeichert wird weiter in Zoll (kein neues Format). In der App geprüft
+  (2 cm, 2,5 cm, Wechsel auf Zoll: der TV stellt den Maßstab jeweils um). Offen: Prüfung am echten TV.
+- ◐ **DC-055 TV-Ausschnitt im DM-Fenster ziehen, Rasterlinien auf dem TV** (T-106b/c; DM 2026-12-02): In wahrer
+  Größe ist die Karte meist größer als der TV. Der Game-Orchestrator zeigt den Ausschnitt des TVs als Rahmen mit
+  Schild „TV“ auf der Karte, solange das Tischfenster offen ist und die gezeigte Szene auf dem TV liegt (nicht beim
+  Prüfquadrat und nicht, solange die Karte des TVs noch auf „Auf den TV“ wartet). Am **Rand** gezogen (Auswählen oder Verschieben; innen wird wie immer gearbeitet; beim Auswählen geht vor,
+  was ein Klick dort nähme oder schaltete: Figur, Licht, Klangquelle, Asset, Tür, Alt-Ping) wandert der Ausschnitt, mit dem Verschieben-Werkzeug auch **ein Feld je Pfeiltaste**; die
+  Mitte bleibt auf der Karte, Zoom, Drehung und Kalibrierung bleiben (`core/tvView.ts`, `tvFrame`, `moveTvView`).
+  Die Mitte gilt wie bisher je offener Szene und wird nicht gespeichert. **Rasterlinien auf dem TV** haben einen
+  eigenen Schalter „Raster auf dem TV“ (Reiter TISCH), ab Werk aus – der Raster-Schalter der Kartenleiste gilt nur
+  noch fürs DM-Fenster. Geprüft: Tests; in der App (Beispiel-Gruft, 2,5 Zoll je Feld) Rahmen gezogen, der TV zeigt
+  den gerahmten Ausschnitt mit Raster. Offen: Prüfung am echten TV durch den DM.
 - **DC-056 Szenenübergänge** (Überblenden, durch Schwarz, sofort), Vorladen (T-135, später T-147).
 - **DC-057 Pause- und Titelbild** per Knopf; der TV läuft außerhalb des Orchestrators weiter (E-19; T-175).
 - **DC-058 Szenenleiste** mit Vorbereitung der nächsten Szene, Gruppenübersicht (T-182).

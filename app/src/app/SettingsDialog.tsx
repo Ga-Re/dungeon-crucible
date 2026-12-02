@@ -3,7 +3,7 @@
  * the fog's look and the table's calibration. A change holds at once; nothing to confirm.
  */
 import { useEffect, useState } from 'react';
-import { cellsVisibleOnTable, pixelsPerInch } from '../core/grid';
+import { cellSizeIn, cellsVisibleOnTable, inchesPerCellFrom, MEASURE_UNITS, pixelsPerInch, type MeasureUnit } from '../core/grid';
 import { LOCALES, resolveLocale, useI18n, type LocaleSetting } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
@@ -11,6 +11,7 @@ import { FADE_MAX_SECONDS, FADE_STEP_SECONDS, FOG_EDGE, FOG_MOTION, FOG_QUALITIE
 import { SETTINGS_SECTIONS, openSettings, setDrawGuide, setFogLook, showCheckSquare, updateCalibration, useStore, type SettingsSection } from './store';
 import { SKINS, applySkin, readSkin, type Skin } from './skin';
 import { deviceStorage } from './deviceStorage';
+import { readMeasureUnit, saveMeasureUnit } from './tableDevice';
 import './start.css';
 
 const SECTIONS: Record<SettingsSection, { icon: IconName; label: MessageKey }> = {
@@ -151,6 +152,55 @@ function FogDeviceSettings() {
 }
 
 /**
+ * How large a cell of the map is on the table (DC-054): one inch at first, or whatever the DM's
+ * miniatures and tiles need – typed in centimetres or inches. The unit is the device's, the same
+ * the check square is measured in; the size itself is kept in inches as before.
+ */
+function CellSizeField({ inchesPerCell }: { inchesPerCell: number }) {
+  const { t, locale } = useI18n();
+  const show = (inches: number, u: MeasureUnit) => cellSizeIn(inches, u).toLocaleString(locale, { maximumFractionDigits: 2, useGrouping: false });
+  const [unit, setUnit] = useState<MeasureUnit>(() => readMeasureUnit(deviceStorage()));
+  // What is typed stays as typed (a size half typed is no size yet); the table follows every valid one.
+  // Read once: nothing else changes the size while this section of the modal dialog is shown.
+  const [text, setText] = useState(() => show(inchesPerCell, unit));
+  const valid = inchesPerCellFrom(text, unit) !== null;
+  const pick = (u: MeasureUnit) => {
+    setUnit(u);
+    saveMeasureUnit(deviceStorage(), u);
+    setText(show(inchesPerCell, u));
+  };
+  return (
+    <>
+      <div className="row"><label htmlFor="t-cell">{t('table.cellSize')}</label>
+        <div className="settings-pair">
+          <input
+            id="t-cell"
+            type="text"
+            inputMode="decimal"
+            value={text}
+            aria-invalid={!valid}
+            aria-describedby="t-cell-hint"
+            onChange={(e) => {
+              setText(e.target.value);
+              const inches = inchesPerCellFrom(e.target.value, unit);
+              if (inches !== null) updateCalibration({ inchesPerCell: inches });
+            }}
+          />
+          <div className="seg" role="group" aria-label={t('checkSquare.unit')}>
+            {MEASURE_UNITS.map((u) => <button key={u} type="button" className={u === unit ? 'on' : ''} aria-pressed={u === unit} onClick={() => pick(u)}>{t(u === 'cm' ? 'checkSquare.cm' : 'checkSquare.in')}</button>)}
+          </div>
+        </div>
+      </div>
+      <div className="row"><label />
+        {valid
+          ? <span className="hint" id="t-cell-hint">{t('table.cellSizeHint')}</span>
+          : <span className="hint setting-refused" id="t-cell-hint" role="alert">{t('table.cellSizeInvalid')}</span>}
+      </div>
+    </>
+  );
+}
+
+/**
  * The table's calibration on this device (E-101): the TV's resolution and the size of a cell; the
  * scale comes from measuring the check square on the TV (DC-054).
  */
@@ -170,7 +220,7 @@ function TableCalibrationSettings() {
           <input aria-label={t('table.height')} type="number" min={1} value={table.display.heightPx} onChange={(e) => updateCalibration({ display: { ...table.display, heightPx: Math.max(1, Math.round(Number(e.target.value))) } })} />
         </div>
       </div>
-      <div className="row"><label htmlFor="t-ipc">{t('table.inchPerCell')}</label><input id="t-ipc" type="number" min={0.25} step={0.25} value={table.inchesPerCell} onChange={(e) => { const v = Number(e.target.value); if (v > 0) updateCalibration({ inchesPerCell: v }); }} /></div>
+      <CellSizeField inchesPerCell={table.inchesPerCell} />
       <div className="row"><label>{t('table.ppi')}</label><span className="mono">{ppi.toLocaleString(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span></div>
       <div className="row"><label /><span className="hint">{t('table.cellsFit', { cols: fit.cols, rows: fit.rows })}</span></div>
       <div className="row"><label />

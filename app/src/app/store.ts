@@ -20,6 +20,7 @@ import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../cor
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
+import { clampToMap, tvViewCorners } from '../core/tvView';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
@@ -119,6 +120,8 @@ export interface AppState {
   /** Animations in the DM's view (DM 2026-12-01: the map's toolbar): off, lights, fog and videos stand still. */
   animations: boolean;
   viewAsPlayer: boolean;
+  /** Grid lines on the TV (DC-055, Dungeon-Manager T-106b): its own switch, off until the DM turns it on. */
+  tvGrid: boolean;
   dmSeeThrough: boolean;
   /** The DM sees through houses' roofs to their interior (E-29); the TV never does. */
   roofsSeeThrough: boolean;
@@ -361,6 +364,7 @@ function initial(): AppState {
     showGrid: true,
     animations: true,
     viewAsPlayer: false,
+    tvGrid: false,
     dmSeeThrough: true,
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
@@ -1274,7 +1278,7 @@ export function setTool(tool: ToolId): void {
   emit();
 }
 
-export function toggle(key: 'snap' | 'showGrid' | 'animations' | 'viewAsPlayer' | 'dmSeeThrough' | 'roofsSeeThrough' | 'moveLock'): void {
+export function toggle(key: 'snap' | 'showGrid' | 'tvGrid' | 'animations' | 'viewAsPlayer' | 'dmSeeThrough' | 'roofsSeeThrough' | 'moveLock'): void {
   state[key] = !state[key];
   emit();
 }
@@ -3847,6 +3851,26 @@ export function tableZoom(grid = state.scene.map.grid): number {
   return tableZoomForPhysicalGrid(grid, t.display, t.inchesPerCell, t.ppiCorrection);
 }
 
+/**
+ * The TV's view as a frame on the map shown (DC-055): its corners in map pixels – while the table
+ * window is open in the Game Orchestrator and shows the scene shown, with its map as it is; else null.
+ */
+export function tvFrame(): Point[] | null {
+  const untabbed = state.scenePath === null && state.tabs.length === 0;
+  const shownOnTv = state.tvScenePath ? state.tvScenePath === state.scenePath : untabbed;
+  // While the TV's map waits for the DM (E-30), the TV still has the map before: no frame that may not fit it.
+  if (!state.tableOpen || state.ws !== 'play' || !shownOnTv || state.checkSquare || tvMapWaits(state.mapFile)) return null;
+  return tvViewCorners(state.scene.table, tableZoom());
+}
+
+/** The TV's view moved so its centre is at `p` (kept on the map). Per open scene, not stored – as the centre always was. */
+export function moveTvView(p: Point): void {
+  const c = clampToMap(state.scene.map, p);
+  if (c.x === state.scene.table.centerX && c.y === state.scene.table.centerY) return;
+  state.scene.table = { ...state.scene.table, centerX: c.x, centerY: c.y };
+  emit();
+}
+
 /** Builds the next frame for the table (and the preview). */
 export function produceFrame(now: number): PlayerFrame {
   // Drop pings older than 2 s.
@@ -3866,7 +3890,7 @@ export function produceFrame(now: number): PlayerFrame {
   state.frame = buildPlayerFrame(tv.scene, {
     seq: state.frameSeq,
     now,
-    showGrid: state.showGrid,
+    showGrid: state.tvGrid,
     memoryOpacity: state.memoryOpacity,
     movementLocked: state.moveLock,
     zoom: tableZoom(tv.scene.map.grid),

@@ -12,6 +12,7 @@ import { playerOfToken } from '../core/party';
 import type { AssetSidecar, Creature, InteriorTrigger, PlacementOverrides } from '../core/sidecar';
 import { folderPath } from '../core/assets';
 import { creatureCategory, creatureFolderOf, pickCreatureImage, setCreatureCategory } from '../app/creatureFiles';
+import { MixedProperties } from './MixedProperties';
 import { useI18n } from '../i18n/i18n';
 import { ShapeProperties } from './ShapeProperties';
 import type { MessageKey } from '../i18n/en';
@@ -270,8 +271,10 @@ function MapProperties() {
   const editable = useStore((s) => s.layer === 'map');
   const allWalls = useStore((s) => s.scene.walls);
   const walls = allWalls.filter((w) => selWalls.includes(w.id));
-  // Something chosen: only it (E-110); nothing: the map.
+  // Something chosen: only it (E-110); nothing: the map. Several kinds (DC-150): what they are.
+  const mixed = useStore((s) => s.chosenMixed.length > 0);
   const chosen = !!light || !!selSound || shapeChosen || !!placedAsset || walls.length > 0 || !!zone;
+  if (mixed) return <div className="panel-body"><MixedProperties /></div>;
   return (
     <div className="panel-body">
       {!chosen && (

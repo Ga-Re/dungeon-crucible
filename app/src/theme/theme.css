@@ -216,6 +216,7 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .tn .ic { width: 14px; height: 14px; color: var(--fg-dim); }
 .tn .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .tn .meta { color: var(--fg-faint); font-size: 10.5px; }
+.chosen-actions { margin: 8px 0 4px; gap: 4px; }
 .swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 
 /* Map view */

@@ -7,7 +7,8 @@ import type { ReactNode } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
-import { canPaste, copySelection, cutSelection, SELECT_KINDS, setTool, startCalibration, startPasteCommand, startSelectionCommand, toggleSelectKind, useStore } from '../app/store';
+import { canCopy, copyNow, cutNow } from '../app/chosen';
+import { canPaste, SELECT_KINDS, setTool, startCalibration, startPasteCommand, startSelectionCommand, toggleSelectKind, useStore } from '../app/store';
 import { AreaCommandPanel } from './AreaCommandPanel';
 import { CalibrationPanel } from './CalibrationPanel';
 import { PasteCommandPanel } from './PasteCommandPanel';
@@ -38,7 +39,8 @@ export function SelectToolPanel() {
   const { t } = useI18n();
   const paste = useStore((s) => !!s.pasteCommand);
   const shape = useStore((s) => (s.tool === 'selection' ? s.selectionCommand?.shape ?? null : null));
-  const hasSelection = useStore((s) => !!s.selection && s.selection.mapFile === s.mapFile && s.selection.shape.length > 0);
+  // An area selected, or what "Auswählen" chose (DC-150).
+  const hasSelection = useStore(() => canCopy());
   // The clipboard lives outside the state: asked on every change.
   const pasteable = useStore(() => canPaste());
   return (
@@ -49,8 +51,8 @@ export function SelectToolPanel() {
         <button type="button" role="radio" aria-checked={shape === 'lasso'} className={shape === 'lasso' ? 'on' : ''} onClick={() => startSelectionCommand('lasso')}>{t('tool.selectLasso')}</button>
       </div>
       <div className="tool-start">
-        <button className="btn" disabled={!hasSelection} onClick={() => copySelection()}><Icon name="copy" />{t('tool.copy')}</button>
-        <button className="btn" disabled={!hasSelection} onClick={() => cutSelection()}><Icon name="cut" />{t('tool.cut')}</button>
+        <button className="btn" disabled={!hasSelection} onClick={() => copyNow()}><Icon name="copy" />{t('tool.copy')}</button>
+        <button className="btn" disabled={!hasSelection} onClick={() => cutNow()}><Icon name="cut" />{t('tool.cut')}</button>
         <button className="btn" disabled={!pasteable} onClick={() => startPasteCommand()}><Icon name="paste" />{t('tool.paste')}</button>
       </div>
       <p className="hint">{t('toolHint.select')}</p>

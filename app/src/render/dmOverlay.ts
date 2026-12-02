@@ -24,6 +24,8 @@ export interface OverlayState {
   editMode: boolean;
   /** Others chosen with the one chosen (E-110, Shift): outlines and lines, marked dashed. */
   chosenMore?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[] } | null;
+  /** The frame round what "Auswählen" chose (DC-150): corner handles scale, the one above turns. */
+  transformFrame?: { readonly box: { x0: number; y0: number; x1: number; y1: number }; readonly corners: readonly Point[]; readonly turn: Point } | null;
   /** The element pointed at in the Map Forge's browser (DC-177): marked brightly. */
   hoverMarks?: { readonly areas: readonly Polygon[]; readonly lines: readonly (readonly Point[])[]; readonly points: readonly Point[] } | null;
   selectedTokenId: string | null;
@@ -178,6 +180,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
     g.restore();
   }
+  if (o.transformFrame) drawTransformFrame(g, o.transformFrame, px);
   // The element pointed at in the browser (DC-177): a glowing outline, a ring round a point.
   if (o.hoverMarks) {
     g.save();
@@ -651,6 +654,29 @@ function drawCliff(g: CanvasRenderingContext2D, w: Omit<Wall, 'id'>, px: number)
   g.lineTo(mx - ux * a, my - uy * a);
   g.closePath();
   g.fill();
+}
+
+/** The frame round what is chosen (DC-150): dashed, square handles at its corners, a round one on a stem above. */
+function drawTransformFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['transformFrame']>, px: number): void {
+  const { x0, y0, x1, y1 } = f.box;
+  g.save();
+  g.lineWidth = 1.5 * px;
+  g.strokeStyle = '#3f9de2';
+  g.setLineDash([5 * px, 4 * px]);
+  g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  g.setLineDash([]);
+  g.beginPath();
+  g.moveTo((x0 + x1) / 2, y0);
+  g.lineTo(f.turn.x, f.turn.y);
+  g.stroke();
+  g.fillStyle = '#3f9de2';
+  g.strokeStyle = 'rgba(0,0,0,.75)';
+  g.beginPath();
+  g.arc(f.turn.x, f.turn.y, 5.5 * px, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.restore();
+  for (const c of f.corners) drawEnd(g, c.x, c.y, px, true);
 }
 
 /** A wall end: a small dot, or a handle square when its wall is selected (or it is being dragged). */

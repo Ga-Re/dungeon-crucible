@@ -21,7 +21,7 @@ import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
-import type { InteriorTrigger, PathLine, RoofForm, WallLine } from '../core/sidecar';
+import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
@@ -36,8 +36,10 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { allWallLines, atStorey, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withLineWalls, withOpenings, withPaths } from '../core/storeys';
-import { flattenWall } from '../core/wallLines';
+import { allWallLines, atStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
+import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformBuilding, transformLinePoints, transformShape, type Affine } from '../core/transform';
+import { buildingsWallLines } from '../core/buildings';
+import { flattenWall, wallMiddle } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
 import { chainOf, moveEnds, removeWalls, withoutDegenerate, type WallEnd } from '../core/walls';
@@ -207,6 +209,8 @@ export interface AppState {
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
+  /** Elements of several kinds chosen at once (DC-150: a frame drawn with "Auswählen"); empty: none. */
+  chosenMixed: { kind: BrowserKind; id: string }[];
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -403,6 +407,7 @@ function initial(): AppState {
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
     shapeMore: [],
+    chosenMixed: [],
     shapePoint: null,
     selectionCommand: null,
     selection: null,
@@ -1498,6 +1503,7 @@ type SelectionKind = 'shape' | 'walls' | 'asset' | 'light' | 'sound' | 'zone' | 
 
 /** One kind of selection at a time (E-110: the Properties show only what is chosen): the others end. */
 function selectOnly(keep: SelectionKind): void {
+  state.chosenMixed = [];
   if (keep !== 'shape') dropShapeSelection();
   if (keep !== 'walls') {
     state.selectedWallIds = [];
@@ -1510,19 +1516,6 @@ function selectOnly(keep: SelectionKind): void {
   if (keep !== 'light') state.selectedLightId = null;
   if (keep !== 'sound') state.selectedSoundId = null;
   if (keep !== 'zone') state.selectedZoneId = null;
-}
-
-/** Whether a shape chosen now is added to those of its kind chosen (Shift, E-110). */
-let adding = false;
-
-/** `work` with a shape it chooses added to – or, chosen already, taken from – those of its kind chosen (Shift + click). */
-export function choosingMore<T>(work: () => T): T {
-  adding = true;
-  try {
-    return work();
-  } finally {
-    adding = false;
-  }
 }
 
 /** Whether the Map Forge edits the map now: only then hidden and locked (E-110) count. */
@@ -1543,24 +1536,25 @@ export function chooseNothing(): void {
 
 /**
  * A pattern, wall line, opening, path, building, water, roof, transition or area chosen with
- * "Auswählen"; everything else chosen ends. Within `choosingMore`, one of the same kind is added
- * (areas and transitions are chosen one at a time).
+ * "Auswählen"; everything else chosen ends (Shift adds through `chooseRefs`, DC-150).
  */
 export function selectShape(sel: NonNullable<typeof state.shapeSelection>): void {
-  const now = state.shapeSelection;
   state.shapePoint = null;
-  if (adding && now && now.kind === sel.kind && sel.kind !== 'zone' && sel.kind !== 'transition') {
-    if (sel.id !== now.id) state.shapeMore = state.shapeMore.includes(sel.id) ? state.shapeMore.filter((x) => x !== sel.id) : [...state.shapeMore, sel.id];
-    else if (state.shapeMore.length) {
-      // The first one taken away: the next chosen leads.
-      state.shapeSelection = { kind: now.kind, id: state.shapeMore[0]! };
-      state.shapeMore = state.shapeMore.slice(1);
-    }
-    return;
-  }
   selectOnly(sel.kind === 'zone' ? 'zone' : 'shape');
   state.shapeSelection = sel;
   state.shapeMore = [];
+}
+
+/** Whether the element `id` of `kind` is on the storey shown (after an undo it may be gone). */
+function elementThere(kind: BrowserKind, id: string): boolean {
+  const aside = state.scene.mapAside;
+  const shown = aside?.storeys.find((x) => x.id === aside.storey);
+  const sc = state.scene;
+  const lists: Record<BrowserKind, readonly { id: string }[] | undefined> = {
+    pattern: shown?.patterns, wall: aside?.walls, zone: sc.zones, path: aside?.paths, building: shown?.buildings, water: shown?.waters,
+    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
+  };
+  return !!lists[kind]?.some((x) => x.id === id);
 }
 
 /**
@@ -1571,26 +1565,17 @@ function keepShapeSelectionValid(): void {
   const sel = state.shapeSelection;
   state.shapePoint = null;
   state.wallJoint = null;
+  // A mixed choice (DC-150) keeps what is still there.
+  state.chosenMixed = state.chosenMixed.filter((r) => elementThere(r.kind, r.id));
   if (!sel) return;
-  const aside = state.scene.mapAside;
-  const shown = aside?.storeys.find((x) => x.id === aside.storey);
-  const there = (id: string) =>
-    sel.kind === 'pattern' ? shown?.patterns.some((x) => x.id === id)
-    : sel.kind === 'wall' ? aside?.walls.some((x) => x.id === id)
-    : sel.kind === 'zone' ? state.scene.zones.some((x) => x.id === id)
-    : sel.kind === 'path' ? aside?.paths.some((x) => x.id === id)
-    : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === id)
-    : sel.kind === 'water' ? shown?.waters.some((x) => x.id === id)
-    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === id)
-    : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === id)
-    : sel.kind === 'material' ? shown?.materials.some((x) => x.id === id)
-    : aside?.openings.some((x) => x.id === id);
+  const there = (id: string) => elementThere(sel.kind, id);
   if (!there(sel.id)) dropShapeSelection();
   else state.shapeMore = state.shapeMore.filter((id) => there(id));
 }
 
 /** A different scene or layer is shown: running Map Forge commands and the wall selection end. */
 function clearWallEditing(): void {
+  state.chosenMixed = [];
   state.wallCommand = null;
   state.selectedWallIds = [];
   state.wallJoint = null;
@@ -1606,6 +1591,21 @@ export interface PasteCommand {
   flip: boolean;
 }
 
+/**
+ * Elements copied whole from "Auswählen" (DC-150), in cells relative to the anchor; an opening on a wall
+ * keeps its wall's id (and its place along it), a roof its building's.
+ */
+interface ClipElements {
+  readonly walls: readonly WallLine[];
+  readonly openings: readonly Opening[];
+  readonly paths: readonly PathLine[];
+  readonly patterns: readonly Pattern[];
+  readonly materials: readonly Material[];
+  readonly waters: readonly Water[];
+  readonly buildings: readonly Building[];
+  readonly roofs: readonly Roof[];
+}
+
 /** A thing copied: positions and lengths in cells relative to the anchor (a cell corner). */
 interface Clip {
   /** The selection's outline (cells relative to the anchor), for the ghost. */
@@ -1615,6 +1615,131 @@ interface Clip {
   readonly sounds: readonly SoundSource[];
   readonly zones: readonly Zone[];
   readonly walls: readonly Wall[];
+  readonly elements?: ClipElements;
+}
+
+/** A copy is a new element: not hidden, locked or named in the editor as the original (E-110); an area keeps its own name. */
+function plainCopy<T extends object>(x: T, keepName = false): T {
+  const { name, editorHidden: _hidden, locked: _locked, ...rest } = x as T & { name?: string; editorHidden?: boolean; locked?: boolean };
+  return (keepName && name !== undefined ? { ...rest, name } : rest) as T;
+}
+
+/**
+ * Copies the elements `refs` chosen with "Auswählen" whole (DC-150), anchored at the cell corner at the
+ * top left of `bounds`: a wall with the openings on it, a building with its roofs. Transitions stay (they
+ * lead to another storey). The refs copied; none: the clipboard stays as it was.
+ */
+export function copyElements<R extends { kind: string; id: string }>(refs: readonly R[], bounds: { x0: number; y0: number; x1: number; y1: number }): R[] {
+  if (!refs.length || state.layer !== 'map') return [];
+  const sc = state.scene;
+  const grid = sc.map.grid;
+  const outline = [rectPolygon(bounds.x0, bounds.y0, bounds.x1, bounds.y1)];
+  const anchor = anchorOf(outline, grid);
+  const rel = (p: Point): Point => {
+    const c = toCellSpace(grid, p);
+    return { x: c.x - anchor.x, y: c.y - anchor.y };
+  };
+  const m = affineOf(rel);
+  const chosen = (kind: string) => {
+    const ids = new Set(refs.filter((r) => r.kind === kind).map((r) => r.id));
+    return (x: { id: string }) => ids.has(x.id);
+  };
+  const aside = sc.mapAside;
+  const buildings = buildingsOf(aside).filter(chosen('building'));
+  const walls = (aside?.walls ?? []).filter(chosen('wall'));
+  const lines = new Set([...walls, ...buildingsWallLines(buildings)].map((w) => w.id));
+  const built = new Set(buildings.map((b) => b.id));
+  const area = <T extends { shape: Polygon[] }>(x: T): T => plainCopy({ ...x, shape: transformShape(x.shape, m) });
+  const at = <T extends Point>(x: T): T => plainCopy({ ...x, ...rel(x) });
+  const clip: Clip = {
+    outline: outline.map((poly) => poly.outer.map(([x, y]) => rel({ x, y }))),
+    assets: sc.map.assets.filter(chosen('asset')).map(at),
+    lights: sc.lights.filter(chosen('light')).map(at),
+    sounds: sc.sounds.filter(chosen('sound')).map(at),
+    zones: sc.zones.filter(chosen('zone')).map((z) => plainCopy({ ...z, shape: transformShape(z.shape, m) }, true)),
+    walls: [],
+    elements: {
+      walls: walls.map((w) => plainCopy({ ...w, points: transformLinePoints(w.points, m) })),
+      // An opening on a wall copied comes along; a free one when chosen.
+      openings: (aside?.openings ?? []).filter((o) => (o.wall !== undefined ? lines.has(o.wall) : chosen('opening')(o))).map((o) => plainCopy(o.from && o.to ? { ...o, from: rel(o.from), to: rel(o.to) } : o)),
+      paths: (aside?.paths ?? []).filter(chosen('path')).map((x) => plainCopy({ ...x, points: transformLinePoints(x.points, m) })),
+      patterns: patternsOf(aside).filter(chosen('pattern')).map(area),
+      materials: materialsOf(aside).filter(chosen('material')).map(area),
+      waters: (aside?.storeys.find((st) => st.id === aside.storey)?.waters ?? []).filter(chosen('water')).map(area),
+      buildings: buildings.map(area),
+      // A roof on a building copied comes along; one of its own when chosen.
+      roofs: roofsOf(aside).filter((r) => (r.building !== undefined ? built.has(r.building) : chosen('roof')(r) && !!r.shape)).map((r) => plainCopy(r.shape ? { ...r, shape: transformShape(r.shape, m) } : r)),
+    },
+  };
+  // What of the choice is in the copy (ids are kept until pasted): a cut takes only that away.
+  const e = clip.elements!;
+  const inClip: Record<string, readonly { id: string }[]> = {
+    wall: e.walls, opening: e.openings, path: e.paths, pattern: e.patterns, material: e.materials, water: e.waters, building: e.buildings, roof: e.roofs,
+    asset: clip.assets, light: clip.lights, sound: clip.sounds, zone: clip.zones,
+  };
+  const copied = refs.filter((r) => inClip[r.kind]?.some((x) => x.id === r.id));
+  if (!copied.length) return [];
+  clipboard = clip;
+  emit();
+  return copied;
+}
+
+/**
+ * The elements copied whole, put down by `m` (DC-150) with new ids: openings follow their walls, roofs
+ * their buildings. Mirrored, a wall lies on the other side of its line, a door opens the other way, a
+ * cliff's high side stays on its left (its line reversed) and an opening on a building measures its place
+ * the other way round.
+ */
+function pasteElements(el: ClipElements, m: Affine, ids: (prefix: string) => string): void {
+  const flip = mirrors(m);
+  const renamed = new Map<string, string>();
+  const fresh = (old: string, prefix: string) => {
+    const id = ids(prefix);
+    renamed.set(old, id);
+    return id;
+  };
+  const side = (a: WallLine['align']) => (flip && a === 'left' ? 'right' : flip && a === 'right' ? 'left' : a);
+  const walls = el.walls.map((w) => {
+    const align = side(w.align);
+    return { ...w, id: fresh(w.id, 'wall'), points: transformLinePoints(w.points, m), ...(align ? { align } : {}) };
+  });
+  const buildings = el.buildings.map((b) => ({ ...transformBuilding(b, m), id: fresh(b.id, 'building') }));
+  const cell = state.scene.map.grid.cellWidth;
+  const ringLength = new Map(buildingsWallLines(buildings).map((w) => [w.id, lineLength(wallMiddle(w, wallThickness(w, cell)))]));
+  const openings = el.openings.map((o) => {
+    const id = ids('opening');
+    const turned = flip ? { flipped: !o.flipped } : {};
+    if (o.wall === undefined) return { ...o, id, ...turned, ...(o.from && o.to ? { from: applyAffine(m, o.from), to: applyAffine(m, o.to) } : {}) };
+    const cut = o.wall.indexOf('~');
+    // On a building's wall: `<building>~<ring>`.
+    const wall = cut > 0 ? `${renamed.get(o.wall.slice(0, cut)) ?? o.wall.slice(0, cut)}${o.wall.slice(cut)}` : (renamed.get(o.wall) ?? o.wall);
+    const len = ringLength.get(wall);
+    const along = flip && len !== undefined && o.at !== undefined ? { at: (len - o.at + len) % len } : {};
+    return { ...o, id, wall, ...turned, ...along };
+  });
+  const paths = el.paths.map((x) => {
+    const points = transformLinePoints(x.points, m);
+    return { ...x, id: ids('path'), points: flip && x.kind === 'cliff' ? reversedLine(points, !!x.closed) : points };
+  });
+  const area = <T extends { id: string; shape: Polygon[] }>(prefix: string) => (x: T): T => ({ ...x, id: ids(prefix), shape: transformShape(x.shape, m) });
+  const turned = <T extends { id: string; shape: Polygon[]; rotation: number }>(prefix: string) => (x: T): T => ({ ...area<T>(prefix)(x), rotation: mappedAngle(m, x.rotation) });
+  const roofs = el.roofs.map((r) => ({
+    ...r,
+    id: ids('roof'),
+    ...(r.building !== undefined ? { building: renamed.get(r.building) ?? r.building } : {}),
+    ...(r.shape ? { shape: transformShape(r.shape, m) } : {}),
+    ridge: mappedAngle(m, r.ridge) % 180,
+  }));
+  let aside = state.scene.mapAside;
+  aside = withLineWalls(aside, [...(aside?.walls ?? []), ...walls]);
+  aside = withBuildings(aside, [...buildingsOf(aside), ...buildings]);
+  aside = withOpenings(aside, [...aside.openings, ...openings]);
+  aside = withPaths(aside, [...aside.paths, ...paths]);
+  aside = withPatterns(aside, [...patternsOf(aside), ...el.patterns.map(turned<Pattern>('pattern'))]);
+  aside = withMaterials(aside, [...materialsOf(aside), ...el.materials.map(turned<Material>('material'))]);
+  aside = withWaters(aside, [...(aside.storeys.find((st) => st.id === aside!.storey)?.waters ?? []), ...el.waters.map(area<Water>('water'))]);
+  aside = withRoofs(aside, [...roofsOf(aside), ...roofs]);
+  state.scene = { ...state.scene, mapAside: aside };
 }
 
 /** The clipboard (E-96): in memory only, for every map tab. */
@@ -1800,7 +1925,11 @@ export function pasteGhost(p: Point | null): { outline: Point[][]; lines: Point[
   };
   return {
     outline: clipboard.outline.map((ring) => ring.map(place)),
-    lines: clipboard.walls.map((w) => [place({ x: w.x1, y: w.y1 }), place({ x: w.x2, y: w.y2 })]),
+    // Walls and paths copied whole (DC-150) along their points (a bend shown straight).
+    lines: [...clipboard.walls.map((w) => [place({ x: w.x1, y: w.y1 }), place({ x: w.x2, y: w.y2 })]), ...[...(clipboard.elements?.walls ?? []), ...(clipboard.elements?.paths ?? [])].map((l) => {
+      const pts = l.points.map(place);
+      return l.closed && pts.length ? [...pts, pts[0]!] : pts;
+    })],
   };
 }
 
@@ -1831,7 +1960,8 @@ export function pasteAt(p: Point): boolean {
   sc.lights = [...sc.lights, ...anchored(clip.lights, 'li')];
   sc.sounds = [...sc.sounds, ...anchored(clip.sounds, 'so')];
   sc.zones = [...sc.zones, ...clip.zones.map((z) => ({ ...z, id: ids('ar'), shape: z.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(place({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(place({ x, y })))) })) }))];
-  sc.walls = [...sc.walls, ...clip.walls.map((w) => {
+  if (clip.elements) pasteElements(clip.elements, affineOf(place), ids);
+  state.scene.walls = [...state.scene.walls, ...clip.walls.map((w) => {
     const a = place({ x: w.x1, y: w.y1 });
     const b = place({ x: w.x2, y: w.y2 });
     // A cliff's wall has its higher side on the left: mirrored, its ends swap.
@@ -1967,15 +2097,8 @@ export function continueWallAt(p: Point, tolerance: number): boolean {
   return false;
 }
 
-/** A line the other way round (bends move with their sections and turn side). */
-export function reversedLine(points: WallLine['points']): WallLine['points'] {
-  const n = points.length;
-  return points.map((_, i) => {
-    const q = points[n - 1 - i]!;
-    const bend = points[n - 2 - i]?.bend;
-    return bend ? { x: q.x, y: q.y, bend: -bend } : { x: q.x, y: q.y };
-  });
-}
+/** A line the other way round (bends move with their sections and turn side): kept here for the drawing tools. */
+export { reversedLine };
 
 /**
  * Ctrl on another wall's end while drawing: that wall joins this one (Dungeondraft's merge) and
@@ -2835,22 +2958,6 @@ export function setAssetVariant(id: string, next: string): void {
   a.assetPath = next;
   rememberRecentAsset(next);
   recomputeVision();
-  emit();
-}
-
-/** Placed asset `id` added to those chosen, or taken from them (E-110: Shift + click). */
-export function toggleChosenAsset(id: string): void {
-  if (!editableAssets().some((a) => a.id === id)) return;
-  if (!state.selectedAssetId) {
-    selectPlacedAsset(id);
-    return;
-  }
-  if (id === state.selectedAssetId) {
-    // The first one taken away: the next chosen leads.
-    const [next, ...rest] = state.assetMore;
-    state.selectedAssetId = next ?? null;
-    state.assetMore = rest;
-  } else state.assetMore = state.assetMore.includes(id) ? state.assetMore.filter((x) => x !== id) : [...state.assetMore, id];
   emit();
 }
 

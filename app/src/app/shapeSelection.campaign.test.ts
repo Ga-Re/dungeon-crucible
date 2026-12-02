@@ -10,7 +10,7 @@ import {
   removeSelectedWallJoint, removeShapePoint, selectedPattern, selectedShape, selectedWallLine, selectedZone, shapeEdgeAt, shapePointAt, splitSelectedWall, updateSelectedPattern,
   updateSelectedWall, wallJointAt, reorderSelectedPattern, selectedPatternPlace, updateZone, chosenSummary, chosenMoreMarks,
 } from './shapeSelection';
-import { choosingMore } from './store';
+import { shiftChoose } from './chosen';
 import { addWallPoint, finishWallCommand, selectToken, selectWallChain, setTool, setWorkspace, startWallCommand } from './store';
 import { ringArea } from '../core/poly/shapes';
 
@@ -353,13 +353,13 @@ describe('several chosen (E-110)', () => {
     setTool('select');
     pickPattern({ x: 70, y: 70 });
     updateSelectedPattern({ rotation: 90 });
-    choosingMore(() => pickPattern({ x: 350, y: 70 }));
-    choosingMore(() => pickPattern({ x: 630, y: 70 }));
+    shiftChoose({ x: 350, y: 70 }, 5);
+    shiftChoose({ x: 630, y: 70 }, 5);
     expect(state.shapeMore).toHaveLength(2);
     expect(chosenSummary()).toEqual({ count: 3, differing: ['rotation'] });
     expect(chosenMoreMarks()!.areas).toHaveLength(2);
     // Taken away again with Shift.
-    choosingMore(() => pickPattern({ x: 630, y: 70 }));
+    shiftChoose({ x: 630, y: 70 }, 5);
     expect(state.shapeMore).toHaveLength(1);
     updateSelectedPattern({ texture: WOOD, rotation: 45 });
     expect(shownPatterns().map((p) => [p.texture, p.rotation])).toEqual([[WOOD, 45], [WOOD, 45], [STONE, 0]]);

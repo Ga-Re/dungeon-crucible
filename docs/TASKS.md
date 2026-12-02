@@ -642,8 +642,31 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   ihre Mitte, 15° je Raste, Alt 1°; schnelle Rasten sind ein Undo-Schritt (in der App geprüft). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
   früherer Karten; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
-- **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
-  Stil tauschen, löschen, kopieren/einfügen.
+- ✓ **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
+  Stil tauschen, löschen, kopieren/einfügen. DM 2026-12-02: Ein **Rahmen**, mit „Auswählen“ ins Leere aufgezogen,
+  wählt alles, was ganz darin liegt (nach dem Filter; Umschalt fügt hinzu, Alt nimmt weg) – auch verschiedene Arten
+  zugleich. **Drehen und Skalieren** über Griffe an einem Rahmen um die Auswahl: Eckgriffe skalieren (Seitenverhältnis
+  fest, Umschalt frei), ein Drehgriff dreht (15°-Raste, Alt frei); jeder Zug ein Undo-Schritt. **Ebene und Stil**
+  ändern die Eigenschaften (schon vorhanden, auch für mehrere). Schritte: (a) gemischte Auswahl, Rahmen,
+  Eigenschaften der gemischten Auswahl, Löschen, Strg-Ziehen bewegt alles Gewählte; (b) Griffe zum Drehen und
+  Skalieren; (c) Kopieren/Einfügen des Gewählten als Ganzes.
+  Stand (a): Ins Leere gezogen zieht „Auswählen“ einen Rahmen; gewählt wird, was ganz darin liegt (Filter, ohne
+  Gesperrtes und Ausgeblendetes; einfache Wände früherer Karten nicht), Umschalt fügt hinzu, Alt nimmt weg. Eine Art
+  bleibt deren gewohnte Auswahl (Eigenschaften mit gemeinsamen Feldern); mehrere Arten sind eine gemischte Auswahl:
+  gestrichelt markiert, im Browser hervorgehoben, die Eigenschaften zeigen die Arten mit Anzahl (Klick wählt nur
+  diese), Ausblenden, Sperren, Löschen. Umschalt-Klick fügt ein Element jeder Art hinzu oder nimmt es weg. Entf
+  löscht alles Gewählte, Strg-Ziehen im Rahmen der Auswahl bewegt alles (feldweise beim Einrasten, Alt frei) –
+  je ein Undo-Schritt; eine Wand nimmt ihre Öffnungen mit, ein Gebäude seine Dächer. Kern `core/transform.ts`
+  (verschieben, drehen, skalieren je Art; Öffnungen behalten ihren Anteil an der Wand). In der App geprüft.
+  Stand (b): Um das Gewählte liegt ein gestrichelter Rahmen (nicht bei einem einzelnen Asset, das seinen Drehgriff
+  hat): Eckgriffe skalieren vom gegenüberliegenden Eck (gleichmäßig, Umschalt frei; nie durch das Eck hindurch), der
+  runde Griff darüber dreht um die Mitte (15°-Raste, Alt frei); Assets drehen und wachsen mit, die Textur von Mustern,
+  Materialien und Gebäudeböden dreht mit, ein Dachfirst ebenso. Je Zug ein Undo-Schritt. In der App geprüft.
+  Stand (c): Strg+C/X (und Menü, Knöpfe im Panel „Auswahl“) nehmen ohne aufgezogene Auswahlfläche das Gewählte als
+  Ganzes: alle Arten außer Übergängen (sie führen in ein anderes Stockwerk); eine Wand bringt ihre Öffnungen mit, ein
+  Gebäude seine Dächer. Einfügen wie bisher mit Geist, 90°-Drehen und Spiegeln, alles mit neuen Ids; gespiegelt liegt
+  eine Wand auf der anderen Seite ihrer Linie, eine Tür öffnet andersherum, eine Klippe behält ihre hohe Seite, eine
+  Öffnung am Gebäude ihren Platz an der Wand. Eine Auswahlfläche kopiert wie bisher (E-96). In der App geprüft.
 - ◐ **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels. Entscheidungen (DM 2026-11-30): **Streuen** – im Panel mehrere Assets wählen, umschaltbar „Strich“
   (wie Dungeondraft: Klick setzt eines, Ziehen setzt viele mit Abstand) oder „Fläche“ (Pinselkreis mit Dichte je Feld);

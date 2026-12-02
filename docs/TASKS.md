@@ -822,10 +822,17 @@ seit DC-148 nicht mehr gezeichnet werden können).
 
 Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-175 → DC-177 → DC-176.
 
-- **DC-175 Eigenschaften für alles Angeklickte**: Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
+- ◐ **DC-175 Eigenschaften für alles Angeklickte** (E-110): Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
   Gebäude, Wasser, Dach, Öffnung, Asset, Licht, Klang, Bereich, Übergang, Höhle –, zeigt das Panel „Eigenschaften“
   mit allem, was sein Werkzeug einstellt, und lässt es dort ändern (Beispiel Pfad: Textur, Art, Anfang, Ende,
-  Glättung, Breite, Reihenfolge). Zuerst ein Abgleich, was je Art fehlt.
+  Glättung, Breite, Reihenfolge).
+  Abgleich (2026-12-02): vollständig sind Gebäude, Wasser/Lava, Klänge, Licht, Wandlinien, Pfade, Dächer; es fehlen
+  Muster-Zeichenebene, „geschlossen“ bei Wandlinien und Pfaden, Klang-Ausblenden und Variantenwahl bei Assets,
+  Bearbeiten von Bereichen (heute nur lesbar), Übergänge (weder wählbar noch Eigenschaften); die Höhle gehört zu den
+  Stockwerks-Eigenschaften (mit DC-177). Mehrfachauswahl gibt es nur bei einfachen Wänden.
+  Stand (a): Ist etwas gewählt, zeigt das Panel nur das Gewählte, sonst die Karte (mit Hinweis); es ist immer nur eine
+  Art gewählt (Licht, Klang, Asset, Wände, Bereich, Form – eine neue Wahl beendet die andere). In der App geprüft.
+  Offen: (b) die Lücken oben, (c) Mehrfachauswahl mit gemeinsamen Feldern.
 - **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel

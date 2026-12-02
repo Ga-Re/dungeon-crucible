@@ -197,7 +197,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'props.cellSize': 'Zellgröße',
   'props.feetPerCell': 'Fuß pro Feld',
   'props.selection': 'Auswahl',
-  'props.noSelection': 'Klicke eine Wand oder einen Bereich auf der Karte an.',
+  'props.noSelection': 'Klicke etwas auf der Karte an, um es hier zu sehen und zu ändern.',
 
   'creature.filing': 'Bilder und Ordner',
   'creature.token': 'Token',

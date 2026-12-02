@@ -10,7 +10,7 @@ import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline
 import type { Building, Roof } from '../core/sidecar';
 import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
 import type { RoofShape } from '../render/pixi/roof-layer';
-import { checkpoint, emit, freshId, setTool, state } from './store';
+import { checkpoint, emit, freshId, selectShape, setTool, state } from './store';
 import { textureImage, textureImagesVersion } from './textureImages';
 
 export type RoofOptions = typeof state.roofOptions;
@@ -74,8 +74,7 @@ function newRoof(over: { building: string } | { shape: Polygon[] }, shape: reado
 }
 
 function choose(id: string): void {
-  state.shapeSelection = { kind: 'roof', id };
-  state.shapePoint = null;
+  selectShape({ kind: 'roof', id });
 }
 
 /**

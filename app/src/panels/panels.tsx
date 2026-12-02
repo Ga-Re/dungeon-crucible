@@ -254,23 +254,30 @@ function MapProperties() {
   const editable = useStore((s) => s.layer === 'map');
   const allWalls = useStore((s) => s.scene.walls);
   const walls = allWalls.filter((w) => selWalls.includes(w.id));
+  // Something chosen: only it (E-110); nothing: the map.
+  const chosen = !!light || !!selSound || shapeChosen || !!placedAsset || walls.length > 0 || !!zone;
   return (
     <div className="panel-body">
-      <div className="sec">{t('panel.map')}</div>
-      <div className="row"><label>{t('props.name')}</label><span>{map.name}</span></div>
-      <div className="row"><label>{t('mapSettings.type')}</label><span>{t(`mapType.${map.mapType}` as MessageKey)}{map.region ? ` · ${map.region}` : ''}</span></div>
-      {map.tags.length > 0 && <div className="row"><label>{t('props.tags')}</label><span className="prop-tags">{map.tags.map((tag) => <span key={tag} className="chip">{tag}</span>)}</span></div>}
-      <div className="row"><label>{t('props.file')}</label><span className="mono hint">{file}</span></div>
-      <div className="row"><label htmlFor="p-cell">{t('props.cellSize')}</label>
-        <input id="p-cell" type="number" min={10} step={0.5} value={Number(map.grid.cellWidth.toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v >= 10) { map.grid = { ...map.grid, cellWidth: v, cellHeight: v }; emit(); } }} />
-      </div>
-      <div className="row"><label htmlFor="p-ft">{t('props.feetPerCell')}</label>
-        <input id="p-ft" type="number" min={1} value={map.grid.feetPerCell} onChange={(e) => { const v = Number(e.target.value); if (v > 0) { map.grid = { ...map.grid, feetPerCell: v }; emit(); } }} />
-      </div>
-      {map.widthPx > 0 && <div className="row"><label /><span className="hint mono">{map.widthPx}×{map.heightPx} px · {tileCount(map.widthPx, map.heightPx)} GPU tiles</span></div>}
-      <div className="row"><label>{t('map.ambient')}</label><span>{t(ambient === 'lit' ? 'ambient.lit' : 'ambient.dark')}</span></div>
-      {!editable && <SceneSound />}
-      <button className="btn sm" onClick={() => openMapSettings()}><Icon name="sliders" />{t('tool.mapSettings')} …</button>
+      {!chosen && (
+        <>
+          <div className="sec">{t('panel.map')}</div>
+          <div className="row"><label>{t('props.name')}</label><span>{map.name}</span></div>
+          <div className="row"><label>{t('mapSettings.type')}</label><span>{t(`mapType.${map.mapType}` as MessageKey)}{map.region ? ` · ${map.region}` : ''}</span></div>
+          {map.tags.length > 0 && <div className="row"><label>{t('props.tags')}</label><span className="prop-tags">{map.tags.map((tag) => <span key={tag} className="chip">{tag}</span>)}</span></div>}
+          <div className="row"><label>{t('props.file')}</label><span className="mono hint">{file}</span></div>
+          <div className="row"><label htmlFor="p-cell">{t('props.cellSize')}</label>
+            <input id="p-cell" type="number" min={10} step={0.5} value={Number(map.grid.cellWidth.toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v >= 10) { map.grid = { ...map.grid, cellWidth: v, cellHeight: v }; emit(); } }} />
+          </div>
+          <div className="row"><label htmlFor="p-ft">{t('props.feetPerCell')}</label>
+            <input id="p-ft" type="number" min={1} value={map.grid.feetPerCell} onChange={(e) => { const v = Number(e.target.value); if (v > 0) { map.grid = { ...map.grid, feetPerCell: v }; emit(); } }} />
+          </div>
+          {map.widthPx > 0 && <div className="row"><label /><span className="hint mono">{map.widthPx}×{map.heightPx} px · {tileCount(map.widthPx, map.heightPx)} GPU tiles</span></div>}
+          <div className="row"><label>{t('map.ambient')}</label><span>{t(ambient === 'lit' ? 'ambient.lit' : 'ambient.dark')}</span></div>
+          {!editable && <SceneSound />}
+          <button className="btn sm" onClick={() => openMapSettings()}><Icon name="sliders" />{t('tool.mapSettings')} …</button>
+          {editable && <p className="hint">{t('props.noSelection')}</p>}
+        </>
+      )}
       {light && (
         <>
           <div className="sec">{t('light.title')}</div>
@@ -283,7 +290,7 @@ function MapProperties() {
         </>
       )}
       {selSound && <SoundProperties id={selSound} />}
-      <div className="sec">{t('props.selection')}</div>
+      {(shapeChosen || placedAsset || walls.length > 0 || zone) && <div className="sec">{t('props.selection')}</div>}
       {shapeChosen ? (
         <ShapeProperties />
       ) : placedAsset ? (
@@ -296,7 +303,7 @@ function MapProperties() {
           <div className="row"><label>{t('area.cmd.biome')}</label><span>{zone.biome ? t(`biome.${zone.biome}` as MessageKey) : t('area.cmd.biomeMap')}{zone.secret ? ` · ${t('area.secret')}` : ''}</span></div>
           <button className="btn sm" onClick={() => startAreaCommand(zone.id)}><Icon name="zone" />{t('area.edit')} …</button>
         </>
-      ) : <p className="hint">{t('props.noSelection')}</p>}
+      ) : null}
     </div>
   );
 }

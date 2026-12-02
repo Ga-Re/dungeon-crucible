@@ -23,7 +23,7 @@ import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../c
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
-import { checkpoint, emit, freshId, recomputeVision, selectZone, state, zoneAt } from './store';
+import { checkpoint, emit, freshId, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
 
 const patterns = () => patternsOf(state.scene.mapAside);
 const walls = (): readonly WallLine[] => state.scene.mapAside?.walls ?? [];
@@ -55,8 +55,7 @@ export function pickWallLine(p: Point, tol: number): boolean {
   const cell = state.scene.map.grid.cellWidth;
   const w = wallLineAt(walls(), p, tol, (l) => wallThickness(l, cell));
   if (!w) return false;
-  state.shapeSelection = { kind: 'wall', id: w.id };
-  state.shapePoint = null;
+  selectShape({ kind: 'wall', id: w.id });
   emit();
   return true;
 }
@@ -65,8 +64,7 @@ export function pickWallLine(p: Point, tol: number): boolean {
 export function pickPattern(p: Point): boolean {
   const hit = patternAt(patterns(), p, areaContains);
   if (!hit) return false;
-  state.shapeSelection = { kind: 'pattern', id: hit.id };
-  state.shapePoint = null;
+  selectShape({ kind: 'pattern', id: hit.id });
   emit();
   return true;
 }
@@ -87,8 +85,7 @@ export function pickBuilding(p: Point, tol: number, wallsOnly: boolean): boolean
   const hit = [...buildings()].reverse().find((b) =>
     (b.wall !== null && edgeAt(b.shape, p, tol + wallThickness(b, cell) / 2) !== null) || (!wallsOnly && areaContains(b.shape, p)));
   if (!hit) return false;
-  state.shapeSelection = { kind: 'building', id: hit.id };
-  state.shapePoint = null;
+  selectShape({ kind: 'building', id: hit.id });
   emit();
   return true;
 }
@@ -106,8 +103,7 @@ export function selectedWater(): Water | null {
 export function pickWater(p: Point): boolean {
   const hit = [...shownWaters()].reverse().find((w) => areaContains(w.shape, p));
   if (!hit) return false;
-  state.shapeSelection = { kind: 'water', id: hit.id };
-  state.shapePoint = null;
+  selectShape({ kind: 'water', id: hit.id });
   emit();
   return true;
 }
@@ -125,8 +121,7 @@ export function selectedRoof(): Roof | null {
 export function pickRoof(p: Point): boolean {
   const hit = roofAt(p);
   if (!hit) return false;
-  state.shapeSelection = { kind: 'roof', id: hit.id };
-  state.shapePoint = null;
+  selectShape({ kind: 'roof', id: hit.id });
   emit();
   return true;
 }
@@ -175,8 +170,7 @@ export function pickPathLine(p: Point, tol: number): boolean {
       const len2 = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
       if (Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) <= reach) {
-        state.shapeSelection = { kind: 'path', id: line.id };
-        state.shapePoint = null;
+        selectShape({ kind: 'path', id: line.id });
         emit();
         return true;
       }
@@ -197,8 +191,7 @@ export function pickZone(p: Point): boolean {
   const id = zoneAt(p);
   if (!id) return false;
   selectZone(id);
-  state.shapeSelection = { kind: 'zone', id };
-  state.shapePoint = null;
+  selectShape({ kind: 'zone', id });
   emit();
   return true;
 }
@@ -591,8 +584,7 @@ export function pickOpening(p: Point, tol: number): boolean {
     const len2 = dx * dx + dy * dy || 1;
     const t = Math.max(0, Math.min(1, ((p.x - f.from.x) * dx + (p.y - f.from.y) * dy) / len2));
     if (Math.hypot(f.from.x + t * dx - p.x, f.from.y + t * dy - p.y) <= tol) {
-      state.shapeSelection = { kind: 'opening', id: o.id };
-      state.shapePoint = null;
+      selectShape({ kind: 'opening', id: o.id });
       emit();
       return true;
     }

@@ -197,7 +197,7 @@ export const en = {
   'props.cellSize': 'Cell size',
   'props.feetPerCell': 'Feet per cell',
   'props.selection': 'Selection',
-  'props.noSelection': 'Click a wall or an area on the map.',
+  'props.noSelection': 'Click something on the map to see and change it here.',
 
   'creature.filing': 'Pictures and folder',
   'creature.token': 'Token',

@@ -1467,6 +1467,28 @@ function dropShapeSelection(): void {
   state.shapePoint = null;
 }
 
+type SelectionKind = 'shape' | 'walls' | 'asset' | 'light' | 'sound' | 'zone';
+
+/** One kind of selection at a time (E-110: the Properties show only what is chosen): the others end. */
+function selectOnly(keep: SelectionKind): void {
+  if (keep !== 'shape') dropShapeSelection();
+  if (keep !== 'walls') {
+    state.selectedWallIds = [];
+    state.wallJoint = null;
+  }
+  if (keep !== 'asset') state.selectedAssetId = null;
+  if (keep !== 'light') state.selectedLightId = null;
+  if (keep !== 'sound') state.selectedSoundId = null;
+  if (keep !== 'zone') state.selectedZoneId = null;
+}
+
+/** A pattern, wall line, opening, path, building, water, roof or area chosen with "Auswählen"; everything else chosen ends. */
+export function selectShape(sel: NonNullable<typeof state.shapeSelection>): void {
+  selectOnly(sel.kind === 'zone' ? 'zone' : 'shape');
+  state.shapeSelection = sel;
+  state.shapePoint = null;
+}
+
 /**
  * After undo/redo: the pattern or wall chosen stays chosen if it is still there; its point does not
  * (the step may have moved, added or removed points – the same number may now be another point).
@@ -2019,9 +2041,7 @@ export function cancelWallCommand(): void {
 export function selectWall(id: string | null, toggle = false): void {
   if (state.layer !== 'map') return;
   const sel = state.selectedWallIds;
-  if (id !== null) dropShapeSelection();
-  if (id !== null) state.selectedAssetId = null;
-  if (id !== null) state.selectedSoundId = null;
+  if (id !== null) selectOnly('walls');
   if (id === null) state.selectedWallIds = toggle ? sel : [];
   else if (toggle) state.selectedWallIds = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
   else state.selectedWallIds = [id];
@@ -2032,10 +2052,7 @@ export function selectWall(id: string | null, toggle = false): void {
 /** Selects every wall joined to `id` end to end (a click with "Auswählen", DC-150). */
 export function selectWallChain(id: string): void {
   if (state.layer !== 'map') return;
-  dropShapeSelection();
-  state.selectedAssetId = null;
-  state.selectedSoundId = null;
-  state.selectedZoneId = null;
+  selectOnly('walls');
   state.selectedWallIds = chainOf(state.scene.walls, id);
   state.wallJoint = null;
   emit();
@@ -2630,13 +2647,8 @@ export function stopPlacing(): void {
 
 export function selectPlacedAsset(id: string | null): void {
   if (id && !editableAssets().some((a) => a.id === id)) return;
+  if (id) selectOnly('asset');
   state.selectedAssetId = id;
-  if (id) {
-    dropShapeSelection();
-    state.selectedSoundId = null;
-    state.selectedWallIds = [];
-    state.selectedZoneId = null;
-  }
   emit();
 }
 
@@ -3205,9 +3217,8 @@ export function removeLight(id: string): void {
 }
 
 export function selectLight(id: string | null): void {
+  if (id) selectOnly('light');
   state.selectedLightId = id;
-  if (id) state.selectedSoundId = null;
-  if (id) dropShapeSelection();
   emit();
 }
 
@@ -3307,15 +3318,11 @@ export function setSceneAmbientSound(v: { sound: string; volume: number } | 'non
 }
 
 export function selectSound(id: string | null): void {
-  state.selectedSoundId = id;
   if (id) {
-    dropShapeSelection();
+    selectOnly('sound');
     state.selectedTokenId = null;
-    state.selectedLightId = null;
-    state.selectedAssetId = null;
-    state.selectedWallIds = [];
-    state.selectedZoneId = null;
   }
+  state.selectedSoundId = id;
   emit();
 }
 
@@ -3502,15 +3509,9 @@ export function removeToken(id: string): void {
 }
 
 export function selectZone(id: string | null): void {
-  state.selectedZoneId = id;
   // One kind of selection at a time in the Properties panel.
-  if (id) {
-    dropShapeSelection();
-    state.selectedSoundId = null;
-    state.selectedWallIds = [];
-    state.wallJoint = null;
-    state.selectedAssetId = null;
-  }
+  if (id) selectOnly('zone');
+  state.selectedZoneId = id;
   emit();
 }
 

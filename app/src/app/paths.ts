@@ -3,6 +3,7 @@
  * worked out once while the path, the cell size and its picture stay the same.
  */
 import type { Point } from '../core/geometry';
+import { shownInEditor } from './editorFlags';
 import { pathMiddle, pathStrip, pathWidth, type PathStrip } from '../core/pathLines';
 import type { Wall } from '../core/scene';
 import type { PathLine } from '../core/sidecar';
@@ -85,5 +86,6 @@ export function draftPathShapes(to: Point | null, closeTol: number): PathShape[]
 }
 
 export function shownPathShapes(): PathShape[] {
-  return shapesOfPaths(shownPathLines());
+  // Hidden in the editor (E-110): not drawn while the map is edited.
+  return shapesOfPaths(shownInEditor(shownPathLines()));
 }

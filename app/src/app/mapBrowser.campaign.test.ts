@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
-import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { state } from './store';
-import { browserTree, chooseInBrowser, elementMarks, marksCenter } from './mapBrowser';
+import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
+import { addLight, lightAt, pickable, setWorkspace, state, undo } from './store';
+import { pickPattern, pickRoof } from './shapeSelection';
+import { roofShapes } from './roofs';
+import { shownPatternShapes } from './patterns';
+import { browserTree, chooseInBrowser, elementMarks, marksCenter, setElementFlags } from './mapBrowser';
 
 /** The Map Forge's browser (DC-177, E-110): what lies on each storey, by kind; a click chooses it. */
 let files: Map<string, string>;
@@ -12,7 +15,7 @@ const square = (x: number, y: number, s: number) => ({ outer: [[x, y], [x + s, y
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 27, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 28, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [
       {
         id: 'eg', name: 'Erdgeschoss',
@@ -58,5 +61,40 @@ describe('the Map Forge browser (DC-177)', () => {
     chooseInBrowser({ kind: 'wall', id: 'w1' });
     expect([state.shapeSelection, state.selectedWallIds]).toEqual([null, ['w1']]);
     expect(marksCenter(elementMarks('roof', 'r1')!)).toEqual({ x: 350, y: 350 });
+  });
+});
+
+describe('hidden, locked and named in the editor (E-110)', () => {
+  it('hidden: not drawn nor chosen in the Map Forge; locked: drawn, not chosen; named; all saved – the table draws them as ever', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setWorkspace('forge');
+    setElementFlags('roof', ['r1'], { editorHidden: true });
+    expect(roofShapes().shapes).toEqual([]);
+    expect(pickRoof({ x: 350, y: 350 })).toBe(false);
+    setElementFlags('pattern', ['pt1'], { locked: true, name: '  Steinboden  ' });
+    expect(shownPatternShapes()).toHaveLength(1);
+    expect(pickPattern({ x: 70, y: 70 })).toBe(false);
+    expect(browserTree()[0]!.groups.find((g) => g.kind === 'pattern')!.items[0]).toMatchObject({ label: { text: 'Steinboden' }, locked: true });
+    addLight({ x: 350, y: 140 });
+    const light = state.selectedLightId!;
+    setElementFlags('light', [light], { editorHidden: true });
+    expect(lightAt({ x: 350, y: 140 })).toBeNull();
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(MAP)!);
+    expect(saved.schemaVersion).toBe(28);
+    expect(saved.storeys[0].roofs[0]).toMatchObject({ id: 'r1', editorHidden: true });
+    expect(saved.storeys[0].patterns[0]).toMatchObject({ id: 'pt1', locked: true, name: 'Steinboden' });
+    expect(saved.storeys[0].lights.find((l: { id: string }) => l.id === light)).toMatchObject({ editorHidden: true });
+    // Shown again and unlocked: nothing stored.
+    setElementFlags('roof', ['r1'], { editorHidden: false });
+    setElementFlags('pattern', ['pt1'], { locked: false, name: '' });
+    expect(roofShapes().shapes).toHaveLength(1);
+    expect(browserTree()[0]!.groups.find((g) => g.kind === 'pattern')!.items[0]!.label).toEqual({ text: 'floor-stone' });
+    undo();
+    expect(browserTree()[0]!.groups.find((g) => g.kind === 'pattern')!.items[0]).toMatchObject({ locked: true });
+    // Away from the Map Forge's editing the flags do not count.
+    setWorkspace('play');
+    expect(pickable({ editorHidden: true, locked: true })).toBe(true);
   });
 });

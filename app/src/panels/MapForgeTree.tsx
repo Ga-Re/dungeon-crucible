@@ -8,7 +8,8 @@ import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { chooseNothing, state, useStore, type AppState } from '../app/store';
-import { browserTree, chooseInBrowser, elementMarks, marksCenter, setBrowserHover, type BrowserItem, type BrowserKind } from '../app/mapBrowser';
+import { browserTree, chooseInBrowser, elementMarks, hasFlags, marksCenter, setBrowserHover, setElementFlags, type BrowserItem, type BrowserKind } from '../app/mapBrowser';
+import { updateZone } from '../app/shapeSelection';
 import { showStorey, tvStorey } from '../app/storeys';
 import { PopupMenu } from '../ui/PopupMenu';
 import { StoreyRow, useNewStorey } from './StoreyRows';
@@ -109,25 +110,16 @@ export function MapForgeTree() {
                     const gOpen = open.has(gKey);
                     return (
                       <li key={g.kind}>
-                        <button type="button" className="tn" aria-expanded={gOpen} onClick={() => toggle(gKey)}>
-                          <Icon name={GROUPS[g.kind].icon} /><span className="nm">{t(GROUPS[g.kind].label)}</span><span className="meta">{g.items.length}</span>
-                        </button>
+                        <div className="tn">
+                          <button type="button" className="library-open" aria-expanded={gOpen} onClick={() => toggle(gKey)}>
+                            <Icon name={GROUPS[g.kind].icon} /><span className="nm">{t(GROUPS[g.kind].label)}</span><span className="meta">{g.items.length}</span>
+                          </button>
+                          {st.shown && <GroupFlags kind={g.kind} items={g.items} label={t(GROUPS[g.kind].label)} />}
+                        </div>
                         {gOpen && (
                           <ul>
                             {g.items.map((item) => (
-                              <li key={item.id}>
-                                <button
-                                  type="button"
-                                  className={`tn ${isChosen(state, item) ? 'sel' : ''}`}
-                                  onClick={() => void choose(st.id, st.shown, item)}
-                                  onMouseEnter={() => st.shown && setBrowserHover(item)}
-                                  onMouseLeave={() => setBrowserHover(null)}
-                                  onFocus={() => st.shown && setBrowserHover(item)}
-                                  onBlur={() => setBrowserHover(null)}
-                                >
-                                  <span className="nm">{label(item)}</span>
-                                </button>
-                              </li>
+                              <ElementRow key={item.id} item={item} label={label(item)} shown={st.shown} chosen={isChosen(state, item)} onChoose={() => void choose(st.id, st.shown, item)} />
                             ))}
                           </ul>
                         )}
@@ -141,6 +133,86 @@ export function MapForgeTree() {
           );
         })}
       </ul>
+    </li>
+  );
+}
+
+/** The eye and the lock of a group (E-110): all of it hidden or shown, locked or free. */
+function GroupFlags({ kind, items, label }: { kind: BrowserKind; items: readonly BrowserItem[]; label: string }) {
+  const { t } = useI18n();
+  const flagged = items.filter((i) => hasFlags(kind, i.id));
+  if (!flagged.length) return null;
+  const allHidden = flagged.every((i) => i.hidden);
+  const allLocked = flagged.every((i) => i.locked);
+  const ids = flagged.map((i) => i.id);
+  return (
+    <>
+      <button type="button" className={`ab-btn ${allHidden ? 'on' : ''}`} aria-pressed={allHidden} title={t(allHidden ? 'browser.showAll' : 'browser.hideAll')} aria-label={`${t(allHidden ? 'browser.showAll' : 'browser.hideAll')}: ${label}`} onClick={() => setElementFlags(kind, ids, { editorHidden: !allHidden })}><Icon name={allHidden ? 'eyeoff' : 'eye'} /></button>
+      <button type="button" className={`ab-btn ${allLocked ? 'on' : ''}`} aria-pressed={allLocked} title={t(allLocked ? 'browser.unlockAll' : 'browser.lockAll')} aria-label={`${t(allLocked ? 'browser.unlockAll' : 'browser.lockAll')}: ${label}`} onClick={() => setElementFlags(kind, ids, { locked: !allLocked })}><Icon name="lock" /></button>
+    </>
+  );
+}
+
+/** An element: chosen by a click; on the storey shown its eye, lock and name (double click, F2, right click). */
+function ElementRow({ item, label, shown, chosen, onChoose }: { item: BrowserItem; label: string; shown: boolean; chosen: boolean; onChoose: () => void }) {
+  const { t } = useI18n();
+  const [naming, setNaming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const flags = shown && hasFlags(item.kind, item.id);
+  const rename = () => flags && setNaming(label);
+  const finish = (value: string | null) => {
+    if (value !== null && value !== label) {
+      if (item.kind === 'zone') updateZone(item.id, { name: value });
+      else setElementFlags(item.kind, [item.id], { name: value });
+    }
+    setNaming(null);
+  };
+  if (naming !== null) {
+    return (
+      <li>
+        <input autoFocus value={naming} aria-label={t('browser.rename')} onChange={(e) => setNaming(e.target.value)} onBlur={() => finish(naming)}
+          onKeyDown={(e) => { if (e.key === 'Enter') finish(naming); if (e.key === 'Escape') finish(null); }} />
+      </li>
+    );
+  }
+  return (
+    <li>
+      <div className={`tn ${chosen ? 'sel' : ''} ${item.hidden ? 'off' : ''}`}
+        onContextMenu={(e) => { if (!flags) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
+        <button
+          type="button"
+          className="library-open"
+          onClick={onChoose}
+          onDoubleClick={rename}
+          onKeyDown={(e) => {
+            if (e.key === 'F2') rename();
+            if (flags && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+              e.preventDefault();
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ x: r.left, y: r.bottom });
+            }
+          }}
+          onMouseEnter={() => shown && setBrowserHover(item)}
+          onMouseLeave={() => setBrowserHover(null)}
+          onFocus={() => shown && setBrowserHover(item)}
+          onBlur={() => setBrowserHover(null)}
+        >
+          <span className="nm">{label}</span>
+        </button>
+        {flags && (
+          <>
+            <button type="button" className={`ab-btn ${item.hidden ? 'on' : ''}`} aria-pressed={!!item.hidden} title={t(item.hidden ? 'browser.show' : 'browser.hide')} aria-label={`${t(item.hidden ? 'browser.show' : 'browser.hide')}: ${label}`} onClick={() => setElementFlags(item.kind, [item.id], { editorHidden: !item.hidden })}><Icon name={item.hidden ? 'eyeoff' : 'eye'} /></button>
+            <button type="button" className={`ab-btn ${item.locked ? 'on' : ''}`} aria-pressed={!!item.locked} title={t(item.locked ? 'browser.unlock' : 'browser.lock')} aria-label={`${t(item.locked ? 'browser.unlock' : 'browser.lock')}: ${label}`} onClick={() => setElementFlags(item.kind, [item.id], { locked: !item.locked })}><Icon name="lock" /></button>
+          </>
+        )}
+      </div>
+      {menu && (
+        <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          <button role="menuitem" onClick={() => { setMenu(null); rename(); }}><Icon name="tag" /><span>{t('browser.rename')}</span></button>
+          <button role="menuitem" onClick={() => { setMenu(null); setElementFlags(item.kind, [item.id], { editorHidden: !item.hidden }); }}><Icon name={item.hidden ? 'eye' : 'eyeoff'} /><span>{t(item.hidden ? 'browser.show' : 'browser.hide')}</span></button>
+          <button role="menuitem" onClick={() => { setMenu(null); setElementFlags(item.kind, [item.id], { locked: !item.locked }); }}><Icon name="lock" /><span>{t(item.locked ? 'browser.unlock' : 'browser.lock')}</span></button>
+        </PopupMenu>
+      )}
     </li>
   );
 }

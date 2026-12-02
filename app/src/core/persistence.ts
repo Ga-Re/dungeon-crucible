@@ -10,7 +10,7 @@
  */
 import { EMPTY_LEVEL_FOG } from './fogModel';
 import type { LevelFog, Polygon } from './poly/types';
-import { DEFAULT_TABLE, type HiddenElements, type MapAssetPlacement, type Scene, type Zone } from './scene';
+import { DEFAULT_TABLE, type EditorFlags, type HiddenElements, type MapAssetPlacement, type Scene, type Zone } from './scene';
 import { diffElements, resolveElements, type MapElements, type SceneLayer } from './mapLayers';
 import { CAMPAIGN_VERSION, MAP_VERSION, SCENE_VERSION, type CampaignManifest, type MapSidecar, type Player, type SceneOverride, type Storey } from './sidecar';
 import { FIRST_STOREY, sceneForStorey } from './storeys';
@@ -116,6 +116,11 @@ export function resetToStart(ov: SceneOverride): SceneOverride {
   };
 }
 
+/** An element's editor flags (E-110): those set only. */
+function editorFlagsOf(x: EditorFlags): EditorFlags {
+  return { ...(x.name !== undefined ? { name: x.name } : {}), ...(x.editorHidden ? { editorHidden: true } : {}), ...(x.locked ? { locked: true } : {}) };
+}
+
 /** The map elements of a view, shown and hidden, without state (door open, light on, discovered). */
 export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights' | 'sounds'> & Partial<Pick<Scene, 'hidden'>>): MapElements {
   // Shown and hidden: both are elements of the map.
@@ -126,9 +131,9 @@ export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights'
   const sounds = parts.flatMap((p) => p.sounds);
   return {
     walls: walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })),
-    zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}) })),
-    lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}) })),
-    sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade })),
+    zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}), ...editorFlagsOf(z) })),
+    lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}), ...editorFlagsOf(l) })),
+    sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade, ...editorFlagsOf(x) })),
   };
 }
 

@@ -24,7 +24,7 @@ import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../c
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
-import { checkpoint, emit, freshId, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
+import { checkpoint, emit, freshId, pickable, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
 
 const patterns = () => patternsOf(state.scene.mapAside);
 
@@ -61,7 +61,7 @@ export function clearShapeSelection(): void {
 /** A wall drawn as a line under the pointer: chosen (its points show). */
 export function pickWallLine(p: Point, tol: number): boolean {
   const cell = state.scene.map.grid.cellWidth;
-  const w = wallLineAt(walls(), p, tol, (l) => wallThickness(l, cell));
+  const w = wallLineAt(walls().filter(pickable), p, tol, (l) => wallThickness(l, cell));
   if (!w) return false;
   selectShape({ kind: 'wall', id: w.id });
   emit();
@@ -70,7 +70,7 @@ export function pickWallLine(p: Point, tol: number): boolean {
 
 /** The topmost pattern under the pointer: chosen. */
 export function pickPattern(p: Point): boolean {
-  const hit = patternAt(patterns(), p, areaContains);
+  const hit = patternAt(patterns().filter(pickable), p, areaContains);
   if (!hit) return false;
   selectShape({ kind: 'pattern', id: hit.id });
   emit();
@@ -90,7 +90,7 @@ export function selectedBuilding(): Building | null {
  */
 export function pickBuilding(p: Point, tol: number, wallsOnly: boolean): boolean {
   const cell = state.scene.map.grid.cellWidth;
-  const hit = [...buildings()].reverse().find((b) =>
+  const hit = [...buildings()].filter(pickable).reverse().find((b) =>
     (b.wall !== null && edgeAt(b.shape, p, tol + wallThickness(b, cell) / 2) !== null) || (!wallsOnly && areaContains(b.shape, p)));
   if (!hit) return false;
   selectShape({ kind: 'building', id: hit.id });
@@ -109,7 +109,7 @@ export function selectedWater(): Water | null {
 
 /** The topmost water under the pointer: chosen (DC-157). */
 export function pickWater(p: Point): boolean {
-  const hit = [...shownWaters()].reverse().find((w) => areaContains(w.shape, p));
+  const hit = [...shownWaters()].reverse().find((w) => pickable(w) && areaContains(w.shape, p));
   if (!hit) return false;
   selectShape({ kind: 'water', id: hit.id });
   emit();
@@ -163,7 +163,7 @@ export function selectedTransition(): StoreyTransition | null {
 /** The transition under the pointer (its ring, DC-160): chosen (E-110). */
 export function pickTransition(p: Point): boolean {
   const r = state.scene.map.grid.cellWidth * 0.35;
-  const hit = transitionsOf(state.scene.mapAside).find((t) => Math.hypot(t.x - p.x, t.y - p.y) <= r);
+  const hit = transitionsOf(state.scene.mapAside).find((t) => pickable(t) && Math.hypot(t.x - p.x, t.y - p.y) <= r);
   if (!hit) return false;
   selectShape({ kind: 'transition', id: hit.id });
   emit();
@@ -181,7 +181,7 @@ export function selectedPathLine(): PathLine | null {
 export function pickPathLine(p: Point, tol: number): boolean {
   const cell = state.scene.map.grid.cellWidth;
   // Drawn "under" ones first: the topmost is the last over one.
-  const lines = pathLines();
+  const lines = pathLines().filter(pickable);
   const drawn = [...lines.filter((l) => l.order === 'under'), ...lines.filter((l) => l.order !== 'under')];
   for (let i = drawn.length - 1; i >= 0; i--) {
     const line = drawn[i]!;
@@ -715,6 +715,7 @@ export function frameOf(o: Opening): OpeningFrame | null {
 /** The opening under the pointer (on its line, within `tol`): chosen. */
 export function pickOpening(p: Point, tol: number): boolean {
   for (const o of [...openings()].reverse()) {
+    if (!pickable(o)) continue;
     const f = frameOf(o);
     if (!f) continue;
     const dx = f.to.x - f.from.x;

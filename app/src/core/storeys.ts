@@ -21,7 +21,7 @@ type Segment = MapSidecar['walls'][number];
 const noFog = () => ({ revealed: [], remembered: [] });
 
 /** Fields of a wall line the flat form has no place for. */
-const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'align', 'order', 'closed'] as const;
+const STYLE_FIELDS = ['thickness', 'color', 'shadow', 'rounded', 'align', 'order', 'closed', 'name', 'editorHidden', 'locked'] as const;
 
 /** A plain sight line of two points as a segment; anything more stays aside. */
 function segmentOfLine(w: WallLine): Segment | null {
@@ -33,7 +33,7 @@ function segmentOfLine(w: WallLine): Segment | null {
 /** A cliff of two points without a texture as a segment. */
 function segmentOfPath(p: PathLine): Segment | null {
   const [a, b] = p.points;
-  const plain = p.width === undefined && p.smooth === undefined && !p.start && !p.end && !p.order && p.blockLight === undefined && !p.closed;
+  const plain = p.width === undefined && p.smooth === undefined && !p.start && !p.end && !p.order && p.blockLight === undefined && !p.closed && p.name === undefined && !p.editorHidden && !p.locked;
   if (p.kind !== 'cliff' || p.texture !== null || p.points.length !== 2 || !a || !b || a.bend !== undefined || b.bend !== undefined || !plain) return null;
   return { id: p.id, kind: 'cliff', x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
@@ -127,6 +127,11 @@ export function withPatterns(aside: MapAside | undefined, patterns: readonly Pat
 /** `aside` with the shown storey's water replaced. */
 export function withWaters(aside: MapAside | undefined, waters: readonly Water[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
+}
+
+/** `aside` with the shown storey's transitions replaced (their pairs as they are). */
+export function withTransitions(aside: MapAside | undefined, transitions: readonly Transition[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, transitions: [...transitions] }));
 }
 
 /** The roofs of the storey shown (DC-160). */

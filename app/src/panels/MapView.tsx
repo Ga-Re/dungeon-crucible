@@ -50,6 +50,7 @@ import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
 import { elementMarks } from '../app/mapBrowser';
+import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -254,7 +255,8 @@ function DmMap() {
       // While calibrating, the grid is always shown: it is what is being adjusted.
       r.setGrid((state.showGrid || state.calibration) && sc.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: sc.map.grid.originX, offsetYPx: sc.map.grid.originY, alpha: 0.18 } : null);
       // Placed assets: their files' URLs are looked up once, the first time they are shown.
-      const placements = allPlacements(sc);
+      // Hidden in the editor (E-110): not drawn while the map is edited.
+      const placements = shownInEditor(allPlacements(sc));
       // Houses (E-29): in a scene as switched there, the DM seeing through roofs if set; the Map Forge shows outsides.
       const inScene = state.layer !== 'map';
       const drawn = drawnPlacements(placements, state.assetInfo, inScene ? sc.interiorsOn : {}, inScene && state.roofsSeeThrough);
@@ -348,7 +350,7 @@ function DmMap() {
         const patterns = shownPatterns();
         const patternKey = `${state.scene.map.grid.cellWidth}|${state.textures.entries.length}|${textureImagesVersion()}`;
         // Building floors (DC-154) lie under the pattern areas.
-        const floors = shownFloors();
+        const floors = withoutHiddenBuildings(shownFloors());
         if (patterns !== pushedPatterns.list || floors !== pushedPatterns.floors || patternKey !== pushedPatterns.key) {
           pushedPatterns = { list: patterns, floors, key: patternKey };
           const shapes = shownPatternShapes();
@@ -369,7 +371,7 @@ function DmMap() {
           r.setAnimations(state.animations);
         }
         // Water (DC-157): when it changed (a brush stroke shows as a mask until let go).
-        const waters = shownWaters();
+        const waters = shownInEditor(shownWaters());
         const cellPx = state.scene.map.grid.cellWidth;
         if (waters !== pushedWaters) {
           pushedWaters = waters;
@@ -429,7 +431,10 @@ function DmMap() {
       // Doors of placed assets are drawn like other doors (E-29); in a scene with their gaps.
       // Walls without a picture show as their sight lines to the DM in the Map Forge (DC-148).
       // Openings kept aside (DC-149) show as their door, window and secret-door lines, as the plain ones do.
-      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...state.scene, walls: [...state.scene.walls, ...assetDoors(state.scene), ...sightOnlyWallSegments(), ...openingSegments()] } : withAssetDoors(state.scene), state.vision, view.current, dpr, overlayState(), Date.now());
+      // Hidden in the editor (E-110): areas, lights and sounds left out while the map is edited.
+      const sc = state.scene;
+      const shownSc = editingMap() ? { ...sc, zones: [...shownInEditor(sc.zones)], lights: [...shownInEditor(sc.lights)], sounds: [...shownInEditor(sc.sounds)] } : sc;
+      if (g) drawDmOverlay(g, state.ws === 'forge' ? { ...shownSc, walls: [...sc.walls, ...assetDoors(sc), ...sightOnlyWallSegments(), ...openingSegments()] } : withAssetDoors(sc), state.vision, view.current, dpr, overlayState(), Date.now());
     };
     raf = requestAnimationFrame(tick);
     return () => {
@@ -1747,7 +1752,7 @@ function transitionMarks(): { x: number; y: number; label: string; draft?: boole
   const aside = state.scene.mapAside;
   const name = (id: string) => aside?.storeys.find((s) => s.id === id)?.name ?? id;
   const chosen = state.tool === 'select' ? selectedTransition()?.id : undefined;
-  const out: { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] = transitionsOf(aside).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}`, ...(t.id === chosen ? { selected: true } : {}) }));
+  const out: { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] = shownInEditor(transitionsOf(aside)).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}`, ...(t.id === chosen ? { selected: true } : {}) }));
   const d = state.transitionDraft;
   if (d && d.storey === aside?.storey) out.push({ x: d.x, y: d.y, label: '…', draft: true });
   return out;

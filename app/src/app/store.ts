@@ -1509,6 +1509,16 @@ export function choosingMore<T>(work: () => T): T {
   }
 }
 
+/** Whether the Map Forge edits the map now: only then hidden and locked (E-110) count. */
+export function editingMap(): boolean {
+  return state.ws === 'forge' && state.layer === 'map';
+}
+
+/** Whether `x` can be chosen: always, except hidden or locked in the editor while the map is edited (E-110). */
+export function pickable(x: { editorHidden?: boolean; locked?: boolean } | null | undefined): boolean {
+  return !editingMap() || !x || (!x.editorHidden && !x.locked);
+}
+
 /** Nothing chosen any more (E-110: the Properties show the map). */
 export function chooseNothing(): void {
   selectOnly('none');
@@ -2490,7 +2500,7 @@ function footprint(a: MapAssetPlacement) {
 
 /** The placed asset at `p` (the topmost), if any. */
 export function placedAssetAt(p: Point): string | null {
-  const hit = [...editableAssets()].reverse().find((a) => hitsPlacement(footprint(a), p));
+  const hit = [...editableAssets()].reverse().find((a) => pickable(a) && hitsPlacement(footprint(a), p));
   return hit?.id ?? null;
 }
 
@@ -2527,7 +2537,7 @@ export function removePlacedAssets(ids: ReadonlySet<string>): void {
   emit();
 }
 
-function setEditableAssets(list: MapAssetPlacement[]): void {
+export function setEditableAssets(list: MapAssetPlacement[]): void {
   if (state.layer === 'map') state.scene.map.assets = list;
   else state.scene.ownAssets = list;
 }
@@ -3039,7 +3049,7 @@ export function cancelAreaCommand(): void {
 }
 
 export function zoneAt(p: Point): string | null {
-  const z = [...state.scene.zones].reverse().find((z) => areaContains(z.shape, p));
+  const z = [...state.scene.zones].reverse().find((z) => pickable(z) && areaContains(z.shape, p));
   return z?.id ?? null;
 }
 
@@ -3302,7 +3312,7 @@ export function addLight(p: Point): void {
 
 export function lightAt(p: Point): string | null {
   const r = state.scene.map.grid.cellWidth * 0.45;
-  return state.scene.lights.find((l) => Math.hypot(l.x - p.x, l.y - p.y) < r)?.id ?? null;
+  return state.scene.lights.find((l) => pickable(l) && Math.hypot(l.x - p.x, l.y - p.y) < r)?.id ?? null;
 }
 
 export function toggleLight(id: string): void {
@@ -3357,7 +3367,7 @@ export function soundAt(p: Point): string | null {
   const r = state.scene.map.grid.cellWidth * 0.45;
   const sc = state.scene;
   const all = state.layer === 'map' ? sc.sounds : [...sc.hidden.sounds, ...sc.sounds];
-  return [...all].reverse().find((x) => Math.hypot(x.x - p.x, x.y - p.y) < r)?.id ?? null;
+  return [...all].reverse().find((x) => pickable(x) && Math.hypot(x.x - p.x, x.y - p.y) < r)?.id ?? null;
 }
 
 /**

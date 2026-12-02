@@ -6,6 +6,7 @@
  * edges. Every shape and stroke is one undo step. Patterns live in the storey shown.
  */
 import type { Point } from '../core/geometry';
+import { shownInEditor } from './editorFlags';
 import { addPattern, cutPatterns, paintPattern, PATTERN_TILE_CELLS, type PatternLook } from '../core/patterns';
 import type { PatternShape, PatternStroke } from '../render/pixi/pattern-layer';
 import { textureImage } from './textureImages';
@@ -108,7 +109,8 @@ export function shapesOfPatterns(patterns: readonly Pattern[], cell = state.scen
 
 /** The patterns of the storey shown as the map view draws them. */
 export function shownPatternShapes(): PatternShape[] {
-  return shapesOfPatterns(shownPatterns());
+  // Hidden in the editor (E-110): not drawn while the map is edited.
+  return shapesOfPatterns(shownInEditor(shownPatterns()));
 }
 
 /** The brush's diameter in map pixels. */

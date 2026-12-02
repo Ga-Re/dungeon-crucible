@@ -12,7 +12,9 @@ import type { Storey } from '../core/sidecar';
 import { frameOf } from './shapeSelection';
 import { pathMiddle } from '../core/pathLines';
 import { wallMiddle, wallThickness } from '../core/wallLines';
-import { emit, selectLight, selectPlacedAsset, selectShape, selectSound, selectWallChain, selectZone, setTool, state } from './store';
+import { checkpoint, chooseNothing, editableAssets, emit, selectLight, selectPlacedAsset, selectShape, selectSound, selectWallChain, selectZone, setEditableAssets, setTool, state } from './store';
+import type { EditorFlags } from '../core/scene';
+import { buildingsOf, patternsOf, roofsOf, transitionsOf, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
 
 export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
 
@@ -22,6 +24,9 @@ export const BROWSER_KINDS: readonly BrowserKind[] = ['building', 'wall', 'openi
 export interface BrowserItem {
   readonly kind: BrowserKind;
   readonly id: string;
+  /** Hidden or locked in the editor (E-110). */
+  readonly hidden?: boolean;
+  readonly locked?: boolean;
   /** What it is called: its name, its texture or asset, or its kind and number. */
   readonly label: { readonly key?: string; readonly n?: number; readonly text?: string };
 }
@@ -58,7 +63,16 @@ export function browserTree(): BrowserStorey[] {
       { kind: 'zone', items: el.zones.map((z) => ({ kind: 'zone', id: z.id, label: { text: z.name } })) },
       { kind: 'transition', items: el.transitions.map((x) => ({ kind: 'transition', id: x.id, label: { key: 'browser.transition', text: storeys.find((o) => o.id === x.to)?.name ?? x.to } })) },
     ];
-    return { id: s.id, name: s.name, shown, groups: groups.filter((g) => g.items.length > 0) };
+    // An element's own name (E-110) before what it is; its flags along.
+    const flagsOf = new Map<string, EditorFlags>(Object.values(el).flat().map((x) => [(x as { id: string }).id, x as EditorFlags]));
+    const named = groups.map((g) => ({
+      kind: g.kind,
+      items: g.items.map((i): BrowserItem => {
+        const f = flagsOf.get(i.id) ?? {};
+        return { ...i, ...(f.name && g.kind !== 'zone' ? { label: { text: f.name } } : {}), ...(f.editorHidden ? { hidden: true } : {}), ...(f.locked ? { locked: true } : {}) };
+      }),
+    }));
+    return { id: s.id, name: s.name, shown, groups: named.filter((g) => g.items.length > 0) };
   });
 }
 
@@ -178,4 +192,76 @@ export function chooseInBrowser(item: { kind: BrowserKind; id: string }): void {
     default: selectShape({ kind: item.kind, id: item.id });
   }
   emit();
+}
+
+/** What an element's flags are now (E-110): its name, hidden, locked. */
+export function elementFlags(kind: BrowserKind, id: string): EditorFlags {
+  const el = shownElements();
+  const list: readonly (EditorFlags & { id: string })[] =
+    kind === 'building' ? el.buildings : kind === 'wall' ? el.walls.filter((w): w is typeof el.walls[number] & EditorFlags => 'style' in w) : kind === 'opening' ? el.openings
+    : kind === 'roof' ? el.roofs : kind === 'pattern' ? el.patterns : kind === 'path' ? el.paths : kind === 'water' ? el.waters : kind === 'asset' ? el.assets
+    : kind === 'light' ? el.lights : kind === 'sound' ? el.sounds : kind === 'zone' ? el.zones : el.transitions;
+  return list.find((x) => x.id === id) ?? {};
+}
+
+/** Whether an element can carry flags: not a simple wall of an earlier map (no place for them in the file). */
+export function hasFlags(kind: BrowserKind, id: string): boolean {
+  return kind !== 'wall' || (state.scene.mapAside?.walls ?? []).some((w) => w.id === id);
+}
+
+/**
+ * The elements `ids` of kind `kind` on the storey shown get `patch` (E-110): a name (empty: none), hidden
+ * or locked in the editor – one undo step. One chosen that is hidden or locked now is chosen no more.
+ */
+export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch: EditorFlags): void {
+  const set = new Set(ids);
+  const apply = <T extends EditorFlags & { id: string }>(x: T): T => {
+    if (!set.has(x.id)) return x;
+    const n: T = { ...x, ...patch };
+    if (!n.editorHidden) delete n.editorHidden;
+    if (!n.locked) delete n.locked;
+    if (n.name !== undefined && !n.name.trim()) delete n.name;
+    else if (n.name !== undefined) n.name = n.name.trim();
+    return n;
+  };
+  checkpoint('browser.flags');
+  const sc = state.scene;
+  const aside = sc.mapAside;
+  switch (kind) {
+    case 'pattern': state.scene = { ...sc, mapAside: withPatterns(aside, patternsOf(aside).map(apply)) }; break;
+    case 'building': state.scene = { ...sc, mapAside: withBuildings(aside, buildingsOf(aside).map(apply)) }; break;
+    case 'water': state.scene = { ...sc, mapAside: withWaters(aside, (aside?.storeys.find((s) => s.id === aside.storey)?.waters ?? []).map(apply)) }; break;
+    case 'roof': state.scene = { ...sc, mapAside: withRoofs(aside, roofsOf(aside).map(apply)) }; break;
+    case 'transition': state.scene = { ...sc, mapAside: withTransitions(aside, transitionsOf(aside).map(apply)) }; break;
+    case 'wall': state.scene = { ...sc, mapAside: withLineWalls(aside, (aside?.walls ?? []).map(apply)) }; break;
+    case 'opening': state.scene = { ...sc, mapAside: withOpenings(aside, (aside?.openings ?? []).map(apply)) }; break;
+    case 'path': state.scene = { ...sc, mapAside: withPaths(aside, (aside?.paths ?? []).map(apply)) }; break;
+    // An area keeps its own name (renamed with `updateZone`): only hidden and locked here.
+    case 'zone': {
+      const { name: _name, ...rest } = patch;
+      state.scene = {
+        ...sc,
+        zones: sc.zones.map((z) => {
+          if (!set.has(z.id)) return z;
+          const n = { ...z, ...rest };
+          if (!n.editorHidden) delete n.editorHidden;
+          if (!n.locked) delete n.locked;
+          return n;
+        }),
+      };
+      break;
+    }
+    case 'light': state.scene = { ...sc, lights: sc.lights.map(apply) }; break;
+    case 'sound': state.scene = { ...sc, sounds: sc.sounds.map(apply) }; break;
+    case 'asset': setEditableAssets(editableAssets().map(apply)); break;
+  }
+  if ((patch.editorHidden || patch.locked) && ids.some((id) => chosenNow(kind, id))) chooseNothing();
+  emit();
+}
+
+/** Whether element `kind`/`id` is chosen now. */
+function chosenNow(kind: BrowserKind, id: string): boolean {
+  const s = state.shapeSelection;
+  if (s && s.id === id) return true;
+  return state.shapeMore.includes(id) || state.selectedLightId === id || state.selectedSoundId === id || state.selectedAssetId === id || state.assetMore.includes(id) || state.selectedZoneId === id || (kind === 'wall' && state.selectedWallIds.includes(id));
 }

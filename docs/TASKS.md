@@ -849,7 +849,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
   ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel
   „Texturen“.
-- ◐ **DC-177 Browser der Kartenschmiede** (E-110): listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
+- ✓ **DC-177 Browser der Kartenschmiede** (E-110): listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
   Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
   zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,
   2 …“ und Hervorheben auf der Karte beim Zeigen.
@@ -863,7 +863,13 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   setzt es an dessen Platz (ein Rückgängig-Schritt), Rechtsklick (oder Menütaste) bietet Umbenennen, „Stockwerk
   hinzufügen“ (oben, „Stockwerk n“) und Löschen (nach Rückfrage); Rechtsklick auf den Kartennamen fügt ebenfalls eines
   hinzu. In einer Szene der TV-Knopf. Darunter „Darunter zeigen“, die Dächer-Ansicht und in einer Szene die Dächer auf
-  dem TV. In der App geprüft. Offen: (c) Kartendatei Version 28: Namen, Auge, Schloss.
+  dem TV. In der App geprüft.
+  Stand (c): Kartendatei Version 28 (`docs/KARTENEDITOR-DATEIEN.md`): je Element `name`, `editorHidden`, `locked`. Im
+  Browser je Element und je Gruppe ein Auge (im Editor ausblenden) und ein Schloss (sperren), Umbenennen per Doppelklick,
+  F2 oder Rechtsklick (Bereiche ändern ihren Namen); der eigene Name steht vor Art und Nummer, Ausgeblendetes blass.
+  Beim Bearbeiten der Karte wird Ausgeblendetes nicht gezeichnet (auch Boden und Wände eines Gebäudes) und nicht gewählt,
+  Gesperrtes gezeichnet, aber nicht gewählt (aus dem Browser schon); Spieltisch, Stockwerk-Bild und TV zeigen alles wie
+  bisher. Einfache Wände früherer Karten haben keinen Platz für die Merkmale. In der App geprüft (Bereiche).
 - ✓ **DC-178 Ribbon-Bereich „Gebäude“** (E-110): eigener Reiter GEBÄUDE (nach DESIGN) mit Gebäude, Wände, Öffnungen
   und Dach; DESIGN behält Auswählen, Muster, Übergang und Bearbeiten. In der App geprüft.
 - **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des

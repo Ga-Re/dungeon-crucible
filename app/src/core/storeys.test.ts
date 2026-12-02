@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 27, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 28, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -122,6 +122,27 @@ describe('a map with storeys', () => {
     const file = mapToFile({ ...plain, resource: 'library/neu.png' });
     expect(file.storeys.map((s) => [s.id, s.name])).toEqual([['eg', 'Erdgeschoss']]);
     expect(file.storeys[0]!.ground.media).toEqual({ resource: 'library/neu.png', isVideo: false });
+  });
+});
+
+describe('editor flags (E-110)', () => {
+  it('a plain wall or cliff with a name or a flag stays a line, so they are kept', () => {
+    const file = MapFileSchema.parse({
+      kind: 'map', schemaVersion: MAP_VERSION, name: 'F', widthPx: 100, heightPx: 100, grid: { ...DEFAULT_GRID },
+      storeys: [{
+        id: 'eg', name: 'EG',
+        walls: [
+          { id: 'w1', style: null, sight: 'block', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] },
+          { id: 'w2', style: null, sight: 'block', points: [{ x: 0, y: 0 }, { x: 0, y: 10 }], name: 'Nordwand', locked: true },
+        ],
+        paths: [{ id: 'c1', kind: 'cliff', texture: null, points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], editorHidden: true }],
+      }],
+    });
+    const flat = mapFromFile(file);
+    expect(flat.walls.map((w) => w.id)).toEqual(['w1']);
+    expect(flat.aside!.walls).toEqual([file.storeys[0]!.walls[1]]);
+    expect(flat.aside!.paths.map((p) => p.id)).toEqual(['c1']);
+    expect(mapToFile(flat).storeys[0]!.walls[1]).toMatchObject({ id: 'w2', name: 'Nordwand', locked: true });
   });
 });
 

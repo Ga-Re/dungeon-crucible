@@ -22,7 +22,7 @@ import { allWallLines } from './buildings';
 import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
-export const FRAME_VERSION = 20;
+export const FRAME_VERSION = 21;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -332,7 +332,6 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
-  const copy = (ps: readonly Polygon[]) => ps.map((p) => ({ outer: p.outer.map(([x, y]) => [x, y] as [number, number]), holes: p.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number])) }));
   return {
     version: FRAME_VERSION,
     cut: o.cut ? { ...o.cut } : { n: 0, play: 'cut', ms: 0 },
@@ -355,8 +354,10 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       showGrid: o.showGrid,
     },
     fog: {
-      open: copy(open),
-      clear: copy(clear),
+      // The areas themselves, not copies (they are never changed in place): what stays the same from
+      // frame to frame is the same object, told apart at a glance and not sent again (`frameWire.ts`).
+      open,
+      clear,
       memoryOpacity: o.memoryOpacity,
       look: { ...o.look },
       effect: { biome: effect.biome, strength: effect.strength },

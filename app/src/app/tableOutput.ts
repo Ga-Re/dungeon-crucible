@@ -1,7 +1,8 @@
 /**
  * Sends player frames to the table window: one right after every change (DC-181: a figure being
  * dragged moves on the TV without delay), paced by `frameDelay`. Between changes only a heartbeat
- * goes out every `HEARTBEAT_MS` – the frame the table has is still the one – and the whole frame
+ * goes out every `HEARTBEAT_MS` – the frame the table has is still the one. A frame names the large
+ * areas the table already has by their keys (`frameWire.ts`); the whole frame goes out
  * again every `RESEND_MS`, so a table that missed one catches up before it goes black. When the DM
  * app stalls or closes, the table goes black on its own.
  *
@@ -10,7 +11,8 @@
  */
 import { closeTableWindow, listMonitors, moveTableToMonitor, onMonitorsChanged, onTableClosed, onTableReady, openTableWindow, sendFrame } from '../platform/bridge';
 import { frameDelay, HEARTBEAT_MS } from '../core/framePacing';
-import type { FrameBeat, PlayerFrame } from '../core/projection';
+import { packFrame } from '../core/frameWire';
+import type { PlayerFrame } from '../core/projection';
 import { emit, log, produceFrame, state, subscribe } from './store';
 
 /** The whole frame goes out again at least this often, changed or not (well within the table's `MAX_FRAME_AGE_MS`). */
@@ -27,6 +29,8 @@ let producing = false;
 /** The number of the frame the table has, and when it was last sent whole. */
 let sentSeq = -1;
 let sentWholeAt = 0;
+/** The large areas the table has: those of the last frame sent, by key. */
+let tableKnows: ReadonlySet<string> = new Set();
 /** When the table last heard anything: a frame or a heartbeat. */
 let toldAt = 0;
 /** When a preview last asked for the frame. */
@@ -48,11 +52,16 @@ function frameNow(whole = false): void {
     const again = whole || now - sentWholeAt >= RESEND_MS;
     // Sent whole again, it is a new frame (the table takes none twice).
     const frame = produceFrame(now, !again);
-    if (!state.tableOpen) sentSeq = -1;
-    else if (frame.seq !== sentSeq) {
-      send(frame);
+    if (!state.tableOpen) {
+      sentSeq = -1;
+      tableKnows = new Set();
+    } else if (frame.seq !== sentSeq) {
+      // Areas the table got with the frame before go as their keys (`frameWire.ts`); sent whole, all go.
+      const packed = packFrame(frame, again ? new Set() : tableKnows);
+      send(packed.wire);
+      tableKnows = packed.known;
       sentSeq = frame.seq;
-      sentWholeAt = now;
+      if (again) sentWholeAt = now;
       toldAt = now;
     } else if (now - toldAt >= HEARTBEAT_MS / 2) {
       // Changes that show nothing new on the TV come often; the heartbeat need not.
@@ -94,7 +103,7 @@ export function startFrameLoop(): void {
   });
 }
 
-function send(frame: PlayerFrame | FrameBeat): void {
+function send(frame: unknown): void {
   void sendFrame(frame).catch(() => undefined);
 }
 

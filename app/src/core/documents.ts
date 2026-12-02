@@ -20,14 +20,14 @@ export type DocumentKind = 'campaign' | 'map' | 'scene' | 'creature' | 'player' 
 /** Current version of each document kind. */
 export const DOCUMENT_VERSIONS: Record<DocumentKind, number> = {
   campaign: 2,
-  map: 28,
+  map: 29,
   scene: 20,
   creature: 2,
   player: 1,
   asset: 6,
   session: 1,
   pack: 1,
-  library: 1,
+  library: 2,
 };
 
 type Raw = Record<string, unknown>;

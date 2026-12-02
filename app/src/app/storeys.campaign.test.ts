@@ -17,7 +17,7 @@ const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 28, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 29, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -71,7 +71,7 @@ describe('editing a map with storeys', () => {
     expect(eg.openings).toEqual([{ id: 'o1', kind: 'door', look: null, from: { x: 140, y: 0 }, to: { x: 210, y: 0 } }]);
     expect(eg.patterns[0]).toMatchObject({ id: 'pt1', futureField: 'kept' });
     expect(eg.ground).toEqual(mapFile.storeys[0]!.ground);
-    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [], transitions: [], roofs: [] });
+    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [], transitions: [], roofs: [], materials: [] });
   });
 });
 

@@ -43,7 +43,8 @@ Tags, Sammlungen und Favoriten bleiben für alles, was quer zu den Ordnern liegt
     players/                   Spieler mit ihren Charakteren
     handouts/                  Bilder und Texte für die Spieler
     packs/                     Fremde und fertige Sammlungen (jedes Pack: eine Bibliothek im Kleinen)
-    library.json               Einstellungen der Bibliothek: Textur-Favoriten, zuletzt benutzte Texturen (DC-176, E-110)
+    library.json               Einstellungen der Bibliothek (Version 2): Textur-Favoriten, zuletzt benutzte Texturen
+                               (DC-176, E-110), Material-Voreinstellungen (DC-161, E-111)
   campaigns/                   unverändert
   .trash/                      unverändert
 ```

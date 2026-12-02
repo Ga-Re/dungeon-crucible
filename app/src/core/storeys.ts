@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, Cave, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, Cave, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -54,7 +54,7 @@ function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings:
 }
 
 function emptyStorey(): Storey {
-  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [], transitions: [], roofs: [] };
+  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [], transitions: [], roofs: [], materials: [] };
 }
 
 /** A storey's painted ground: its slots' textures and how they blend (E-102, DC-146). */
@@ -127,6 +127,16 @@ export function withPatterns(aside: MapAside | undefined, patterns: readonly Pat
 /** `aside` with the shown storey's water replaced. */
 export function withWaters(aside: MapAside | undefined, waters: readonly Water[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
+}
+
+/** The materials of the storey shown (DC-161). */
+export function materialsOf(aside: MapAside | undefined): readonly Material[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.materials ?? [];
+}
+
+/** `aside` with the shown storey's materials replaced. */
+export function withMaterials(aside: MapAside | undefined, materials: readonly Material[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, materials: [...materials] }));
 }
 
 /** `aside` with the shown storey's transitions replaced (their pairs as they are). */

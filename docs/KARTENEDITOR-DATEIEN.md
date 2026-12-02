@@ -135,7 +135,10 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   ihren), `editorHidden` (in der Kartenschmiede ausgeblendet) und `locked` (dort nicht anklickbar) tragen; fehlt: kein
   Name, sichtbar, frei. Nur die Kartenschmiede beim Bearbeiten der Karte beachtet sie (auch ihre Werkzeuge lassen solche
   Elemente in Ruhe); Spieltisch, Stockwerk-Bild und TV nicht. Eine Wand oder Klippe mit einem davon bleibt eine Linie (kein einfaches Segment).
-- Materialien kommen mit ihrer Stufe als weitere Liste dazu.
+- **materials** (Version 29, DC-161, E-111): Materialien – `shape` (Polygone mit Löchern), `fill` (Textur der Füllung),
+  `rotation`, `color`, `opacity`, `softEdge` (px, weich zum Rand), `edge` (Randtextur oder `null`), `edgeWidth` (px),
+  `edgeSide` (`outside` | `center` | `inside`); dazu die Editor-Merkmale. Liegt über Untergrund und Höhle, unter den
+  Mustern.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

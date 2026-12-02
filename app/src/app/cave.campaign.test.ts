@@ -20,7 +20,7 @@ const CAVE = 'library/maps/hoehle/eg.cave.png';
 
 beforeEach(() => {
   clearCaves();
-  files = new Map([[MAP, JSON.stringify({ kind: 'map', schemaVersion: 28, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }] })]]);
+  files = new Map([[MAP, JSON.stringify({ kind: 'map', schemaVersion: 29, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }] })]]);
   data = new Map();
   const api: Partial<DcApi> = {
     readText: async (rel: string) => {

@@ -21,6 +21,8 @@ export interface PictureInput {
   readonly terrain: TerrainLook | null;
   /** The cave (DC-155): over the ground, under the patterns. */
   readonly cave: CaveLook | null;
+  /** Materials (DC-161): over the cave, under the patterns – fills, then edge strips. */
+  readonly materials: { readonly fills: readonly PatternShape[]; readonly edges: readonly PathShape[] };
   readonly patterns: readonly PatternShape[];
   readonly paths: readonly PathShape[];
   readonly walls: readonly WallGroup[];
@@ -36,12 +38,14 @@ const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 export async function paintMapPicture(renderer: Renderer, input: PictureInput): Promise<HTMLCanvasElement> {
   const terrain = createTerrainLayer();
   const cave = createCaveLayer();
+  const materialFills = createPatternLayer(renderer);
+  const materialEdges = createPathLayer();
   const patterns = createPatternLayer(renderer);
   const waters = createWaterLayer(renderer);
   const paths = createPathLayer();
   const walls = createWallLayer(renderer);
   const built = new Container();
-  built.addChild(terrain.container, cave.container, patterns.container, waters.container, paths.container, walls.container);
+  built.addChild(terrain.container, cave.container, materialFills.container, materialEdges.container, patterns.container, waters.container, paths.container, walls.container);
   built.scale.set(input.scale);
   // The frame is taken in this holder's space: picture pixels.
   const holder = new Container();
@@ -49,6 +53,8 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   try {
     terrain.set(input.terrain);
     cave.set(input.cave);
+    materialFills.set(input.materials.fills);
+    materialEdges.set(input.materials.edges);
     patterns.set(input.patterns);
     waters.set(input.waters);
     paths.set(input.paths);
@@ -70,6 +76,8 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
   } finally {
     terrain.destroy();
     cave.destroy();
+    materialFills.destroy();
+    materialEdges.destroy();
     patterns.destroy();
     waters.destroy();
     paths.destroy();

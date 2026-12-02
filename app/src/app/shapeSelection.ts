@@ -9,7 +9,8 @@ import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } fr
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
 import type { Polygon } from '../core/poly/types';
-import type { Building, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
+import type { Building, Material, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
+import { setMaterials, shownMaterials } from './materials';
 import { pathMiddle, pathWidth } from '../core/pathLines';
 import type { Wall, Zone } from '../core/scene';
 import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } from '../core/walls';
@@ -156,6 +157,41 @@ export function updateSelectedRoof(patch: RoofLookPatch): void {
   emit();
 }
 
+export function selectedMaterial(): Material | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'material' ? (shownMaterials().find((m) => m.id === s.id) ?? null) : null;
+}
+
+/** The topmost material under the pointer: chosen (DC-161). */
+export function pickMaterial(p: Point): boolean {
+  const hit = [...shownMaterials()].reverse().find((m) => pickable(m) && areaContains(m.shape, p));
+  if (!hit) return false;
+  selectShape({ kind: 'material', id: hit.id });
+  emit();
+  return true;
+}
+
+function setMaterial(next: Material | null, id: string): void {
+  setMaterials(next ? shownMaterials().map((m) => (m.id === id ? next : m)) : shownMaterials().filter((m) => m.id !== id));
+}
+
+export type MaterialLookPatch = Partial<Pick<Material, 'fill' | 'rotation' | 'opacity' | 'softEdge' | 'edge' | 'edgeWidth' | 'edgeSide'>> & { color?: string | null };
+
+/** The chosen material's look changed (DC-161), in map px as stored – for all chosen with it (one step). */
+export function updateSelectedMaterial(patch: MaterialLookPatch): void {
+  const all = withMore(selectedMaterial(), shownMaterials());
+  if (!all.length) return;
+  lookStep(all[0]!.id, patch);
+  const { color, ...rest } = patch;
+  for (const m of all) {
+    const next: Material = { ...m, ...rest };
+    if (color === null) delete next.color;
+    else if (color !== undefined) next.color = color;
+    setMaterial(next, m.id);
+  }
+  emit();
+}
+
 export function selectedTransition(): StoreyTransition | null {
   const s = state.shapeSelection;
   return s?.kind === 'transition' ? (transitionsOf(state.scene.mapAside).find((t) => t.id === s.id) ?? null) : null;
@@ -230,6 +266,8 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   if (building) return { shape: building.shape, set: (shape) => setBuilding(shape ? { ...building, shape } : null, building.id, final) };
   const water = selectedWater();
   if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
+  const material = selectedMaterial();
+  if (material) return { shape: material.shape, set: (shape) => setMaterial(shape ? { ...material, shape } : null, material.id) };
   // A roof of its own outline (one on a building takes the building's).
   const roof = selectedRoof();
   if (roof?.shape) return { shape: roof.shape, set: (shape) => setRoof(shape ? { ...roof, shape } : null, roof.id) };
@@ -398,6 +436,7 @@ export function deleteSelectedShape(): void {
     if (kind === 'pattern') setPattern(null, id);
     else if (kind === 'building') setBuilding(null, id);
     else if (kind === 'water') setWater(null, id);
+    else if (kind === 'material') setMaterial(null, id);
     else if (kind === 'roof') setRoof(null, id);
     else if (kind === 'path') setPath(null, id);
     else if (kind === 'opening') setOpening(null, id);
@@ -423,6 +462,7 @@ export function chosenMoreMarks(): { areas: Polygon[]; lines: Point[][] } | null
     case 'pattern': return { areas: of(patterns()).flatMap((x) => x.shape), lines: [] };
     case 'building': return { areas: of(buildings()).flatMap((x) => x.shape), lines: [] };
     case 'water': return { areas: of(shownWaters()).flatMap((x) => x.shape), lines: [] };
+    case 'material': return { areas: of(shownMaterials()).flatMap((x) => x.shape), lines: [] };
     case 'roof': return { areas: of(shownRoofs()).flatMap((x) => roofOutline(x, buildings())), lines: [] };
     case 'wall': return { areas: [], lines: of(walls()).map((w) => wallMiddle(w, wallThickness(w, cell))) };
     case 'path': return { areas: [], lines: of(pathLines()).map((x) => pathMiddle(x, cell)) };
@@ -436,7 +476,7 @@ export function chosenSummary(): { count: number; differing: string[] } {
   const sel = state.shapeSelection;
   if (!sel || !state.shapeMore.length) return { count: sel ? 1 : 0, differing: [] };
   const list: readonly { id: string }[] =
-    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'roof' ? shownRoofs()
+    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'material' ? shownMaterials() : sel.kind === 'roof' ? shownRoofs()
     : sel.kind === 'path' ? pathLines() : sel.kind === 'opening' ? openings() : sel.kind === 'wall' ? walls() : [];
   const ids = new Set([sel.id, ...state.shapeMore]);
   const chosen = list.filter((x) => ids.has(x.id)) as unknown as Record<string, unknown>[];
@@ -448,7 +488,13 @@ export function chosenSummary(): { count: number; differing: string[] } {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+  // A material (DC-161): its outline moved.
+  if ('edgeSide' in base) {
+    setMaterial({ ...base, shape: base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })) }, base.id);
+    emit();
+    return;
+  }
   // A transition: its point (the other end stays where it is).
   if ('toId' in base) {
     if (state.scene.mapAside) state.scene = { ...state.scene, mapAside: withTransitionMoved(state.scene.mapAside, base.id, base.x + dx, base.y + dy) };
@@ -476,8 +522,8 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Stor
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Opening | Zone | null {
+  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */

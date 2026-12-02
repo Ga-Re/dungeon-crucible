@@ -23,6 +23,7 @@ const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> = {
   pattern: { label: 'select.kind.patterns', icon: 'grid' },
   path: { label: 'select.kind.paths', icon: 'line' },
   water: { label: 'select.kind.water', icon: 'water' },
+  material: { label: 'select.kind.materials', icon: 'eraser' },
   asset: { label: 'select.kind.assets', icon: 'box' },
   light: { label: 'select.kind.lights', icon: 'light' },
   sound: { label: 'select.kind.sounds', icon: 'music' },
@@ -30,7 +31,7 @@ const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> = {
   transition: { label: 'select.kind.transitions', icon: 'up' },
 };
 
-const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', transition: 'transition', zone: 'zone' };
+const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', transition: 'transition', zone: 'zone' };
 
 /** Whether `item` is among what is chosen now. */
 function isChosen(s: AppState, item: BrowserItem): boolean {

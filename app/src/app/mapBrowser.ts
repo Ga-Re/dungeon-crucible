@@ -14,12 +14,12 @@ import { pathMiddle } from '../core/pathLines';
 import { wallMiddle, wallThickness } from '../core/wallLines';
 import { checkpoint, chooseNothing, editableAssets, emit, selectLight, selectPlacedAsset, selectShape, selectSound, selectWallChain, selectZone, setEditableAssets, setTool, state } from './store';
 import type { EditorFlags } from '../core/scene';
-import { buildingsOf, patternsOf, roofsOf, transitionsOf, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
+import { buildingsOf, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
 
-export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
+export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'material' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
 
 /** The kinds in the order the browser lists them (E-110). */
-export const BROWSER_KINDS: readonly BrowserKind[] = ['building', 'wall', 'opening', 'roof', 'pattern', 'path', 'water', 'asset', 'light', 'sound', 'zone', 'transition'];
+export const BROWSER_KINDS: readonly BrowserKind[] = ['building', 'wall', 'opening', 'roof', 'pattern', 'path', 'water', 'material', 'asset', 'light', 'sound', 'zone', 'transition'];
 
 export interface BrowserItem {
   readonly kind: BrowserKind;
@@ -57,6 +57,7 @@ export function browserTree(): BrowserStorey[] {
       { kind: 'pattern', items: el.patterns.map((p) => ({ kind: 'pattern', id: p.id, label: { text: textureName(p.texture) } })) },
       { kind: 'path', items: el.paths.map((p, i) => ({ kind: 'path', id: p.id, label: p.texture ? { text: textureName(p.texture) } : { key: 'browser.path', n: i + 1 } })) },
       { kind: 'water', items: el.waters.map((w, i) => ({ kind: 'water', id: w.id, label: { key: w.kind === 'lava' ? 'browser.lava' : 'browser.water', n: i + 1 } })) },
+      { kind: 'material', items: el.materials.map((m) => ({ kind: 'material', id: m.id, label: { text: textureName(m.fill) } })) },
       { kind: 'asset', items: el.assets.map((a) => ({ kind: 'asset', id: a.id, label: { text: state.assetInfo[a.assetPath]?.name ?? tail(a.assetPath) } })) },
       { kind: 'light', items: el.lights.map(numbered('light', 'browser.light')) },
       { kind: 'sound', items: el.sounds.map((x) => ({ kind: 'sound', id: x.id, label: { text: tail(x.sound) } })) },
@@ -92,6 +93,7 @@ function shownElements() {
     patterns: storey?.patterns ?? [],
     paths: aside?.paths ?? [],
     waters: storey?.waters ?? [],
+    materials: storey?.materials ?? [],
     assets: sc.map.assets,
     lights: sc.lights,
     sounds: sc.sounds,
@@ -109,6 +111,7 @@ function otherElements(s: Storey) {
     patterns: s.patterns ?? [],
     paths: s.paths ?? [],
     waters: s.waters ?? [],
+    materials: s.materials ?? [],
     assets: s.assets ?? [],
     lights: s.lights ?? [],
     sounds: s.sounds ?? [],
@@ -126,6 +129,7 @@ export function elementMarks(kind: BrowserKind, id: string): { areas: Polygon[];
     case 'building': { const x = el.buildings.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'pattern': { const x = el.patterns.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'water': { const x = el.waters.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
+    case 'material': { const x = el.materials.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'zone': { const x = el.zones.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'roof': { const x = el.roofs.find((b) => b.id === id); return x ? { ...none, areas: roofOutline(x, el.buildings) } : null; }
     case 'wall': {
@@ -223,6 +227,7 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
     case 'building': state.scene = { ...sc, mapAside: withBuildings(aside, buildingsOf(aside).map(apply)) }; break;
     case 'water': state.scene = { ...sc, mapAside: withWaters(aside, (aside?.storeys.find((s) => s.id === aside.storey)?.waters ?? []).map(apply)) }; break;
     case 'roof': state.scene = { ...sc, mapAside: withRoofs(aside, roofsOf(aside).map(apply)) }; break;
+    case 'material': state.scene = { ...sc, mapAside: withMaterials(aside, materialsOf(aside).map(apply)) }; break;
     case 'transition': state.scene = { ...sc, mapAside: withTransitions(aside, transitionsOf(aside).map(apply)) }; break;
     case 'wall': state.scene = { ...sc, mapAside: withLineWalls(aside, (aside?.walls ?? []).map(apply)) }; break;
     case 'opening': state.scene = { ...sc, mapAside: withOpenings(aside, (aside?.openings ?? []).map(apply)) }; break;

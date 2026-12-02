@@ -17,12 +17,12 @@ import type { TerrainBiome } from './terrain';
 /** How new water looks (the tool's options). */
 export type WaterLook = Omit<Water, 'id' | 'shape'>;
 
-function overlaps(shape: readonly Polygon[], part: Polygon): boolean {
+export function overlaps(shape: readonly Polygon[], part: Polygon): boolean {
   return fromClip(intersection(asGeom(shape), asGeom([part]))).length > 0;
 }
 
 /** Whether `part` overlaps `shape` or shares (part of) an edge with it; only a corner shared leaves them apart. */
-function meets(shape: readonly Polygon[], part: Polygon): boolean {
+export function meets(shape: readonly Polygon[], part: Polygon): boolean {
   return overlaps(shape, part) || fromClip(union(asGeom(shape), asGeom([part]))).length <= shape.length;
 }
 

@@ -77,7 +77,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds', 'transitions'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -85,7 +85,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials';
 
 export interface LogEntry {
   at: number;
@@ -192,13 +192,19 @@ export interface AppState {
    * and the look – colours, depth and shore line width in cells.
    */
   waterOptions: WaterToolOptions;
+  /**
+   * The material tool (DC-161, E-111): its shape (brush, rectangle, circle, freeform), brush size in cells,
+   * fill (null: the library's first pattern), turn, colour, opacity, soft edge in cells, edge (null: the
+   * library's first material texture, 'none': none), its width in cells and side.
+   */
+  materialOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free' | 'fill'; brushSize: number; fill: string | null; rotation: number; color: string | null; opacity: number; softEdge: number; edge: string | 'none' | null; edgeWidth: number; edgeSide: 'outside' | 'center' | 'inside' };
   /** The roof tool (DC-160, E-109): the form, texture (null: tiles drawn in the colour), colour (null: the texture's own, red-brown tiles), overhang in cells. */
   roofOptions: { form: RoofForm; texture: string | null; color: string | null; overhang: number };
   /** How the DM's view shows roofs (DC-160): not at all, see-through, or as the TV does. */
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
   /**
@@ -387,6 +393,7 @@ function initial(): AppState {
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
     roofOptions: { form: 'hip', texture: null, color: null, overhang: 0.25 },
+    materialOptions: { shape: 'brush', brushSize: 2, fill: null, rotation: 0, color: null, opacity: 1, softEdge: 0.25, edge: null, edgeWidth: 0.5, edgeSide: 'center' },
     roofView: 'full',
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
@@ -594,7 +601,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -830,9 +837,12 @@ export function sessionSaved(id: string, at: number): void {
   state.tabs = state.tabs.map((x) => (x.id === id && x.unsaved ? { id: x.id, kind: x.kind, name: x.name } : x));
 }
 
-/** The newest state of map file `mapFile` among the open documents (the one shown first), if one is open. */
+/**
+ * The newest state of map file `mapFile` among the open documents (the one shown first), if one is open.
+ * The view counts only in a tab: the sample shown at start is built in code, not read from its file.
+ */
 export function latestMap(mapFile: string): MapSidecar | null {
-  if (mapFile === state.mapFile && state.mapDoc) {
+  if (mapFile === state.mapFile && state.mapDoc && state.activeTab) {
     commitView();
     return state.mapDoc;
   }
@@ -1573,6 +1583,7 @@ function keepShapeSelectionValid(): void {
     : sel.kind === 'water' ? shown?.waters.some((x) => x.id === id)
     : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === id)
     : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === id)
+    : sel.kind === 'material' ? shown?.materials.some((x) => x.id === id)
     : aside?.openings.some((x) => x.id === id);
   if (!there(sel.id)) dropShapeSelection();
   else state.shapeMore = state.shapeMore.filter((id) => there(id));

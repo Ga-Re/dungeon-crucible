@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DcApi } from '../platform/desktop-api';
+import { DEFAULT_GRID } from '../core/grid';
+import { rectPolygon } from '../core/fogModel';
+import { moveBy, rotateAbout, scaleAbout } from '../core/transform';
+import { closeCampaign, newCampaign, openMapTab } from './campaign';
+import { setTool, setWorkspace, state, toggleSelectKind, undo } from './store';
+import { beginTransform, chooseInFrame, chosenBounds, chosenRefs, deleteChosen, transformChosen } from './chosen';
+import { pickPattern } from './shapeSelection';
+
+/** "Auswählen" (DC-150): a frame chooses what lies in it, of every kind; moved, turned, scaled and deleted together. */
+let files: Map<string, string>;
+const MAP = 'library/maps/hof/map.json';
+const rect = (x0: number, y0: number, x1: number, y1: number) => [rectPolygon(x0, y0, x1, y1)];
+
+beforeEach(() => {
+  files = new Map([[MAP, JSON.stringify({
+    kind: 'map', schemaVersion: 29, name: 'Hof', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
+    storeys: [{
+      id: 'eg', name: 'EG',
+      walls: [{ id: 'w1', style: 'pack:p/brick.webp', points: [{ x: 140, y: 140 }, { x: 420, y: 140 }] }],
+      openings: [{ id: 'd1', kind: 'door', wall: 'w1', at: 140, width: 70 }],
+      patterns: [
+        { id: 'p1', texture: 'pack:p/stone.webp', shape: rect(140, 280, 280, 420) },
+        { id: 'p2', texture: 'pack:p/stone.webp', shape: rect(1000, 1000, 1100, 1100) },
+        { id: 'p3', texture: 'pack:p/stone.webp', shape: rect(140, 500, 200, 560), locked: true },
+      ],
+      lights: [{ id: 'l1', x: 210, y: 210, brightFt: 20, dimFt: 40, color: '#ffb14a', on: true }],
+      assets: [{ id: 'a1', assetPath: 'library/assets/objects/barrel.png', x: 350, y: 350, rotation: 0, scale: 1 }],
+    }],
+  })]]);
+  const api: Partial<DcApi> = {
+    readText: async (rel: string) => {
+      const t = files.get(rel);
+      if (t === undefined) throw new Error('missing');
+      return t;
+    },
+    writeText: async (rel: string, content: string) => void files.set(rel, content),
+    listFiles: async () => [],
+    createCampaign: async (name: string) => name.toLowerCase(),
+  };
+  window.dc = new Proxy(api, { get: (t, k) => (t as Record<string | symbol, unknown>)[k] ?? (async () => []) }) as DcApi;
+  state.root = { root: '/root', suggested: '/root' };
+});
+afterEach(async () => {
+  await closeCampaign();
+  delete window.dc;
+});
+
+async function openMap() {
+  await newCampaign('C', false);
+  await openMapTab(MAP);
+  setWorkspace('forge');
+  setTool('select');
+}
+
+const kinds = () => chosenRefs().map((r) => `${r.kind}:${r.id}`).sort();
+const wall = () => state.scene.mapAside!.walls.find((w) => w.id === 'w1')!;
+const door = () => state.scene.mapAside!.openings.find((o) => o.id === 'd1')!;
+const asset = () => state.scene.map.assets.find((a) => a.id === 'a1')!;
+
+describe('the frame of "Auswählen" (DC-150)', () => {
+  it('chooses what lies wholly in it, of every kind – not what is locked, not what the filter leaves out', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    expect(kinds()).toEqual(['asset:a1', 'light:l1', 'opening:d1', 'pattern:p1', 'wall:w1']);
+    expect(state.chosenMixed).toHaveLength(5);
+    expect(chosenBounds()).toMatchObject({ x0: 140, y0: 140 });
+    toggleSelectKind('patterns');
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    expect(kinds()).not.toContain('pattern:p1');
+    toggleSelectKind('patterns');
+  });
+
+  it('Shift adds, Alt takes away; one kind left is that kind’s selection as always', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 260 }, { x: 300, y: 440 });
+    expect(state.shapeSelection).toEqual({ kind: 'pattern', id: 'p1' });
+    expect(state.chosenMixed).toEqual([]);
+    chooseInFrame({ x: 950, y: 950 }, { x: 1150, y: 1150 }, 'add');
+    expect(state.shapeSelection).toEqual({ kind: 'pattern', id: 'p1' });
+    expect(state.shapeMore).toEqual(['p2']);
+    chooseInFrame({ x: 300, y: 300 }, { x: 400, y: 400 }, 'add');
+    expect(kinds()).toEqual(['asset:a1', 'pattern:p1', 'pattern:p2']);
+    chooseInFrame({ x: 950, y: 950 }, { x: 1150, y: 1150 }, 'remove');
+    expect(kinds()).toEqual(['asset:a1', 'pattern:p1']);
+    // A click chooses one alone again: the mixed choice ends.
+    expect(pickPattern({ x: 200, y: 350 })).toBe(true);
+    expect(state.chosenMixed).toEqual([]);
+  });
+
+  it('scaled together, one undo step: lines, areas, assets and lights; a door keeps its share of its wall', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    const base = beginTransform()!;
+    transformChosen(base, scaleAbout({ x: 140, y: 140 }, 1.5, 1.5));
+    transformChosen(base, scaleAbout({ x: 140, y: 140 }, 2, 2), true);
+    expect(wall().points[1]).toMatchObject({ x: 700, y: 140 });
+    expect(door().at).toBeCloseTo(280);
+    expect(asset()).toMatchObject({ x: 560, y: 560, scale: 2 });
+    expect(state.scene.lights.find((l) => l.id === 'l1')).toMatchObject({ x: 280, y: 280 });
+    expect(state.scene.mapAside!.storeys[0]!.patterns.find((p) => p.id === 'p1')!.shape[0]!.outer).toContainEqual([420, 700]);
+    // The locked pattern and the one outside stayed.
+    expect(state.scene.mapAside!.storeys[0]!.patterns.find((p) => p.id === 'p3')!.shape[0]!.outer).toContainEqual([200, 560]);
+    undo();
+    expect(wall().points[1]).toMatchObject({ x: 420, y: 140 });
+    expect(asset()).toMatchObject({ x: 350, y: 350, scale: 1 });
+  });
+
+  it('turned and moved: assets turn with it; the pattern’s texture turns too', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    const base = beginTransform()!;
+    transformChosen(base, rotateAbout({ x: 140, y: 140 }, 90), true);
+    expect(wall().points[1]!.x).toBeCloseTo(140);
+    expect(wall().points[1]!.y).toBeCloseTo(420);
+    expect(asset().rotation).toBeCloseTo(90);
+    expect(state.scene.mapAside!.storeys[0]!.patterns.find((p) => p.id === 'p1')!.rotation).toBeCloseTo(90);
+    const again = beginTransform()!;
+    transformChosen(again, moveBy(70, 0), true);
+    expect(wall().points[0]).toMatchObject({ x: 210, y: 140 });
+  });
+
+  it('deleted together, one undo step; a wall takes its door along', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    deleteChosen();
+    expect(state.scene.mapAside!.walls).toEqual([]);
+    expect(state.scene.mapAside!.openings).toEqual([]);
+    expect(state.scene.map.assets).toEqual([]);
+    expect(state.scene.lights).toEqual([]);
+    expect(state.scene.mapAside!.storeys[0]!.patterns.map((p) => p.id)).toEqual(['p2', 'p3']);
+    expect(chosenRefs()).toEqual([]);
+    undo();
+    expect(state.scene.mapAside!.walls).toHaveLength(1);
+    expect(state.scene.map.assets).toHaveLength(1);
+  });
+});

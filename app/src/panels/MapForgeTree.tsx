@@ -15,7 +15,7 @@ import { PopupMenu } from '../ui/PopupMenu';
 import { StoreyRow, useNewStorey } from './StoreyRows';
 import { mapCommands } from './MapView';
 
-const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> = {
+export const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> = {
   building: { label: 'select.kind.buildings', icon: 'home' },
   wall: { label: 'select.kind.walls', icon: 'wall' },
   opening: { label: 'select.kind.openings', icon: 'door' },
@@ -35,6 +35,7 @@ const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building'
 
 /** Whether `item` is among what is chosen now. */
 function isChosen(s: AppState, item: BrowserItem): boolean {
+  if (s.chosenMixed.some((r) => r.kind === item.kind && r.id === item.id)) return true;
   const shape = s.shapeSelection;
   if (shape && SHAPE_KINDS[item.kind] === shape.kind && (shape.id === item.id || s.shapeMore.includes(item.id))) return true;
   switch (item.kind) {
@@ -54,7 +55,7 @@ export function MapForgeTree() {
   useStore((s) => s.scene);
   useStore((s) => s.assetInfo);
   // What is chosen (marked in the tree).
-  useStore((s) => JSON.stringify([s.shapeSelection, s.shapeMore, s.selectedLightId, s.selectedSoundId, s.selectedAssetId, s.assetMore, s.selectedZoneId, s.selectedWallIds]));
+  useStore((s) => JSON.stringify([s.shapeSelection, s.shapeMore, s.selectedLightId, s.selectedSoundId, s.selectedAssetId, s.assetMore, s.selectedZoneId, s.selectedWallIds, s.chosenMixed]));
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const newStorey = useNewStorey();

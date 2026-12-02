@@ -207,6 +207,8 @@ export interface AppState {
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
+  /** Elements of several kinds chosen at once (DC-150: a frame drawn with "Auswählen"); empty: none. */
+  chosenMixed: { kind: BrowserKind; id: string }[];
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -403,6 +405,7 @@ function initial(): AppState {
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
     shapeSelection: null,
     shapeMore: [],
+    chosenMixed: [],
     shapePoint: null,
     selectionCommand: null,
     selection: null,
@@ -1498,6 +1501,7 @@ type SelectionKind = 'shape' | 'walls' | 'asset' | 'light' | 'sound' | 'zone' | 
 
 /** One kind of selection at a time (E-110: the Properties show only what is chosen): the others end. */
 function selectOnly(keep: SelectionKind): void {
+  state.chosenMixed = [];
   if (keep !== 'shape') dropShapeSelection();
   if (keep !== 'walls') {
     state.selectedWallIds = [];

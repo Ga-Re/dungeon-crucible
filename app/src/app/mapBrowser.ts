@@ -205,9 +205,10 @@ export function hasFlags(kind: BrowserKind, id: string): boolean {
 
 /**
  * The elements `ids` of kind `kind` on the storey shown get `patch` (E-110): a name (empty: none), hidden
- * or locked in the editor – one undo step. One chosen that is hidden or locked now is chosen no more.
+ * or locked in the editor – one undo step (none with `step` false: the caller took it). One chosen that is
+ * hidden or locked now is chosen no more.
  */
-export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch: EditorFlags): void {
+export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch: EditorFlags, step = true): void {
   const set = new Set(ids);
   const apply = <T extends EditorFlags & { id: string }>(x: T): T => {
     if (!set.has(x.id)) return x;
@@ -219,7 +220,7 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
     else if (n.name !== undefined) n.name = n.name.trim().slice(0, 120);
     return n;
   };
-  checkpoint('browser.flags');
+  if (step) checkpoint('browser.flags');
   const sc = state.scene;
   const aside = sc.mapAside;
   switch (kind) {
@@ -257,6 +258,7 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
 
 /** Whether element `kind`/`id` is chosen now. */
 function chosenNow(kind: BrowserKind, id: string): boolean {
+  if (state.chosenMixed.some((r) => r.kind === kind && r.id === id)) return true;
   const s = state.shapeSelection;
   if (s && s.id === id) return true;
   return state.shapeMore.includes(id) || state.selectedLightId === id || state.selectedSoundId === id || state.selectedAssetId === id || state.assetMore.includes(id) || state.selectedZoneId === id || (kind === 'wall' && state.selectedWallIds.includes(id));

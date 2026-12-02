@@ -643,7 +643,20 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   früherer Karten; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
 - **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
-  Stil tauschen, löschen, kopieren/einfügen.
+  Stil tauschen, löschen, kopieren/einfügen. DM 2026-12-02: Ein **Rahmen**, mit „Auswählen“ ins Leere aufgezogen,
+  wählt alles, was ganz darin liegt (nach dem Filter; Umschalt fügt hinzu, Alt nimmt weg) – auch verschiedene Arten
+  zugleich. **Drehen und Skalieren** über Griffe an einem Rahmen um die Auswahl: Eckgriffe skalieren (Seitenverhältnis
+  fest, Umschalt frei), ein Drehgriff dreht (15°-Raste, Alt frei); jeder Zug ein Undo-Schritt. **Ebene und Stil**
+  ändern die Eigenschaften (schon vorhanden, auch für mehrere). Schritte: (a) gemischte Auswahl, Rahmen,
+  Eigenschaften der gemischten Auswahl, Löschen, Strg-Ziehen bewegt alles Gewählte; (b) Griffe zum Drehen und
+  Skalieren; (c) Kopieren/Einfügen des Gewählten als Ganzes.
+  Stand (a): Ins Leere gezogen zieht „Auswählen“ einen Rahmen; gewählt wird, was ganz darin liegt (Filter, ohne
+  Gesperrtes und Ausgeblendetes; einfache Wände früherer Karten nicht), Umschalt fügt hinzu, Alt nimmt weg. Eine Art
+  bleibt deren gewohnte Auswahl (Eigenschaften mit gemeinsamen Feldern); mehrere Arten sind eine gemischte Auswahl:
+  gestrichelt markiert, im Browser hervorgehoben, die Eigenschaften zeigen die Arten mit Anzahl (Klick wählt nur
+  diese), Ausblenden, Sperren, Löschen. Entf löscht alles Gewählte, Strg-Ziehen im Rahmen der Auswahl bewegt alles –
+  je ein Undo-Schritt; eine Wand nimmt ihre Öffnungen mit, ein Gebäude seine Dächer. Kern `core/transform.ts`
+  (verschieben, drehen, skalieren je Art; Öffnungen behalten ihren Anteil an der Wand). In der App geprüft.
 - ◐ **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels. Entscheidungen (DM 2026-11-30): **Streuen** – im Panel mehrere Assets wählen, umschaltbar „Strich“
   (wie Dungeondraft: Klick setzt eines, Ziehen setzt viele mit Abstand) oder „Fläche“ (Pinselkreis mit Dichte je Feld);

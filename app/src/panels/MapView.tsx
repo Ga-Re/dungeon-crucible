@@ -49,6 +49,8 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
+import { beginTransform, chooseInFrame, deleteChosen, inChosenFrame, mixedMarks, transformChosen, type TransformBase } from '../app/chosen';
+import { moveBy } from '../core/transform';
 import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
@@ -76,7 +78,7 @@ import {
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
   addWallPoint, bendLastWallSection, choosingMore, changeChosenAssets, chosenAssetIds, deleteChosenAssets, toggleChosenAsset, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
-  clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
+  chooseNothing, clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
 import { shownStoreyOf, storeyBelow } from '../core/storeys';
 import { pictureUrl, pictureVersion } from '../app/mapPicture';
@@ -103,6 +105,8 @@ type Drag =
   | { kind: 'token'; id: string; ox: number; oy: number; start: Point; moved: boolean }
   | { kind: 'measure'; a: Point; b: Point }
   | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
+  | { kind: 'select-frame'; a: Point; b: Point; how: 'set' | 'add' | 'remove' }
+  | { kind: 'chosen-move'; base: TransformBase; start: Point; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
   | { kind: 'area-corner'; at: VertexRef }
@@ -534,6 +538,11 @@ function DmMap() {
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
         return;
       }
+      // Several kinds chosen (DC-150): all of them go, one step.
+      if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'select' && state.chosenMixed.length) {
+        deleteChosen();
+        return;
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.tool === 'select' && state.layer === 'map' && selectedShape()) {
         // The point chosen goes; with none chosen, the whole pattern, wall or area (DM 2026-11-30).
         if (state.shapePoint) removeShapePoint(state.shapePoint);
@@ -614,7 +623,7 @@ function DmMap() {
         : state.tool === 'cave' && state.layer === 'map' && state.caveOptions.shape === 'brush' ? { p: mouse.current, r: (state.caveOptions.size * cell) / 2, cut: altHeld.current }
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
         : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2, cut: altHeld.current } : null,
-      selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : null } : null,
+      selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : d?.kind === 'select-frame' ? [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }] : null } : null,
       drawCursor: drawCursorOf(d),
       calibBox: state.calibration?.box ? { box: state.calibration.box, cells: state.calibration.cells } : null,
       draftTemplate: d?.kind === 'template' ? templateDraft(d.shape, d.a, d.b) : null,
@@ -622,7 +631,7 @@ function DmMap() {
       areaDraft: areaDraftOf(d) ?? selectedPatternDraft(),
       waterMask: waterMaskOf(d),
       lineEdit: selectedWallDraft(),
-      chosenMore: state.tool === 'select' && state.layer === 'map' ? chosenMoreMarks() : null,
+      chosenMore: state.tool === 'select' && state.layer === 'map' ? (mixedMarks() ?? chosenMoreMarks()) : null,
       hoverMarks: state.browserHover && state.layer === 'map' ? elementMarks(state.browserHover.kind, state.browserHover.id) : null,
       assets: [
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
@@ -980,6 +989,12 @@ function DmMap() {
           const tol = HANDLE_PX / view.current.zoom;
           // Ctrl (DM 2026-11-30): a wall drawn as a line, a simple wall's chain, a pattern, a building or an area dragged whole.
           if (e.ctrlKey || e.metaKey) {
+            // Several chosen (DC-150): Ctrl drags all of them from anywhere in their frame.
+            const group = inChosenFrame(p, tol) ? beginTransform() : null;
+            if (group) {
+              drag.current = { kind: 'chosen-move', base: group, start: p, moved: false };
+              return;
+            }
             const simple = !selectable('walls') || pickWallLine(p, tol) ? null : wallAt(state.scene.walls, p, tol);
             if (simple) {
               selectWallChain(simple);
@@ -1058,7 +1073,7 @@ function DmMap() {
           // Walls before assets: a floor tile under walls must not hide them from a click. A click
           // chooses the whole chain, as a wall drawn as a line; Shift adds or takes single walls.
           const wall = selectable('walls') ? wallAt(walls, p, tol) : null;
-          if (wall || (e.shiftKey && selectable('walls'))) {
+          if (wall) {
             if (wall && !e.shiftKey) selectWallChain(wall);
             else selectWall(wall, e.shiftKey);
             selectZone(null);
@@ -1121,6 +1136,13 @@ function DmMap() {
           // A building's floor (DC-154), where no area is: chosen – it moves whole only with Ctrl. Inside an
           // area the area wins (rooms lie in buildings); the building is chosen on its walls then.
           if (selectable('buildings') && pickBuilding(p, tol, false)) return;
+          // Nothing there (DC-150): a frame chooses what lies in it – Shift adds, Alt takes away.
+          if (state.ws === 'forge') {
+            const how = e.shiftKey ? 'add' : e.altKey ? 'remove' : 'set';
+            if (how === 'set') chooseNothing();
+            drag.current = { kind: 'select-frame', a: p, b: p, how };
+            return;
+          }
           clearShapeSelection();
         }
         selectZone(selectable('areas') ? zoneAt(p) : null);
@@ -1425,6 +1447,12 @@ function DmMap() {
       d.moved = true;
       d.to = wallTarget(p, e.altKey, new Set(d.ends.map((x) => x.id)));
       moveWallEnds(d.ends, d.to, false);
+    } else if (d.kind === 'select-frame') {
+      d.b = p;
+    } else if (d.kind === 'chosen-move') {
+      if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.current.zoom < 3) return;
+      d.moved = true;
+      transformChosen(d.base, moveBy(p.x - d.start.x, p.y - d.start.y));
     } else if (d.kind === 'select-area') {
       d.b = p;
       const last = d.path[d.path.length - 1]!;
@@ -1536,6 +1564,11 @@ function DmMap() {
     } else if (d.kind === 'asset-turn') {
       const q = toWorld(e);
       if (d.moved) turnPlacedAssetTo(d.id, d.start + angleOf(d.pivot, q) - d.from, true);
+    } else if (d.kind === 'select-frame') {
+      // A click, not a frame: nothing more (chosen nothing already, unless adding or taking away).
+      if (Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 || Math.abs(d.b.y - d.a.y) * view.current.zoom > 4) chooseInFrame(d.a, d.b, d.how);
+    } else if (d.kind === 'chosen-move') {
+      if (d.moved) transformChosen(d.base, moveBy(toWorld(e).x - d.start.x, toWorld(e).y - d.start.y), true);
     } else if (d.kind === 'select-area') {
       // A click without an area: nothing selected.
       const lasso = state.selectionCommand?.shape === 'lasso';

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { rectPolygon } from './fogModel';
+import { ringArea } from './poly/shapes';
+import { applyAffine, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
+
+const near = (p: { x: number; y: number }, x: number, y: number) => {
+  expect(p.x).toBeCloseTo(x);
+  expect(p.y).toBeCloseTo(y);
+};
+
+describe('moving, turning and scaling what is chosen (DC-150)', () => {
+  it('a point moved, turned about a centre, scaled from a corner; one after another', () => {
+    near(applyAffine(moveBy(10, -5), { x: 1, y: 1 }), 11, -4);
+    // 90° clockwise on the screen (y down): right becomes down.
+    near(applyAffine(rotateAbout({ x: 0, y: 0 }, 90), { x: 10, y: 0 }), 0, 10);
+    near(applyAffine(scaleAbout({ x: 100, y: 100 }, 2, 3), { x: 110, y: 110 }), 120, 130);
+    near(applyAffine(followedBy(moveBy(5, 0), rotateAbout({ x: 0, y: 0 }, 180)), { x: 5, y: 0 }), -10, 0);
+  });
+
+  it('an area keeps its holes and its turn; mirrored, its rings still run the same way', () => {
+    const shape = [{ outer: rectPolygon(0, 0, 100, 100).outer, holes: [rectPolygon(25, 25, 75, 75).outer] }];
+    const big = transformShape(shape, scaleAbout({ x: 0, y: 0 }, 2, 2));
+    expect(ringArea(big[0]!.outer)).toBeCloseTo(40000);
+    expect(ringArea(big[0]!.holes[0]!)).toBeCloseTo(10000);
+    const mirrored = transformShape(shape, scaleAbout({ x: 50, y: 50 }, -1, 1));
+    const signed = (r: readonly (readonly [number, number])[]) => r.reduce((a, p, i) => a + p[0] * r[(i + 1) % r.length]![1] - r[(i + 1) % r.length]![0] * p[1], 0);
+    expect(Math.sign(signed(mirrored[0]!.outer))).toBe(Math.sign(signed(shape[0]!.outer)));
+  });
+
+  it('a line’s bends keep their curve: scaled with it, turned along, flipped when mirrored', () => {
+    const pts = [{ x: 0, y: 0, bend: 10 }, { x: 100, y: 0 }];
+    expect(transformLinePoints(pts, scaleAbout({ x: 0, y: 0 }, 2, 2))[0]!.bend).toBeCloseTo(20);
+    // Stretched across the line only: the bow grows, the length stays.
+    expect(transformLinePoints(pts, scaleAbout({ x: 0, y: 0 }, 1, 3))[0]!.bend).toBeCloseTo(30);
+    const turned = transformLinePoints(pts, rotateAbout({ x: 0, y: 0 }, 90));
+    near(turned[1]!, 0, 100);
+    expect(turned[0]!.bend).toBeCloseTo(10);
+    expect(transformLinePoints(pts, scaleAbout({ x: 50, y: 0 }, -1, 1))[0]!.bend).toBeCloseTo(-10);
+    expect(transformLinePoints(pts, moveBy(5, 5))[1]).toEqual({ x: 105, y: 5 });
+  });
+
+  it('an asset moves with the group, turns as it does and grows by its size', () => {
+    const a = { id: 'a', assetPath: 'x.png', x: 10, y: 0, rotation: 30, scale: 1 };
+    const out = transformPlacement(a, followedBy(rotateAbout({ x: 0, y: 0 }, 90), scaleAbout({ x: 0, y: 0 }, 2, 2)));
+    near(out, 0, 20);
+    expect(out.rotation).toBeCloseTo(120);
+    expect(out.scale).toBeCloseTo(2);
+    expect(transformPlacement({ ...a, rotation: 350 }, rotateAbout({ x: 0, y: 0 }, 20)).rotation).toBeCloseTo(10);
+  });
+});

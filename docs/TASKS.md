@@ -269,8 +269,8 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 |---|---|---|---|
 | Vollbild auf gewähltem Monitor, Drehung, Blackout, Vorschau | ✓ | ✓ | |
 | Echte Feldgröße per Kalibrierung | ✓ | ✓ | E-8 |
-| Rasterlinien auf dem TV schaltbar | ✓ | ? | prüfen |
-| Ausschnitt des TV im DM-Fenster verschieben | ✓ | ◐ | DC: Tisch-Mitte im Modell |
+| Rasterlinien auf dem TV schaltbar | ✓ | ✓ | DC-055 |
+| Ausschnitt des TV im DM-Fenster verschieben | ✓ | ✓ | DC-055 |
 | Szenenübergänge (Überblenden, Schwarz, sofort) | ✗ | ◐ | DC: Blackout beim Szenenwechsel |
 | Pause- und Titelbild | ✗ | ✗ | T-175 |
 | Vorschau als Fenster auf weiterem DM-Monitor | ✗ | ◐ | DC: Vorschau-Panel als echtes Fenster abdockbar |
@@ -1667,7 +1667,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - **DC-053 Sichtbarkeit pro Element** mit „ungefähr“ für TP (T-110).
 - ◐ **DC-054 TV-Kalibrierung per Prüfquadrat**, Feldgröße in Zoll oder cm, Standard-Einheit in den Einstellungen
   (T-106d). Prüfquadrat mit Messung in cm oder Zoll erledigt (E-101); offen: Feldgröße in cm, Standard-Einheit.
-- **DC-055 TV-Ausschnitt im DM-Fenster ziehen, Rasterlinien auf dem TV** (T-106b/c).
+- ◐ **DC-055 TV-Ausschnitt im DM-Fenster ziehen, Rasterlinien auf dem TV** (T-106b/c; DM 2026-12-02): In wahrer
+  Größe ist die Karte meist größer als der TV. Der Game-Orchestrator zeigt den Ausschnitt des TVs als Rahmen mit
+  Schild „TV“ auf der Karte, solange das Tischfenster offen ist und die gezeigte Szene auf dem TV liegt (nicht beim
+  Prüfquadrat). Am **Rand** gezogen (Auswählen oder Verschieben; innen wird wie immer gearbeitet, eine Figur unter
+  dem Zeiger geht vor) wandert der Ausschnitt, mit dem Verschieben-Werkzeug auch **ein Feld je Pfeiltaste**; die
+  Mitte bleibt auf der Karte, Zoom, Drehung und Kalibrierung bleiben (`core/tvView.ts`, `tvFrame`, `moveTvView`).
+  Die Mitte gilt wie bisher je offener Szene und wird nicht gespeichert. **Rasterlinien auf dem TV** haben einen
+  eigenen Schalter „Raster auf dem TV“ (Reiter TISCH), ab Werk aus – der Raster-Schalter der Kartenleiste gilt nur
+  noch fürs DM-Fenster. Geprüft: Tests; in der App (Beispiel-Gruft, 2,5 Zoll je Feld) Rahmen gezogen, der TV zeigt
+  den gerahmten Ausschnitt mit Raster. Offen: Prüfung am echten TV durch den DM.
 - **DC-056 Szenenübergänge** (Überblenden, durch Schwarz, sofort), Vorladen (T-135, später T-147).
 - **DC-057 Pause- und Titelbild** per Knopf; der TV läuft außerhalb des Orchestrators weiter (E-19; T-175).
 - **DC-058 Szenenleiste** mit Vorbereitung der nächsten Szene, Gruppenübersicht (T-182).

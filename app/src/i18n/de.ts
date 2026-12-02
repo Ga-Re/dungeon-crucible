@@ -60,6 +60,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'tool.openTable': 'Tisch öffnen',
   'tool.rotate': 'Drehen 90°',
   'tool.blackout': 'Blackout',
+  'tool.tvGrid': 'Raster auf dem TV',
+  'overlay.tvFrame': 'TV',
   'tool.moveMonitor': 'Auf Bildschirm',
   'tool.physical': 'Echte Größe',
   'tool.cone': 'Kegel',

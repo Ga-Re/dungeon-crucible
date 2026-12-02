@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Point } from '../core/geometry';
 import { gridDistanceFeet, snapToCorner, squareBox } from '../core/grid';
+import { onFrameBorder } from '../core/tvView';
 import { clearArea, openArea } from '../core/fogModel';
 import { circleArea, ellipseArea, strokeArea } from '../core/poly/shapes';
 import { areaContains, partFromDrag, partFromPoints, vertexAt, type VertexRef } from '../core/areas';
@@ -73,7 +74,7 @@ import { bendThrough, freeformOutline, freeformPart, type FreePoint } from '../c
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { TableView, type FrameSource } from '../table/TableView';
 import {
-  addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
+  addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken, moveTvView, tvFrame,
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
@@ -102,6 +103,8 @@ const HINTS: Partial<Record<string, MessageKey>> = {
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; vx: number; vy: number }
+  /** The TV's view held by its border (DC-055): the pointer's offset from its centre. */
+  | { kind: 'tv-frame'; ox: number; oy: number }
   | { kind: 'token'; id: string; ox: number; oy: number; start: Point; moved: boolean }
   | { kind: 'measure'; a: Point; b: Point }
   | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
@@ -153,6 +156,9 @@ export function MapView() {
 
 function DmMap() {
   const { t } = useI18n();
+  /** For the overlay, drawn outside React's renders. */
+  const tvLabel = useRef('');
+  tvLabel.current = t('overlay.tvFrame');
   const tool = useStore((s) => s.tool);
   const ws = useStore((s) => s.ws);
   const sceneVersion = useStore((s) => s.sceneVersion);
@@ -541,6 +547,11 @@ function DmMap() {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrow[0] * step, arrow[1] * step);
+      } else if (arrow && state.tool === 'pan' && tvFrame()) {
+        // The TV's view (DC-055): one cell per arrow key, with the pan tool.
+        e.preventDefault();
+        const g = state.scene.map.grid;
+        moveTvView({ x: state.scene.table.centerX + arrow[0] * g.cellWidth, y: state.scene.table.centerY + arrow[1] * g.cellHeight });
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || paintsMask())) {
         // Dungeondraft: the last point of a freeform shape.
@@ -605,6 +616,13 @@ function DmMap() {
     };
   }, []);
 
+  /** The TV's view for the overlay (DC-055): marked while held, or while the pointer is on its border. */
+  const tvFrameLook = (d: Drag | null): OverlayState['tvFrame'] => {
+    const corners = tvFrame();
+    if (!corners) return null;
+    return { corners, held: d?.kind === 'tv-frame' || (!d && hover.current && overTvBorder(mouse.current)), label: tvLabel.current };
+  };
+
   const overlayState = (): OverlayState => {
     const d = drag.current;
     const cell = state.scene.map.grid.cellWidth;
@@ -620,6 +638,7 @@ function DmMap() {
       selectedSoundId: state.selectedSoundId,
       soundGhost: state.placing?.at && isSoundRef(state.placing.next.path) ? state.placing.at : null,
       measure: d?.kind === 'measure' ? { a: d.a, b: d.b, ft: gridDistanceFeet(state.scene.map.grid, d.a, d.b) } : null,
+      tvFrame: tvFrameLook(d),
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
@@ -868,6 +887,18 @@ function DmMap() {
     addWallPoint(target, HANDLE_PX / view.current.zoom);
   };
 
+  /**
+   * Whether `p` is on the border of the TV's view, with a tool that leaves it free: selecting or
+   * panning (other tools draw there), and no figure under the pointer.
+   */
+  const overTvBorder = (p: Point): boolean => {
+    if (state.tool !== 'select' && state.tool !== 'pan') return false;
+    const frame = tvFrame();
+    if (!frame || !onFrameBorder(frame, p, HANDLE_PX / view.current.zoom)) return false;
+    const cell = state.scene.map.grid.cellWidth;
+    return state.tool === 'pan' || !state.scene.tokens.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2);
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = toWorld(e);
@@ -885,6 +916,11 @@ function DmMap() {
     // A right click finishes the wall being drawn (Dungeondraft).
     if (e.button === 2 && drawsLine() && state.wallCommand?.points.length) {
       finishWallCommand();
+      return;
+    }
+    // The TV's view (DC-055): held by its border and dragged; inside it the map is worked on as ever.
+    if (e.button === 0 && !space.current && overTvBorder(p)) {
+      drag.current = { kind: 'tv-frame', ox: state.scene.table.centerX - p.x, oy: state.scene.table.centerY - p.y };
       return;
     }
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
@@ -1431,6 +1467,8 @@ function DmMap() {
     if (d.kind === 'pan') {
       const r = glRef.current!.getBoundingClientRect();
       view.current = { ...view.current, x: d.vx + e.clientX - r.left - d.sx, y: d.vy + e.clientY - r.top - d.sy };
+    } else if (d.kind === 'tv-frame') {
+      moveTvView({ x: p.x + d.ox, y: p.y + d.oy });
     } else if (d.kind === 'token') {
       d.moved = true;
       moveToken(d.id, { x: p.x + d.ox, y: p.y + d.oy }, false);

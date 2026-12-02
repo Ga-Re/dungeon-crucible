@@ -36,6 +36,8 @@ export interface OverlayState {
   /** Where the placing mode would put a sound source (E-37). */
   soundGhost?: Point | null;
   measure: { a: Point; b: Point; ft: number } | null;
+  /** The TV's view on this map (DC-055): its corners, and whether the DM holds or points at its border. */
+  tvFrame?: { readonly corners: readonly Point[]; readonly held: boolean; readonly label: string } | null;
   /** Walls selected in the Map Forge (DC-014). */
   selectedWallIds: readonly string[];
   /** "Draw walls": the pieces drawn so far and the one following the pointer. */
@@ -181,6 +183,7 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     g.restore();
   }
   if (o.transformFrame) drawTransformFrame(g, o.transformFrame, px);
+  if (o.tvFrame) drawTvFrame(g, o.tvFrame, px);
   // The element pointed at in the browser (DC-177): a glowing outline, a ring round a point.
   if (o.hoverMarks) {
     g.save();
@@ -657,6 +660,26 @@ function drawCliff(g: CanvasRenderingContext2D, w: Omit<Wall, 'id'>, px: number)
 }
 
 /** The frame round what is chosen (DC-150): dashed, square handles at its corners, a round one on a stem above. */
+/** The TV's view (DC-055): a light frame with a dark edge, readable on any map; stronger while held. */
+function drawTvFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['tvFrame']>, px: number): void {
+  const [first, ...rest] = f.corners;
+  if (!first) return;
+  g.save();
+  g.beginPath();
+  g.moveTo(first.x, first.y);
+  for (const c of rest) g.lineTo(c.x, c.y);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.lineWidth = (f.held ? 5 : 4) * px;
+  g.strokeStyle = 'rgba(0,0,0,.55)';
+  g.stroke();
+  g.lineWidth = (f.held ? 2.5 : 1.5) * px;
+  g.strokeStyle = f.held ? MAP_ACCENT : '#f4f1ea';
+  g.stroke();
+  g.restore();
+  label(g, f.label, first.x + 6 * px, first.y + 18 * px, px);
+}
+
 function drawTransformFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['transformFrame']>, px: number): void {
   const { x0, y0, x1, y1 } = f.box;
   g.save();

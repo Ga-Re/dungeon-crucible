@@ -59,6 +59,8 @@ export const en = {
   'tool.openTable': 'Open table',
   'tool.rotate': 'Rotate 90°',
   'tool.blackout': 'Blackout',
+  'tool.tvGrid': 'Grid on the TV',
+  'overlay.tvFrame': 'TV',
   'tool.moveMonitor': 'Move to screen',
   'tool.physical': 'Physical size',
   'tool.cone': 'Cone',

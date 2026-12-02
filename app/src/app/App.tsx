@@ -177,7 +177,7 @@ function Ribbon() {
   const { t } = useI18n();
   const ws = useStore((s) => s.ws);
   const tool = useStore((s) => s.tool);
-  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath }));
+  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, tvGrid: s.tvGrid, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath }));
   const [resetting, setResetting] = useState(false);
   const mapSettings = useStore((s) => s.mapSettingsOpen);
   const [tab, setTab] = useState(0);
@@ -196,6 +196,7 @@ function Ribbon() {
     if (b.id === 'toggle:viewAsPlayer') return flags.viewAsPlayer;
     if (b.id === 'toggle:moveLock') return flags.moveLock;
     if (b.id === 'toggle:blackout') return flags.blackout;
+    if (b.id === 'toggle:tvGrid') return flags.tvGrid;
     if (b.id === 'fogmode:reveal') return flags.fogMode === 'reveal';
     if (b.id === 'fogmode:hide') return flags.fogMode === 'hide';
     if (b.id === 'fog:dmHide') return flags.dmFogHidden;
@@ -215,6 +216,7 @@ function Ribbon() {
       case 'toggle:viewAsPlayer': return toggle('viewAsPlayer');
       case 'toggle:moveLock': return toggle('moveLock');
       case 'toggle:blackout': return toggleBlackout();
+      case 'toggle:tvGrid': return toggle('tvGrid');
       case 'toggle:editStart': return void setEditStart(!flags.editStart);
       case 'scene:reset': return setResetting(true);
       case 'scene:toTv': return void (state.scenePath && putOnTv(state.scenePath));

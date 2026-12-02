@@ -101,6 +101,7 @@ const tableTab: RibbonTab = {
         { id: 'table:move', icon: 'monmove', label: 'tool.moveMonitor' },
         { id: 'table:rotate', icon: 'rotate', label: 'tool.rotate' },
         { id: 'toggle:blackout', icon: 'blackout', label: 'tool.blackout' },
+        { id: 'toggle:tvGrid', icon: 'grid', label: 'tool.tvGrid' },
       ],
     },
     {

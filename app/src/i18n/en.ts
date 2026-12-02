@@ -479,7 +479,7 @@ export const en = {
   'paste.cmd.title': 'Paste',
   'paste.rotate': 'Turn 90°',
   'paste.flip': 'Mirror',
-  'paste.cmd.hint': 'Walls, areas, lights, sounds and assets of the copy land with new ids; a click puts it down.',
+  'paste.cmd.hint': 'Everything in the copy gets new ids; a door stays on its wall, a roof on its building. A click puts it down.',
   'log.noSelection': 'Nothing selected: select an area first (Select area or Lasso).',
   'log.clipboardEmpty': 'Nothing to paste: copy an area first.',
   'history.scatter': 'Scattered',

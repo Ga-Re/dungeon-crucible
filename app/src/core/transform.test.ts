@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
-import { applyAffine, cornerScale, turnFromDrag, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
+import { affineOf, applyAffine, cornerScale, mappedAngle, reversedLine, turnFromDrag, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
 
 const near = (p: { x: number; y: number }, x: number, y: number) => {
   expect(p.x).toBeCloseTo(x);
@@ -68,5 +68,27 @@ describe('the handles of the frame round what is chosen (DC-150)', () => {
     near(applyAffine(turnFromDrag(c, { x: 0, y: -10 }, { x: 10, y: -1 }, false), { x: 10, y: 0 }), 0, 10);
     const free = turnFromDrag(c, { x: 0, y: -10 }, { x: 10, y: -1 }, true);
     expect(Math.atan2(free.b, free.a) * 180 / Math.PI).toBeCloseTo(90 - Math.atan2(1, 10) * 180 / Math.PI);
+  });
+});
+
+describe('pasting turned and mirrored (DC-150)', () => {
+  it('a mirrored ring keeps its first point; a direction maps as the map turns or mirrors it', () => {
+    const before = rectPolygon(10, 10, 20, 20).outer;
+    const out = transformShape([rectPolygon(10, 10, 20, 20)], scaleAbout({ x: 0, y: 0 }, -1, 1))[0]!.outer;
+    expect(out[0]).toEqual([-before[0]![0], before[0]![1]]);
+    expect(out[1]).toEqual([-before[3]![0], before[3]![1]]);
+    expect(mappedAngle(rotateAbout({ x: 0, y: 0 }, 90), 30)).toBeCloseTo(120);
+    expect(mappedAngle(scaleAbout({ x: 0, y: 0 }, -1, 1), 30)).toBeCloseTo(150);
+    const m = followedBy(rotateAbout({ x: 0, y: 0 }, 90), moveBy(5, 7));
+    const f = affineOf((p) => applyAffine(m, p));
+    expect([f.a, f.b, f.c, f.d, f.e, f.f].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([0, 1, -1, 0, 5, 7]);
+  });
+
+  it('a line reversed keeps each bend on its section, bowed the same way on the map', () => {
+    const line = [{ x: 0, y: 0, bend: 10 }, { x: 100, y: 0 }, { x: 100, y: 100, bend: -5 }];
+    expect(reversedLine(line, false)).toEqual([{ x: 100, y: 100 }, { x: 100, y: 0, bend: -10 }, { x: 0, y: 0 }]);
+    const ring = reversedLine(line, true);
+    // Closed: the section from the last point back to the first carried -5; reversed it runs first → last.
+    expect(ring[2]).toEqual({ x: 0, y: 0, bend: 5 });
   });
 });

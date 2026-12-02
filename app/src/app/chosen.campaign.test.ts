@@ -4,8 +4,8 @@ import { DEFAULT_GRID } from '../core/grid';
 import { rectPolygon } from '../core/fogModel';
 import { cornerScale, moveBy, rotateAbout, scaleAbout } from '../core/transform';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
-import { setTool, setWorkspace, state, toggleSelectKind, undo } from './store';
-import { beginTransform, chooseInFrame, chosenBounds, chosenRefs, deleteChosen, transformChosen, transformHandles } from './chosen';
+import { canPaste, pasteAt, setTool, setWorkspace, startPasteCommand, state, toggleSelectKind, undo, updatePasteCommand } from './store';
+import { beginTransform, chooseInFrame, chosenBounds, chosenRefs, copyNow, cutNow, deleteChosen, transformChosen, transformHandles } from './chosen';
 import { pickPattern } from './shapeSelection';
 
 /** "Auswählen" (DC-150): a frame chooses what lies in it, of every kind; moved, turned, scaled and deleted together. */
@@ -132,6 +132,62 @@ describe('the frame of "Auswählen" (DC-150)', () => {
     // Another tool, or a single asset (it has its own turning handle): no frame.
     setTool('pan');
     expect(transformHandles(0, 20)).toBeNull();
+  });
+
+  it('copied whole and pasted with new ids – a wall with its door; turned and mirrored, the door opens the other way', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    expect(copyNow()).toBe(true);
+    expect(startPasteCommand()).toBe(true);
+    expect(pasteAt({ x: 700, y: 700 })).toBe(true);
+    const aside = state.scene.mapAside!;
+    expect(aside.walls).toHaveLength(2);
+    const copy = aside.walls.find((w) => w.id !== 'w1')!;
+    // The anchor (the cell corner at the top left, 140|140) lands on 700|700.
+    expect(copy.points).toEqual([{ x: 700, y: 700 }, { x: 980, y: 700 }]);
+    const door = aside.openings.find((o) => o.id !== 'd1')!;
+    expect(door).toMatchObject({ wall: copy.id, at: 140 });
+    expect(state.scene.map.assets).toHaveLength(2);
+    expect(state.scene.lights).toHaveLength(2);
+    expect(aside.storeys[0]!.patterns.filter((p) => p.texture === 'pack:p/stone.webp')).toHaveLength(4);
+    updatePasteCommand({ rotation: 90, flip: true });
+    pasteAt({ x: 1050, y: 350 });
+    const third = state.scene.mapAside!.openings.at(-1)!;
+    expect(third.flipped).toBe(true);
+    undo();
+    expect(state.scene.mapAside!.walls).toHaveLength(2);
+  });
+
+  it('a building copied brings its door and roof; mirrored, the door keeps its place on the wall', async () => {
+    const doc = JSON.parse(files.get(MAP)!);
+    doc.storeys[0].buildings = [{ id: 'b1', shape: rect(700, 140, 840, 280), floor: null, wall: 'pack:p/brick.webp' }];
+    doc.storeys[0].openings.push({ id: 'd2', kind: 'door', wall: 'b1~0', at: 35, width: 70 });
+    doc.storeys[0].roofs = [{ id: 'r1', building: 'b1', form: 'gable', texture: null }];
+    files.set(MAP, JSON.stringify(doc));
+    await openMap();
+    chooseInFrame({ x: 650, y: 100 }, { x: 900, y: 320 });
+    expect(kinds()).toEqual(['building:b1', 'opening:d2', 'roof:r1']);
+    copyNow();
+    startPasteCommand();
+    updatePasteCommand({ flip: true });
+    pasteAt({ x: 1050, y: 700 });
+    const aside = state.scene.mapAside!;
+    const b = aside.storeys[0]!.buildings.find((x) => x.id !== 'b1')!;
+    const door = aside.openings.find((o) => o.wall === `${b.id}~0`)!;
+    // The ring 560 long, measured the other way round from the same corner.
+    expect(door.at).toBeCloseTo(525);
+    expect(door.flipped).toBe(true);
+    expect(aside.storeys[0]!.roofs.find((r) => r.id !== 'r1')).toMatchObject({ building: b.id });
+  });
+
+  it('cut: copied, then gone – one undo step', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 100 }, { x: 600, y: 600 });
+    expect(cutNow()).toBe(true);
+    expect(state.scene.mapAside!.walls).toEqual([]);
+    expect(canPaste()).toBe(true);
+    undo();
+    expect(state.scene.mapAside!.walls).toHaveLength(1);
   });
 
   it('deleted together, one undo step; a wall takes its door along', async () => {

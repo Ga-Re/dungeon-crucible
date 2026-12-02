@@ -479,7 +479,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'paste.cmd.title': 'Einfügen',
   'paste.rotate': '90° drehen',
   'paste.flip': 'Spiegeln',
-  'paste.cmd.hint': 'Wände, Bereiche, Lichter, Klänge und Assets der Kopie kommen mit neuen IDs; ein Klick setzt sie ab.',
+  'paste.cmd.hint': 'Alles in der Kopie bekommt neue IDs; eine Tür bleibt an ihrer Wand, ein Dach auf seinem Gebäude. Ein Klick setzt sie ab.',
   'log.noSelection': 'Nichts ausgewählt: zuerst einen Bereich auswählen (Bereich auswählen oder Lasso).',
   'log.clipboardEmpty': 'Nichts zum Einfügen: zuerst einen Bereich kopieren.',
   'history.scatter': 'Gestreut',

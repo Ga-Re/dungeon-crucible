@@ -15,10 +15,10 @@ import {
 } from '../core/storeys';
 import { buildingsWallLines } from '../core/buildings';
 import { withoutOrphanRoofs } from '../core/roofs';
-import { applyAffine, normalAngle, transformLinePoints, transformPlacement, transformShape, turnOf, type Affine } from '../core/transform';
+import { applyAffine, mappedAngle, transformLinePoints, transformPlacement, transformShape, turnOf, type Affine } from '../core/transform';
 import { wallMiddle, wallThickness } from '../core/wallLines';
 import { BROWSER_KINDS, elementMarks, setElementFlags, type BrowserKind } from './mapBrowser';
-import { checkpoint, chooseNothing, emit, pickable, recomputeVision, selectable, selectLight, selectPlacedAsset, selectShape, selectSound, state, type SelectKind } from './store';
+import { checkpoint, chooseNothing, copyElements, copySelection, cutSelection, emit, pickable, selectionNow, recomputeVision, selectable, selectLight, selectPlacedAsset, selectShape, selectSound, state, type SelectKind } from './store';
 
 export interface ChosenRef {
   readonly kind: BrowserKind;
@@ -167,15 +167,15 @@ export function transformChosen(base: TransformBase, m: Affine, final = false): 
   let aside = sc.mapAside;
   if (aside) {
     const before = wallLengths(aside, cell);
-    aside = withPatterns(aside, patternsOf(aside).map((p) => (ids('pattern').has(p.id) ? { ...shape<typeof p>(ids('pattern'))(p), rotation: normalAngle(p.rotation + turn) } : p)));
-    aside = withMaterials(aside, materialsOf(aside).map((x) => (ids('material').has(x.id) ? { ...shape<typeof x>(ids('material'))(x), rotation: normalAngle(x.rotation + turn) } : x)));
+    aside = withPatterns(aside, patternsOf(aside).map((p) => (ids('pattern').has(p.id) ? { ...shape<typeof p>(ids('pattern'))(p), rotation: mappedAngle(m, p.rotation) } : p)));
+    aside = withMaterials(aside, materialsOf(aside).map((x) => (ids('material').has(x.id) ? { ...shape<typeof x>(ids('material'))(x), rotation: mappedAngle(m, x.rotation) } : x)));
     aside = withWaters(aside, (aside.storeys.find((s) => s.id === aside!.storey)?.waters ?? []).map(shape(ids('water'))));
-    aside = withBuildings(aside, buildingsOf(aside).map((b) => (buildings.has(b.id) ? { ...shape<typeof b>(buildings)(b), ...(b.floorRotation !== undefined || turn ? { floorRotation: normalAngle((b.floorRotation ?? 0) + turn) } : {}) } : b)));
+    aside = withBuildings(aside, buildingsOf(aside).map((b) => (buildings.has(b.id) ? { ...shape<typeof b>(buildings)(b), ...(b.floorRotation !== undefined || turn ? { floorRotation: mappedAngle(m, b.floorRotation ?? 0) } : {}) } : b)));
     aside = withRoofs(aside, roofsOf(aside).map((r) => {
       const own = roofs.has(r.id) && r.shape;
       const carried = r.building !== undefined && buildings.has(r.building);
       if (!own && !carried) return r;
-      return { ...r, ...(own ? { shape: transformShape(r.shape!, m) } : {}), ridge: (((r.ridge + turn) % 180) + 180) % 180 };
+      return { ...r, ...(own ? { shape: transformShape(r.shape!, m) } : {}), ridge: mappedAngle(m, r.ridge) % 180 };
     }));
     aside = withLineWalls(aside, aside.walls.map(line(ids('wall'))));
     aside = withPaths(aside, aside.paths.map(line(ids('path'))));
@@ -300,4 +300,24 @@ export function transformHandles(pad: number, stem: number): TransformHandles | 
     corners: [{ x: box.x0, y: box.y0 }, { x: box.x1, y: box.y0 }, { x: box.x1, y: box.y1 }, { x: box.x0, y: box.y1 }],
     turn: { x: (box.x0 + box.x1) / 2, y: box.y0 - stem },
   };
+}
+
+/** "Kopieren" (Ctrl+C): the area selected with "Auswahl" as before (E-96), else what is chosen, whole (DC-150). */
+export function copyNow(): boolean {
+  if (selectionNow()) return copySelection();
+  const b = chosenBounds();
+  return !!b && copyElements(chosenRefs(), b);
+}
+
+/** "Ausschneiden" (Ctrl+X): copied, then taken away – one step. */
+export function cutNow(): boolean {
+  if (selectionNow()) return cutSelection();
+  if (!copyNow()) return false;
+  deleteChosen();
+  return true;
+}
+
+/** Whether there is something to copy or cut: an area selected or something chosen on the map edited. */
+export function canCopy(): boolean {
+  return !!selectionNow() || (state.ws === 'forge' && state.layer === 'map' && chosenRefs().length > 0);
 }

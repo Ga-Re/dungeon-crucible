@@ -13,9 +13,10 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, copySelection, cutSelection, startPasteCommand, selectionNow, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
+import { canCopy, copyNow, cutNow } from './chosen';
 import { setMasterVolume, unlockAudioOnGesture } from './audio';
 import { startMapSound } from './mapSound';
 import { closeCampaign, closeTab, importMapIntoCampaign, newCreature, newSceneOnMap, putOnTv, refreshRoot, saveCampaign, setEditStart, showTab, startAutosave } from './campaign';
@@ -86,8 +87,9 @@ export function App() {
       else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
       else if (k === 's') { e.preventDefault(); void saveCampaign(true); }
       // Copy, cut and paste in the Map Forge (E-96).
-      else if (k === 'c' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); copySelection(); }
-      else if (k === 'x' && state.ws === 'forge' && selectionNow()) { e.preventDefault(); cutSelection(); }
+      // An area selected, else what "Auswählen" chose (DC-150).
+      else if (k === 'c' && state.ws === 'forge' && canCopy()) { e.preventDefault(); copyNow(); }
+      else if (k === 'x' && state.ws === 'forge' && canCopy()) { e.preventDefault(); cutNow(); }
       else if (k === 'v' && state.ws === 'forge' && canPaste()) { e.preventDefault(); startPasteCommand(); }
       // Campaigns live in the root folder: Ctrl/⌘+O goes to the start screen.
       else if (k === 'o' && isDesktop()) { e.preventDefault(); void closeCampaign(); }
@@ -228,8 +230,8 @@ function Ribbon() {
       case 'panel:mapSound': return focusPanel('mapSound', currentLayout());
       case 'audio:stop': return stopAll();
       case 'fog:revealAll': return fogAll(true);
-      case 'edit:copy': return void copySelection();
-      case 'edit:cut': return void cutSelection();
+      case 'edit:copy': return void copyNow();
+      case 'edit:cut': return void cutNow();
       case 'edit:paste': return void startPasteCommand();
       case 'grid:calibrate': return startCalibration();
       case 'vault:import': return void importVaultAssets();

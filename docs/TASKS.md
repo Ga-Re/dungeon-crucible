@@ -642,7 +642,7 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   ihre Mitte, 15° je Raste, Alt 1°; schnelle Rasten sind ein Undo-Schritt (in der App geprüft). Offen: Prüfung durch den DM; Öffnungen auf den einfachen Wänden
   früherer Karten; Licht durch Fenster/offene Türen getrennt
   schaltbar („Block Light“).
-- **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
+- ✓ **DC-150 Auswahlwerkzeug** (E-102): ein Werkzeug für alles, Filter nach Art, verschieben/drehen/skalieren, Ebene und
   Stil tauschen, löschen, kopieren/einfügen. DM 2026-12-02: Ein **Rahmen**, mit „Auswählen“ ins Leere aufgezogen,
   wählt alles, was ganz darin liegt (nach dem Filter; Umschalt fügt hinzu, Alt nimmt weg) – auch verschiedene Arten
   zugleich. **Drehen und Skalieren** über Griffe an einem Rahmen um die Auswahl: Eckgriffe skalieren (Seitenverhältnis
@@ -661,6 +661,11 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   hat): Eckgriffe skalieren vom gegenüberliegenden Eck (gleichmäßig, Umschalt frei; nie durch das Eck hindurch), der
   runde Griff darüber dreht um die Mitte (15°-Raste, Alt frei); Assets drehen und wachsen mit, die Textur von Mustern,
   Materialien und Gebäudeböden dreht mit, ein Dachfirst ebenso. Je Zug ein Undo-Schritt. In der App geprüft.
+  Stand (c): Strg+C/X (und Menü, Knöpfe im Panel „Auswahl“) nehmen ohne aufgezogene Auswahlfläche das Gewählte als
+  Ganzes: alle Arten außer Übergängen (sie führen in ein anderes Stockwerk); eine Wand bringt ihre Öffnungen mit, ein
+  Gebäude seine Dächer. Einfügen wie bisher mit Geist, 90°-Drehen und Spiegeln, alles mit neuen Ids; gespiegelt liegt
+  eine Wand auf der anderen Seite ihrer Linie, eine Tür öffnet andersherum, eine Klippe behält ihre hohe Seite, eine
+  Öffnung am Gebäude ihren Platz an der Wand. Eine Auswahlfläche kopiert wie bisher (E-96). In der App geprüft.
 - ◐ **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels. Entscheidungen (DM 2026-11-30): **Streuen** – im Panel mehrere Assets wählen, umschaltbar „Strich“
   (wie Dungeondraft: Klick setzt eines, Ziehen setzt viele mit Abstand) oder „Fläche“ (Pinselkreis mit Dichte je Feld);

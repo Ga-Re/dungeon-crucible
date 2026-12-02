@@ -18,8 +18,11 @@ export interface Affine {
 
 export const IDENTITY: Affine = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
 
+/** A millionth of a pixel: what composed maps leave over (699.9999999999995) does not go into the map file. */
+const tidy = (v: number) => Math.round(v * 1e6) / 1e6;
+
 export function applyAffine(m: Affine, p: Point): Point {
-  return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+  return { x: tidy(m.a * p.x + m.c * p.y + m.e), y: tidy(m.b * p.x + m.d * p.y + m.f) };
 }
 
 /** `first`, then `second`. */
@@ -70,9 +73,45 @@ export function normalAngle(deg: number): number {
 }
 
 function ringOf(ring: Ring, m: Affine, mirrored: boolean): [number, number][] {
-  const out = ring.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f] as [number, number]);
-  // Mirrored, a ring would run the other way round: put back so outlines and holes keep theirs.
-  return mirrored ? out.reverse() : out;
+  const out = ring.map(([x, y]) => [tidy(m.a * x + m.c * y + m.e), tidy(m.b * x + m.d * y + m.f)] as [number, number]);
+  // Mirrored, a ring would run the other way round: put back so outlines and holes keep theirs – from
+  // the same first point (a building's walls measure their openings from it).
+  return mirrored && out.length ? [out[0]!, ...out.slice(1).reverse()] : out;
+}
+
+/** Whether `m` mirrors. */
+export function mirrors(m: Affine): boolean {
+  return det(m) < 0;
+}
+
+/** Where a direction of `deg` degrees points once mapped (a texture's or a ridge's turn), in [0, 360). */
+export function mappedAngle(m: Affine, deg: number): number {
+  const r = (deg * Math.PI) / 180;
+  return normalAngle((Math.atan2(m.b * Math.cos(r) + m.d * Math.sin(r), m.a * Math.cos(r) + m.c * Math.sin(r)) * 180) / Math.PI);
+}
+
+/** The affine map that `f` is, from where it takes three points. */
+export function affineOf(f: (p: Point) => Point): Affine {
+  const o = f({ x: 0, y: 0 });
+  const x = f({ x: 1, y: 0 });
+  const y = f({ x: 0, y: 1 });
+  return { a: x.x - o.x, b: x.y - o.y, c: y.x - o.x, d: y.y - o.y, e: o.x, f: o.y };
+}
+
+/** A line's points the other way round, each bend kept on its section (and to the other side, as the line now runs back). */
+export function reversedLine<T extends Point & { bend?: number }>(points: readonly T[], closed = false): T[] {
+  const n = points.length;
+  const plain = (p: T): T => {
+    const { bend: _b, ...rest } = p;
+    return rest as T;
+  };
+  return points.map((_, j) => {
+    const q = points[n - 1 - j]!;
+    // The section from q onwards was the section into q before.
+    const before = n - 2 - j >= 0 ? points[n - 2 - j] : closed ? points[n - 1] : undefined;
+    const bend = j === n - 1 && !closed ? undefined : before?.bend;
+    return bend ? { ...plain(q), bend: -bend } : plain(q);
+  });
 }
 
 /** An outline (with its holes) mapped. */
@@ -102,7 +141,7 @@ export function transformLinePoints<T extends Point & { bend?: number }>(points:
     const ndy = q.y - p.y;
     const nlen = Math.hypot(ndx, ndy) || 1;
     const bend = ((apex.x - (p.x + q.x) / 2) * ndy - (apex.y - (p.y + q.y) / 2) * ndx) / nlen;
-    return { ...p, bend };
+    return { ...p, bend: tidy(bend) };
   });
 }
 

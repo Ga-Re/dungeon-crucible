@@ -1693,9 +1693,20 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Dunkelheit: zeichnen, auslesen, schrumpfen, weichzeichnen, als Textur hochladen, dazu die Überblendung) – auf der
   CPU im Hauptthread, das DM-Fenster zuerst, erst danach geht das Bild zum TV. Erledigt: die Sicht einer Figur, die
   sich nicht bewegt hat, wird nicht neu gerechnet (Zwischenspeicher je Standort bei gleichen Wänden, Türen, Masken
-  und Lichtern; ~27 → ~12 ms bei einer von drei Figuren). Offen (Entscheidung DM): die Masken beim Ziehen billiger
-  machen (gröber rechnen und ohne Überblendung, nach dem Loslassen fein), in einen Worker legen oder auf der
-  Grafikkarte rechnen; eine schnellere Polygon-Bibliothek wäre eine neue Abhängigkeit.
+  und Lichtern; ~27 → ~12 ms bei einer von drei Figuren). **Masken auf der Grafikkarte** (DM 2026-12-02: „alles,
+  was Grafik ist, rechnet die Grafikkarte“): die aufgedeckten Flächen werden wie bisher exakt gezeichnet, Schrumpfen,
+  Weichzeichnen, Überblenden, Kopieren und Verkleinern laufen als Shader (`render/pixi/gpu-mask.ts`), für Nebel,
+  Erinnerung und Dunkelheit, im DM-Fenster und am TV; ausgelesen wird nur noch das kleine Raster für die
+  Ausbreitungs-Reihenfolge, und das nicht beim Ziehen. Eine Nebeländerung, die einer Figur folgt, blendet ohne
+  wandernde Front über und nie länger als die Zeit seit der Änderung davor (höchstens 150 ms) – der Nebel ist, wo die
+  Figur ist. Nach verlorenem Grafikkontext werden die Masken neu gebaut. Der exakte harte Nebel liegt in der
+  Spieleransicht weiter darunter. Geprüft: Shader-Masken gegen die bisherigen Funktionen (`softFogAlpha`,
+  `spreadMix`, `shrink`; größte Abweichung 2 von 255, nie weniger Nebel) – als Teil von `npm run bench`
+  (`bench/mask-check.ts`), dort auf dem Gerät nachprüfbar; in der App (Beispiel-Gruft, Software-Grafik) sehen
+  DM-Fenster und TV aus wie vorher, im Profil eines Zugs kommt keine Maskenrechnung mehr vor. Offen: Abnahme am
+  echten TV und `npm run bench` (60 FPS) durch den DM; die zwei Schnitte für den TV (Sicht ∩ Licht, Licht ∩ Sicht)
+  mit einer schnellen Bibliothek statt `polyclip-ts` (DM: Weg 1; Kandidaten gemessen, Entscheidung offen); danach
+  Schablonen und Pings des TVs in den Renderer.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

@@ -15,6 +15,14 @@ describe('fog options', () => {
     const o = fogOptions({ ...base, jump: true });
     expect(o.fade).toBe(0);
     expect(o.speed).toBeUndefined();
+    expect(o.follow).toBeUndefined();
   });
 
+  it('a change from a moving figure (DC-182) follows it: short, without a front, never another scene\'s jump', () => {
+    const o = fogOptions({ ...base, quick: true });
+    expect(o.fade).toBe(150);
+    expect(o.speed).toBeUndefined();
+    expect(o.follow).toBe(true);
+    expect(fogOptions(base).follow).toBeUndefined();
+  });
 });

@@ -10,7 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 import { disposeFog } from "./fog-dispose";
 import { drawLivingFog } from "./fog-living";
 import { DURATION_SHARES } from "./fog-spread";
-import { drawFadeFog, type FogMask } from "./renderer";
+import type { GpuMask } from "./gpu-mask";
+import { drawFadeFog } from "./renderer";
 
 describe("disposeFog (T-165)", () => {
   it("frees the graphics contexts and own textures of a fog layer, never shared ones", () => {
@@ -91,25 +92,22 @@ describe("disposeFog (T-165)", () => {
   });
 
   it("frees a fade layer without destroying a texture still bound to its shader (DC-004)", () => {
-    // jsdom has no 2D canvas: enough of one to paint the masks.
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
-      return {
-        createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-        putImageData: () => undefined,
-      } as unknown as CanvasRenderingContext2D;
-    } as unknown as HTMLCanvasElement["getContext"]);
-    const mask = (value: number): FogMask => ({ width: 4, height: 4, texel: 10, alpha: new Uint8Array(16).fill(value) });
-    const order = { width: 4, height: 4, data: new Uint8Array(16) };
+    const texture = () => Texture.from(document.createElement("canvas"), true);
+    const mask = (): GpuMask => ({ width: 4, height: 4, texel: 10, texture: texture() });
     for (const opacity of [1, 0.6]) {
-      const { layer } = drawFadeFog([], mask(255), mask(0), order, { opacity }, { width: 40, height: 40 }, 1, DURATION_SHARES);
+      const from = mask();
+      const to = mask();
+      const order = texture();
+      const { layer } = drawFadeFog([], from, to, order, { opacity }, { width: 40, height: 40 }, 1, DURATION_SHARES);
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
       disposeFog(layer);
 
       expect(layer.destroyed).toBe(true);
+      // The layer owns what it was given.
+      expect(from.texture.destroyed && to.texture.destroyed && order.destroyed).toBe(true);
       expect(warn.mock.calls.flat().join(" ")).not.toMatch(/destroyed while still bound/);
       warn.mockRestore();
     }
-    getContext.mockRestore();
   });
 });

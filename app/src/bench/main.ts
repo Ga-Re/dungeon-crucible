@@ -14,6 +14,7 @@ import type { Size } from '../render/pixi/camera';
 import { createMapVideo, loadImageOnce } from '../render/mapImages';
 import { BENCH_CELL, BENCH_SOFT_EDGE, benchCamera, benchFog, benchTokens } from './bench-scene';
 import { MAX_MISSED_PERCENT, TARGET_FPS, summarize, verdict, type FrameStats } from './frame-stats';
+import { checkMasks } from './mask-check';
 
 const WARM_UP_MS = 5_000;
 const MEASURE_MS = Number(import.meta.env.VITE_BENCH_SECONDS ?? '30') * 1000;
@@ -95,6 +96,8 @@ interface BenchReport {
   readonly video: string;
   /** The storey picture over the video (DC-152), if any. */
   readonly picture: string;
+  /** The fog masks from this graphics card against the reference (DC-182). */
+  readonly masks: string;
   readonly frames: FrameStats;
   readonly missedAtMs: readonly number[];
   readonly droppedVideoFrames: number | null;
@@ -179,6 +182,7 @@ async function main() {
     fog: QUALITY === 'off' ? 'soft edges (still)' : `living fog, quality ${QUALITY}`,
     video: videoNote,
     picture: pictureNote,
+    masks: await checkMasks(),
     frames,
     missedAtMs: at.filter((_, i) => (intervals[i] ?? 0) > threshold).slice(0, MISSED_LISTED).map((ms) => Math.round(ms)),
     droppedVideoFrames: before === null || after === null ? null : after - before,
@@ -197,6 +201,7 @@ async function main() {
       `Scene: ${result.scene}`,
       `Fog: ${result.fog}`,
       `Video map: ${result.video}`,
+      `Fog masks: ${result.masks}`,
       `Frames: ${frames.frames} in ${result.measureSeconds} s, ${frames.averageFps.toFixed(1)} FPS average`,
       `Intervals ms: p50 ${frames.p50.toFixed(1)}, p95 ${frames.p95.toFixed(1)}, p99 ${frames.p99.toFixed(1)}, max ${frames.max.toFixed(1)}`,
       `Missed refreshes: ${frames.missed} (${frames.missedPercent.toFixed(2)} %)`,

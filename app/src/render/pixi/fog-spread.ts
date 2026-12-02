@@ -322,13 +322,19 @@ export interface Grid {
  */
 export const ORDER_SIDE = 256;
 
+/** By how much masks of this size are scaled down for the order grid. */
+export function orderFactor(width: number, height: number): number {
+  return Math.max(1, Math.ceil(Math.max(width, height) / ORDER_SIDE));
+}
+
 /**
- * The spread order of the change from `from` to `to` (same size), on a grid at most
- * `ORDER_SIDE` texels long: each of its texels averages the block of mask texels it covers.
+ * The spread order of the change between two masks already scaled down by `factor` (each texel
+ * the mean of its block; the renderer has the graphics card do that, DC-182).
  */
-export function coarseSpreadOrder(
-  from: Grid,
-  to: Grid,
+export function coarseOrder(
+  coarseFrom: Grid,
+  coarseTo: Grid,
+  factor: number,
   /**
    * At a speed (T-246): the grid cells per mask texel and the map's seed make the front
    * ragged, and every change spreads at the same speed. None spreads as T-167 did.
@@ -340,12 +346,6 @@ export function coarseSpreadOrder(
   /** The longest change in mask texels (with `ragged`; its weighted length). */
   readonly longest: number;
 } {
-  const factor = Math.max(
-    1,
-    Math.ceil(Math.max(to.width, to.height) / ORDER_SIDE),
-  );
-  const coarseFrom = shrink(from, factor);
-  const coarseTo = shrink(to, factor);
   const timing = spreadTiming(
     coarseTo.width,
     coarseTo.height,
@@ -372,8 +372,23 @@ export function coarseSpreadOrder(
   };
 }
 
+/**
+ * The spread order of the change from `from` to `to` (same size), on a grid at most
+ * `ORDER_SIDE` texels long: each of its texels averages the block of mask texels it covers.
+ * All on the CPU: what the renderer's masks from the graphics card are checked against.
+ */
+export function coarseSpreadOrder(
+  from: Grid,
+  to: Grid,
+  ragged?: { readonly cellsPerTexel: number; readonly seed: number },
+  originShare?: number,
+): Grid & { readonly longest: number } {
+  const factor = orderFactor(to.width, to.height);
+  return coarseOrder(shrink(from, factor), shrink(to, factor), factor, ragged, originShare);
+}
+
 /** `grid` scaled down by `factor`, each texel the rounded mean of its block. */
-function shrink(grid: Grid, factor: number): Grid {
+export function shrink(grid: Grid, factor: number): Grid {
   if (factor === 1) return grid;
   const width = Math.ceil(grid.width / factor);
   const height = Math.ceil(grid.height / factor);
@@ -425,7 +440,7 @@ export function sampleOrder(
 
 /**
  * The fog on screen at `t` (0…1) of a spread: per texel a linear mix from `from` to `to` while
- * the front passes it. The renderer's shader does the same on the GPU. Linear, so a texel
+ * the front passes it. The renderer's shaders do the same on the GPU. Linear, so a texel
  * opaque before and after stays opaque throughout.
  */
 export function spreadMix(

@@ -1,0 +1,101 @@
+// The fog masks from the graphics card (DC-182) against what they have to be: the same polygons
+// softened, mixed and scaled down by the plain functions the tests cover (`softFogAlpha`,
+// `spreadMix`, `shrink`). Part of the benchmark, as it needs a real graphics card: run on the
+// device, it shows that its driver computes the fog the app promises.
+import 'pixi.js/unsafe-eval';
+import { Texture, WebGLRenderer } from 'pixi.js';
+import type { Polygon } from '../core/poly/types';
+import { sampleOrder, shrink, spreadMix, DURATION_SHARES, type Grid } from '../render/pixi/fog-spread';
+import { createMaskMaker, maskSize, paintRevealed, type GpuMask } from '../render/pixi/gpu-mask';
+import { softFogAlpha } from '../render/pixi/soft-mask';
+
+/** Rounding may differ by this much (of 255); more is a wrong mask. */
+const TOLERANCE = 2;
+const MAP = { width: 3840, height: 2160 };
+
+const circle = (cx: number, cy: number, r: number, corners = 40): [number, number][] =>
+  Array.from({ length: corners }, (_, i) => [cx + Math.cos((i / corners) * 2 * Math.PI) * r, cy + Math.sin((i / corners) * 2 * Math.PI) * r]);
+
+/** Rooms, a hole, overlapping areas and one at the map's edge. */
+const AREAS: Polygon[] = [
+  { outer: [[200, 300], [1500, 250], [1700, 1400], [300, 1500]], holes: [circle(900, 800, 200)] },
+  { outer: circle(2800, 1000, 600), holes: [] },
+  { outer: [[1400, 900], [3000, 950], [2950, 1100], [1420, 1080]], holes: [] },
+  { outer: [[3700, 2000], [3840, 2000], [3840, 2160], [3700, 2160]], holes: [] },
+];
+
+/** The largest difference, and how many texels show clearly less fog than they must. */
+function compare(got: Uint8Array, want: Uint8Array): { max: number; lessFog: number } {
+  let max = 0;
+  let lessFog = 0;
+  for (let i = 0; i < want.length; i++) {
+    const g = got[i] ?? 0;
+    const w = want[i] ?? 0;
+    max = Math.max(max, Math.abs(g - w));
+    if (g < w - TOLERANCE) lessFog++;
+  }
+  return { max, lessFog };
+}
+
+/** One line for the report: the masks match, or which do not. */
+export async function checkMasks(): Promise<string> {
+  const renderer = new WebGLRenderer();
+  const canvas = document.createElement('canvas');
+  try {
+    await renderer.init({ canvas, width: 16, height: 16, antialias: false });
+    const maker = createMaskMaker(renderer);
+    const { width, height, texel } = maskSize(MAP);
+    const reference = (areas: readonly Polygon[], edge: number): Uint8Array => {
+      const pixels = paintRevealed(areas, width, height, texel).getContext('2d')?.getImageData(0, 0, width, height).data;
+      if (!pixels) throw new Error('No 2D canvas.');
+      const open = new Uint8Array(width * height);
+      for (let i = 0; i < open.length; i++) open[i] = pixels[i * 4] === 255 ? 255 : 0;
+      return edge > 0 ? softFogAlpha({ width, height, data: open }, Math.max(2, Math.round(edge / texel))) : open.map((v) => 255 - v);
+    };
+    const read = (mask: GpuMask): Uint8Array => {
+      const { pixels } = renderer.extract.pixels({ target: mask.texture });
+      const alpha = new Uint8Array(mask.width * mask.height);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3] ?? 0;
+      return alpha;
+    };
+    const wrong: string[] = [];
+    let worst = 0;
+    const note = (name: string, got: Uint8Array, want: Uint8Array) => {
+      const { max, lessFog } = compare(got, want);
+      worst = Math.max(worst, max);
+      if (max > TOLERANCE) wrong.push(`${name} (off by up to ${max}, ${lessFog} texels with less fog)`);
+    };
+    for (const edge of [0, 35, 140]) {
+      const mask = maker.soft(AREAS, MAP, edge);
+      note(edge ? `soft edge ${edge} px` : 'hard edge', read(mask), reference(AREAS, edge));
+      mask.texture.destroy(true);
+    }
+    const from = maker.soft(AREAS.slice(0, 2), MAP, 35);
+    const to = maker.soft(AREAS, MAP, 35);
+    const copied = maker.copy(to);
+    note('copy', read(copied), read(to));
+    const order: Grid = { width: 4, height: 2, data: new Uint8Array([0, 60, 120, 180, 255, 200, 100, 30]) };
+    const orderCanvas = document.createElement('canvas');
+    orderCanvas.width = order.width;
+    orderCanvas.height = order.height;
+    const context = orderCanvas.getContext('2d');
+    if (!context) throw new Error('No 2D canvas.');
+    const image = context.createImageData(order.width, order.height);
+    order.data.forEach((value, i) => (image.data[i * 4 + 3] = value));
+    context.putImageData(image, 0, 0);
+    const orderTexture = Texture.from(orderCanvas, true);
+    orderTexture.source.scaleMode = 'nearest';
+    const mixed = maker.mixed({ from: from.texture, to: to.texture, order: orderTexture, shares: DURATION_SHARES }, 0.5, to);
+    note('fade', read(mixed), spreadMix(read(from), read(to), sampleOrder(order, width, height), 0.5, DURATION_SHARES));
+    const factor = 4;
+    note('scaled down', maker.coarse(to, factor).data, shrink({ width, height, data: read(to) }, factor).data);
+    for (const mask of [from, to, copied, mixed]) mask.texture.destroy(true);
+    orderTexture.destroy(true);
+    maker.destroy();
+    return wrong.length ? `WRONG – ${wrong.join('; ')}` : `match the reference (largest difference ${worst} of 255)`;
+  } catch (error) {
+    return `could not be checked (${String(error)})`;
+  } finally {
+    renderer.destroy();
+  }
+}

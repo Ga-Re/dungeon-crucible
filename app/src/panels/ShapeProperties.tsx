@@ -16,7 +16,8 @@ import { wallThickness } from '../core/wallLines';
 import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
 import { TextureField } from './TextureField';
-import { chosenSummary, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
+import { MaterialLookRows, EdgeRows } from './MaterialToolPanel';
+import { chosenSummary, selectedMaterial, updateSelectedMaterial, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
 import { showStorey } from '../app/storeys';
 import { emit, selectShape } from '../app/store';
 import { RoofFormButtons, SunRow } from './RoofToolPanel';
@@ -25,7 +26,7 @@ import { RoofFormButtons, SunRow } from './RoofToolPanel';
  * A texture of the library for an element or option (DC-176): a texture field – a click opens the texture
  * window on `art`; the field is the element's chosen (another element chosen, another field).
  */
-export function TextureSelect({ id, label, art, value, sightOnly, noLook, none, onChange }: { id: string; label: MessageKey; art: 'patterns' | 'walls' | 'openings' | 'paths' | 'terrain'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
+export function TextureSelect({ id, label, art, value, sightOnly, noLook, none, onChange }: { id: string; label: MessageKey; art: 'patterns' | 'walls' | 'openings' | 'paths' | 'terrain' | 'materials'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
   const chosen = useStore((s) => s.shapeSelection?.id ?? s.selectedAssetId ?? '');
   const noneLabel: MessageKey | undefined = sightOnly ? 'walls.sightOnly' : noLook ? 'openings.noLook' : none;
   return <TextureField id={id} fieldKey={`${id}:${chosen}`} label={label} art={art} value={value} {...(noneLabel ? { none: noneLabel } : {})} onChange={onChange} />;
@@ -314,6 +315,29 @@ function PathProperties() {
   );
 }
 
+/** A material chosen (DC-161): its fill and edge as the tool sets them (in cells there, in px stored). */
+function MaterialProperties() {
+  const { t } = useI18n();
+  const m = useStore(() => selectedMaterial());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!m) return null;
+  const cells = (px: number) => Math.round((px / cell) * 100) / 100;
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.material')}</span></div>
+      <div className="sec">{t('material.fill')}</div>
+      <div className="row"><label htmlFor="sm-fill">{t('patterns.texture')}</label><TextureSelect id="sm-fill" label="material.fill" art="patterns" value={m.fill} onChange={(ref) => ref && updateSelectedMaterial({ fill: ref })} /></div>
+      <MaterialLookRows idPrefix="sm" rotation={m.rotation} color={m.color ?? null} opacity={m.opacity} softEdge={cells(m.softEdge)}
+        onChange={(p) => updateSelectedMaterial({ ...p, ...(p.softEdge !== undefined ? { softEdge: p.softEdge * cell } : {}) })} />
+      <div className="sec">{t('material.edge')}</div>
+      <div className="row"><label htmlFor="sm-edge">{t('patterns.texture')}</label><TextureSelect id="sm-edge" label="material.edge" art="materials" none="material.noEdge" value={m.edge} onChange={(edge) => updateSelectedMaterial({ edge, ...(edge && !m.edgeWidth ? { edgeWidth: cell / 2 } : {}) })} /></div>
+      <EdgeRows idPrefix="sm" disabled={!m.edge} width={cells(m.edgeWidth)} side={m.edgeSide} onChange={(p) => updateSelectedMaterial({ ...p, ...(p.edgeWidth !== undefined ? { edgeWidth: p.edgeWidth * cell } : {}) })} />
+      <p className="hint">{t('material.editHint')}</p>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('material.delete')}</button>
+    </div>
+  );
+}
+
 /** A transition chosen (DC-160, E-110): where it leads; its other end shown; the pair deleted. Dragged to move it. */
 function TransitionProperties() {
   const { t } = useI18n();
@@ -399,7 +423,7 @@ function ChosenSummary() {
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
   return view && (
     <>
       <ChosenSummary />

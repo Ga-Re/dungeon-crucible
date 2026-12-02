@@ -49,7 +49,7 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
-import { drawMaterialPart, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
+import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
@@ -60,9 +60,9 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
-  selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition, chosenMoreMarks,
+  selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition, chosenMoreMarks, pickMaterial,
 } from '../app/shapeSelection';
-import type { Building, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
+import type { Building, Material, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -135,7 +135,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -984,7 +984,7 @@ function DmMap() {
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
+            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -996,7 +996,7 @@ function DmMap() {
             const picked = choosingMore(() =>
               (roofsPickable() && pickRoof(p)) || (selectable('openings') && pickOpening(p, tol)) || (selectable('walls') && pickWallLine(p, tol)) ||
               (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) ||
-              (selectable('patterns') && pickPattern(p)) || (selectable('buildings') && pickBuilding(p, tol, false)));
+              (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('buildings') && pickBuilding(p, tol, false)));
             if (picked) return;
           }
           // The pattern or wall chosen (DC-150): its points first – grabbed and dragged.
@@ -1109,6 +1109,11 @@ function DmMap() {
             drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
             return;
           }
+          // A material (DC-161): under the patterns – chosen; it moves whole only with Ctrl.
+          if (selectable('materials') && pickMaterial(p)) {
+            selectZone(null);
+            return;
+          }
           // An area: chosen, its points show (it moves whole only with Ctrl – a room is easily dragged by mistake).
           if (selectable('areas') && pickZone(p)) return;
           // A building's floor (DC-154), where no area is: chosen – it moves whole only with Ctrl. Inside an
@@ -1216,6 +1221,11 @@ function DmMap() {
       // Materials too (DC-161).
       case 'materials': {
         const o = maskToolOptions();
+        // "Füllen" (DC-161): the room clicked into.
+        if (o.shape === 'fill') {
+          fillMaterialRoom(p);
+          return;
+        }
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'water' };
         else if (o.shape === 'brush') drag.current = { kind: 'water-brush', path: [p], cut: e.altKey, mask: null, maskOf: 0 };
         else {
@@ -1860,7 +1870,7 @@ function paintsMask(): boolean {
 }
 
 /** The options of the water, lava or material tool in use: its shape and brush. */
-function maskToolOptions(): { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number } {
+function maskToolOptions(): { shape: 'brush' | 'rect' | 'ellipse' | 'free' | 'fill'; brushSize: number } {
   return state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
 }
 

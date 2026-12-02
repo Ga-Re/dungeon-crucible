@@ -16,6 +16,7 @@ const SHAPES: { id: MaterialOptions['shape']; icon: IconName; label: MessageKey 
   { id: 'rect', icon: 'rect', label: 'patterns.rect' },
   { id: 'ellipse', icon: 'circle', label: 'patterns.ellipse' },
   { id: 'free', icon: 'polygon', label: 'patterns.free' },
+  { id: 'fill', icon: 'room', label: 'material.fillRoom' },
 ];
 
 export const EDGE_SIDES: { id: MaterialOptions['edgeSide']; label: MessageKey }[] = [

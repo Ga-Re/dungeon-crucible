@@ -16,7 +16,8 @@ import type { PathShape } from '../render/pixi/path-layer';
 import type { PatternShape } from '../render/pixi/pattern-layer';
 import { shapesOfPatterns } from './patterns';
 import { textureImage } from './textureImages';
-import { checkpoint, emit, freshId, log, setTool, state } from './store';
+import { checkpoint, emit, freshId, log, setTool, sightWalls, state } from './store';
+import { roomArea } from '../core/roomFill';
 
 export type MaterialOptions = typeof state.materialOptions;
 
@@ -108,6 +109,31 @@ export function drawMaterialPart(drawnPart: Polygon, cut: boolean): void {
   }
   const id = freshId('material');
   changeMaterials((before) => addMaterial(before, part, look, id));
+}
+
+/**
+ * "Füllen" (E-111): the room closed by walls around `p` gets the material – doors, windows and secret
+ * doors count as wall, open or not. Not closed (the flood runs out of the map): said, nothing made.
+ */
+export function fillMaterialRoom(p: Point): void {
+  const sc = state.scene;
+  const cell = sc.map.grid.cellWidth;
+  // Every wall closed, so an open door does not let the room run on.
+  const closed = { ...sc, openingsOpen: {}, assetDoorsOpen: {}, walls: sc.walls.map((w) => ({ ...w, open: false })) };
+  const area = roomArea([...sightWalls(closed), ...sc.walls], sc.map.widthPx, sc.map.heightPx, p, Math.max(4, cell / 4));
+  if (!area) {
+    log('log.materialNotClosed');
+    emit();
+    return;
+  }
+  const look = materialLookNow();
+  if (!look) {
+    log('log.materialNoFill');
+    emit();
+    return;
+  }
+  const id = freshId('material');
+  changeMaterials((before) => area.reduce<readonly Material[]>((list, part) => addMaterial(list, part, look, id), before));
 }
 
 /** A brush stroke's area, its edge frayed. */

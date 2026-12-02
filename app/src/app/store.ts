@@ -77,7 +77,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds', 'transitions'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -197,14 +197,14 @@ export interface AppState {
    * fill (null: the library's first pattern), turn, colour, opacity, soft edge in cells, edge (null: the
    * library's first material texture, 'none': none), its width in cells and side.
    */
-  materialOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number; fill: string | null; rotation: number; color: string | null; opacity: number; softEdge: number; edge: string | 'none' | null; edgeWidth: number; edgeSide: 'outside' | 'center' | 'inside' };
+  materialOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free' | 'fill'; brushSize: number; fill: string | null; rotation: number; color: string | null; opacity: number; softEdge: number; edge: string | 'none' | null; edgeWidth: number; edgeSide: 'outside' | 'center' | 'inside' };
   /** The roof tool (DC-160, E-109): the form, texture (null: tiles drawn in the colour), colour (null: the texture's own, red-brown tiles), overhang in cells. */
   roofOptions: { form: RoofForm; texture: string | null; color: string | null; overhang: number };
   /** How the DM's view shows roofs (DC-160): not at all, see-through, or as the TV does. */
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
   /**
@@ -1580,6 +1580,7 @@ function keepShapeSelectionValid(): void {
     : sel.kind === 'water' ? shown?.waters.some((x) => x.id === id)
     : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === id)
     : sel.kind === 'transition' ? shown?.transitions.some((x) => x.id === id)
+    : sel.kind === 'material' ? shown?.materials.some((x) => x.id === id)
     : aside?.openings.some((x) => x.id === id);
   if (!there(sel.id)) dropShapeSelection();
   else state.shapeMore = state.shapeMore.filter((id) => there(id));

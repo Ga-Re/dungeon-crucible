@@ -70,9 +70,13 @@ function recordFrames(ms: number, onFrame: (elapsed: number) => void = () => und
         at.push(now - start);
       }
       last = now;
+      // Asked for before the work, as the app's views do: this step then runs before the renderer's
+      // own animation frame, and a step that draws at once (`flush`) draws once – not once more for
+      // the frame the renderer had asked for.
+      const more = now - start < ms;
+      if (more) requestAnimationFrame(step);
       onFrame(now - start);
-      if (now - start < ms) requestAnimationFrame(step);
-      else resolve({ intervals, at });
+      if (!more) resolve({ intervals, at });
     };
     requestAnimationFrame(step);
   });

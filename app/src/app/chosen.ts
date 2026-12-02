@@ -276,3 +276,28 @@ export function setChosenFlags(patch: { editorHidden?: boolean; locked?: boolean
   checkpoint('browser.flags');
   for (const kind of new Set(refs.map((r) => r.kind))) setElementFlags(kind, refs.filter((r) => r.kind === kind).map((r) => r.id), patch, false);
 }
+
+/** The frame round what is chosen (DC-150): its box, the corner handles (clockwise from top left) and the turning handle. */
+export interface TransformHandles {
+  readonly box: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
+  readonly corners: readonly Point[];
+  readonly turn: Point;
+}
+
+/**
+ * The frame with its handles while "Auswählen" has something chosen on the map edited: `pad` round what
+ * is chosen, the turning handle `stem` above it (map px). A single asset has its own turning handle.
+ */
+export function transformHandles(pad: number, stem: number): TransformHandles | null {
+  if (state.ws !== 'forge' || state.layer !== 'map' || state.tool !== 'select') return null;
+  const refs = chosenRefs();
+  if (!refs.length || (refs.length === 1 && refs[0]!.kind === 'asset')) return null;
+  const b = chosenBounds();
+  if (!b) return null;
+  const box = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
+  return {
+    box,
+    corners: [{ x: box.x0, y: box.y0 }, { x: box.x1, y: box.y0 }, { x: box.x1, y: box.y1 }, { x: box.x0, y: box.y1 }],
+    turn: { x: (box.x0 + box.x1) / 2, y: box.y0 - stem },
+  };
+}

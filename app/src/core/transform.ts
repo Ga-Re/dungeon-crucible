@@ -117,3 +117,29 @@ export function transformPlacement<T extends Point & { rotation: number; scale: 
   }
   return out;
 }
+
+/** The least a handle scales down to: a copy never turns through its anchor. */
+const MIN_SCALE = 0.05;
+
+/**
+ * A corner handle at `corner` dragged to `p`: scaled from the opposite corner `anchor` – evenly by the
+ * drag's share along the diagonal, or (`free`) across and down each on its own.
+ */
+export function cornerScale(anchor: Point, corner: Point, p: Point, free: boolean): Affine {
+  const dx = corner.x - anchor.x;
+  const dy = corner.y - anchor.y;
+  if (free) {
+    const sx = Math.abs(dx) > 1e-9 ? Math.max(MIN_SCALE, (p.x - anchor.x) / dx) : 1;
+    const sy = Math.abs(dy) > 1e-9 ? Math.max(MIN_SCALE, (p.y - anchor.y) / dy) : 1;
+    return scaleAbout(anchor, sx, sy);
+  }
+  const len2 = dx * dx + dy * dy;
+  const s = len2 > 1e-9 ? Math.max(MIN_SCALE, ((p.x - anchor.x) * dx + (p.y - anchor.y) * dy) / len2) : 1;
+  return scaleAbout(anchor, s, s);
+}
+
+/** The turning handle dragged from `from` to `to`: turned about `c` by the angle between – in 15° steps, or (`free`) as dragged. */
+export function turnFromDrag(c: Point, from: Point, to: Point, free: boolean): Affine {
+  const deg = ((Math.atan2(to.y - c.y, to.x - c.x) - Math.atan2(from.y - c.y, from.x - c.x)) * 180) / Math.PI;
+  return rotateAbout(c, free ? deg : Math.round(deg / 15) * 15);
+}

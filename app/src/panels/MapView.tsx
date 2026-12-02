@@ -49,8 +49,8 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
-import { beginTransform, chooseInFrame, deleteChosen, inChosenFrame, mixedMarks, transformChosen, type TransformBase } from '../app/chosen';
-import { moveBy } from '../core/transform';
+import { beginTransform, chooseInFrame, deleteChosen, inChosenFrame, mixedMarks, transformChosen, transformHandles, type TransformBase } from '../app/chosen';
+import { cornerScale, moveBy, turnFromDrag } from '../core/transform';
 import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
@@ -107,6 +107,8 @@ type Drag =
   | { kind: 'select-area'; a: Point; b: Point; path: Point[]; mode: 'replace' | 'add' | 'subtract' }
   | { kind: 'select-frame'; a: Point; b: Point; how: 'set' | 'add' | 'remove' }
   | { kind: 'chosen-move'; base: TransformBase; start: Point; moved: boolean }
+  | { kind: 'chosen-scale'; base: TransformBase; anchor: Point; corner: Point; moved: boolean }
+  | { kind: 'chosen-turn'; base: TransformBase; center: Point; start: Point; moved: boolean }
   | { kind: 'area-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point }
   | { kind: 'area-path'; path: Point[] }
   | { kind: 'area-corner'; at: VertexRef }
@@ -164,6 +166,8 @@ function DmMap() {
   const glRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ zoom: 0.4, x: 20, y: 20, rot: 0 });
+  /** The frame round what is chosen (DC-150), its handles a screen-sized distance away. */
+  const framed = () => transformHandles(10 / view.current.zoom, 26 / view.current.zoom);
   const drag = useRef<Drag | null>(null);
   const polygonDraft = useRef<Point[]>([]);
   /** A freeform pattern being clicked (DC-147): its points, the lines Shift bent. */
@@ -632,6 +636,7 @@ function DmMap() {
       waterMask: waterMaskOf(d),
       lineEdit: selectedWallDraft(),
       chosenMore: state.tool === 'select' && state.layer === 'map' ? (mixedMarks() ?? chosenMoreMarks()) : null,
+      transformFrame: framed(),
       hoverMarks: state.browserHover && state.layer === 'map' ? elementMarks(state.browserHover.kind, state.browserHover.id) : null,
       assets: [
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
@@ -927,6 +932,22 @@ function DmMap() {
         pasteAt(p);
         return;
       case 'select': {
+        // The frame round what is chosen (DC-150): a corner scales from the opposite one, the handle above turns.
+        const handles = framed();
+        if (handles) {
+          const near = (q: Point) => Math.hypot(q.x - p.x, q.y - p.y) < HANDLE_PX / view.current.zoom;
+          const i = handles.corners.findIndex(near);
+          const base = i >= 0 || near(handles.turn) ? beginTransform() : null;
+          if (base && i >= 0) {
+            drag.current = { kind: 'chosen-scale', base, anchor: handles.corners[(i + 2) % 4]!, corner: handles.corners[i]!, moved: false };
+            return;
+          }
+          if (base) {
+            const b = handles.box;
+            drag.current = { kind: 'chosen-turn', base, center: { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, start: p, moved: false };
+            return;
+          }
+        }
         const tk = [...state.scene.tokens].reverse().find((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2);
         if (tk) {
           selectToken(tk.id);
@@ -1449,6 +1470,9 @@ function DmMap() {
       moveWallEnds(d.ends, d.to, false);
     } else if (d.kind === 'select-frame') {
       d.b = p;
+    } else if (d.kind === 'chosen-scale' || d.kind === 'chosen-turn') {
+      d.moved = true;
+      transformChosen(d.base, d.kind === 'chosen-scale' ? cornerScale(d.anchor, d.corner, p, e.shiftKey) : turnFromDrag(d.center, d.start, p, e.altKey));
     } else if (d.kind === 'chosen-move') {
       if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.current.zoom < 3) return;
       d.moved = true;
@@ -1567,6 +1591,9 @@ function DmMap() {
     } else if (d.kind === 'select-frame') {
       // A click, not a frame: nothing more (chosen nothing already, unless adding or taking away).
       if (Math.abs(d.b.x - d.a.x) * view.current.zoom > 4 || Math.abs(d.b.y - d.a.y) * view.current.zoom > 4) chooseInFrame(d.a, d.b, d.how);
+    } else if (d.kind === 'chosen-scale' || d.kind === 'chosen-turn') {
+      const q = toWorld(e);
+      if (d.moved) transformChosen(d.base, d.kind === 'chosen-scale' ? cornerScale(d.anchor, d.corner, q, e.shiftKey) : turnFromDrag(d.center, d.start, q, e.altKey), true);
     } else if (d.kind === 'chosen-move') {
       if (d.moved) transformChosen(d.base, moveBy(toWorld(e).x - d.start.x, toWorld(e).y - d.start.y), true);
     } else if (d.kind === 'select-area') {

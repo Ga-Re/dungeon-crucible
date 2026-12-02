@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { rectPolygon } from '../core/fogModel';
-import { moveBy, rotateAbout, scaleAbout } from '../core/transform';
+import { cornerScale, moveBy, rotateAbout, scaleAbout } from '../core/transform';
 import { closeCampaign, newCampaign, openMapTab } from './campaign';
 import { setTool, setWorkspace, state, toggleSelectKind, undo } from './store';
-import { beginTransform, chooseInFrame, chosenBounds, chosenRefs, deleteChosen, transformChosen } from './chosen';
+import { beginTransform, chooseInFrame, chosenBounds, chosenRefs, deleteChosen, transformChosen, transformHandles } from './chosen';
 import { pickPattern } from './shapeSelection';
 
 /** "Auswählen" (DC-150): a frame chooses what lies in it, of every kind; moved, turned, scaled and deleted together. */
@@ -119,6 +119,19 @@ describe('the frame of "Auswählen" (DC-150)', () => {
     const again = beginTransform()!;
     transformChosen(again, moveBy(70, 0), true);
     expect(wall().points[0]).toMatchObject({ x: 210, y: 140 });
+  });
+
+  it('its frame has a handle at each corner and one above; a corner dragged scales from the opposite one', async () => {
+    await openMap();
+    chooseInFrame({ x: 100, y: 260 }, { x: 300, y: 440 });
+    const h = transformHandles(0, 20)!;
+    expect(h.corners).toEqual([{ x: 140, y: 280 }, { x: 280, y: 280 }, { x: 280, y: 420 }, { x: 140, y: 420 }]);
+    expect(h.turn).toEqual({ x: 210, y: 260 });
+    transformChosen(beginTransform()!, cornerScale(h.corners[0]!, h.corners[2]!, { x: 420, y: 560 }, false), true);
+    expect(state.scene.mapAside!.storeys[0]!.patterns.find((p) => p.id === 'p1')!.shape[0]!.outer).toContainEqual([420, 560]);
+    // Another tool, or a single asset (it has its own turning handle): no frame.
+    setTool('pan');
+    expect(transformHandles(0, 20)).toBeNull();
   });
 
   it('deleted together, one undo step; a wall takes its door along', async () => {

@@ -657,6 +657,10 @@ Je Stufe soll der Editor schon brauchbare Karten erlauben. Dateien, Format und M
   diese), Ausblenden, Sperren, Löschen. Entf löscht alles Gewählte, Strg-Ziehen im Rahmen der Auswahl bewegt alles –
   je ein Undo-Schritt; eine Wand nimmt ihre Öffnungen mit, ein Gebäude seine Dächer. Kern `core/transform.ts`
   (verschieben, drehen, skalieren je Art; Öffnungen behalten ihren Anteil an der Wand). In der App geprüft.
+  Stand (b): Um das Gewählte liegt ein gestrichelter Rahmen (nicht bei einem einzelnen Asset, das seinen Drehgriff
+  hat): Eckgriffe skalieren vom gegenüberliegenden Eck (gleichmäßig, Umschalt frei; nie durch das Eck hindurch), der
+  runde Griff darüber dreht um die Mitte (15°-Raste, Alt frei); Assets drehen und wachsen mit, die Textur von Mustern,
+  Materialien und Gebäudeböden dreht mit, ein Dachfirst ebenso. Je Zug ein Undo-Schritt. In der App geprüft.
 - ◐ **DC-151 Objekte** (E-102): Assets platzieren, Streuen (Pinsel mit Dichte und Zufall), Licht, Bereiche, Soundquellen in
   den neuen Panels. Entscheidungen (DM 2026-11-30): **Streuen** – im Panel mehrere Assets wählen, umschaltbar „Strich“
   (wie Dungeondraft: Klick setzt eines, Ziehen setzt viele mit Abstand) oder „Fläche“ (Pinselkreis mit Dichte je Feld);

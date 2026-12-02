@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rectPolygon } from './fogModel';
 import { ringArea } from './poly/shapes';
-import { applyAffine, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
+import { applyAffine, cornerScale, turnFromDrag, moveBy, rotateAbout, scaleAbout, transformLinePoints, transformPlacement, transformShape, followedBy } from './transform';
 
 const near = (p: { x: number; y: number }, x: number, y: number) => {
   expect(p.x).toBeCloseTo(x);
@@ -46,5 +46,27 @@ describe('moving, turning and scaling what is chosen (DC-150)', () => {
     expect(out.rotation).toBeCloseTo(120);
     expect(out.scale).toBeCloseTo(2);
     expect(transformPlacement({ ...a, rotation: 350 }, rotateAbout({ x: 0, y: 0 }, 20)).rotation).toBeCloseTo(10);
+  });
+});
+
+describe('the handles of the frame round what is chosen (DC-150)', () => {
+  it('a corner dragged scales from the opposite one: evenly, or (free) each way on its own, never through it', () => {
+    const anchor = { x: 0, y: 0 };
+    const corner = { x: 100, y: 50 };
+    near(applyAffine(cornerScale(anchor, corner, { x: 200, y: 100 }, false), corner), 200, 100);
+    // Evenly: the drag's share along the diagonal.
+    near(applyAffine(cornerScale(anchor, corner, { x: 200, y: 50 }, false), corner), 180, 90);
+    near(applyAffine(cornerScale(anchor, corner, { x: 200, y: 50 }, true), corner), 200, 50);
+    // Past the anchor it stays a small copy the right way round.
+    const tiny = cornerScale(anchor, corner, { x: -100, y: -100 }, false);
+    expect(tiny.a).toBeGreaterThan(0);
+    expect(tiny.d).toBeGreaterThan(0);
+  });
+
+  it('the turning handle turns about the middle by the angle dragged – in steps of 15°, free with Alt', () => {
+    const c = { x: 0, y: 0 };
+    near(applyAffine(turnFromDrag(c, { x: 0, y: -10 }, { x: 10, y: -1 }, false), { x: 10, y: 0 }), 0, 10);
+    const free = turnFromDrag(c, { x: 0, y: -10 }, { x: 10, y: -1 }, true);
+    expect(Math.atan2(free.b, free.a) * 180 / Math.PI).toBeCloseTo(90 - Math.atan2(1, 10) * 180 / Math.PI);
   });
 });

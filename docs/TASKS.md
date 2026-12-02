@@ -1701,7 +1701,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   wandernde Front über und nie länger als die Zeit seit der Änderung davor (höchstens 150 ms) – der Nebel ist, wo die
   Figur ist. Nach verlorenem Grafikkontext werden die Masken neu gebaut. Der exakte harte Nebel liegt in der
   Spieleransicht weiter darunter. Geprüft: Shader-Masken gegen die bisherigen Funktionen (`softFogAlpha`,
-  `spreadMix`, `shrink`; größte Abweichung 2 von 255, nie weniger Nebel) – als Teil von `npm run bench`
+  `spreadMix`, `shrink`; größte Abweichung 2 von 255, jeder voll vernebelte Texel bleibt voll vernebelt) – als Teil von `npm run bench`
   (`bench/mask-check.ts`), dort auf dem Gerät nachprüfbar; in der App (Beispiel-Gruft, Software-Grafik) sehen
   DM-Fenster und TV aus wie vorher, im Profil eines Zugs kommt keine Maskenrechnung mehr vor. Offen: Abnahme am
   echten TV und `npm run bench` (60 FPS) durch den DM; die zwei Schnitte für den TV (Sicht ∩ Licht, Licht ∩ Sicht)

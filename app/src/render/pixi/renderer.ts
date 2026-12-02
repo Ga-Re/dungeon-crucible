@@ -407,8 +407,8 @@ export async function createRenderer(
   // The cave (DC-155): over the ground, under the patterns.
   const caveLayer = createCaveLayer();
   world.addChild(caveLayer.container);
-  // Materials (DC-161): over the ground and the cave, under the patterns – their fills, then their edges.
   const masks = createMaskMaker(app.renderer);
+  // Materials (DC-161): over the ground and the cave, under the patterns – their fills, then their edges.
   const materialFillLayer = createPatternLayer(app.renderer);
   world.addChild(materialFillLayer.container);
   const materialEdgeLayer = createPathLayer();
@@ -1099,6 +1099,7 @@ export async function createRenderer(
       return mask;
     };
     let orderTexture: Texture | null = null;
+    let drawn: ReturnType<typeof drawFadeFog> | null = null;
     try {
       const to = make(masks.soft(target.revealed, mapSize, maskEdge(target.options)));
       // From what is on screen: mid-fade, the mix reached so far.
@@ -1150,21 +1151,22 @@ export async function createRenderer(
         ...(fade?.revealedAll ?? previous.revealed),
         ...target.revealed,
       ]);
-      // The target three times: in the fade, in the exact fog after it, and kept for the next fade.
+      // The target again: kept for the next fade, and for the exact fog after this one if it shows a mask.
       const settled = make(masks.copy(to));
-      const after = make(masks.copy(to));
+      const after = showsMask(target.options) ? make(masks.copy(to)) : undefined;
       orderTexture = order ? alphaTexture(order, 1) : settledOrder();
+      drawn = drawFadeFog(
+        revealedAll,
+        from,
+        to,
+        orderTexture,
+        target.options,
+        mapSize,
+        rootResolution,
+        timing.shares,
+      );
       return {
-        ...drawFadeFog(
-          revealedAll,
-          from,
-          to,
-          orderTexture,
-          target.options,
-          mapSize,
-          rootResolution,
-          timing.shares,
-        ),
+        ...drawn,
         from: from.texture,
         to: to.texture,
         order: orderTexture,
@@ -1186,7 +1188,9 @@ export async function createRenderer(
         ),
       };
     } catch (error) {
-      // What was made and no layer took: freed, the fog on screen stays as it is.
+      // The fade's layer with what it took, then what no layer took: freed, the fog on screen
+      // stays as it is.
+      if (drawn) disposeFog(drawn.layer);
       for (const mask of made) if (!mask.texture.destroyed) mask.texture.destroy(true);
       if (orderTexture && !orderTexture.destroyed) orderTexture.destroy(true);
       throw error;
@@ -1260,7 +1264,8 @@ export async function createRenderer(
       drawMemory();
       drawLighting();
     } catch (error) {
-      // The exact hard fog still covers; the next change of the fog tries again.
+      // The player view's exact hard fog still covers (soft edges, memory and darkness may be
+      // missing); the next change of the fog tries again.
       console.error("The fog could not be rebuilt.", error);
     }
   };
@@ -1665,6 +1670,7 @@ export async function createRenderer(
         resolve();
       });
       waiting = [];
+      masks.destroy();
       // Keep the canvas element: React owns and removes it.
       app.destroy(
         { removeView: false },
@@ -1705,6 +1711,11 @@ function maskEdge(options: FogOptions): number {
   return options.living
     ? livingReach(options.living).band
     : (options.softEdge ?? 0);
+}
+
+/** Whether the settled fog for `options` shows a mask (living fog, a soft edge) – on a map with a size. */
+function showsMask(options: FogOptions): boolean {
+  return options.living !== undefined || (options.softEdge ?? 0) > 0;
 }
 
 /** A 1×1 spread order of 0: everything has turned over (a settled living fog). */
@@ -1993,8 +2004,20 @@ function drawFog(
 ): Container {
   const opacity = options.opacity ?? 1;
   const softEdge = options.softEdge ?? 0;
-  if (options.living && map && map.width > 0 && map.height > 0) {
-    const mask = known ?? masks.soft(revealed, map, maskEdge(options));
+  // A mask that cannot be made (a graphics card without what the shaders need): hard fog instead.
+  const made = (edge: number): GpuMask | null => {
+    if (known) return known;
+    if (!map) return null;
+    try {
+      return masks.soft(revealed, map, edge);
+    } catch (error) {
+      console.error("The fog mask could not be made; the fog is drawn with hard edges.", error);
+      return null;
+    }
+  };
+  const living = options.living && map && map.width > 0 && map.height > 0 ? made(maskEdge(options)) : null;
+  if (options.living && map && living) {
+    const mask = living;
     const layer =
       opacity < 1 ? new Container() : drawHardFog(revealed, opacity);
     livingLayer(
@@ -2008,12 +2031,13 @@ function drawFog(
     return layer;
   }
   // A map without size yet (e.g. a video before its metadata) gets hard fog for now.
-  if (softEdge <= 0 || !map || map.width <= 0 || map.height <= 0) {
-    // Hard fog shows no mask: one made for the fade before it is not needed.
+  const softMask = softEdge > 0 && map && map.width > 0 && map.height > 0 && !options.living ? made(softEdge) : null;
+  if (!softMask) {
+    // Hard fog shows no mask: one handed over is not needed.
     known?.texture.destroy(true);
     return drawHardFog(revealed, opacity);
   }
-  const soft = drawSoftFog(known ?? masks.soft(revealed, map, softEdge), opacity);
+  const soft = drawSoftFog(softMask, opacity);
   if (opacity < 1) {
     const layer = new Container();
     layer.addChild(soft);

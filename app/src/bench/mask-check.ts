@@ -24,17 +24,17 @@ const AREAS: Polygon[] = [
   { outer: [[3700, 2000], [3840, 2000], [3840, 2160], [3700, 2160]], holes: [] },
 ];
 
-/** The largest difference, and how many texels show clearly less fog than they must. */
-function compare(got: Uint8Array, want: Uint8Array): { max: number; lessFog: number } {
+/** The largest difference, and how many texels that must be fully fogged are not (not one may be). */
+function compare(got: Uint8Array, want: Uint8Array): { max: number; opened: number } {
   let max = 0;
-  let lessFog = 0;
+  let opened = 0;
   for (let i = 0; i < want.length; i++) {
     const g = got[i] ?? 0;
     const w = want[i] ?? 0;
     max = Math.max(max, Math.abs(g - w));
-    if (g < w - TOLERANCE) lessFog++;
+    if (w === 255 && g !== 255) opened++;
   }
-  return { max, lessFog };
+  return { max, opened };
 }
 
 /** One line for the report: the masks match, or which do not. */
@@ -61,9 +61,9 @@ export async function checkMasks(): Promise<string> {
     const wrong: string[] = [];
     let worst = 0;
     const note = (name: string, got: Uint8Array, want: Uint8Array) => {
-      const { max, lessFog } = compare(got, want);
+      const { max, opened } = compare(got, want);
       worst = Math.max(worst, max);
-      if (max > TOLERANCE) wrong.push(`${name} (off by up to ${max}, ${lessFog} texels with less fog)`);
+      if (max > TOLERANCE || opened > 0) wrong.push(`${name} (off by up to ${max}, ${opened} fogged texels not fully fogged)`);
     };
     for (const edge of [0, 35, 140]) {
       const mask = maker.soft(AREAS, MAP, edge);
@@ -88,11 +88,13 @@ export async function checkMasks(): Promise<string> {
     const mixed = maker.mixed({ from: from.texture, to: to.texture, order: orderTexture, shares: DURATION_SHARES }, 0.5, to);
     note('fade', read(mixed), spreadMix(read(from), read(to), sampleOrder(order, width, height), 0.5, DURATION_SHARES));
     const factor = 4;
-    note('scaled down', maker.coarse(to, factor).data, shrink({ width, height, data: read(to) }, factor).data);
+    // A mean: full fog may come out one step lower by rounding, so only the difference counts.
+    worst = Math.max(worst, compare(maker.coarse(to, factor).data, shrink({ width, height, data: read(to) }, factor).data).max);
+    if (worst > TOLERANCE) wrong.push(`scaled down (off by up to ${worst})`);
     for (const mask of [from, to, copied, mixed]) mask.texture.destroy(true);
     orderTexture.destroy(true);
     maker.destroy();
-    return wrong.length ? `WRONG – ${wrong.join('; ')}` : `match the reference (largest difference ${worst} of 255)`;
+    return wrong.length ? `WRONG – ${wrong.join('; ')}` : `match the reference (largest difference ${worst} of 255, every fogged texel fully fogged)`;
   } catch (error) {
     return `could not be checked (${String(error)})`;
   } finally {

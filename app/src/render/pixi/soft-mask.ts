@@ -1,5 +1,7 @@
-// Soft fog edges (T-136a): a fog alpha mask computed once per fog change, never per frame.
-// Pure, so its one promise – it never shows more than the hard mask – is tested directly.
+// Soft fog edges (T-136a): what the fog's alpha mask has to be. The renderer computes it on the
+// graphics card (`gpu-mask.ts`, DC-182); this plain version says what comes out, its one promise –
+// it never shows more than the hard mask – is tested directly, and the benchmark checks the
+// shaders against it (`bench/mask-check.ts`).
 
 /** A single-channel raster: 255 where the map is revealed, 0 where it is hidden. */
 export interface Mask {

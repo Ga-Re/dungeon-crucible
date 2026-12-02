@@ -118,7 +118,7 @@ export function resetToStart(ov: SceneOverride): SceneOverride {
 
 /** An element's editor flags (E-110): those set only. */
 function editorFlagsOf(x: EditorFlags): EditorFlags {
-  return { ...(x.name !== undefined ? { name: x.name } : {}), ...(x.editorHidden ? { editorHidden: true } : {}), ...(x.locked ? { locked: true } : {}) };
+  return { ...(x.name !== undefined ? { name: x.name } : {}), ...(x.editorHidden !== undefined ? { editorHidden: x.editorHidden } : {}), ...(x.locked !== undefined ? { locked: x.locked } : {}) };
 }
 
 /** The map elements of a view, shown and hidden, without state (door open, light on, discovered). */

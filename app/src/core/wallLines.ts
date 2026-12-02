@@ -216,7 +216,8 @@ export function closedByEnd<T extends Line & { closed?: boolean }>(line: T, i: n
   // The first one dropped: its section (its bend) now runs from the last point round to the second.
   const rest = line.points.slice(1);
   const bend = line.points[0]!.bend;
-  const last = { ...rest[rest.length - 1]!, ...(bend !== undefined ? { bend } : {}) };
+  const { bend: _own, ...lastPoint } = rest[rest.length - 1]!;
+  const last = { ...lastPoint, ...(bend !== undefined ? { bend } : {}) };
   return { ...line, closed: true, points: [...rest.slice(0, -1), last] };
 }
 

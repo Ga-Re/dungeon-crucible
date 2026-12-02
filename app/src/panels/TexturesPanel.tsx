@@ -10,10 +10,11 @@ import { PACK_ARTS, TEXTURE_KINDS, type PackArt, type PackEntry, type TextureKin
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon } from '../ui/Icon';
-import { useStore } from '../app/store';
+import { state, useStore } from '../app/store';
+import { dock } from '../app/docking';
 import { addPack, removePack, setTextureArt, textureUrl } from '../app/textureLibrary';
 import { SubkindSelect } from './TextureSubkind';
-import { libraryTextures, loadLibrarySettings, pickTexture, setFavouriteTexture } from '../app/textureChoice';
+import { forgetTextureTarget, libraryTextures, loadLibrarySettings, pickTexture, setFavouriteTexture } from '../app/textureChoice';
 
 /** More tiles than this are not drawn at once: narrowing the search shows the rest. */
 const MAX_SHOWN = 240;
@@ -34,6 +35,7 @@ export function TexturesPanel() {
   const [pack, setPack] = useState('');
   const [onlyFavourites, setOnlyFavourites] = useState(false);
   const [tile, setTile] = useState(96);
+  const [recentOpen, setRecentOpen] = useState(true);
   const [menu, setMenu] = useState<{ entry: PackEntry; x: number; y: number } | null>(null);
   useEffect(() => void loadLibrarySettings(), [hasRoot]);
   // A field asking: its kind (another field, another kind: the filters start afresh).
@@ -100,22 +102,34 @@ export function TexturesPanel() {
           <button className="chip add" onClick={() => void addPack()}><Icon name="plus" />{t('textures.addPack')}</button>
         </div>
       </details>
+      {/* Chosen lately: on top, folded away at will, set off from the rest by a line (DM 2026-12-02). */}
       {lately.length > 0 && !query && !onlyFavourites && (
-        <>
-          <div className="sec">{t('textures.recent')}</div>
+        <details className="texture-recent" open={recentOpen} onToggle={(e) => setRecentOpen(e.currentTarget.open)}>
+          <summary>{t('textures.recent')} <span className="meta">{lately.length}</span></summary>
           <ul className="picker-grid texture-grid" aria-label={t('textures.recent')}>
             {lately.map((e) => <TextureTile key={`r:${e.ref}`} {...tileProps(e)} />)}
           </ul>
-        </>
+        </details>
       )}
       <ul className="picker-grid texture-grid" aria-label={t('textures.all')}>
         {shown.slice(0, MAX_SHOWN).map((e) => <TextureTile key={e.ref} {...tileProps(e)} />)}
       </ul>
       {shown.length > MAX_SHOWN && <p className="hint">{t('textures.more', { n: shown.length - MAX_SHOWN })}</p>}
       {!target && <p className="hint">{t('textures.noTarget')}</p>}
+      {/* Confirm (DM 2026-12-02): what was clicked is in the field already; the window closes. */}
+      <div className="texture-footer">
+        <button type="button" className="btn pri" onClick={confirmTextures}><Icon name="check" />{t('textures.confirm')}</button>
+      </div>
       {menu && <ArtMenu entry={menu.entry} at={menu} favourite={favourite.has(menu.entry.ref)} onClose={() => setMenu(null)} />}
     </div>
   );
+}
+
+/** "Bestätigen": the field asking is done with, and the window closes. */
+function confirmTextures(): void {
+  const key = state.textureTarget?.key;
+  if (key) forgetTextureTarget(key);
+  dock.hide('textures');
 }
 
 /** A texture: a click puts it into the field asking; the star makes it a favourite. */

@@ -119,6 +119,9 @@ export function StoreyRow({ id, name, index, shown, inScene, tv, expand, childre
       {menu && (
         <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <button role="menuitem" onClick={() => { setMenu(null); setNaming(name); }}><Icon name="tag" /><span>{t('storeys.rename')}</span></button>
+          {/* From the keyboard too: dragging is not the only way to order them. */}
+          <button role="menuitem" disabled={index >= count - 1} onClick={() => { setMenu(null); moveStoreyTo(id, index + 1); }}><Icon name="up" /><span>{t('storeys.up')}</span></button>
+          <button role="menuitem" disabled={index === 0} onClick={() => { setMenu(null); moveStoreyTo(id, index - 1); }}><Icon name="down" /><span>{t('storeys.down')}</span></button>
           <button role="menuitem" onClick={() => { setMenu(null); newStorey(); }}><Icon name="plus" /><span>{t('storeys.add')}</span></button>
           <button role="menuitem" className="danger" disabled={count < 2} onClick={() => { setMenu(null); setAsking(true); }}><Icon name="trash" /><span>{t('storeys.remove')}</span></button>
         </PopupMenu>

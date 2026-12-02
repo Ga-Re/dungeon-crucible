@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
-import { chooseNothing, state, useStore, type AppState } from '../app/store';
+import { chooseNothing, chosenAssetIds, state, useStore, type AppState } from '../app/store';
 import { browserTree, chooseInBrowser, elementMarks, hasFlags, marksCenter, setBrowserHover, setElementFlags, type BrowserItem, type BrowserKind } from '../app/mapBrowser';
 import { updateZone } from '../app/shapeSelection';
 import { showStorey, tvStorey } from '../app/storeys';
@@ -39,7 +39,7 @@ function isChosen(s: AppState, item: BrowserItem): boolean {
   switch (item.kind) {
     case 'light': return s.selectedLightId === item.id;
     case 'sound': return s.selectedSoundId === item.id;
-    case 'asset': return s.selectedAssetId === item.id || s.assetMore.includes(item.id);
+    case 'asset': return chosenAssetIds().includes(item.id);
     case 'zone': return s.selectedZoneId === item.id;
     case 'wall': return s.selectedWallIds.includes(item.id);
     default: return false;
@@ -170,7 +170,7 @@ function ElementRow({ item, label, shown, chosen, onChoose }: { item: BrowserIte
   if (naming !== null) {
     return (
       <li>
-        <input autoFocus value={naming} aria-label={t('browser.rename')} onChange={(e) => setNaming(e.target.value)} onBlur={() => finish(naming)}
+        <input autoFocus maxLength={120} value={naming} aria-label={t('browser.rename')} onChange={(e) => setNaming(e.target.value)} onBlur={() => finish(naming)}
           onKeyDown={(e) => { if (e.key === 'Enter') finish(naming); if (e.key === 'Escape') finish(null); }} />
       </li>
     );

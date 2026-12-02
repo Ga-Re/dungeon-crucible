@@ -194,16 +194,6 @@ export function chooseInBrowser(item: { kind: BrowserKind; id: string }): void {
   emit();
 }
 
-/** What an element's flags are now (E-110): its name, hidden, locked. */
-export function elementFlags(kind: BrowserKind, id: string): EditorFlags {
-  const el = shownElements();
-  const list: readonly (EditorFlags & { id: string })[] =
-    kind === 'building' ? el.buildings : kind === 'wall' ? el.walls.filter((w): w is typeof el.walls[number] & EditorFlags => 'style' in w) : kind === 'opening' ? el.openings
-    : kind === 'roof' ? el.roofs : kind === 'pattern' ? el.patterns : kind === 'path' ? el.paths : kind === 'water' ? el.waters : kind === 'asset' ? el.assets
-    : kind === 'light' ? el.lights : kind === 'sound' ? el.sounds : kind === 'zone' ? el.zones : el.transitions;
-  return list.find((x) => x.id === id) ?? {};
-}
-
 /** Whether an element can carry flags: not a simple wall of an earlier map (no place for them in the file). */
 export function hasFlags(kind: BrowserKind, id: string): boolean {
   return kind !== 'wall' || (state.scene.mapAside?.walls ?? []).some((w) => w.id === id);
@@ -221,7 +211,8 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
     if (!n.editorHidden) delete n.editorHidden;
     if (!n.locked) delete n.locked;
     if (n.name !== undefined && !n.name.trim()) delete n.name;
-    else if (n.name !== undefined) n.name = n.name.trim();
+    // The file takes at most 120 characters (longer, the map would not be read again).
+    else if (n.name !== undefined) n.name = n.name.trim().slice(0, 120);
     return n;
   };
   checkpoint('browser.flags');

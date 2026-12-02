@@ -5,6 +5,8 @@ import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign
 import { addLight, lightAt, pickable, setWorkspace, state, undo } from './store';
 import { pickPattern, pickRoof } from './shapeSelection';
 import { roofShapes } from './roofs';
+import { shownInEditor } from './editorFlags';
+import { elementsFromScene } from '../core/persistence';
 import { shownPatternShapes } from './patterns';
 import { browserTree, chooseInBrowser, elementMarks, marksCenter, setElementFlags } from './mapBrowser';
 
@@ -96,5 +98,28 @@ describe('hidden, locked and named in the editor (E-110)', () => {
     // Away from the Map Forge's editing the flags do not count.
     setWorkspace('play');
     expect(pickable({ editorHidden: true, locked: true })).toBe(true);
+  });
+});
+
+describe('editor flags, the review (E-110)', () => {
+  it('a name is cut to what the file takes; a light added while another is hidden is drawn', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setWorkspace('forge');
+    setElementFlags('pattern', ['pt1'], { name: 'x'.repeat(300) });
+    await saveCampaign(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[0].patterns[0].name).toHaveLength(120);
+    addLight({ x: 140, y: 140 });
+    const first = state.selectedLightId!;
+    setElementFlags('light', [first], { editorHidden: true });
+    expect(shownInEditor(state.scene.lights).map((l) => l.id)).toEqual([]);
+    addLight({ x: 280, y: 280 });
+    expect(shownInEditor(state.scene.lights).map((l) => l.id)).toEqual([state.selectedLightId]);
+  });
+
+  it('flags written as false make no scene change', () => {
+    const els = elementsFromScene({ walls: [], zones: [{ id: 'z', name: 'Z', shape: [square(0, 0, 10)] as never, secret: false, color: '#fff', editorHidden: false, locked: false }], lights: [{ id: 'l', x: 0, y: 0, brightFt: 5, dimFt: 10, color: '#fff', on: true, editorHidden: false }], sounds: [] });
+    expect(els.zones[0]).toMatchObject({ editorHidden: false, locked: false });
+    expect(els.lights[0]).toMatchObject({ editorHidden: false });
   });
 });

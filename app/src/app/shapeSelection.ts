@@ -54,6 +54,7 @@ export function selectedZone(): Zone | null {
 export function clearShapeSelection(): void {
   if (!state.shapeSelection && !state.shapePoint) return;
   state.shapeSelection = null;
+  state.shapeMore = [];
   state.shapePoint = null;
   emit();
 }
@@ -305,13 +306,19 @@ export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
     if (done) state.shapePoint = shape.length ? vertexAt(shape, to, 0.5) : null;
     if (!shape.length) state.shapeSelection = null;
   } else {
+    // An end let go on the other end closes the wall or path (DM 2026-12-02).
+    const closing = <T extends WallLine | PathLine>(moved: T) => (done ? closedByEnd(moved, at.index, state.scene.map.grid.cellWidth * 0.2) : null);
     const wall = selectedWallLine();
-    if (wall) setWall(moveWallPoint(wall, at.index, to), wall.id, done);
+    if (wall) {
+      const moved = moveWallPoint(wall, at.index, to);
+      const closed = closing(moved);
+      setWall(closed ?? moved, wall.id, done);
+      if (closed) state.shapePoint = null;
+    }
     const path = selectedPathLine();
     if (path) {
       const moved = moveWallPoint(path, at.index, to);
-      // An end let go on the other end closes the path (DM 2026-12-02).
-      const closed = done ? closedByEnd(moved, at.index, state.scene.map.grid.cellWidth * 0.2) : null;
+      const closed = closing(moved);
       setPath(closed ?? moved, path.id, done);
       if (closed) state.shapePoint = null;
     }

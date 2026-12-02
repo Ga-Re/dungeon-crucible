@@ -7,8 +7,8 @@
 import type { MessageKey } from '../i18n/en';
 import type { TextureKind } from '../core/packs';
 import { emptyLibrarySettings, LIBRARY_SETTINGS, LibrarySettingsSchema, withFavourite, withRecent, type LibrarySettings } from '../core/librarySettings';
-import { isDesktop } from '../platform/bridge';
 import { readDoc, writeDoc } from './campaign';
+import { isDesktop, readText } from '../platform/bridge';
 import { emit, log, state } from './store';
 
 /** A field asking for a texture. */
@@ -60,8 +60,10 @@ export function setFavouriteTexture(ref: string, on: boolean): void {
 
 /* ---------- the library's settings ---------- */
 
-/** The settings read, for the root folder they belong to. */
-let loaded: { root: string; settings: LibrarySettings } | null = null;
+/** The settings read, for the root folder they belong to; not `writable`: a file there could not be read (a newer app's, broken) – it is left alone. */
+let loaded: { root: string; settings: LibrarySettings; writable: boolean } | null = null;
+/** Writes one after another: the last change is the one in the file. */
+let saving: Promise<void> = Promise.resolve();
 let loading: Promise<void> | null = null;
 
 /** The favourites and the textures chosen last (empty until read). */
@@ -74,9 +76,12 @@ const EMPTY: LibrarySettings['textures'] = { favourites: [], recent: [] };
 export function loadLibrarySettings(): Promise<void> {
   const root = state.root?.root;
   if (!root || !isDesktop() || loaded?.root === root) return Promise.resolve();
-  loading ??= readDoc(LIBRARY_SETTINGS, 'library', LibrarySettingsSchema, { quiet: true })
-    .then((s) => {
-      loaded = { root, settings: s ?? emptyLibrarySettings() };
+  // Read aloud: a file that cannot be read is said in the log (and then left as it is).
+  loading ??= readDoc(LIBRARY_SETTINGS, 'library', LibrarySettingsSchema)
+    .then(async (s) => {
+      const unreadable = !s && (await exists(LIBRARY_SETTINGS));
+      loaded = { root, settings: s ?? emptyLibrarySettings(), writable: !unreadable };
+      if (unreadable) log('log.librarySettingsUnreadable');
       emit();
     })
     .finally(() => {
@@ -85,17 +90,31 @@ export function loadLibrarySettings(): Promise<void> {
   return loading;
 }
 
+/** Whether a file is there (read or not). */
+async function exists(rel: string): Promise<boolean> {
+  try {
+    await readText(rel);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function changeSettings(change: (s: LibrarySettings) => LibrarySettings): Promise<void> {
   await loadLibrarySettings();
   const root = state.root?.root;
   if (!root || loaded?.root !== root) return;
   const next = change(loaded.settings);
-  loaded = { root, settings: next };
+  loaded = { ...loaded, settings: next };
   emit();
-  try {
-    await writeDoc(LIBRARY_SETTINGS, LibrarySettingsSchema, next);
-  } catch (e) {
-    log('log.librarySettingsFailed', { error: String(e) });
-    emit();
-  }
+  if (!loaded.writable) return;
+  saving = saving.then(async () => {
+    try {
+      await writeDoc(LIBRARY_SETTINGS, LibrarySettingsSchema, next);
+    } catch (e) {
+      log('log.librarySettingsFailed', { error: String(e) });
+      emit();
+    }
+  });
+  await saving;
 }

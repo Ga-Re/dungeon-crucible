@@ -856,7 +856,8 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Feld). Im Fenster: Suche, „n von m Texturen“, Kachelgröße, Filter Art, Unterart, Paket und Favoriten, „Zuletzt
   benutzt“, ein Stern je Kachel, Rechtsklick (Favorit, Art ändern), die Pakete (hinzufügen, entfernen) zum Aufklappen.
   Favoriten und zuletzt benutzte Texturen in `library/library.json` (neue Datei, Art `library` Version 1). In der App
-  geprüft.
+  geprüft. Nachgereicht (DM 2026-12-02): „Bestätigen“ unten (schließt das Fenster), „Zuletzt benutzt“ einklappbar und
+  mit Trennstrich abgesetzt.
 - ✓ **DC-177 Browser der Kartenschmiede** (E-110): listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
   Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
   zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,
@@ -885,7 +886,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   nicht darüber.
 - ✓ **DC-181 Pfad schließen durch Ziehen** (DM 2026-12-02): Wird mit „Auswählen“ das Ende eines offenen Pfads (ab vier
   Punkten) auf seinen Anfang gezogen (oder der Anfang aufs Ende, bis ein Fünftel Feld daneben), schließt er sich; der
-  doppelte Punkt fällt weg, eine Biegung bleibt. Im Test geprüft.
+  doppelte Punkt fällt weg, eine Biegung bleibt. Ebenso Wandlinien (DM 2026-12-02). Im Test geprüft.
 - ✓ **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): mit DC-177 (b) – F2 und Rechtsklick im
   Browser.
 

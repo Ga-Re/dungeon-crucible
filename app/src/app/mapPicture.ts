@@ -110,6 +110,7 @@ function contentKey(): string {
   const m = state.scene.map;
   const g = shownGround();
   const terrain = terrainEntry(shownTerrainKey());
+  // Names, hidden and locked (E-110) are the editor's: changing them paints nothing anew.
   return JSON.stringify([
     m.widthPx, m.heightPx, m.grid.cellWidth, g.slots, g.blend, terrain?.revision ?? null,
     shownFloors(),
@@ -121,7 +122,7 @@ function contentKey(): string {
     shownOpenings().filter((o) => o.wall !== undefined && o.kind !== 'secret-door').map((o) => [o.id, o.wall, o.at, o.width]),
     // The cave (DC-155).
     caveContentKey(),
-  ]);
+  ], (k, v: unknown) => (k === 'name' || k === 'editorHidden' || k === 'locked' ? undefined : v));
 }
 
 const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) => x > 0);

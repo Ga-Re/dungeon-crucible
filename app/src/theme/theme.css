@@ -666,3 +666,9 @@ fieldset.plain:disabled { opacity: 0.55; }
 .texture-field-thumb { width: 26px; height: 26px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 2px; background: var(--panel); }
 .texture-field-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .texture-field-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* Chosen lately (DM 2026-12-02): folded away at will, a line under it before all the textures. */
+.texture-recent { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.texture-recent summary { cursor: pointer; margin-bottom: 6px; color: var(--fg-dim); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.texture-recent summary .meta { color: var(--fg-faint); font-weight: 400; }
+/* "Bestätigen" stays at the bottom of the window. */
+.texture-footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 8px 0 2px; background: var(--panel); border-top: 1px solid var(--line-soft); }

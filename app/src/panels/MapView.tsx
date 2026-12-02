@@ -74,7 +74,7 @@ import {
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
-  addWallPoint, bendLastWallSection, choosingMore, changeChosenAssets, deleteChosenAssets, toggleChosenAsset, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
+  addWallPoint, bendLastWallSection, choosingMore, changeChosenAssets, chosenAssetIds, deleteChosenAssets, toggleChosenAsset, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
 import { shownStoreyOf, storeyBelow } from '../core/storeys';
@@ -1649,7 +1649,7 @@ function placementLook(a: MapAssetPlacement, hidden: boolean) {
   return {
     fp: footprintOf(a, info?.sizeCells, state.scene.map.grid),
     name: info?.name ?? a.assetPath.replace(/^library\//, ''),
-    selected: a.id === state.selectedAssetId || state.assetMore.includes(a.id),
+    selected: chosenAssetIds().includes(a.id),
     // Missing: not in the library (the registry is filled once the Vault data is read).
     missing: Object.keys(state.assetInfo).length > 0 && !info,
     hidden,

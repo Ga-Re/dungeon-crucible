@@ -166,7 +166,8 @@ export function wallLineSegments(): Wall[] {
 let sightOnly: { lines: readonly WallLine[]; cell: number; out: Wall[] } | null = null;
 /** Walls without a picture (sight only) as the DM sees them in the Map Forge: their sight lines. */
 export function sightOnlyWallSegments(): Wall[] {
-  const lines = shownWallLines();
+  // Hidden in the editor (E-110): not drawn while the map is edited.
+  const lines = editorWallLines();
   const cell = state.scene.map.grid.cellWidth;
   if (!sightOnly || sightOnly.lines !== lines || sightOnly.cell !== cell) {
     sightOnly = { lines, cell, out: lineSightWalls(lines.filter((w) => !w.style), (w) => wallThickness(w, cell)) };
@@ -177,8 +178,8 @@ export function sightOnlyWallSegments(): Wall[] {
 let openingSight: { lines: readonly WallLine[]; openings: readonly Opening[]; open: unknown; cell: number; out: Wall[] } | null = null;
 /** The sight lines of openings without a picture (door, window, secret door), as the DM sees them in the Map Forge; one with a picture shows as it. */
 export function openingSegments(): Wall[] {
-  const lines = shownWallLines();
-  const openings = shownOpenings();
+  const lines = editorWallLines();
+  const openings = shownInEditor(shownOpenings());
   const cell = state.scene.map.grid.cellWidth;
   const open = state.scene.openingsOpen;
   if (!openingSight || openingSight.lines !== lines || openingSight.openings !== openings || openingSight.open !== open || openingSight.cell !== cell) {

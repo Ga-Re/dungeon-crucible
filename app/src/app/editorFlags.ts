@@ -9,23 +9,28 @@ import { editingMap, state } from './store';
 
 export { editingMap, pickable } from './store';
 
-const kept = new WeakMap<readonly object[], readonly object[]>();
+/** The filtered list by list – and its length: elements are pushed onto some lists in place. */
+const kept = new WeakMap<readonly object[], { length: number; out: readonly object[] }>();
 
 /** `list` without what is hidden in the editor – while the map is edited; the same list when nothing is. */
 export function shownInEditor<T extends EditorFlags>(list: readonly T[]): readonly T[] {
   if (!editingMap()) return list;
-  let out = kept.get(list) as readonly T[] | undefined;
-  if (!out) {
-    out = list.some((x) => x.editorHidden) ? list.filter((x) => !x.editorHidden) : list;
-    kept.set(list, out);
-  }
+  const had = kept.get(list);
+  if (had?.length === list.length) return had.out as readonly T[];
+  const out = list.some((x) => x.editorHidden) ? list.filter((x) => !x.editorHidden) : list;
+  kept.set(list, { length: list.length, out });
   return out;
 }
+
+let hiddenOf: { buildings: readonly object[]; out: ReadonlySet<string> } | null = null;
 
 /** The buildings hidden while the map is edited: their floors and walls are not drawn either. */
 export function hiddenBuildings(): ReadonlySet<string> {
   if (!editingMap()) return EMPTY;
-  return new Set(buildingsOf(state.scene.mapAside).filter((b) => b.editorHidden).map((b) => b.id));
+  const buildings = buildingsOf(state.scene.mapAside);
+  // Worked out again only when the buildings changed (it is asked every frame).
+  if (hiddenOf?.buildings !== buildings) hiddenOf = { buildings, out: new Set(buildings.filter((b) => b.editorHidden).map((b) => b.id)) };
+  return hiddenOf.out;
 }
 
 const EMPTY: ReadonlySet<string> = new Set();

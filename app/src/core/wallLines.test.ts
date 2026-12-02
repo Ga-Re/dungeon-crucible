@@ -123,6 +123,10 @@ describe('closing by an end (DM 2026-12-02)', () => {
     const first = { points: [{ x: 99, y: 101, bend: 5 }, ...open.points.slice(1, 3), { x: 100, y: 100 }] };
     expect(closedByEnd(first, 0, 5)).toEqual({ closed: true, points: [{ x: 100, y: 0 }, { x: 100, y: 100 }, { x: 100, y: 100, bend: 5 }] });
   });
+  it('the first dropped without a bend: the closing section is straight, whatever the last had', () => {
+    const line = { points: [{ x: 99, y: 101 }, { x: 100, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 100, bend: 7 }] };
+    expect(closedByEnd(line, 0, 5)!.points.at(-1)).toEqual({ x: 100, y: 100 });
+  });
   it('not so: too far, a middle point, already closed, too few points', () => {
     expect(closedByEnd(open, 3, 1)).toBeNull();
     expect(closedByEnd(open, 1, 500)).toBeNull();

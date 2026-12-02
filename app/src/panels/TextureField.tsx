@@ -3,7 +3,7 @@
  * the texture window on the field's kind (floating, unless the DM docked it somewhere); what is clicked
  * there comes into this field until another field asks.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon } from '../ui/Icon';
@@ -37,6 +37,9 @@ export function TextureField({ id, fieldKey, label, art, subkind, value, none, o
   const { t } = useI18n();
   const entry = useStore((s) => (value ? s.textures.entries.find((e) => e.ref === value) : undefined));
   const asking = useStore((s) => s.textureTarget?.key === fieldKey);
+  // The window stays open: a texture picked later goes through what this field does now (not at the click).
+  const latest = useRef(onChange);
+  latest.current = onChange;
   // Gone (the panel closed, another element chosen): the window no longer puts textures here.
   useEffect(() => () => forgetTextureTarget(fieldKey), [fieldKey]);
   const url = entry ? textureUrl(entry) : null;
@@ -51,7 +54,7 @@ export function TextureField({ id, fieldKey, label, art, subkind, value, none, o
       title={t('textures.chooseFor', { what: t(label) })}
       aria-label={`${t(label)}: ${name}`}
       onClick={() => {
-        askTexture({ key: fieldKey, label, art, ...(subkind ? { subkind } : {}), value, ...(none ? { none } : {}), set: onChange });
+        askTexture({ key: fieldKey, label, art, ...(subkind ? { subkind } : {}), value, ...(none ? { none } : {}), set: (ref) => latest.current(ref) });
         showTextureWindow();
       }}
     >

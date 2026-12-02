@@ -40,11 +40,13 @@ function overlaps(shape: readonly Polygon[], part: Polygon): boolean {
 
 /**
  * A brush stroke: it melts with every pattern of the same look it touches into one (where the
- * topmost of them was); touching none, it is a new pattern `id` on top. Also says which pattern
+ * topmost of them was) – not with one hidden or locked in the editor; touching none, it is a new
+ * pattern `id` on top. Also says which pattern
  * the stroke is now part of.
  */
 export function paintPattern(patterns: readonly Pattern[], part: Polygon, look: PatternLook, id: string): { patterns: Pattern[]; id: string } {
-  const touched = patterns.filter((p) => sameLook(p, look) && overlaps(p.shape, part));
+  // Not into one hidden or locked in the editor (E-110): the stroke would vanish into it or change it.
+  const touched = patterns.filter((p) => !p.editorHidden && !p.locked && sameLook(p, look) && overlaps(p.shape, part));
   if (touched.length === 0) return { patterns: addPattern(patterns, part, look, id), id };
   const top = touched.at(-1)!;
   const shape = fromClip(union(asGeom([part]), ...touched.map((p) => asGeom(p.shape))));

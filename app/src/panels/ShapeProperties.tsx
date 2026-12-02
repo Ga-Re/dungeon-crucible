@@ -18,7 +18,7 @@ import { WaterLookFields } from './WaterLookFields';
 import { TextureField } from './TextureField';
 import { chosenSummary, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
 import { showStorey } from '../app/storeys';
-import { selectShape } from '../app/store';
+import { emit, selectShape } from '../app/store';
 import { RoofFormButtons, SunRow } from './RoofToolPanel';
 
 /**
@@ -324,6 +324,7 @@ function TransitionProperties() {
   const other = async () => {
     await showStorey(tr.to);
     selectShape({ kind: 'transition', id: tr.toId });
+    emit();
   };
   return (
     <div className="shape-props">

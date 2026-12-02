@@ -1665,10 +1665,16 @@ export function copySelection(): boolean {
     return { x: c.x - anchor.x, y: c.y - anchor.y };
   };
   const inside = (p: Point) => isInside(shape, [p.x, p.y]);
-  const anchored = <T extends { x: number; y: number }>(list: readonly T[] | undefined) => (list ?? []).filter(inside).map((x) => ({ ...x, ...rel(x) }));
+  // A copy is a new element: not hidden, locked or named in the editor as the original (E-110).
+  const plain = <T extends object>(x: T, keepName = false): T => {
+    const { name, editorHidden: _hidden, locked: _locked, ...rest } = x as T & { name?: string; editorHidden?: boolean; locked?: boolean };
+    return (keepName && name !== undefined ? { ...rest, name } : rest) as T;
+  };
+  const anchored = <T extends { x: number; y: number }>(list: readonly T[] | undefined) => (list ?? []).filter(inside).map((x) => plain({ ...x, ...rel(x) }));
   const zones = sc.zones.flatMap((z) => {
     const part = fromClip(intersection(asGeom(z.shape), asGeom(shape)));
-    return part.length ? [{ ...z, shape: part.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(rel({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(rel({ x, y })))) })) }] : [];
+    // An area keeps its name (its own, not an editor one).
+    return part.length ? [{ ...plain(z, true), shape: part.map((poly) => ({ outer: poly.outer.map(([x, y]) => toXY(rel({ x, y }))), holes: poly.holes.map((h) => h.map(([x, y]) => toXY(rel({ x, y })))) })) }] : [];
   });
   const walls = sc.walls.flatMap((w) => segmentPiecesIn({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }, shape).map(([p1, p2], i) => {
     const a = rel(p1);

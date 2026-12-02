@@ -327,6 +327,23 @@ describe('more in the Properties (E-110)', () => {
   });
 });
 
+describe('a wall line closed by dragging (DM 2026-12-02)', () => {
+  it('its last point let go on its first closes it', async () => {
+    await openMap();
+    setTool('wall');
+    startWallCommand();
+    for (const q of [{ x: 0, y: 0 }, { x: 280, y: 0 }, { x: 280, y: 280 }, { x: 70, y: 210 }]) addWallPoint(q, 5);
+    finishWallCommand();
+    setTool('select');
+    expect(pickWallLine({ x: 140, y: 0 }, 5)).toBe(true);
+    const at = shapePointAt({ x: 70, y: 210 }, 5)!;
+    beginShapeEdit();
+    moveShapePoint(at, { x: 2, y: 3 }, true);
+    expect(selectedWallLine()).toMatchObject({ closed: true });
+    expect(selectedWallLine()!.points).toHaveLength(3);
+  });
+});
+
 describe('several chosen (E-110)', () => {
   it('Shift adds patterns to the one chosen (and takes one away); a change goes to all, one step; differing values are named; Delete takes all', async () => {
     await openMap();

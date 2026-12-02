@@ -50,8 +50,10 @@ export function packFrame(frame: PlayerFrame, known: ReadonlySet<string>): { wir
       (list.get() as Polygon[]).map((p): WireArea => {
         if (corners(p) < MIN_CORNERS) return p;
         const key = polygonKey(p);
+        // Also one that came earlier in this very frame (what is lit is listed per light and as a whole).
+        const has = known.has(key) || next.has(key);
         next.add(key);
-        return known.has(key) ? key : p;
+        return has ? key : p;
       }),
     );
   }
@@ -84,7 +86,7 @@ export function createFrameReceiver(): { receive(data: unknown, now: number, las
         const areas: Polygon[] = [];
         for (const item of items as unknown[]) {
           if (typeof item === 'string') {
-            const have = known.get(item);
+            const have = known.get(item) ?? next.get(item);
             if (!have) missing = true;
             else {
               areas.push(have);

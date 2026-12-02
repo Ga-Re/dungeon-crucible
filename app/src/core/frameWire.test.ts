@@ -30,7 +30,6 @@ describe('frames on their way to the table (DC-185)', () => {
   it('a whole frame arrives as it was built', () => {
     const f = frame(1);
     const { wire, known } = packFrame(f, new Set());
-    expect(wire).toEqual(f);
     expect(known.size).toBeGreaterThan(0);
     const r = createFrameReceiver().receive(sent(wire), 1000, 0);
     expect(r.ok && r.frame).toEqual(f);

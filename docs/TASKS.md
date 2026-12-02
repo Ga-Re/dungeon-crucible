@@ -1784,6 +1784,27 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   dauerhafte Textur statt Polygon (ändert das Dateiformat des Nebels – vorher fragen; nach diesem Schritt weniger
   dringend), Überblendung als zeitliche Glättung statt mehrerer Masken je Änderung, Lichter als Schattenfächer im
   Shader. Der große Nebel geht weiter mit jedem Bild ganz zum TV (Block C).
+- ◐ **DC-185 Bilder zum TV: nur was neu ist, auf direktem Weg („Block C“)** (DM 2026-12-02, nach DC-184): Jedes
+  Bild trug bisher alle Flächen – Erkundetes, Sicht, Licht –, bei weit erkundeter Karte Hunderte Kilobyte, die bei
+  jedem Sprung kopiert und geprüft wurden. (1) **Flächen per Schlüssel** (`core/frameWire.ts`): eine Fläche ab 24
+  Ecken, die der TV mit dem Bild davor bekommen hat (oder die im selben Bild schon einmal vorkam), geht als ihr
+  Schlüssel (`core/poly/key.ts`); der TV setzt seine eigene, geprüfte Kopie ein – jedes Mal dasselbe Objekt, also
+  wird dahinter nichts neu verglichen oder gebaut. Beide Seiten halten dieselbe Regel: bekannt sind die großen
+  Flächen des letzten angekommenen Bilds. Ein Bild, das eine dem TV unbekannte Fläche nennt, wird verworfen (das
+  Bild bleibt stehen); das ganze Bild, das ohnehin alle 1,5 s hinausgeht, richtet es. Geprüft wird weiter alles: die
+  Felder des Bilds mit jedem Bild, jede Fläche bei ihrer Ankunft; ein Schlüssel steht nie für etwas anderes als das,
+  was unter ihm ankam (er wird am TV selbst berechnet). `buildPlayerFrame` kopiert die Nebelflächen nicht mehr;
+  `FRAME_VERSION` 21. (2) **Direkter Kanal:** der Hauptprozess gibt den beiden Preload-Skripten je ein Ende eines
+  `MessageChannel`, sobald die Seite des TVs geladen ist; das DM-Fenster sendet Bilder darauf, der TV hört nur zu –
+  Bilder warten nicht mehr hinter Dateiarbeit des Hauptprozesses. Der Weg über den Hauptprozess bleibt als
+  Rückfall, bis der Kanal steht. (3) **Licht-Zuschnitt:** das Licht für den TV wird je gesehener Fläche geschnitten
+  und je Licht und Fläche behalten – was der DM aufgedeckt hat, wird je Licht nur einmal geschnitten, ein Schritt
+  schneidet nur gegen die kleine Sicht. Geprüft: Tests (`frameWire.test.ts`: ganzes Bild, Schlüssel, unbekannte
+  Fläche, kaputte Daten), Typprüfung, Build, Tisch-Bundle; **in der echten App** (Electron unter Xvfb,
+  Beispiel-Kampagne): mit offenem TV gehen nach dem Laden keine Bilder mehr über den Hauptprozess, die gezogene
+  Figur und ihr Nebel erscheinen am TV, ohne Fehler in beiden Fenstern. Offen: Abnahme am echten TV durch den DM.
+  Nicht gemacht: Masken-Texturen wiederverwenden – sicher geht das nur mit klarer Zuständigkeit je Textur (wer gibt
+  sie zurück), ein Umbau der Nebel-Entsorgung; erst wenn die Messung auf dem Gerät zeigt, dass es nötig ist.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

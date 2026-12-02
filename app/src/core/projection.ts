@@ -272,18 +272,35 @@ export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readon
   });
 }
 
+/** A light's area within one area seen, by the two objects: worked out once for as long as both are what they are. */
+const lightCuts = new WeakMap<readonly Polygon[], WeakMap<Polygon, Polygon[]>>();
+
+/**
+ * `area` (a light's) within `part` (one of the areas seen now). What is seen is cut area by area:
+ * those that stay from frame to frame – what the DM revealed – are cut once per light, and a step of
+ * a dragged figure cuts only against its small sight. The parts may overlap; a list of areas means
+ * their union. A failure of the clipping library: nothing.
+ */
+function lightIn(area: readonly Polygon[], part: Polygon): Polygon[] {
+  let byPart = lightCuts.get(area);
+  if (!byPart) lightCuts.set(area, (byPart = new WeakMap()));
+  let cut = byPart.get(part);
+  if (!cut) {
+    try {
+      cut = intersectAreas(area, [part]);
+    } catch {
+      cut = [];
+    }
+    byPart.set(part, cut);
+  }
+  return cut;
+}
+
 /** Light for the players: only inside what they see now, so a light in remembered or hidden areas gives nothing away. */
 export function playerLighting(scene: Scene, lights: readonly LitSource[], clear: readonly Polygon[]): PlayerFrame['lighting'] {
   if (scene.ambient === 'lit') return { darkness: 0, lit: [], glows: [] };
-  const clip = (ps: readonly Polygon[]) => intersectAreas(ps, clear);
   // A light whose clipping fails is left out: the TV stays dark there rather than showing more.
-  const safeClip = (ps: readonly Polygon[]) => {
-    try {
-      return clip(ps);
-    } catch {
-      return [];
-    }
-  };
+  const safeClip = (ps: readonly Polygon[]) => clear.flatMap((part) => lightIn(ps, part));
   const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }

@@ -884,9 +884,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   mit, der Streu-Radierer löscht es nicht, an seine Enden wird nicht angesetzt.
 - ✓ **DC-178 Ribbon-Bereich „Gebäude“** (E-110): eigener Reiter GEBÄUDE (nach DESIGN) mit Gebäude, Wände, Öffnungen
   und Dach; DESIGN behält Auswählen, Muster, Übergang und Bearbeiten. In der App geprüft.
-- **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des
-  Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen als gebaut, Figuren von unten liegen
-  nicht darüber.
+- ✓ **DC-179 Löcher vollständig** (aus dem Review von DC-160; DM 2026-12-02: „alles inkl. Licht von unten“): durch die
+  Löcher auch Assets, Türen und Licht des Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen
+  als gebaut, Figuren von unten liegen nicht darüber.
+  Stand: Das Stockwerk darunter wird aus den Dokumenten der TV-Szene als eigene Szene gebaut (Versteckte, Türzustände,
+  Lichter an/aus, seine Höhlenwände; neu nur nach Änderungen). Zum TV gehen seine Assets und Türbilder, deren Mitte in
+  einem Loch liegt und gesehen oder erinnert ist – der TV legt sie über dessen Bilder, unter das obere Stockwerk –, und
+  sein Licht (mit seinen Wänden berechnet) nur in den Löchern, die die Figuren oben jetzt sehen; die Löcher dafür als
+  Flächen aus der Maske (einmal je Bild). Ein Asset oben deckt: darunter kein Loch. Ein Video von unten zeigt sein
+  erstes Bild. In der App geprüft (Kohlebecken der Gruft leuchten durch die Löcher, ein Asset unten sichtbar); den
+  Bench habe ich nicht laufen lassen (öffnet ein Fenster) – ohne Stockwerk darunter bleibt die neue Ebene leer.
 - ✓ **DC-181 Pfad schließen durch Ziehen** (DM 2026-12-02): Wird mit „Auswählen“ das Ende eines offenen Pfads (ab vier
   Punkten) auf seinen Anfang gezogen (oder der Anfang aufs Ende, bis ein Fünftel Feld daneben), schließt er sich; der
   doppelte Punkt fällt weg, eine Biegung bleibt. Ebenso Wandlinien (DM 2026-12-02). Im Test geprüft.

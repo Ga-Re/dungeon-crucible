@@ -12,7 +12,7 @@ import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
 import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
-import { inHole, onAsset } from '../core/holes';
+import { holeAreas, inHole, onAsset, type HoleMask } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { sparedByTools } from '../core/scene';
@@ -3734,7 +3734,7 @@ export function produceFrame(now: number): PlayerFrame {
   state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
   state.frameSeq++;
   // No scene on the TV: black, and nothing of any scene in the frame.
-  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], turn: 0, resource: '', runs: {}, mapFile: '' };
+  const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], docs: () => null, turn: 0, resource: '', runs: {}, mapFile: '' };
   // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.
   if (state.checkSquare) blank.scene.map = { ...blank.scene.map, widthPx: 1, heightPx: 1 };
   const tv = state.checkSquare ? blank : tvView() ?? blank;
@@ -3785,18 +3785,65 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
   const media = lower.ground.media && !lower.ground.media.isVideo ? storeyPictureUrl(lower.ground.media.resource) || null : null;
   const mask = upperUrl ? holeMask(upperUrl, emit) : null;
   const { widthPx, heightPx } = tv.scene.map;
+  // The storey below as a scene (DC-179): its doors, its assets as switched, its lights with its walls.
+  const view = lowerView(tv, lower.id);
   return {
     imageUrl: media,
     pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
     // A figure without a storey stands on the first.
-    tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
+    tokens: view?.scene.tokens ?? (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
+    ...(view ? { scene: view.scene, assets: view.assets, lights: view.lights } : {}),
+    ...(mask ? { areas: holeAreasOf(mask, widthPx, heightPx) } : {}),
     // An asset above (a bridge, a rug) counts as built (DC-179): no hole under it.
     inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p) && !onAsset(above, p),
   };
 }
 
+let lowerCache: { key: string; view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null } | null = null;
+
+/**
+ * The storey `lowerId` below the TV's, built from the TV scene's documents (DC-179) – again only when
+ * something was changed. Null: no documents, or its cave not read yet (nothing from it then).
+ */
+function lowerView(tv: TvView, lowerId: string): { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null {
+  const key = `${tv.mapFile}|${tv.resource}|${tv.scene.mapAside?.storey}|${lowerId}|${viewVersion}|${caveVersion()}|${Object.keys(state.assetInfo).length}`;
+  if (lowerCache?.key === key) return lowerCache.view;
+  const docs = tv.docs();
+  let view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null = null;
+  if (docs) {
+    const at = atStorey(docs.map, docs.ov, lowerId);
+    const built = withCave(sceneFromDocuments(at.map, at.ov, '', tv.scene.table, 'scene'), tv.mapFile);
+    if (built) {
+      const extras = assetExtras(built);
+      const assets = assetShapes(drawnPlacements(allPlacements(built), state.assetInfo, built.interiorsOn, false), state.assetInfo, built.map.grid, { effectsOn: built.effectsOn, runs: tv.runs });
+      view = { scene: built, assets, lights: litSources(withAssetDoors(built), extras) };
+    }
+  }
+  lowerCache = { key, view };
+  return view;
+}
+
+/** The holes of a mask as areas, once per mask and map size. */
+const holeAreaCache = new WeakMap<HoleMask, { key: string; areas: Polygon[] }>();
+function holeAreasOf(mask: HoleMask, w: number, h: number): Polygon[] {
+  const key = `${w}x${h}`;
+  const had = holeAreaCache.get(mask);
+  if (had?.key === key) return had.areas;
+  let areas: Polygon[] = [];
+  try {
+    areas = holeAreas(mask, w, h);
+  } catch {
+    // The clipping library failed: no light from below (nothing more shown).
+    areas = [];
+  }
+  holeAreaCache.set(mask, { key, areas });
+  return areas;
+}
+
 interface TvView {
   scene: Scene;
+  /** The documents the TV's scene is built from (the storey below is built from them too, DC-179). */
+  docs: () => { map: MapSidecar; ov: SceneOverride | null } | null;
   /** The map file the scene is on ('' for none). */
   mapFile: string;
   visible: Polygon[];
@@ -3806,7 +3853,7 @@ interface TvView {
   runs: Record<string, number>;
 }
 
-let tvCache: { version: string; scene: Scene; visible: Polygon[]; lights: LitSource[] } | null = null;
+let tvCache: { version: string; scene: Scene; visible: Polygon[]; lights: LitSource[]; docs: { map: MapSidecar; ov: SceneOverride | null } } | null = null;
 let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; caves: number; views: number; view: TvView } | null = null;
 
 /**
@@ -3864,7 +3911,7 @@ function tvView(): TvView | null {
   // None chosen: the first storey (DM 2026-12-02).
   const tvId = state.scene.sceneAside ? (state.scene.sceneAside.tvStorey ?? state.scene.mapAside?.storeys[0]?.id) : undefined;
   const tvOther = !!state.mapDoc && !!tvId && tvId !== (state.scene.mapAside?.storey ?? shownStoreyOf(state.mapDoc));
-  if (!state.mapDoc || (state.layer === 'scene' && !pending && !tvOther)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
+  if (!state.mapDoc || (state.layer === 'scene' && !pending && !tvOther)) return { scene: state.scene, visible: state.visible, lights: state.lights, docs: () => (state.mapDoc ? docsFromView() : null), ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.
   // Another storey on the TV (DC-160): it follows every change (a figure put there, its fog).
   const stamp = `${pending || tvOther ? `p${version}` : `v${viewVersion}`}|${caveVersion()}`;
@@ -3881,18 +3928,20 @@ function tvView(): TvView | null {
     const built = other ? sceneFromDocuments(other.map, other.ov, other.imageUrl, state.scene.table, 'scene') : sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
     // Its cave's walls (DC-155); not known yet: nothing seen.
     const scene = withCave(built, tvMapFile() ?? state.mapFile);
-    if (!scene) tvCache = { version: stamp, scene: built, visible: [], lights: [] };
+    const docs = { map, ov: ov ?? null };
+    if (!scene) tvCache = { version: stamp, scene: built, visible: [], lights: [], docs };
     else {
       const extras = assetExtras(scene);
       const seen = withAssetDoors(scene);
       const vision = updateVision(seen, extras);
-      tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras) };
+      tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), docs };
     }
   }
   // Table settings (blackout, rotation, centre) and the DM's pings stay live.
   tvCache.scene.table = state.scene.table;
   tvCache.scene.pings = state.scene.pings;
-  return { ...tvCache, ...own };
+  const docs = tvCache.docs;
+  return { scene: tvCache.scene, visible: tvCache.visible, lights: tvCache.lights, docs: () => docs, ...own };
 }
 
 function backgroundView(scenePath: string): TvView | null {
@@ -3910,7 +3959,8 @@ function backgroundView(scenePath: string): TvView | null {
       const seen = withAssetDoors(scene);
       return { visible: visiblePolygons(updateVision(seen, extras)), lights: litSources(seen, extras) };
     })() : { visible: [], lights: [] };
-    backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), views: viewVersion, view: { scene: scene ?? built, ...sight, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
+    const docs = { map, ov: s.sceneDoc };
+    backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), views: viewVersion, view: { scene: scene ?? built, ...sight, docs: () => docs, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
   }
   // The TV's settings stay live; the centre is the scene's own.
   backgroundTv.view.scene.table = { ...state.scene.table, centerX: s.center.x, centerY: s.center.y };

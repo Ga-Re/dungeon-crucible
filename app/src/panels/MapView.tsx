@@ -334,8 +334,8 @@ function DmMap() {
         if (lowerUrl !== pushedBelow) {
           pushedBelow = lowerUrl;
           const mine = ++belowToken;
-          if (!lowerUrl) r.setBelow(null);
-          else loadImageOnce(lowerUrl).then((img) => mine === belowToken && r.setBelow(img), () => mine === belowToken && r.setBelow(null));
+          if (!lowerUrl) r.setBelow([]);
+          else loadImageOnce(lowerUrl).then((img) => mine === belowToken && r.setBelow([img]), () => mine === belowToken && r.setBelow([]));
         }
         // The cave (DC-155): another map or storey, dug, its look changed.
         const caveKey = `${shownTerrainKey()}|${caveVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}|${state.scene.map.grid.cellWidth}|${textureImagesVersion()}`;

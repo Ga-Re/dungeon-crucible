@@ -194,6 +194,29 @@ describe('transitions between storeys (DC-160)', () => {
   });
 });
 
+describe('holes on the TV (DC-160)', () => {
+  it('on an upper storey the TV gets the storey below; its figures only once the holes are known', async () => {
+    await newCampaign('C', false);
+    files.set(SCENE, JSON.stringify({
+      kind: 'scene', schemaVersion: 20, name: 'Turm', map: MAP, tvStorey: 'og',
+      fogs: { og: fog(700) },
+      tokens: [
+        { id: 't1', name: 'Held', label: 'H', kind: 'pc', x: 100, y: 100, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'og' },
+        { id: 'm1', name: 'Wache', label: 'W', kind: 'monster', x: 120, y: 120, size: 1, ringColor: '#ffffff', visionFt: 0, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'eg' },
+      ],
+    }));
+    setWorkspace('play');
+    await switchScene('scenes/turm.scene.json');
+    state.tvScenePath = state.scenePath;
+    const frame = produceFrame(Date.now());
+    expect(frame.map.below).not.toBeNull();
+    // The upper storey's picture is not read (here: there is none): no holes, nothing from below.
+    expect(frame.tokens.map((t) => t.id)).toEqual(['t1']);
+    setTvStorey('eg');
+    expect(produceFrame(Date.now()).map.below).toBeNull();
+  });
+});
+
 describe('a file of an earlier development version (E-103)', () => {
   it('is not read; the first save over it puts the old one in the trash first', async () => {
     const trashed: string[] = [];

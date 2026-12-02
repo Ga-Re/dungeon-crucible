@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { AssetDraw } from './placement';
 import { clearArea, openArea } from './fogModel';
 import { polygonSchema, type Polygon } from './poly/types';
-import type { Scene } from './scene';
+import type { Scene, Token } from './scene';
 import type { TransitionPlay } from './transition';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
@@ -68,6 +68,11 @@ export const PlayerFrameSchema = z.object({
      * picture or video, scaled to the map. Doors and windows are not in it; a secret door is wall.
      */
     pictureUrl: z.string().nullable().default(null),
+    /**
+     * The storey below (DC-160): its own picture and its built picture, shown through the holes of the
+     * storey above – where nothing is built there –, under its fog. None on the lowest storey.
+     */
+    below: z.object({ imageUrl: z.string().nullable(), pictureUrl: z.string().nullable() }).nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -180,6 +185,11 @@ export interface ProjectionOptions {
   checkSquarePx?: number | null;
   /** The URL of the storey picture of the TV's map (DC-152); none: the map has none. */
   pictureUrl?: string | null;
+  /**
+   * The storey below the TV's (DC-160): its pictures, and its figures with where the storey shown has
+   * holes – only those standing in a hole, and seen, go to the TV.
+   */
+  below?: { imageUrl: string | null; pictureUrl: string | null; tokens: readonly Token[]; inHole: (p: { x: number; y: number }) => boolean };
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
 }
@@ -259,7 +269,9 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   const open = openArea(scene.fog, o.visible);
   const clear = clearArea(scene.fog, o.visible);
   const lighting = playerLighting(scene, o.lights, clear);
-  const visibleTokens = tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers);
+  // Figures below (DC-160) only in a hole, seen from above.
+  const below = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t)) : [];
+  const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...below];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
   const copy = (ps: readonly Polygon[]) => ps.map((p) => ({ outer: p.outer.map(([x, y]) => [x, y] as [number, number]), holes: p.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number])) }));
@@ -277,6 +289,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       imageUrl: scene.map.imageUrl,
       isVideo: scene.map.isVideo,
       pictureUrl: o.pictureUrl ?? null,
+      below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl } : null,
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,

@@ -784,7 +784,7 @@ seit DC-148 nicht mehr gezeichnet werden können).
 
 - **DC-159 Generator** (E-102): Dungeon oder Höhle, Rand, Komplexität, Dichte, Stile, Türen/Geheimtüren, Licht,
   Gangbreite, Einrichtung; bei neuer Karte und als Werkzeug in einem Bereich; Vorschau, neu würfeln, ein Rückgängig-Schritt.
-- ◐ **DC-160 Dächer und Stockwerke** (E-102, E-109): Dachtypen wie Dungeondraft; mehrere Stockwerke bedienen,
+- ✓ **DC-160 Dächer und Stockwerke** (E-102, E-109): Dachtypen wie Dungeondraft; mehrere Stockwerke bedienen,
   TV-Stockwerk wählen, Nebel je Stockwerk, Dach verschwindet beim Eintreten. Einzelheiten E-109.
   Stand (a): Panel „Stockwerke“ (Kartenschmiede und Spieltisch): von oben nach unten, ein Klick zeigt ein Stockwerk (Karte
   und Szene auf ihm: Wände, Untergrund, Figuren, Nebel; der Verlauf beginnt neu), Doppelklick benennt um, Pfeile ordnen,
@@ -809,7 +809,12 @@ seit DC-148 nicht mehr gezeichnet werden können).
   im Spieltisch fehlen dort, wie auf dem TV, offene Dächer. TV (Frame Version 20): ein Dach ist zu, bis eine Spielerfigur
   auf seinem Grundriss steht, oder wie der DM es je Dach im Panel „Stockwerke“ stellt; gesendet wird nur ein Dach, von
   dem die Spieler einen Teil gesehen haben (dann ganz, über dem Nebel, dunkler wo nur erinnert oder ohne Licht). In der
-  App geprüft (alle vier Formen, TV-Ansicht, Figur betritt das Haus → Dach weg). Offen: (d) Löcher auf dem TV.
+  App geprüft (alle vier Formen, TV-Ansicht, Figur betritt das Haus → Dach weg).
+  Stand (d): Zeigt der TV ein oberes Stockwerk, bekommt er das Stockwerk darunter (sein Kartenbild und sein gebautes Bild)
+  und legt es unter das obere – es scheint durch, wo oben nichts gebaut ist (das Bild dort durchsichtig), unter dem Nebel
+  der Figuren oben. Figuren von unten gehen nur mit, wo oben ein Loch ist und sie gesehen werden; das Loch liest die App
+  aus dem Bild des oberen Stockwerks (verkleinert), bis dahin geht keine Figur von unten (schließt sicher). In der App
+  geprüft (Obergeschoss mit einem Bodenstück über der Gruft: die Gruft mit ihren Figuren durch die Löcher).
 - **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
 
 ### 3.0 Fundament (zuerst)

@@ -9,7 +9,9 @@ import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
-import { buildPlayerFrame, type PlayerFrame } from '../core/projection';
+import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
+import { inHole } from '../core/holes';
+import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
@@ -3619,8 +3621,33 @@ export function produceFrame(now: number): PlayerFrame {
     pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,
+    below: tvBelow(tv),
   });
   return state.frame;
+}
+
+/**
+ * The storey below the TV's (DC-160): its pictures, its figures, and where the TV's storey has holes
+ * – its picture see-through. Until that picture is read there are no holes (no figure from below).
+ */
+function tvBelow(tv: TvView): ProjectionOptions['below'] {
+  const aside = tv.scene.mapAside;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  if (!aside || !tv.mapFile || at <= 0) return undefined;
+  const lower = aside.storeys[at - 1]!;
+  const lowerKey = terrainKey(tv.mapFile, lower.id);
+  const upperKey = terrainKey(tv.mapFile, aside.storey);
+  const upperUrl = pictureUrl(upperKey, pictureVersion(upperKey));
+  const media = lower.ground.media && !lower.ground.media.isVideo ? storeyPictureUrl(lower.ground.media.resource) || null : null;
+  const mask = upperUrl ? holeMask(upperUrl, emit) : null;
+  const { widthPx, heightPx } = tv.scene.map;
+  return {
+    imageUrl: media,
+    pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
+    // A figure without a storey stands on the first.
+    tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
+    inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p),
+  };
 }
 
 interface TvView {

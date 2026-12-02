@@ -17,10 +17,10 @@ import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
 import { fogOptions, lookFromWire } from '../render/fogOptions';
 import { bindMap } from '../render/mapBinding';
-import { loadImageOnce } from '../render/mapImages';
+import { loadImageOnce, loadMapImage } from '../render/mapImages';
 import type { OpeningPicture } from '../render/pixi/wall-layer';
 import type { RoofShape } from '../render/pixi/roof-layer';
-import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
+import { createRenderer, type MapImage, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { templatePath } from '../render/shared';
 
@@ -112,6 +112,28 @@ export function TableView({ source }: { source: FrameSource }) {
         );
       }
       return img instanceof HTMLImageElement ? img : null;
+    };
+
+    /**
+     * The storey below (DC-160), shown whole through the holes of the one above: its own picture and
+     * its built picture, set once both are loaded (one that fails is left out); another goes at once.
+     */
+    let belowKey = '';
+    let belowToken = 0;
+    const showBelow = (r: Renderer, below: PlayerFrame['map']['below']) => {
+      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}` : '';
+      if (key === belowKey) return;
+      belowKey = key;
+      const mine = ++belowToken;
+      r.setBelow([], 1);
+      if (!below) return;
+      const settle = (p: Promise<MapImage>) => p.then((img): MapImage | null => img, () => null);
+      void Promise.all([
+        below.imageUrl ? settle(loadMapImage(below.imageUrl)) : null,
+        below.pictureUrl ? settle(loadImageOnce(below.pictureUrl)) : null,
+      ]).then((images) => {
+        if (mine === belowToken) r.setBelow(images.filter((x): x is MapImage => !!x), 1);
+      });
     };
 
     /** The door and window pictures of the frame, those loaded; the others ask to be loaded. */
@@ -258,6 +280,7 @@ export function TableView({ source }: { source: FrameSource }) {
         r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
         void map?.set(f.map.imageUrl, f.map.isVideo);
         showPicture(r, f.map.pictureUrl);
+        showBelow(r, f.map.below);
         r.setPictureCuts(f.pictureCuts);
         r.setWalls([], doorPictures(f));
         r.setRoofs(roofShapes(f));

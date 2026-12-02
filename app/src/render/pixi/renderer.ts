@@ -250,10 +250,11 @@ export interface Renderer {
   /** Gaps cut out of the storey picture (map px; DC-152: open secret doors, which it shows as wall). */
   setPictureCuts(cuts: readonly Polygon[]): void;
   /**
-   * The storey below (DC-160, the DM's window): its picture dimmed under the painted ground of the one
-   * shown, scaled to the map. `null` removes it. The renderer owns its texture from now on.
+   * The storey below (DC-160): its pictures in order under the painted ground of the one shown, each
+   * scaled to the map – dimmed in the DM's window (`alpha`), whole on the TV, where it shows through
+   * the holes. None removes it. The renderer owns their textures from now on.
    */
-  setBelow(image: MapImage | null): void;
+  setBelow(images: readonly MapImage[], alpha?: number): void;
   /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
@@ -797,8 +798,8 @@ export async function createRenderer(
   // The size without picture or video (`setMapSize`), and the built storey's picture over the map.
   let fallbackSize: Size | null = null;
   let picture: { node: Container; width: number; height: number } | null = null;
-  /** The storey below, dimmed (DC-160). */
-  let below: { node: Container; width: number; height: number } | null = null;
+  /** The storey below (DC-160): its pictures, each with its size. */
+  let below: { node: Container; parts: { node: Container; width: number; height: number }[] } | null = null;
   let pictureCuts: readonly Polygon[] = [];
   let pictureCutsKey = "[]";
   let cutMask: Graphics | null = null;
@@ -822,7 +823,7 @@ export async function createRenderer(
   const placeBelow = () => {
     if (!below) return;
     below.node.visible = mapSize !== null;
-    if (mapSize) below.node.scale.set(mapSize.width / below.width, mapSize.height / below.height);
+    if (mapSize) for (const p of below.parts) p.node.scale.set(mapSize.width / p.width, mapSize.height / p.height);
   };
   const placePicture = () => {
     placeBelow();
@@ -1287,18 +1288,23 @@ export async function createRenderer(
       }
       requestDraw();
     },
-    setBelow(image) {
+    setBelow(images, alpha = 0.4) {
       if (below) {
         world.removeChild(below.node);
         below.node.destroy({ children: true, texture: true, textureSource: true });
         below = null;
       }
-      if (image) {
-        const node = mapSprites(image, maxTextureSize);
-        node.alpha = 0.4;
+      if (images.length) {
+        const node = new Container();
+        const parts = images.map((image) => {
+          const part = mapSprites(image, maxTextureSize);
+          node.addChild(part);
+          return { node: part, width: image.width, height: image.height };
+        });
+        node.alpha = alpha;
         // Over the map, under the storey picture, the painted ground and all else.
         world.addChildAt(node, world.getChildIndex(picture ? picture.node : terrainLayer.container));
-        below = { node, width: image.width, height: image.height };
+        below = { node, parts };
         placeBelow();
       }
       requestDraw();

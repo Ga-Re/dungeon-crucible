@@ -1758,6 +1758,32 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Sicht mit Winkel-Sweep; **Block C** getrennte Kanäle zum TV und ein direkter Kanal zwischen den Fenstern;
   **Block D** Worker für Sicht, PNG, Höhlenrand und das Stockwerksbild, Pinsel auf der Grafikkarte; **Block E**
   Elemente nach Kennung mit Versionszähler, Rückgängig als Änderungsliste.
+- ◐ **DC-184 Sicht, Nebel und Licht kosten je Schritt gleich viel, egal wie viel erkundet ist („Block B“, erster
+  Teil)** (DM 2026-12-02, nach DC-183): Ohne Änderung an Dateien und ohne neue Abhängigkeit. (1) **Sicht:** ein
+  Strahl wird nur noch gegen die Wände in seiner Richtung geprüft (`core/geometry.ts`: 2048 Sektoren um den
+  Betrachter) statt gegen alle – das Ergebnis ist Punkt für Punkt dasselbe (geprüft gegen die alte Schleife an der
+  Beispiel-Gruft, der Bench-Karte und Zufallswänden, `core/visibility.test.ts`). (2) **Erkundetes unterwegs:**
+  solange eine Figur gezogen wird, wächst nur „der Weg bisher“ als eigene Flächen neben dem Erkundeten
+  (`rememberOnTheWay`); die große erkundete Fläche bleibt dasselbe Objekt und wird erst beim Absetzen mit dem Weg
+  vereinigt (`rememberSeen`, jetzt ganz über `clipper2-ts`). (3) **Flächen als behaltene Formen**
+  (`render/pixi/areas.ts`): jedes Polygon wird einmal in Dreiecke zerlegt und über einen Schlüssel aus seinen Ecken
+  wiedergefunden (zwei 32-Bit-Hashes und die Eckenzahl; gleich im DM-Fenster und am TV) – der harte Nebel, die
+  Erinnerung, die Dunkelheit, die Lichtmasken und beide Ansichten im DM-Fenster teilen sie; nicht mehr gebrauchte
+  werden freigegeben. Die Vergleiche „hat sich die Fläche geändert?“ laufen über diese Schlüssel statt über JSON.
+  (4) **Masken ganz auf der Grafikkarte:** die aufgedeckte Fläche wird von der Grafikkarte aus den behaltenen Formen
+  in die Maske gezeichnet statt auf einer 2D-Leinwand gemalt und hochgeladen. Weil die Grafikkarte einen Texel
+  füllt, sobald seine Mitte in der Fläche liegt, schrumpft die Maske einen Texel mehr (~4 Kartenpixel auf 4K) – kein
+  nur teilweise verdeckter Texel bleibt offen; der exakte harte Nebel liegt in der Spieleransicht weiter darunter.
+  `bench/mask-check.ts` prüft auf dem Gerät: Masken wie die Referenz (`softFogAlpha` auf der gezeichneten, um einen
+  Texel geschrumpften Fläche) **und** nie weniger Nebel als die exakte 2D-Zeichnung. Gemessen (Zugszene aus DC-183,
+  780 Wände, ~15 000–18 000 Nebel-Ecken): Sicht und Merken je Schritt in Node ~56 → ~8 ms; im Browser
+  (Software-Grafik) Sicht und Merken 18 → 8 ms, Setzen und Zeichnen von Nebel, Licht und Figur 51 → 9 ms (jeweils
+  Median). Geprüft: Tests, Typprüfung, Build, Tisch-Bundle; im Browser sehen DM-Fenster, Vorschau und TV beim Ziehen
+  aus wie vorher (hell und dunkel mit Lichtern), die Masken-Prüfung der Bench-Seite besteht. Offen: Abnahme und
+  `npm run bench` auf dem Gerät durch den DM (echte Grafikkarte, 4K). Noch nicht gemacht aus Block B: Erinnerung als
+  dauerhafte Textur statt Polygon (ändert das Dateiformat des Nebels – vorher fragen; nach diesem Schritt weniger
+  dringend), Überblendung als zeitliche Glättung statt mehrerer Masken je Änderung, Lichter als Schattenfächer im
+  Shader. Der große Nebel geht weiter mit jedem Bild ganz zum TV (Block C).
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

@@ -79,3 +79,22 @@ describe('fast cuts and unions (DC-182)', () => {
     }
   });
 });
+
+describe('remembering what is seen (DC-184)', () => {
+  it('on the way leaves the explored areas the objects they are, and put down makes all one', async () => {
+    const { rememberOnTheWay, rememberSeen } = await import('../fogModel');
+    const explored: Polygon = { outer: rect(0, 0, 100, 100), holes: [] };
+    const fog = { revealed: [{ outer: rect(300, 0, 50, 50), holes: [] }], remembered: [explored] };
+    const step1 = rememberOnTheWay(fog, [{ outer: rect(90, 0, 50, 50), holes: [] }], 1);
+    const step2 = rememberOnTheWay(step1, [{ outer: rect(130, 0, 50, 50), holes: [] }, { outer: rect(290, 0, 20, 20), holes: [] }], 1);
+    expect(step2.remembered[0]).toBe(explored);
+    // The way so far: one area for the two that touch, one for the one apart.
+    expect(step2.remembered).toHaveLength(3);
+    expect(area(step2.remembered.slice(1))).toBeCloseTo(90 * 50 + 400, 3);
+    const put = rememberSeen(step2, [{ outer: rect(130, 0, 50, 50), holes: [] }]);
+    // One with the explored area, without what is revealed.
+    expect(put.remembered).toHaveLength(2);
+    expect(area(put.remembered)).toBeCloseTo(100 * 100 + 80 * 50 + 200, 3);
+    expect(area(intersectAreas(put.remembered, fog.revealed))).toBeCloseTo(0, 3);
+  });
+});

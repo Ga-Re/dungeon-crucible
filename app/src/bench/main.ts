@@ -134,7 +134,7 @@ async function measureDrag(renderer: Awaited<ReturnType<typeof createRenderer>>,
   const drag = benchDrag();
   const cell = BENCH_CELL;
   for (let n = 0; n < DRAG_EXPLORE_STEPS; n += DRAG_EXPLORE_STRIDE) {
-    drag.step(n);
+    drag.step(n, true);
     if (n % (DRAG_EXPLORE_STRIDE * 10) === 0) {
       say(`Dragged figure: exploring the map first (${Math.round((n / DRAG_EXPLORE_STEPS) * 100)} %) …`);
       await sleep(0);

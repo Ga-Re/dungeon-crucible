@@ -3,7 +3,7 @@
 // of it, and the fog, memory and light the TV sets anew. Pure data and maths, as `bench-scene.ts`:
 // the benchmark page draws it with the real renderer, the tests check its shape.
 import { emptyScene } from '../core/emptyScene';
-import { clearArea, openArea, rememberSeen } from '../core/fogModel';
+import { clearArea, openArea, rememberOnTheWay, rememberSeen } from '../core/fogModel';
 import type { Polygon } from '../core/poly/types';
 import type { Scene, Wall } from '../core/scene';
 import { litSources, updateVision, visiblePolygons, type LitSource } from '../core/vision';
@@ -65,10 +65,10 @@ export interface DragStep {
 
 /**
  * A dark 4K map with pillars, three torches and one character with darkvision and a light of its
- * own. `step(n)` puts the character where it is after `n` steps and works out what the DM's window
- * does then: sight and light, and what is remembered.
+ * own. `step(n)` moves the character to where it is after `n` steps – `put`: and puts it down there –
+ * and works out what the DM's window does then: sight and light, and what is remembered.
  */
-export function benchDrag(): { readonly scene: Scene; step(n: number): DragStep; vertices(): number } {
+export function benchDrag(): { readonly scene: Scene; step(n: number, put?: boolean): DragStep; vertices(): number } {
   const scene = emptyScene();
   scene.map = { ...scene.map, widthPx: BENCH_MAP.width, heightPx: BENCH_MAP.height, grid: { ...scene.map.grid, cellWidth: BENCH_CELL, cellHeight: BENCH_CELL } };
   scene.walls = benchDragWalls();
@@ -77,14 +77,23 @@ export function benchDrag(): { readonly scene: Scene; step(n: number): DragStep;
   const start = benchDragPoint(0);
   scene.tokens = [{ id: PC, name: 'Aria', label: 'A', kind: 'pc', x: start.x, y: start.y, size: 1, ringColor: '#d9d2c0', visionFt: 60, lightFt: 20, hp: 10, maxHp: 10, ac: 10, initiative: 10, conditions: [] }];
   const pc = scene.tokens[0]!;
+  /** From which remembered area on the way so far is kept; null: the figure stands. */
+  let from: number | null = null;
   return {
     scene,
-    step(n) {
+    step(n, put = false) {
       const p = benchDragPoint(n);
       pc.x = p.x;
       pc.y = p.y;
       const visible = visiblePolygons(updateVision(scene));
-      scene.fog = rememberSeen(scene.fog, visible);
+      // As the store does: on the way next to the explored map, put down made one with it.
+      if (put) {
+        scene.fog = rememberSeen(scene.fog, visible);
+        from = null;
+      } else {
+        from ??= scene.fog.remembered.length;
+        scene.fog = rememberOnTheWay(scene.fog, visible, from);
+      }
       return { open: openArea(scene.fog, visible), clear: clearArea(scene.fog, visible), lights: litSources(scene), token: p };
     },
     vertices: () => [...scene.fog.revealed, ...scene.fog.remembered].reduce((n, p) => n + p.outer.length + p.holes.reduce((m, h) => m + h.length, 0), 0),

@@ -33,7 +33,8 @@ import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerV
 import { placementCovers, placementLights } from '../core/cover';
 import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
-import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
+import type { LevelFog } from '../core/poly/types';
+import { rectPolygon, forgetIn, hideAll, hideIn, rememberOnTheWay, rememberSeen, revealAll, revealIn } from '../core/fogModel';
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
@@ -1356,10 +1357,11 @@ export function toggleDmFog(): void {
 
 /* ---------- Scene edits ---------- */
 
-let lastRemember = 0;
+/** The fog as last remembered on the way, and from which of its remembered areas on the way so far is kept. */
+let way: { fog: LevelFog; from: number } | null = null;
 /**
- * Recomputes token sight. What players see becomes memory fog once they leave it; the union is
- * throttled while dragging and always done for a final position.
+ * Recomputes token sight. What players see becomes memory fog once they leave it: on the way next to
+ * the explored map (`rememberOnTheWay`), made one with it for a final position.
  */
 let visionCost = 0;
 let visionAt = 0;
@@ -1386,10 +1388,15 @@ export function recomputeVision(final = true): void {
   state.lights = litSources(seen, extras);
   visionCost = performance.now() - started;
   visionAt = Date.now();
-  const now = Date.now();
-  if (final || now - lastRemember > 150) {
+  if (final) {
     state.scene.fog = rememberSeen(state.scene.fog, state.visible);
-    lastRemember = now;
+    way = null;
+  } else {
+    // On the way the explored map stays as it is; only the way so far grows (DC-184).
+    const from = way && way.fog === state.scene.fog ? way.from : state.scene.fog.remembered.length;
+    const fog = rememberOnTheWay(state.scene.fog, state.visible, from);
+    state.scene.fog = fog;
+    way = { fog, from };
   }
   state.fogQuick = true;
 }

@@ -1,4 +1,5 @@
 import { Graphics, type Container } from "pixi.js";
+import { sharesShape } from "./areas";
 
 /**
  * Frees a fog layer completely (T-165): its graphics with their contexts (the geometry PixiJS
@@ -9,7 +10,9 @@ import { Graphics, type Container } from "pixi.js";
  */
 export function disposeFog(node: Container): void {
   if (node instanceof Graphics) {
-    node.destroy({ context: true });
+    // A shape kept for all who draw it (`areas.ts`) is not this graphics' own to free.
+    if (sharesShape(node)) node.destroy();
+    else node.destroy({ context: true });
     return;
   }
   for (const child of [...node.children]) disposeFog(child);

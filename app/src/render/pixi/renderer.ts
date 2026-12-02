@@ -47,6 +47,7 @@ import {
   type Grid,
 } from "./fog-spread";
 import { createMaskMaker, type GpuMask, type MaskMaker } from "./gpu-mask";
+import { areasKey, drawAreas, polygonKey } from "./areas";
 import {
   drawLivingFog,
   livingReach,
@@ -970,7 +971,10 @@ export async function createRenderer(
   options.canvas.addEventListener("webglcontextrestored", onContextRestored);
 
   const drawLighting = () => {
-    const key = JSON.stringify([lightInput, mapSize]);
+    // The areas by their keys: the explored map's are large and mostly the same from change to change.
+    const key = lightInput
+      ? JSON.stringify([lightInput.darkness, lightInput.softEdge, areasKey(lightInput.lit), lightInput.glows.map((g) => [g.x, g.y, g.brightPx, g.dimPx, g.color, g.animation, areasKey(g.area)]), mapSize])
+      : "none";
     if (key === lightBuiltFrom) return;
     lightBuiltFrom = key;
     flickering = [];
@@ -978,7 +982,8 @@ export async function createRenderer(
     // so they go without it.
     for (const child of lightLayer.removeChildren()) {
       if (child === darknessLayer) disposeFog(child);
-      else child.destroy({ children: true, context: true });
+      // A glow's mask shares its shapes (`drawAreas`) and its sprite the glow texture: neither goes with it.
+      else child.destroy({ children: true });
     }
     darknessLayer = null;
     if (!lightInput) return;
@@ -999,18 +1004,14 @@ export async function createRenderer(
       // Brighter where the bright radius is a larger share of the dim one.
       sprite.alpha = 0.22 + 0.25 * Math.min(1, glow.brightPx / glow.dimPx);
       if (glow.animation && glow.animation.kind !== 'steady') flickering.push({ sprite, base: sprite.alpha, animation: glow.animation, color: glow.color, seed: glow.x * 0.013 + glow.y * 0.029 });
-      const mask = new Graphics();
-      for (const polygon of glow.area) {
-        mask.poly(flat(polygon.outer)).fill({ color: 0xffffff });
-        for (const hole of polygon.holes) mask.poly(flat(hole)).cut();
-      }
+      const mask = drawAreas(glow.area);
       sprite.mask = mask;
       lightLayer.addChild(mask, sprite);
     }
   };
 
   const drawMemory = () => {
-    const key = JSON.stringify([memoryInput, mapSize]);
+    const key = memoryInput ? JSON.stringify([areasKey(memoryInput.clear), memoryInput.opacity, memoryInput.softEdge, mapSize]) : "none";
     if (key === memoryBuiltFrom) return;
     memoryBuiltFrom = key;
     for (const child of memoryLayer.removeChildren()) disposeFog(child as Container);
@@ -1094,7 +1095,7 @@ export async function createRenderer(
     if (!previous || !mapSize || !fog) return null;
     if (!sameSize(previous.map, mapSize)) return null;
     // Only the look changed (soft edges, living fog): nothing spreads, it switches at once.
-    if (JSON.stringify(previous.revealed) === JSON.stringify(target.revealed))
+    if (areasKey(previous.revealed) === areasKey(target.revealed))
       return null;
     // A change that follows a moving figure: no front to travel, and no longer than since the last one.
     const follows = target.options.follow === true && !spreads;
@@ -1134,7 +1135,7 @@ export async function createRenderer(
           // From the point the device chose (T-249); used only when the whole map ends fogged –
           // decided on the mask, so revealed slivers beyond the map's border do not count.
           target.options.coverFrom === "random"
-            ? shareOf(JSON.stringify(previous.revealed), mapSeed(mapSize))
+            ? shareOf(areasKey(previous.revealed), mapSeed(mapSize))
             : undefined,
         );
         order = spread;
@@ -1212,7 +1213,7 @@ export async function createRenderer(
     // The fade duration is how to get there, not what is shown: it is not part of the key.
     const key = fogInput
       ? JSON.stringify([
-          fogInput.revealed,
+          areasKey(fogInput.revealed),
           {
             ...fogInput.options,
             fade: undefined,
@@ -1247,7 +1248,7 @@ export async function createRenderer(
       mapSize !== null &&
       sameSize(shownFog.map, mapSize) &&
       (fogInput.options.fade ?? 0) > 0 &&
-      JSON.stringify(shownFog.revealed) === JSON.stringify(fogInput.revealed);
+      areasKey(shownFog.revealed) === areasKey(fogInput.revealed);
     if (blend) blendFog(next, LOOK_BLEND_MS);
     else replaceFog(next);
     dropFade();
@@ -1779,8 +1780,6 @@ function livingLayer(
 const FOG_EXTENT = 1_000_000;
 const FOG_COLOUR = 0x000000;
 
-const flat = (ring: readonly (readonly [number, number])[]) =>
-  ring.flatMap(([x, y]) => [x, y]);
 
 /**
  * Fog: an opaque area with the revealed polygons as an inverse stencil mask. Each polygon is
@@ -1793,11 +1792,8 @@ function drawHardFog(revealed: readonly Polygon[], opacity: number): Container {
   const cover = new Graphics()
     .rect(-FOG_EXTENT, -FOG_EXTENT, 2 * FOG_EXTENT, 2 * FOG_EXTENT)
     .fill({ color: FOG_COLOUR, alpha: opacity });
-  const open = new Graphics();
-  for (const polygon of revealed) {
-    open.poly(flat(polygon.outer)).fill({ color: 0xffffff });
-    for (const hole of polygon.holes) open.poly(flat(hole)).cut();
-  }
+  // Kept shapes (`areas.ts`): the explored map is not cut into triangles again with every change.
+  const open = drawAreas(revealed);
   layer.addChild(cover, open);
   cover.setMask({ mask: open, inverse: true });
   return layer;
@@ -1807,7 +1803,7 @@ function drawHardFog(revealed: readonly Polygon[], opacity: number): Container {
 function unique(polygons: readonly Polygon[]): Polygon[] {
   const seen = new Set<string>();
   return polygons.filter((polygon) => {
-    const key = JSON.stringify(polygon);
+    const key = polygonKey(polygon);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

@@ -857,15 +857,20 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Karte), darunter die Stockwerke (oben zuerst; Klick zeigt eines, das gezeigte ist aufgeklappt) mit ihren Arten in der
   Reihenfolge aus E-110 und Anzahl; aufgeklappt die Elemente (Name, Textur oder Asset, sonst Art und Nummer). Ein Klick
   zeigt das Stockwerk, wählt das Element wie „Auswählen“ und fährt hin; Zeigen (Maus oder Fokus) lässt es auf der Karte
-  leuchten. In der App geprüft. Offen: (b) Stockwerke mit ihren Funktionen in den Browser (Panel entfällt, auch im
-  Spieltisch; Ziehen ordnet, Rechtsklick „Neues Stockwerk“), (c) Kartendatei Version 28: Namen, Auge, Schloss.
+  leuchten. In der App geprüft.
+  Stand (b): Das Panel „Stockwerke“ ist entfallen (gespeicherte Layouts lassen es einfach weg). Die Stockwerke stehen im
+  Browser, in der Kartenschmiede und im Spieltisch: Klick zeigt, Doppelklick oder F2 benennt um, Ziehen auf ein anderes
+  setzt es an dessen Platz (ein Rückgängig-Schritt), Rechtsklick (oder Menütaste) bietet Umbenennen, „Stockwerk
+  hinzufügen“ (oben, „Stockwerk n“) und Löschen (nach Rückfrage); Rechtsklick auf den Kartennamen fügt ebenfalls eines
+  hinzu. In einer Szene der TV-Knopf. Darunter „Darunter zeigen“, die Dächer-Ansicht und in einer Szene die Dächer auf
+  dem TV. In der App geprüft. Offen: (c) Kartendatei Version 28: Namen, Auge, Schloss.
 - ✓ **DC-178 Ribbon-Bereich „Gebäude“** (E-110): eigener Reiter GEBÄUDE (nach DESIGN) mit Gebäude, Wände, Öffnungen
   und Dach; DESIGN behält Auswählen, Muster, Übergang und Bearbeiten. In der App geprüft.
 - **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des
   Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen als gebaut, Figuren von unten liegen
   nicht darüber.
-- **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): geht in DC-177 auf (F2 und Rechtsklick im
-  Browser).
+- ✓ **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): mit DC-177 (b) – F2 und Rechtsklick im
+  Browser.
 
 ### 3.0 Fundament (zuerst)
 

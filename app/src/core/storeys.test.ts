@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { atStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyMoved, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { atStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyAt, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -134,8 +134,11 @@ describe('managing storeys (DC-160)', () => {
     expect(shownStoreyOf(flat)).toBe('eg');
     expect(flat.walls.map((w) => w.id)).toContain('w3');
     flat = withStoreyRenamed(flat, 'og', 'Obergeschoss');
-    flat = withStoreyMoved(flat, 'dg', -1);
+    flat = withStoreyAt(flat, 'dg', 1);
     expect(storeysOf(flat).map((x) => [x.id, x.name])).toEqual([['eg', 'Erdgeschoss'], ['dg', 'Dach'], ['og', 'Obergeschoss']]);
+    // Dragged to the bottom, past the end: put at the end.
+    expect(storeysOf(withStoreyAt(flat, 'og', 0)).map((x) => x.id)).toEqual(['og', 'eg', 'dg']);
+    expect(storeysOf(withStoreyAt(flat, 'eg', 9)).map((x) => x.id)).toEqual(['dg', 'og', 'eg']);
     expect(storeyBelow(flat, 'og')).toEqual({ id: 'dg', name: 'Dach' });
     expect(storeyBelow(flat, 'eg')).toBeNull();
     flat = withStoreyRemoved(flat, 'dg');

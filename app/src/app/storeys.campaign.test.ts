@@ -8,7 +8,7 @@ import { addLight, answerTransitionAsk, moveToken, produceFrame, setTool, setWor
 import { transitionClick } from './transitions';
 import { deleteSelectedShape, moveSelectedShape, pickTransition, selectedTransition } from './shapeSelection';
 import { transitionsOf } from '../core/storeys';
-import { addStorey, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
+import { addStorey, moveStoreyTo, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
 let files: Map<string, string>;
@@ -192,6 +192,19 @@ describe('transitions between storeys (DC-160)', () => {
     await saveCampaign(true);
     const saved = JSON.parse(files.get(SCENE)!);
     expect(saved.tokens[0]).toMatchObject({ id: 't1', storey: 'og', x: 315, y: 315 });
+  });
+});
+
+describe('storeys in the browser (E-110)', () => {
+  it('one dragged onto another takes its place, one undo step', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    moveStoreyTo('eg', 1);
+    expect(shownStoreys().map((x) => x.id)).toEqual(['og', 'eg']);
+    // The storey shown stays shown.
+    expect(shownStorey()).toBe('eg');
+    undo();
+    expect(shownStoreys().map((x) => x.id)).toEqual(['eg', 'og']);
   });
 });
 

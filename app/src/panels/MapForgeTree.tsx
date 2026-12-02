@@ -9,7 +9,9 @@ import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { chooseNothing, state, useStore, type AppState } from '../app/store';
 import { browserTree, chooseInBrowser, elementMarks, marksCenter, setBrowserHover, type BrowserItem, type BrowserKind } from '../app/mapBrowser';
-import { showStorey } from '../app/storeys';
+import { showStorey, tvStorey } from '../app/storeys';
+import { PopupMenu } from '../ui/PopupMenu';
+import { StoreyRow, useNewStorey } from './StoreyRows';
 import { mapCommands } from './MapView';
 
 const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> = {
@@ -52,6 +54,10 @@ export function MapForgeTree() {
   // What is chosen (marked in the tree).
   useStore((s) => JSON.stringify([s.shapeSelection, s.shapeMore, s.selectedLightId, s.selectedSoundId, s.selectedAssetId, s.assetMore, s.selectedZoneId, s.selectedWallIds]));
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const newStorey = useNewStorey();
+  const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
+  const tv = tvStorey();
   const tree = browserTree();
   const toggle = (key: string) => setOpen((o) => {
     const next = new Set(o);
@@ -73,22 +79,29 @@ export function MapForgeTree() {
   };
   return (
     <li>
-      <button className="tn" title={t('browser.mapHint')} onClick={chooseNothing}>
+      <button
+        className="tn"
+        title={t('browser.mapHint')}
+        onClick={chooseNothing}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY });
+        }}
+      >
         <Icon name="map" /><span className="nm">{mapName}</span>
       </button>
+      {menu && (
+        <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          <button role="menuitem" onClick={() => { setMenu(null); newStorey(); }}><Icon name="plus" /><span>{t('storeys.add')}</span></button>
+        </PopupMenu>
+      )}
       <ul>
         {[...tree].reverse().map((st) => {
           const stKey = `s:${st.id}`;
           // The storey shown is open unless closed; the others closed unless opened.
           const stOpen = st.shown !== open.has(stKey);
           return (
-            <li key={st.id}>
-              <div className={`tn ${st.shown ? 'sel' : ''}`}>
-                <button type="button" className="ab-btn" aria-expanded={stOpen} aria-label={st.name} onClick={() => toggle(stKey)}><Icon name="chev" /></button>
-                <button type="button" className="library-open" aria-pressed={st.shown} onClick={() => void showStorey(st.id)}>
-                  <Icon name="map" /><span className="nm">{st.name}</span>
-                </button>
-              </div>
+            <StoreyRow key={st.id} id={st.id} name={st.name} index={tree.indexOf(st)} shown={st.shown} inScene={inScene} tv={tv} expand={{ open: stOpen, toggle: () => toggle(stKey) }}>
               {stOpen && (
                 <ul>
                   {st.groups.map((g) => {
@@ -124,7 +137,7 @@ export function MapForgeTree() {
                   {st.groups.length === 0 && <li className="hint">{t('browser.emptyStorey')}</li>}
                 </ul>
               )}
-            </li>
+            </StoreyRow>
           );
         })}
       </ul>

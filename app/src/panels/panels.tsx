@@ -4,6 +4,8 @@ import { sceneIssues, type ElementChange } from '../core/persistence';
 import { FOG_BIOMES, type FogBiome, type TableRotation, type Wall, type WallKind } from '../core/scene';
 import { updateZone } from '../app/shapeSelection';
 import { MapForgeTree } from './MapForgeTree';
+import { StoreyRow, StoreyViewOptions } from './StoreyRows';
+import { tvStorey } from '../app/storeys';
 import { abilityModifier, ABILITIES, CONDITIONS, evaluateEncounter, proficiencyBonusForCr, proficiencyBonusForLevel, xpForCr, type ChallengeRating } from '../core/rules/rules2024';
 import { d20Test } from '../core/rules/dice';
 import { playerOfToken } from '../core/party';
@@ -46,6 +48,8 @@ export function BrowserPanel() {
   const scenes = useStore((s) => s.scenes);
   const scenePath = useStore((s) => s.scenePath);
   const forgeCatalog = useStore((s) => s.forgeCatalog);
+  const hasMap = useStore((s) => !!s.mapDoc);
+  const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
 
   if (ws === 'creatures') {
     return (
@@ -87,6 +91,7 @@ export function BrowserPanel() {
         )}
         {ws === 'forge' ? <MapForgeTree /> : <li>
           <div className="tn"><Icon name="map" /><span className="nm">{scene.map.name}</span></div>
+          <PlayStoreys />
           <ul>
             {scene.zones.map((z) => (
               <li key={z.id}>
@@ -117,6 +122,7 @@ export function BrowserPanel() {
           </ul>
         </li>}
       </ul>
+      {hasMap && <StoreyViewOptions inScene={inScene} />}
       {selZone && <ZoneActions id={selZone} />}
       {ws !== 'forge' && <SceneChanges />}
       {ws !== 'forge' && <>
@@ -135,6 +141,23 @@ export function BrowserPanel() {
       </ul>
       </>}
     </div>
+  );
+}
+
+/** The map's storeys at the table (DC-160, E-110): shown, renamed, ordered; the TV's chosen. */
+function PlayStoreys() {
+  useStore((s) => s.scene.mapAside);
+  useStore((s) => s.scene.sceneAside);
+  const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
+  const hasMap = useStore((s) => !!s.mapDoc);
+  if (!hasMap) return null;
+  const list = shownStoreys();
+  const shown = shownStorey();
+  const tv = tvStorey();
+  return (
+    <ul>
+      {[...list].reverse().map((x) => <StoreyRow key={x.id} id={x.id} name={x.name} index={list.indexOf(x)} shown={x.id === shown} inScene={inScene} tv={tv} />)}
+    </ul>
   );
 }
 

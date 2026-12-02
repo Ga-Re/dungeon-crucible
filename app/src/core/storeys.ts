@@ -345,14 +345,15 @@ export function withStoreyRemoved(map: MapSidecar, id: string): MapSidecar {
   return withStoreys(map, (list) => (list.length > 1 ? list.filter((x) => x.id !== id) : list));
 }
 
-/** Storey `id` one place up (`1`) or down (`-1`) in the order. */
-export function withStoreyMoved(map: MapSidecar, id: string, dir: 1 | -1): MapSidecar {
+/** `map` with storey `id` at place `index` (0: the lowest) – dragged there (E-110). */
+export function withStoreyAt(map: MapSidecar, id: string, index: number): MapSidecar {
   return withStoreys(map, (list) => {
     const i = list.findIndex((x) => x.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= list.length) return list;
+    const to = Math.max(0, Math.min(list.length - 1, index));
+    if (i < 0 || i === to) return list;
     const out = [...list];
-    [out[i], out[j]] = [out[j]!, out[i]!];
+    const [moved] = out.splice(i, 1);
+    out.splice(to, 0, moved!);
     return out;
   });
 }

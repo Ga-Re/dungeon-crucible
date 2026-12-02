@@ -9,7 +9,7 @@
  * - Floating panels live in frameless child windows the DM window opens itself (`floating.ts`).
  * - Closing the DM window quits the app, so nothing is left on the TV.
  */
-import { app, BrowserWindow, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, MessageChannelMain, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import path from 'node:path';
 import { ASSET_SCHEME, assetPathFrom } from '../src/platform/asset-url';
 import { RootFolder } from './rootFolder';
@@ -62,10 +62,28 @@ function toMain(channel: string, ...args: unknown[]): void {
   if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send(channel, ...args);
 }
 
+/**
+ * A channel of their own between the DM's window and the table's page (DC-185): frames go straight
+ * from one to the other instead of through this process, which may be busy with files. Each end is
+ * handed to its preload script only – the DM's sends frames on it, the table's listens; nothing else
+ * can reach it. A page loaded again gets a new channel; the path through this process stays as the
+ * fallback until the first one is there.
+ */
+function connectTable(tableContents: WebContents): void {
+  const w = mainWindow;
+  if (!w || w.isDestroyed() || w.webContents.isDestroyed() || tableContents.isDestroyed()) return;
+  const { port1, port2 } = new MessageChannelMain();
+  tableContents.postMessage('player-port', null, [port2]);
+  w.webContents.postMessage('table:port', null, [port1]);
+}
+
 const table = new TableWindow({
   preload: path.join(__dirname, 'preload-table.cjs'),
   url: () => pageUrl(BENCH ? 'bench.html' : 'table.html'),
-  onReady: () => toMain('table:ready'),
+  onReady: (contents) => {
+    connectTable(contents);
+    toMain('table:ready');
+  },
   onClosed: () => toMain('table:closed'),
 });
 

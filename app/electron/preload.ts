@@ -15,6 +15,21 @@ function on(channel: string) {
   };
 }
 
+/**
+ * The channel straight to the table's page (DC-185), handed over by the main process whenever that
+ * page has loaded; none: frames go through the main process. Only frames are sent on it, nothing is
+ * listened to.
+ */
+let tablePort: MessagePort | null = null;
+ipcRenderer.on('table:port', (e) => {
+  tablePort?.close();
+  tablePort = e.ports[0] ?? null;
+});
+ipcRenderer.on('table:closed', () => {
+  tablePort?.close();
+  tablePort = null;
+});
+
 const api: DcApi = {
   listDisplays: () => ipcRenderer.invoke('displays:list'),
   onDisplaysChanged: on('displays:changed'),
@@ -22,7 +37,10 @@ const api: DcApi = {
   screens: () => ipcRenderer.invoke('displays:screens'),
   openTable: (index, title) => ipcRenderer.invoke('table:open', index, title),
   closeTable: () => ipcRenderer.invoke('table:close'),
-  sendFrame: (frame) => ipcRenderer.send('table:frame', frame),
+  sendFrame: (frame) => {
+    if (tablePort) tablePort.postMessage(frame);
+    else ipcRenderer.send('table:frame', frame);
+  },
   onTableReady: on('table:ready'),
   onTableClosed: on('table:closed'),
   rootInfo: () => ipcRenderer.invoke('root:info'),

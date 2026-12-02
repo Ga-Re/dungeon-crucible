@@ -99,16 +99,21 @@ export function exploredShare(fog: LevelFog, visible: readonly Polygon[], width:
   // Each area with its box: most points lie outside every box and need no closer look (this runs
   // with every step of a dragged figure, for the status bar).
   const boxed = open.map((polygon) => {
-    const xs = polygon.outer.map(([x]) => x);
-    const ys = polygon.outer.map(([, y]) => y);
-    return { one: [polygon], x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    const box = { area: [polygon], x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const [x, y] of polygon.outer) {
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.y0 = Math.min(box.y0, y);
+      box.y1 = Math.max(box.y1, y);
+    }
+    return box;
   });
   let hit = 0;
   for (let j = 0; j < samples; j++) {
     for (let i = 0; i < samples; i++) {
       const x = ((i + 0.5) / samples) * width;
       const y = ((j + 0.5) / samples) * height;
-      if (boxed.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && isInside(b.one, [x, y]))) hit++;
+      if (boxed.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && isInside(b.area, [x, y]))) hit++;
     }
   }
   return hit / (samples * samples);

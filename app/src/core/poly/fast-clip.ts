@@ -17,9 +17,11 @@ function path(ring: Ring, positive: boolean): PathD {
 }
 
 /**
- * Polygons as paths. Outer rings and holes run opposite ways, so with the non-zero rule a hole
- * opens its own polygon only – another polygon over it still covers it, and polygons that overlap
- * add up to their union, as the lists of areas here mean it.
+ * Polygons as paths. Outer rings run one way and holes the other, and only what is wound
+ * positively counts (`FillRule.Positive`): a hole opens its own polygon only – another polygon
+ * over it still covers it – and polygons that overlap add up to their union, as the lists of
+ * areas here mean it. Holes that overlap, repeat or reach outside their polygon (a damaged fog
+ * file) never add area: this decides what the TV gets, so it errs towards less.
  */
 function paths(polygons: readonly Polygon[]): PathsD {
   return polygons.flatMap((p) => [path(p.outer, true), ...p.holes.map((hole) => path(hole, false))]);
@@ -43,11 +45,10 @@ function collect(node: PolyPathD, out: Polygon[]): void {
 
 function clip(type: ClipType, a: readonly Polygon[], b: readonly Polygon[]): Polygon[] {
   const tree = new PolyTreeD();
-  booleanOpDWithPolyTree(type, paths(a), paths(b), tree, FillRule.NonZero, PRECISION);
+  booleanOpDWithPolyTree(type, paths(a), paths(b), tree, FillRule.Positive, PRECISION);
   const out: Polygon[] = [];
   collect(tree, out);
-  // A sliver that rounding left without area is no area.
-  return out.filter((p) => p.outer.length >= 3);
+  return out;
 }
 
 /** What lies in `a` and in `b` (each the union of its polygons). */

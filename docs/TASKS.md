@@ -1708,7 +1708,8 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   **Schnelle Schnitte** (DM 2026-12-02: Weg 1, `clipper2-ts`): die Schnitte und Vereinigungen, die mit jedem Schritt
   einer gezogenen Figur laufen – Sicht ∩ Sichtradius, Sicht ∩ Licht, Dunkelsicht ∪ beleuchtete Sicht (`vision.ts`,
   `sightPolygon`) und das Zuschneiden für den TV (`projection.ts`) – rechnet `clipper2-ts` über
-  `core/poly/fast-clip.ts` (ganze Zahlen, 1/100 Pixel; Lizenz BSL-1.0, keine eigenen Abhängigkeiten, Version fest).
+  `core/poly/fast-clip.ts` (ganze Zahlen, 1/100 Pixel; Lizenz BSL-1.0, keine eigenen Abhängigkeiten, Version fest;
+  fehlerhafte Löcher – überlappend, doppelt, über den Rand – geben nie mehr Fläche).
   Gemessen gegen `polyclip-ts`, `polygon-clipping`, `polybool` und `martinez` an Sicht- und Lichtpolygonen der
   Beispiel-Gruft: ~17-mal schneller als bisher, gleiche Flächen. Die Kartenschmiede und das Merken des Erkundeten
   bleiben bei `polyclip-ts`. Sichtberechnung je Schritt jetzt ~1,8 ms (anfangs ~27 ms), das TV-Bild ~0,5 ms

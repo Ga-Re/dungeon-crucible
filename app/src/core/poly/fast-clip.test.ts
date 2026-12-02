@@ -31,6 +31,14 @@ describe('fast cuts and unions (DC-182)', () => {
     expect(area(intersectAreas([holed, { outer: rect(30, 30, 40, 40), holes: [] }], all))).toBeCloseTo(10000, 3);
   });
 
+  it('never gains area from holes that overlap, repeat or reach outside their polygon', () => {
+    const all = [{ outer: rect(-1000, -1000, 3000, 3000), holes: [] }];
+    const cut = (holes: Ring[]) => area(intersectAreas([{ outer: rect(0, 0, 100, 100), holes }], all));
+    expect(cut([rect(20, 20, 40, 40), rect(40, 40, 40, 40)])).toBeCloseTo(10000 - 2800, 3);
+    expect(cut([rect(30, 30, 40, 40), rect(30, 30, 40, 40)])).toBeCloseTo(10000 - 1600, 3);
+    expect(cut([rect(80, 40, 60, 10)])).toBeCloseTo(10000 - 200, 3);
+  });
+
   it('gives an island inside a hole as an area of its own', () => {
     const ringShape: Polygon = { outer: rect(0, 0, 100, 100), holes: [rect(20, 20, 60, 60)] };
     const island: Polygon = { outer: rect(40, 40, 20, 20), holes: [] };

@@ -1686,6 +1686,34 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   App (Beispiel-Gruft, Software-Grafik) kommen alle Zwischenpositionen eines Zugs am TV an und die Endposition ist
   eingerastet. Offen: Prüfung am echten TV durch den DM (Verzögerung dort nicht messbar gewesen), `npm run bench`;
   der Nebel folgt beim Ziehen weiter gedrosselt (Sichtberechnung, bei Bedarf als eigene Aufgabe in einen Worker).
+- ◐ **DC-182 Nebel, Licht und Sicht folgen der Figur schneller** (DM 2026-12-02): Nach DC-181 hinken Nebel, Licht
+  und Sicht beim Ziehen noch hinterher. Gemessen (Beispiel-Gruft, Profil im DM- und TV-Fenster): (1) die
+  Sichtberechnung kostet je Schritt ~27 ms, fast alles in der Polygon-Bibliothek (`polyclip-ts` rechnet mit
+  BigNumber); (2) jede Nebeländerung baut im DM-Fenster **und** am TV je drei weiche Masken neu (Nebel, Erinnerung,
+  Dunkelheit: zeichnen, auslesen, schrumpfen, weichzeichnen, als Textur hochladen, dazu die Überblendung) – auf der
+  CPU im Hauptthread, das DM-Fenster zuerst, erst danach geht das Bild zum TV. Erledigt: die Sicht einer Figur, die
+  sich nicht bewegt hat, wird nicht neu gerechnet (Zwischenspeicher je Standort bei gleichen Wänden, Türen, Masken
+  und Lichtern; ~27 → ~12 ms bei einer von drei Figuren). **Masken auf der Grafikkarte** (DM 2026-12-02: „alles,
+  was Grafik ist, rechnet die Grafikkarte“): die aufgedeckten Flächen werden wie bisher exakt gezeichnet, Schrumpfen,
+  Weichzeichnen, Überblenden, Kopieren und Verkleinern laufen als Shader (`render/pixi/gpu-mask.ts`), für Nebel,
+  Erinnerung und Dunkelheit, im DM-Fenster und am TV; ausgelesen wird nur noch das kleine Raster für die
+  Ausbreitungs-Reihenfolge, und das nicht beim Ziehen. Eine Nebeländerung, die einer Figur folgt, blendet ohne
+  wandernde Front über und nie länger als die Zeit seit der Änderung davor (höchstens 150 ms) – der Nebel ist, wo die
+  Figur ist. Nach verlorenem Grafikkontext werden die Masken neu gebaut. Der exakte harte Nebel liegt in der
+  Spieleransicht weiter darunter. Geprüft: Shader-Masken gegen die bisherigen Funktionen (`softFogAlpha`,
+  `spreadMix`, `shrink`; größte Abweichung 2 von 255, jeder voll vernebelte Texel bleibt voll vernebelt) – als Teil von `npm run bench`
+  (`bench/mask-check.ts`), dort auf dem Gerät nachprüfbar; in der App (Beispiel-Gruft, Software-Grafik) sehen
+  DM-Fenster und TV aus wie vorher, im Profil eines Zugs kommt keine Maskenrechnung mehr vor. Offen: Abnahme am
+  echten TV und `npm run bench` (60 FPS) durch den DM; danach Schablonen und Pings des TVs in den Renderer.
+  **Schnelle Schnitte** (DM 2026-12-02: Weg 1, `clipper2-ts`): die Schnitte und Vereinigungen, die mit jedem Schritt
+  einer gezogenen Figur laufen – Sicht ∩ Sichtradius, Sicht ∩ Licht, Dunkelsicht ∪ beleuchtete Sicht (`vision.ts`,
+  `sightPolygon`) und das Zuschneiden für den TV (`projection.ts`) – rechnet `clipper2-ts` über
+  `core/poly/fast-clip.ts` (ganze Zahlen, 1/100 Pixel; Lizenz BSL-1.0, keine eigenen Abhängigkeiten, Version fest;
+  fehlerhafte Löcher – überlappend, doppelt, über den Rand – geben nie mehr Fläche).
+  Gemessen gegen `polyclip-ts`, `polygon-clipping`, `polybool` und `martinez` an Sicht- und Lichtpolygonen der
+  Beispiel-Gruft: ~17-mal schneller als bisher, gleiche Flächen. Die Kartenschmiede und das Merken des Erkundeten
+  bleiben bei `polyclip-ts`. Sichtberechnung je Schritt jetzt ~1,8 ms (anfangs ~27 ms), das TV-Bild ~0,5 ms
+  (~4,4 ms). Dazu: „Erkundet %“ der Statusleiste prüft je Punkt erst den Rahmen der Flächen.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

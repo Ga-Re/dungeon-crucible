@@ -14,8 +14,7 @@ import { polygonSchema, type Polygon } from './poly/types';
 import type { Scene, Token } from './scene';
 import type { TransitionPlay } from './transition';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
-import { intersection } from 'polyclip-ts';
-import { asGeom, fromClip } from './poly/polygon-clip';
+import { intersectAreas } from './poly/fast-clip';
 import { pictureCuts, tvOpenings } from './openings';
 import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
@@ -242,7 +241,7 @@ function frameOpenings(scene: Scene, o: ProjectionOptions): PlayerFrame['opening
 function overlap(a: readonly Polygon[], b: readonly Polygon[]): boolean {
   if (!a.length || !b.length) return false;
   try {
-    return fromClip(intersection(asGeom(a), asGeom(b))).length > 0;
+    return intersectAreas(a, b).length > 0;
   } catch {
     return false;
   }
@@ -275,7 +274,7 @@ export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readon
 /** Light for the players: only inside what they see now, so a light in remembered or hidden areas gives nothing away. */
 export function playerLighting(scene: Scene, lights: readonly LitSource[], clear: readonly Polygon[]): PlayerFrame['lighting'] {
   if (scene.ambient === 'lit') return { darkness: 0, lit: [], glows: [] };
-  const clip = (ps: readonly Polygon[]) => (ps.length && clear.length ? fromClip(intersection(asGeom(ps), asGeom(clear))) : []);
+  const clip = (ps: readonly Polygon[]) => intersectAreas(ps, clear);
   // A light whose clipping fails is left out: the TV stays dark there rather than showing more.
   const safeClip = (ps: readonly Polygon[]) => {
     try {
@@ -311,7 +310,7 @@ function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon
   const reaching = scene.ambient === 'lit' || !box ? [] : (b.lights ?? []).filter((l) => l.x + l.dimPx >= box.x0 && l.x - l.dimPx <= box.x1 && l.y + l.dimPx >= box.y0 && l.y - l.dimPx <= box.y1);
   if (reaching.length && b.areas?.length && clear.length) {
     try {
-      const inHoles = fromClip(intersection(asGeom(clear), asGeom(b.areas)));
+      const inHoles = intersectAreas(clear, b.areas);
       if (inHoles.length) lighting = playerLighting(scene, reaching, inHoles);
     } catch {
       lighting = null;

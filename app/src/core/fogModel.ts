@@ -3,9 +3,10 @@
  * it), `remembered` (seen before, dimmed) and – computed live, never stored – what player tokens
  * see right now. Token sight reveals automatically; what they leave turns into memory fog.
  */
-import { difference, intersection, union } from 'polyclip-ts';
+import { difference, union } from 'polyclip-ts';
 import type { VisibilityPoint } from './geometry';
 import { EMPTY_LEVEL_FOG, hideArea, isInside, revealArea } from './poly/fog';
+import { intersectAreas } from './poly/fast-clip';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { circleArea } from './poly/shapes';
 import type { LevelFog, Polygon } from './poly/types';
@@ -64,7 +65,8 @@ export function hideAll(): LevelFog {
 export function sightPolygon(origin: { x: number; y: number }, radius: number, visibility: readonly VisibilityPoint[]): Polygon[] {
   if (visibility.length < 3 || radius <= 0) return [];
   const vis: Polygon = { outer: visibility.map((p) => [p.x, p.y] as [number, number]), holes: [] };
-  return fromClip(intersection(asGeom([vis]), asGeom([circleArea([origin.x, origin.y], radius, 64)])));
+  // With every step of a dragged figure: the fast cut (DC-182).
+  return intersectAreas([vis], [circleArea([origin.x, origin.y], radius, 64)]);
 }
 
 /** Memory: whatever players see now and is not DM-revealed is remembered from now on. */
@@ -94,10 +96,24 @@ export function seenNow(fog: LevelFog, visible: readonly Polygon[], p: { x: numb
 export function exploredShare(fog: LevelFog, visible: readonly Polygon[], width: number, height: number, samples = 40): number {
   const open = openArea(fog, visible);
   if (open.length === 0) return 0;
+  // Each area with its box: most points lie outside every box and need no closer look (this runs
+  // with every step of a dragged figure, for the status bar).
+  const boxed = open.map((polygon) => {
+    const box = { area: [polygon], x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const [x, y] of polygon.outer) {
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.y0 = Math.min(box.y0, y);
+      box.y1 = Math.max(box.y1, y);
+    }
+    return box;
+  });
   let hit = 0;
   for (let j = 0; j < samples; j++) {
     for (let i = 0; i < samples; i++) {
-      if (isInside(open, [((i + 0.5) / samples) * width, ((j + 0.5) / samples) * height])) hit++;
+      const x = ((i + 0.5) / samples) * width;
+      const y = ((j + 0.5) / samples) * height;
+      if (boxed.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && isInside(b.area, [x, y]))) hit++;
     }
   }
   return hit / (samples * samples);

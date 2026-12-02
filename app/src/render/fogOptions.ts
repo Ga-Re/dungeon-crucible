@@ -42,6 +42,7 @@ export function fogOptions(i: FogOptionInput): FogOptions {
     softEdge: softEdgeWidth(i.cellSizePx, i.look.softEdges),
     fade: i.jump ? 0 : i.quick ? Math.min(fadeMs, QUICK_FADE_MS) : fadeMs,
     ...(i.quick || i.jump ? {} : { speed: fogSpeed(i.look, i.cellSizePx, i.seedKey) }),
+    ...(i.quick && !i.jump ? { follow: true } : {}),
     coverFrom: i.look.coverFrom,
     ...(living ? { living } : {}),
   };

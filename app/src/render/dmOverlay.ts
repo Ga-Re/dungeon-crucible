@@ -47,6 +47,8 @@ export interface OverlayState {
   changed: ReadonlySet<string>;
   /** Where dragged wall ends are right now. */
   wallEnds: Point | null;
+  /** Transitions of the storey shown (DC-160): where they lead; `draft`: a first end waiting for its other. */
+  transitions?: readonly { x: number; y: number; label: string; draft?: boolean }[];
   /** A brush's circle; `cut`: Alt cuts out or erases with it – drawn red (DM 2026-12-01). */
   brush: { p: Point; r: number; cut?: boolean } | null;
   /**
@@ -151,6 +153,29 @@ export function drawDmOverlay(g: CanvasRenderingContext2D, scene: Scene, vision:
     }
   }
   if (o.wallEnds) drawEnd(g, o.wallEnds.x, o.wallEnds.y, px, true);
+  // Transitions (DC-160): a ring with arrows and where it leads – the DM's only.
+  for (const tr of o.transitions ?? []) {
+    const r = scene.map.grid.cellWidth * 0.3;
+    g.save();
+    g.beginPath();
+    g.arc(tr.x, tr.y, r, 0, Math.PI * 2);
+    g.fillStyle = tr.draft ? 'rgba(232, 160, 64, 0.35)' : 'rgba(20, 24, 32, 0.55)';
+    g.fill();
+    g.lineWidth = 2 * px;
+    g.strokeStyle = '#e8a040';
+    g.setLineDash(tr.draft ? [5 * px, 4 * px] : []);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#e8a040';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `700 ${Math.max(12, r)}px 'Barlow Semi Condensed', sans-serif`;
+    g.fillText('⇅', tr.x, tr.y);
+    g.font = `600 ${Math.max(11, 12 * px)}px 'Barlow Semi Condensed', sans-serif`;
+    g.textBaseline = 'top';
+    g.fillText(tr.label, tr.x, tr.y + r + 3 * px);
+    g.restore();
+  }
   if (o.wallDraft) {
     const anchors = o.wallDraft.anchors;
     for (const w of o.wallDraft.walls) {

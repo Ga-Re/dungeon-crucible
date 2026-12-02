@@ -31,7 +31,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { allWallLines, atStorey, shownStoreyOf, storeysOf, withLineWalls, withOpenings, withPaths } from '../core/storeys';
+import { allWallLines, atStorey, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withLineWalls, withOpenings, withPaths } from '../core/storeys';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -80,7 +80,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
 
 export interface LogEntry {
   at: number;
@@ -163,6 +163,10 @@ export interface AppState {
   caveOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'polygon'; size: number };
   /** The storey below shown dimmed under the one shown (DC-160, the DM's window only). */
   showBelow: boolean;
+  /** A figure stepped onto a transition (DC-160): take it to the other storey? */
+  transitionAsk: { tokenId: string; transitionId: string; name: string; storey: string } | null;
+  /** The transition tool's first end, set on a storey, waiting for its other end on another (DC-160). */
+  transitionDraft: { storey: string; x: number; y: number } | null;
   /**
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
    * is not in use; `texture` null: the first pattern texture of the library.
@@ -361,6 +365,8 @@ function initial(): AppState {
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     caveOptions: { shape: 'brush', size: 3 },
     showBelow: false,
+    transitionAsk: null,
+    transitionDraft: null,
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
@@ -565,7 +571,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', patterns: 'tool.patterns', openings: 'tool.openings',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -1332,6 +1338,52 @@ export function moveToken(id: string, p: Point, final: boolean): void {
   if (t.kind === 'pc') recomputeVision(final);
   // A character that stepped into or out of a house with an interior (E-29).
   if (final && t.kind === 'pc') applyInteriorTriggers();
+  // Onto a transition (DC-160): asked whether it takes it.
+  if (final && state.layer !== 'map') askTransition(t);
+  emit();
+}
+
+/** A figure let go on a transition of the storey shown: the DM is asked whether it takes it (DC-160). */
+function askTransition(t: Token): void {
+  const cell = state.scene.map.grid.cellWidth;
+  const on = transitionsOf(state.scene.mapAside).find((x) => Math.hypot(x.x - t.x, x.y - t.y) < cell * 0.5);
+  if (!on) return;
+  const name = state.scene.mapAside?.storeys.find((s) => s.id === on.to)?.name ?? on.to;
+  state.transitionAsk = { tokenId: t.id, transitionId: on.id, name, storey: on.to };
+}
+
+/** The answer to "take the transition?": yes puts the figure at its other end, on the other storey. */
+export function answerTransitionAsk(yes: boolean): void {
+  const ask = state.transitionAsk;
+  state.transitionAsk = null;
+  if (yes && ask) {
+    const at = transitionsOf(state.scene.mapAside).find((x) => x.id === ask.transitionId);
+    const end = at ? transitionEnd(state.scene.mapAside, at) : null;
+    if (end) moveTokenToStorey(ask.tokenId, ask.storey, { x: end.x, y: end.y });
+  }
+  emit();
+}
+
+/**
+ * Figure `tokenId` (of the storey shown) put on storey `storey` (DC-160) – where it stands, or at
+ * `at` (a transition's other end) – one undo step.
+ */
+export function moveTokenToStorey(tokenId: string, storey: string, at?: Point): void {
+  const aside = state.scene.sceneAside;
+  const t = state.scene.tokens.find((x) => x.id === tokenId);
+  const shown = state.scene.mapAside?.storey;
+  if (!aside || !t || storey === shown || !state.scene.mapAside?.storeys.some((x) => x.id === storey)) return;
+  checkpoint('storeys.tokenStep');
+  const moved = { ...t, ...(at ? { x: at.x, y: at.y } : {}), storey };
+  const start = state.layer === 'start';
+  state.scene = {
+    ...state.scene,
+    tokens: state.scene.tokens.filter((x) => x.id !== tokenId),
+    sceneAside: start ? { ...aside, startTokens: [...(aside.startTokens ?? []), moved] } : { ...aside, tokens: [...aside.tokens, moved] },
+  };
+  if (state.selectedTokenId === tokenId) state.selectedTokenId = null;
+  recomputeVision();
+  markDirty();
   emit();
 }
 

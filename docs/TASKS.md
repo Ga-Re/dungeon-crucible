@@ -793,7 +793,12 @@ seit DC-148 nicht mehr gezeichnet werden können).
   ansieht). „Darunter zeigen“ legt das Bild des Stockwerks darunter gedämpft unter das gezeigte (nur DM-Fenster). In der
   Initiative setzt „Auf Stockwerk …“ eine Figur auf ein anderes Stockwerk. Eine gebaute Karte füllt den Untergrund nur
   auf ihrem untersten Stockwerk (oben bleibt offen, wo nichts gebaut ist). In der App geprüft (Obergeschoss angelegt,
-  Erdgeschoss darunter gezeigt). Offen: (b) Übergänge, (c) Dächer, (d) Löcher auf dem TV.
+  Erdgeschoss darunter gezeigt).
+  Stand (b): Kartendatei Version 27 mit `transitions` je Stockwerk. Werkzeug „Übergang“ (Ribbon DESIGN): Klick setzt das
+  eine Ende, das Panel bietet das Ziel-Stockwerk an (zeigt es), ein Klick dort setzt das andere – ein Paar, hin und zurück,
+  ein Rückgängig-Schritt; Alt+Klick entfernt ein Paar; Esc oder ein anderes Werkzeug verwirft ein halbes. Die Punkte
+  zeichnet nur das DM-Fenster (Ring mit ⇅ und Ziel). Eine Figur, die auf einem Ende losgelassen wird, fragt „nach … wechseln?“;
+  Ja setzt sie ans andere Ende auf das andere Stockwerk. In der App geprüft. Offen: (c) Dächer, (d) Löcher auf dem TV.
 - **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
 
 ### 3.0 Fundament (zuerst)

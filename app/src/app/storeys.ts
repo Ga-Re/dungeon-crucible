@@ -1,12 +1,13 @@
 /**
  * Several storeys of a map (DC-160, E-109): showing another one, adding, renaming, removing and
- * ordering them (from the bottom up), which storey the TV shows in a scene, and moving a figure to
- * another storey. The map and the scene are documents with all storeys; the view shows one of them.
+ * ordering them (from the bottom up), which storey the TV shows in a scene (moving a figure to another
+ * storey is the store's: a transition does it too). The map and the scene are documents with all storeys; the view shows one of them.
  */
 import { atStorey, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyMoved, withStoreyRemoved, withStoreyRenamed, type StoreyInfo } from '../core/storeys';
 import { newId } from '../core/documents';
 import { pictureUrlOf } from './campaign';
-import { checkpoint, clearHistory, commitView, emit, markDirty, recomputeVision, refreshView, setStoreyPictureResolver, state } from './store';
+import { checkpoint, clearHistory, commitView, emit, markDirty, refreshView, setStoreyPictureResolver, state } from './store';
+export { moveTokenToStorey } from './store';
 
 /** The map as the view has it (undo changes the view first; the documents follow it on the next step). */
 const viewMap = () => (state.mapDoc ? { ...state.mapDoc, aside: state.scene.mapAside ?? state.mapDoc.aside } : null);
@@ -88,25 +89,6 @@ export function setTvStorey(id: string): void {
   if (!aside || !state.sceneDoc || aside.tvStorey === id) return;
   state.scene = { ...state.scene, sceneAside: { ...aside, tvStorey: id } };
   commitView();
-  markDirty();
-  emit();
-}
-
-/** Figure `tokenId` (of the storey shown) put on storey `storey`, where it stands (one undo step). */
-export function moveTokenToStorey(tokenId: string, storey: string): void {
-  const aside = state.scene.sceneAside;
-  const t = state.scene.tokens.find((x) => x.id === tokenId);
-  if (!aside || !t || storey === shownStorey() || !shownStoreys().some((x) => x.id === storey)) return;
-  checkpoint('storeys.tokenStep');
-  const moved = { ...t, storey };
-  const start = state.layer === 'start';
-  state.scene = {
-    ...state.scene,
-    tokens: state.scene.tokens.filter((x) => x.id !== tokenId),
-    sceneAside: start ? { ...aside, startTokens: [...(aside.startTokens ?? []), moved] } : { ...aside, tokens: [...aside.tokens, moved] },
-  };
-  if (state.selectedTokenId === tokenId) state.selectedTokenId = null;
-  recomputeVision();
   markDirty();
   emit();
 }

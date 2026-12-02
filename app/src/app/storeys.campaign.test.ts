@@ -4,7 +4,9 @@ import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab, readDoc, saveCampaign, switchScene, writeDoc } from './campaign';
 import { MAP_VERSION, MapFileSchema, MapSidecarSchema } from '../core/sidecar';
 import { mapFromFile } from '../core/storeys';
-import { addLight, produceFrame, setWorkspace, sightWalls, state, undo } from './store';
+import { addLight, answerTransitionAsk, moveToken, produceFrame, setTool, setWorkspace, sightWalls, state, undo } from './store';
+import { transitionClick } from './transitions';
+import { transitionsOf } from '../core/storeys';
 import { addStorey, moveTokenToStorey, removeStorey, renameStorey, setTvStorey, showStorey, shownStorey, shownStoreys, tvStorey } from './storeys';
 
 /** Files with storeys (E-102): what the tools cannot edit yet survives editing and saving. */
@@ -14,7 +16,7 @@ const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 26, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 27, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -68,7 +70,7 @@ describe('editing a map with storeys', () => {
     expect(eg.openings).toEqual([{ id: 'o1', kind: 'door', look: null, from: { x: 140, y: 0 }, to: { x: 210, y: 0 } }]);
     expect(eg.patterns[0]).toMatchObject({ id: 'pt1', futureField: 'kept' });
     expect(eg.ground).toEqual(mapFile.storeys[0]!.ground);
-    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [] });
+    expect(og).toEqual({ ...mapFile.storeys[1], ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], sounds: [], assets: [], transitions: [] });
   });
 });
 
@@ -145,6 +147,50 @@ describe('several storeys (DC-160)', () => {
     const saved = JSON.parse(files.get(SCENE)!);
     expect(saved.tvStorey).toBe('og');
     expect(saved.tokens.map((t: { id: string; storey: string }) => [t.id, t.storey]).sort()).toEqual([['t1', 'og'], ['t9', 'og']]);
+  });
+});
+
+describe('transitions between storeys (DC-160)', () => {
+  it('a pair is set on two storeys, each leading to the other; Alt + click takes it away', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setTool('transitions');
+    state.snap = false;
+    transitionClick({ x: 105, y: 105 }, false);
+    expect(state.transitionDraft).toEqual({ storey: 'eg', x: 105, y: 105 });
+    await showStorey('og');
+    transitionClick({ x: 315, y: 315 }, false);
+    expect(state.transitionDraft).toBeNull();
+    const up = transitionsOf(state.scene.mapAside)[0]!;
+    expect(up).toMatchObject({ x: 315, y: 315, to: 'eg' });
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(MAP)!);
+    const down = saved.storeys[0].transitions[0];
+    expect(down).toMatchObject({ x: 105, y: 105, to: 'og', toId: up.id });
+    expect(saved.storeys[1].transitions[0]).toMatchObject({ id: up.id, toId: down.id });
+    transitionClick({ x: 310, y: 320 }, true);
+    expect(transitionsOf(state.scene.mapAside)).toEqual([]);
+    await saveCampaign(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[0].transitions).toEqual([]);
+  });
+
+  it('a figure let go on one is asked; yes puts it at the other end, on the other storey', async () => {
+    const withPair = { ...mapFile, storeys: [{ ...mapFile.storeys[0], transitions: [{ id: 'ta', x: 105, y: 105, to: 'og', toId: 'tb' }] }, { ...mapFile.storeys[1], transitions: [{ id: 'tb', x: 315, y: 315, to: 'eg', toId: 'ta' }] }] };
+    files.set(MAP, JSON.stringify(withPair));
+    await newCampaign('C', false);
+    files.set(SCENE, JSON.stringify({
+      kind: 'scene', schemaVersion: 19, name: 'Turm', map: MAP, fogs: {},
+      tokens: [{ id: 't1', name: 'Held', label: 'H', kind: 'pc', x: 455, y: 455, size: 1, ringColor: '#ffffff', visionFt: 60, hp: 5, maxHp: 5, ac: 10, initiative: 0, storey: 'eg' }],
+    }));
+    setWorkspace('play');
+    await switchScene('scenes/turm.scene.json');
+    moveToken('t1', { x: 100, y: 110 }, true);
+    expect(state.transitionAsk).toMatchObject({ tokenId: 't1', storey: 'og', name: 'Obergeschoss' });
+    answerTransitionAsk(true);
+    expect(state.scene.tokens).toEqual([]);
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(SCENE)!);
+    expect(saved.tokens[0]).toMatchObject({ id: 't1', storey: 'og', x: 315, y: 315 });
   });
 });
 

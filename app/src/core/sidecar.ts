@@ -70,8 +70,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108). */
-export const MAP_VERSION = 26;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108); version 27: transitions between storeys (DC-160, E-109). */
+export const MAP_VERSION = 27;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172). */
 export const SCENE_VERSION = 19;
 
@@ -305,6 +305,13 @@ export const caveSchema = z.object({
 });
 export type Cave = z.infer<typeof caveSchema>;
 
+/**
+ * A transition between storeys (version 27, DC-160, E-109): a point (map px) on its storey leading to
+ * point `toId` on storey `to` – the other end leads back. Only the DM sees them.
+ */
+export const storeyTransitionSchema = z.object({ id, x: z.number(), y: z.number(), to: id, toId: id });
+export type StoreyTransition = z.infer<typeof storeyTransitionSchema>;
+
 export const storeySchema = z.object({
   id,
   name: z.string().min(1),
@@ -322,6 +329,7 @@ export const storeySchema = z.object({
   assets: MapSidecarSchema.shape.assets,
   startFog: levelFogSchema.optional(),
   cave: caveSchema.optional(),
+  transitions: z.array(storeyTransitionSchema).default([]),
 });
 export type Storey = z.infer<typeof storeySchema>;
 

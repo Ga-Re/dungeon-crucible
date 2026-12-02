@@ -41,6 +41,8 @@ import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/r
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
 import { loadShownCave } from '../app/caveFiles';
+import { cancelTransition, transitionClick } from '../app/transitions';
+import { transitionsOf } from '../core/storeys';
 import { beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
 import { caveVersion } from '../app/caveState';
 import { terrainVersion } from '../app/terrainState';
@@ -68,7 +70,7 @@ import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
+  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
@@ -85,7 +87,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -442,6 +444,10 @@ function DmMap() {
   useEffect(() => {
     freeDraft.current = [];
   }, [tool, patternShape, buildingShape, caveShape, sceneVersion]);
+  // The transition tool put away: its first end goes (DC-160; another storey shown keeps it).
+  useEffect(() => {
+    if (tool !== 'transitions') cancelTransition();
+  }, [tool]);
 
   // Placed assets need the library's asset data (size, group, file): read when a scene opens.
   const root = useStore((s) => s.root?.root);
@@ -484,6 +490,7 @@ function DmMap() {
         else if (state.wallCommand) cancelWallCommand();
         else if (!drawing && state.areaCommand) cancelAreaCommand();
       }
+      if (e.key === 'Escape' && state.transitionDraft) cancelTransition();
       if (e.key === 'Enter') {
         if (freeDraft.current.length > 0) finishFree(e.altKey);
         else if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
@@ -574,6 +581,8 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
+      // Transitions (DC-160), on the map and in scenes: the DM's only.
+      transitions: transitionMarks(),
       // Red while Alt cuts out or erases with it (DM 2026-12-01).
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2, cut: altHeld.current } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2, cut: altHeld.current }
         : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2, cut: altHeld.current }
@@ -832,6 +841,11 @@ function DmMap() {
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
       fitSettle.current = null;
       drag.current = { kind: 'pan', sx: e.clientX - r.left, sy: e.clientY - r.top, vx: view.current.x, vy: view.current.y };
+      return;
+    }
+    // A transition's end (DC-160); Alt takes a pair away.
+    if (state.tool === 'transitions' && e.button === 0) {
+      transitionClick(p, e.altKey);
       return;
     }
     // The cave (DC-155): the brush digs (Alt fills back); a rectangle or ellipse is dragged, a polygon clicked.
@@ -1535,6 +1549,7 @@ function DmMap() {
       {/* The Map Forge without a map open: the map catalog over the canvas (E-32, DC-117). */}
       {catalog && <MapCatalogView />}
       {ws === 'play' && <InteriorAsks />}
+      <TransitionAsk />
       {ws === 'play' && <TvAsk />}
       <TvMapPending />
       {/* In the Map Forge the commands show in their tools' panels (E-102); placing in play stays here. */}
@@ -1677,6 +1692,35 @@ function templateDraft(shape: TemplateShape, a: Point, b: Point) {
   const lenPx = Math.hypot(b.x - a.x, b.y - a.y);
   const sizeFt = Math.max(g.feetPerCell, Math.round(lenPx / g.cellWidth) * g.feetPerCell);
   return { shape, x: a.x, y: a.y, angle: Math.atan2(b.y - a.y, b.x - a.x), sizeFt, color: '#e2a03c' };
+}
+
+/** The transitions of the storey shown and the first end being set (DC-160), for the overlay. */
+function transitionMarks(): { x: number; y: number; label: string; draft?: boolean }[] {
+  const aside = state.scene.mapAside;
+  const name = (id: string) => aside?.storeys.find((s) => s.id === id)?.name ?? id;
+  const out: { x: number; y: number; label: string; draft?: boolean }[] = transitionsOf(aside).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}` }));
+  const d = state.transitionDraft;
+  if (d && d.storey === aside?.storey) out.push({ x: d.x, y: d.y, label: '…', draft: true });
+  return out;
+}
+
+/** "Take the transition?" after a figure was let go on one (DC-160): yes or no, without blocking play. */
+function TransitionAsk() {
+  const { t } = useI18n();
+  const ask = useStore((s) => s.transitionAsk);
+  const token = useStore((s) => (s.transitionAsk ? s.scene.tokens.find((x) => x.id === s.transitionAsk!.tokenId)?.name ?? '' : ''));
+  if (!ask) return null;
+  return (
+    <div className="interior-asks" role="status">
+      <div className="interior-ask">
+        <span>{t('transitions.ask', { token, name: ask.name })}</span>
+        <div className="library-buttons">
+          <button className="btn sm pri" onClick={() => answerTransitionAsk(true)}>{t('transitions.yes')}</button>
+          <button className="btn sm" onClick={() => answerTransitionAsk(false)}>{t('transitions.no')}</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** "Show the interior?" after a player character came into a house set to ask first (E-29): yes or no, without blocking play. */

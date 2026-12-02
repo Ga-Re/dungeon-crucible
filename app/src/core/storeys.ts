@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, Cave, MapAside, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, Cave, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -54,7 +54,7 @@ function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings:
 }
 
 function emptyStorey(): Storey {
-  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
+  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [], transitions: [] };
 }
 
 /** A storey's painted ground: its slots' textures and how they blend (E-102, DC-146). */
@@ -358,4 +358,33 @@ export function storeyBelow(map: MapSidecar | null | undefined, id: string): Sto
   const list = storeysOf(map);
   const i = list.findIndex((x) => x.id === id);
   return i > 0 ? list[i - 1]! : null;
+}
+
+/** The transitions of the storey shown (DC-160). */
+export function transitionsOf(aside: MapAside | undefined): readonly Transition[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.transitions ?? [];
+}
+
+/** `aside` with a pair of transitions: `a` on storey `from`, `b` on storey `to`, each leading to the other. */
+export function withTransitionPair(aside: MapAside, from: string, a: { id: string; x: number; y: number }, to: string, b: { id: string; x: number; y: number }): MapAside {
+  return {
+    ...aside,
+    storeys: aside.storeys.map((s) =>
+      s.id === from ? { ...s, transitions: [...(s.transitions ?? []), { ...a, to, toId: b.id }] }
+      : s.id === to ? { ...s, transitions: [...(s.transitions ?? []), { ...b, to: from, toId: a.id }] }
+      : s,
+    ),
+  };
+}
+
+/** `aside` without transition `id` and its other end. */
+export function withoutTransition(aside: MapAside, id: string): MapAside {
+  const end = aside.storeys.flatMap((s) => s.transitions ?? []).find((t) => t.id === id);
+  const gone = new Set([id, ...(end ? [end.toId] : [])]);
+  return { ...aside, storeys: aside.storeys.map((s) => (s.transitions?.some((t) => gone.has(t.id)) ? { ...s, transitions: s.transitions.filter((t) => !gone.has(t.id)) } : s)) };
+}
+
+/** The other end of transition `t`: where a figure stands after taking it. */
+export function transitionEnd(aside: MapAside | undefined, t: Transition): Transition | null {
+  return aside?.storeys.find((s) => s.id === t.to)?.transitions?.find((x) => x.id === t.toId) ?? null;
 }

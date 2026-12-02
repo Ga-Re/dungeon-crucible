@@ -1,5 +1,5 @@
-// Fog masks on the graphics card (DC-182): the revealed polygons are painted as before, then
-// shrunk, blurred, mixed and copied by shaders – a fog change costs the page a few draw calls
+// Fog masks on the graphics card (DC-182, DC-184): the revealed polygons are filled by the graphics
+// card from their kept shapes (`areas.ts`), then shrunk, blurred, mixed and copied by shaders – a fog change costs the page a few draw calls
 // instead of passes over a million texels. `soft-mask.ts` says what the result has to be.
 import {
   Mesh,
@@ -14,6 +14,7 @@ import {
 import type { Polygon } from "../../core/poly/types";
 import type { Size } from "./camera";
 import type { Grid, SpreadShares } from "./fog-spread";
+import { drawAreas } from "./areas";
 
 /** Longest side of a fog mask in texels: enough for a soft edge. */
 export const MASK_SIDE = 1024;
@@ -32,6 +33,8 @@ export interface MaskMaker {
    * pixels as `softFogAlpha` does, or hard without one. The caller owns it.
    */
   soft(revealed: readonly Polygon[], map: Size, softEdge: number): GpuMask;
+  /** The revealed polygons as the graphics card fills them (255 revealed, 0 not), read back: for the check on the device. */
+  painted(revealed: readonly Polygon[], map: Size): Grid;
   /** Another texture with the same content: every fog layer owns the textures it shows. */
   copy(mask: GpuMask): GpuMask;
   /** A running fade as it looks at `mix` (the fade shaders' formula), as a mask of its own. */
@@ -142,7 +145,11 @@ void main() {
   finalColor = vec4(mean, mean, mean, 1.0);
 }`;
 
-/** The revealed polygons painted white on black, one texel per `texel` map pixels (as `fogMask` always did). */
+/**
+ * The revealed polygons painted white on black on a 2D canvas, one texel per `texel` map pixels (as
+ * `fogMask` always did). No longer how the masks are made (the graphics card fills them); the check
+ * on the device compares with it.
+ */
 export function paintRevealed(revealed: readonly Polygon[], width: number, height: number, texel: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -229,43 +236,70 @@ export function createMaskMaker(renderer: PixiRenderer): MaskMaker {
   const coarse = pass(COARSE, { uFactor: { value: 1, type: "i32" } });
 
   // Two textures the passes of one mask go back and forth between, kept for the next mask.
-  let work: { a: RenderTexture; b: RenderTexture; width: number; height: number } | null = null;
+  let work: { a: RenderTexture; b: RenderTexture; painted: RenderTexture; width: number; height: number } | null = null;
   const workFor = (width: number, height: number) => {
     if (!work || work.width !== width || work.height !== height) {
-      work?.a.destroy(true);
-      work?.b.destroy(true);
-      work = { a: target(width, height), b: target(width, height), width, height };
+      dropWork();
+      work = { a: target(width, height), b: target(width, height), painted: target(width, height), width, height };
     }
     return work;
+  };
+  const dropWork = () => {
+    work?.a.destroy(true);
+    work?.b.destroy(true);
+    work?.painted.destroy(true);
+    work = null;
+  };
+  /**
+   * The revealed polygons filled white on black into `into`, one texel per `texel` map pixels – by
+   * the graphics card, from the shapes kept for them (`areas.ts`): a polygon that was drawn before
+   * (the explored map) costs a draw call, not a new outline and a new texture.
+   */
+  const paint = (into: RenderTexture, revealed: readonly Polygon[], texel: number) => {
+    const holder = drawAreas(revealed);
+    holder.scale.set(1 / texel);
+    try {
+      renderer.render({ container: holder, target: into, clear: true, clearColor: [0, 0, 0, 1] });
+    } finally {
+      holder.destroy({ children: true });
+    }
   };
 
   return {
     soft(revealed, map, softEdge) {
       const { width, height, texel } = maskSize(map);
-      const painted = Texture.from(paintRevealed(revealed, width, height, texel), true);
-      painted.source.addressMode = "clamp-to-edge";
+      const { a, b, painted } = workFor(width, height);
+      paint(painted, revealed, texel);
       const out = target(width, height);
       try {
-        if (softEdge <= 0) hard.run(out, { uSource: painted.source });
+        const across = new Float32Array([1 / width, 0]);
+        const down = new Float32Array([0, 1 / height]);
+        // The graphics card fills a texel whose middle lies in the area – also one only partly
+        // covered. So the area is shrunk by one texel more than `softFogAlpha` asks: no texel that
+        // is partly hidden stays revealed, and the softening lies inside the revealed area.
+        const radius = softEdge <= 0 ? 0 : Math.floor(Math.max(2, Math.round(softEdge / texel)) / 2);
+        const shrink = softEdge <= 0 ? 1 : radius + 2;
+        erode.run(a, { uSource: painted.source }, { uStep: across, uRadius: shrink, uLevel: 0.5 });
+        erode.run(b, { uSource: a.source }, { uStep: down, uRadius: shrink, uLevel: 0.5 });
+        if (softEdge <= 0) hard.run(out, { uSource: b.source });
         else {
-          // As `softFogAlpha`: at least 2 texels wide, shrunk by the blur plus one texel, so
-          // the whole softening lies inside the revealed area.
-          const radius = Math.floor(Math.max(2, Math.round(softEdge / texel)) / 2);
-          const { a, b } = workFor(width, height);
-          const across = new Float32Array([1 / width, 0]);
-          const down = new Float32Array([0, 1 / height]);
-          erode.run(a, { uSource: painted.source }, { uStep: across, uRadius: radius + 1, uLevel: 0.999 });
-          erode.run(b, { uSource: a.source }, { uStep: down, uRadius: radius + 1, uLevel: 0.5 });
           blur.run(a, { uSource: b.source }, { uStep: across, uRadius: radius, uLast: 0 });
           blur.run(out, { uSource: a.source }, { uStep: down, uRadius: radius, uLast: 1 });
         }
       } catch (error) {
         out.destroy(true);
         throw error;
-      } finally {
-        painted.destroy(true);
       }
       return { texture: out, width, height, texel };
+    },
+    painted(revealed, map) {
+      const { width, height, texel } = maskSize(map);
+      const { painted } = workFor(width, height);
+      paint(painted, revealed, texel);
+      const { pixels } = renderer.extract.pixels({ target: painted });
+      const data = new Uint8Array(width * height);
+      for (let index = 0; index < data.length; index++) data[index] = (pixels[index * 4] ?? 0) >= 128 ? 255 : 0;
+      return { width, height, data };
     },
     copy(mask) {
       const out = target(mask.width, mask.height);
@@ -293,9 +327,7 @@ export function createMaskMaker(renderer: PixiRenderer): MaskMaker {
     },
     destroy() {
       for (const p of [erode, blur, hard, copy, mix, coarse]) p.destroy();
-      work?.a.destroy(true);
-      work?.b.destroy(true);
-      work = null;
+      dropWork();
       geometry.destroy();
     },
   };

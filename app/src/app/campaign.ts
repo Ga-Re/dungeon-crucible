@@ -770,11 +770,41 @@ export function startAutosave(): void {
     keptTabs = { tabs: state.tabs, active: state.activeTab, tv: state.tvScenePath };
     keepTabs();
   });
+  // Saving – writing the ground's files, painting the storey's picture – is felt while drawing: it waits
+  // until the DM has let go for a while (stroke after stroke counts as one).
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', () => (held = true), true);
+    for (const type of ['pointerup', 'pointercancel', 'blur']) {
+      window.addEventListener(type, () => {
+        held = false;
+        letGoAt = Date.now();
+      }, true);
+    }
+  }
   onDirty(() => {
     if (!state.campaign) return;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => void saveCampaign(), AUTOSAVE_MS);
+    saveSoon(AUTOSAVE_MS);
   });
+}
+
+/** A pointer is held down in the DM's window (a stroke, a drag), and when it was last let go. */
+let held = false;
+let letGoAt = 0;
+
+/** How long (ms) a save due now still waits: while a pointer is held, and until `AUTOSAVE_MS` after it was let go. */
+export function saveWait(isHeld: boolean, sinceLetGo: number): number {
+  if (isHeld) return AUTOSAVE_MS;
+  return Math.max(0, AUTOSAVE_MS - sinceLetGo);
+}
+
+function saveSoon(ms: number): void {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    const wait = saveWait(held, Date.now() - letGoAt);
+    if (wait > 0) saveSoon(wait);
+    else void saveCampaign();
+  }, ms);
 }
 
 /* ---------------------------------------------------------------- maps */

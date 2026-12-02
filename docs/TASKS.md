@@ -1727,6 +1727,100 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Beispiel-Gruft: ~17-mal schneller als bisher, gleiche Flächen. Die Kartenschmiede und das Merken des Erkundeten
   bleiben bei `polyclip-ts`. Sichtberechnung je Schritt jetzt ~1,8 ms (anfangs ~27 ms), das TV-Bild ~0,5 ms
   (~4,4 ms). Dazu: „Erkundet %“ der Statusleiste prüft je Punkt erst den Rahmen der Flächen.
+- ◐ **DC-183 Flüssiger beim Ziehen und Zeichnen: schnelle Gewinne („Block A“)** (DM 2026-12-02, nach einer
+  Durchsicht des ganzen Codes auf Geschwindigkeit): Die App fühlte sich zäh an – im Editor beim Zeichnen, im Spiel
+  beim Ziehen von Figuren, der TV kam mit Sicht und Nebel hinterher. Gefunden: alles läuft in einem Thread; Nebel und
+  Sicht sind Polygone, die auf der CPU geschnitten werden; der TV bekam mit jeder Änderung das ganze Bild; jede
+  Änderung zeichnete alle Panels neu. Erledigt, ohne Dateiformat und ohne neue Abhängigkeit:
+  (1) **Erkundetes merken** (`rememberSeen`) rechnet `clipper2-ts` statt `polyclip-ts` (`core/poly/fast-clip.ts`,
+  neu `subtractAreas`) – gemessen an der Beispiel-Gruft ~43 ms → ~0,5 ms je Aufruf; DC-182 hatte das noch bei
+  `polyclip-ts` gelassen. (2) **Store:** eine gezogene Figur und der verschobene TV-Ausschnitt melden nur einen
+  „Zug“ (`emit('move')`): Bausteine, die nur einfache Werte lesen, werden dabei nicht neu gezeichnet; die Liste der
+  Szenen-Änderungen, der Baum der Kartenschmiede und „Erkundet %“ werden erst beim Loslassen neu berechnet. Jede
+  andere Änderung zeichnet alles wie bisher. (3) **TV:** ein Bild, das dasselbe zeigt wie das davor, geht nicht noch
+  einmal hinaus – dazwischen nur ein Lebenszeichen (`{ beat }`), das ganze Bild trotzdem alle 1,5 s (ein TV, der
+  eines verpasst hat, holt auf, bevor er schwarz wird). TV und Vorschau geben dem Renderer nur die Teile, die sich
+  geändert haben (`core/sameData.ts`). (4) Bilder werden nur gebaut, solange das TV-Fenster offen ist oder eine
+  Vorschau sichtbar danach fragt (`wantFrame`). (5) **Speichern** wartet, solange eine Maustaste gehalten wird, und
+  bis 1,5 s nach dem Loslassen (kein Ruckeln mitten im nächsten Strich); der Rückgängig-Schritt einer Figur beginnt
+  mit der ersten Bewegung, nicht mit dem Klick. (6) **Zeichnen:** DM-Fenster und TV zeichnen im selben
+  Animationsbild statt eines später (`Renderer.flush`); die Spieleransicht zeichnet bei gleicher Kamera nicht mehr
+  jedes Bild neu; die DM-Überlagerung wird nur neu gezeichnet, wenn sich etwas geändert hat (Zustand, Ansicht,
+  Eingabe, laufender Ping), sonst viermal je Sekunde. Dazu misst `npm run bench` jetzt auch den **gezogenen
+  Spielercharakter** auf einer weit erkundeten 4K-Karte mit ~800 Wänden (`bench/bench-drag.ts`): Bildrate beim
+  Ziehen, Zeit je Schritt für Sicht und Merken und für das Setzen und Zeichnen von Nebel, Licht und Figur.
+  Geprüft: Tests (Store, TV-Ansicht, Bildschleife, Schnitte, Zugszene), Typprüfung, Build, Tisch-Bundle; im Browser
+  (Beispiel-Gruft, Software-Grafik) gehen im Leerlauf 2 statt 15 ganze Bilder in 3 s zum TV, beim Ziehen über 40
+  Schritte 41 statt 91, ohne Fehler in beiden Fenstern; die Bench-Seite läuft durch. Offen: Abnahme in der echten App
+  und am TV durch den DM, `npm run bench` auf dem Gerät. In Node kostet die Sicht in der Zugszene ~50 ms je Schritt
+  (jeder Strahl gegen jede Wand) – das und der Rest folgen als eigene Aufgaben: **Block B** Nebel, Erinnerung und
+  Licht als Masken auf der Grafikkarte statt als Polygone (Dateiformat des Nebels ändert sich: vorher fragen),
+  Sicht mit Winkel-Sweep; **Block C** getrennte Kanäle zum TV und ein direkter Kanal zwischen den Fenstern;
+  **Block D** Worker für Sicht, PNG, Höhlenrand und das Stockwerksbild, Pinsel auf der Grafikkarte; **Block E**
+  Elemente nach Kennung mit Versionszähler, Rückgängig als Änderungsliste.
+- ◐ **DC-184 Sicht, Nebel und Licht kosten je Schritt gleich viel, egal wie viel erkundet ist („Block B“, erster
+  Teil)** (DM 2026-12-02, nach DC-183): Ohne Änderung an Dateien und ohne neue Abhängigkeit. (1) **Sicht:** ein
+  Strahl wird nur noch gegen die Wände in seiner Richtung geprüft (`core/geometry.ts`: 2048 Sektoren um den
+  Betrachter) statt gegen alle – das Ergebnis ist Punkt für Punkt dasselbe (geprüft gegen die alte Schleife an der
+  Beispiel-Gruft, der Bench-Karte und Zufallswänden, `core/visibility.test.ts`). (2) **Erkundetes unterwegs:**
+  solange eine Figur gezogen wird, wächst nur „der Weg bisher“ als eigene Flächen neben dem Erkundeten
+  (`rememberOnTheWay`); die große erkundete Fläche bleibt dasselbe Objekt und wird erst beim Absetzen mit dem Weg
+  vereinigt (`rememberSeen`, jetzt ganz über `clipper2-ts`). (3) **Flächen als behaltene Formen**
+  (`render/pixi/areas.ts`): jedes Polygon wird einmal in Dreiecke zerlegt und über einen Schlüssel aus seinen Ecken
+  wiedergefunden (zwei 32-Bit-Hashes und die Eckenzahl; gleich im DM-Fenster und am TV) – der harte Nebel, die
+  Erinnerung, die Dunkelheit, die Lichtmasken und beide Ansichten im DM-Fenster teilen sie; nicht mehr gebrauchte
+  werden freigegeben. Die Vergleiche „hat sich die Fläche geändert?“ laufen über diese Schlüssel statt über JSON.
+  (4) **Masken ganz auf der Grafikkarte:** die aufgedeckte Fläche wird von der Grafikkarte aus den behaltenen Formen
+  in die Maske gezeichnet statt auf einer 2D-Leinwand gemalt und hochgeladen. Weil die Grafikkarte einen Texel
+  füllt, sobald seine Mitte in der Fläche liegt, schrumpft die Maske einen Texel mehr (~4 Kartenpixel auf 4K) – kein
+  nur teilweise verdeckter Texel bleibt offen; der exakte harte Nebel liegt in der Spieleransicht weiter darunter.
+  `bench/mask-check.ts` prüft auf dem Gerät: Masken wie die Referenz (`softFogAlpha` auf der gezeichneten, um einen
+  Texel geschrumpften Fläche) **und** nie weniger Nebel als die exakte 2D-Zeichnung. Gemessen (Zugszene aus DC-183,
+  780 Wände, ~15 000–18 000 Nebel-Ecken): Sicht und Merken je Schritt in Node ~56 → ~8 ms; im Browser
+  (Software-Grafik) Sicht und Merken 18 → 8 ms, Setzen und Zeichnen von Nebel, Licht und Figur 51 → 9 ms (jeweils
+  Median). Geprüft: Tests, Typprüfung, Build, Tisch-Bundle; im Browser sehen DM-Fenster, Vorschau und TV beim Ziehen
+  aus wie vorher (hell und dunkel mit Lichtern), die Masken-Prüfung der Bench-Seite besteht. Offen: Abnahme und
+  `npm run bench` auf dem Gerät durch den DM (echte Grafikkarte, 4K). Noch nicht gemacht aus Block B: Erinnerung als
+  dauerhafte Textur statt Polygon (ändert das Dateiformat des Nebels – vorher fragen; nach diesem Schritt weniger
+  dringend), Überblendung als zeitliche Glättung statt mehrerer Masken je Änderung, Lichter als Schattenfächer im
+  Shader. Der große Nebel geht weiter mit jedem Bild ganz zum TV (Block C).
+- ◐ **DC-185 Bilder zum TV: nur was neu ist, auf direktem Weg („Block C“)** (DM 2026-12-02, nach DC-184): Jedes
+  Bild trug bisher alle Flächen – Erkundetes, Sicht, Licht –, bei weit erkundeter Karte Hunderte Kilobyte, die bei
+  jedem Sprung kopiert und geprüft wurden. (1) **Flächen per Schlüssel** (`core/frameWire.ts`): eine Fläche ab 24
+  Ecken, die der TV mit dem Bild davor bekommen hat (oder die im selben Bild schon einmal vorkam), geht als ihr
+  Schlüssel (`core/poly/key.ts`); der TV setzt seine eigene, geprüfte Kopie ein – jedes Mal dasselbe Objekt, also
+  wird dahinter nichts neu verglichen oder gebaut. Beide Seiten halten dieselbe Regel: bekannt sind die großen
+  Flächen des letzten angekommenen Bilds. Ein Bild, das eine dem TV unbekannte Fläche nennt, wird verworfen (das
+  Bild bleibt stehen); das ganze Bild, das ohnehin alle 1,5 s hinausgeht, richtet es. Geprüft wird weiter alles: die
+  Felder des Bilds mit jedem Bild, jede Fläche bei ihrer Ankunft; ein Schlüssel steht nie für etwas anderes als das,
+  was unter ihm ankam (er wird am TV selbst berechnet). `buildPlayerFrame` kopiert die Nebelflächen nicht mehr;
+  `FRAME_VERSION` 21. (2) **Direkter Kanal:** der Hauptprozess gibt den beiden Preload-Skripten je ein Ende eines
+  `MessageChannel`, sobald die Seite des TVs geladen ist; das DM-Fenster sendet Bilder darauf, der TV hört nur zu –
+  Bilder warten nicht mehr hinter Dateiarbeit des Hauptprozesses. Der Weg über den Hauptprozess bleibt als
+  Rückfall, bis der Kanal steht. (3) **Licht-Zuschnitt:** das Licht für den TV wird je gesehener Fläche geschnitten
+  und je Licht und Fläche behalten – was der DM aufgedeckt hat, wird je Licht nur einmal geschnitten, ein Schritt
+  schneidet nur gegen die kleine Sicht. Geprüft: Tests (`frameWire.test.ts`: ganzes Bild, Schlüssel, unbekannte
+  Fläche, kaputte Daten), Typprüfung, Build, Tisch-Bundle; **in der echten App** (Electron unter Xvfb,
+  Beispiel-Kampagne): mit offenem TV gehen nach dem Laden keine Bilder mehr über den Hauptprozess, die gezogene
+  Figur und ihr Nebel erscheinen am TV, ohne Fehler in beiden Fenstern. Offen: Abnahme am echten TV durch den DM.
+  Nicht gemacht: Masken-Texturen wiederverwenden – sicher geht das nur mit klarer Zuständigkeit je Textur (wer gibt
+  sie zurück), ein Umbau der Nebel-Entsorgung; erst wenn die Messung auf dem Gerät zeigt, dass es nötig ist.
+- ◐ **DC-186 Nebel einer gezogenen Figur ohne Überblendung, wenn die Änderungen Bild für Bild kommen** (DM
+  2026-12-02, Messung auf dem Gerät: Apple M5, 3440×1440): `npm run bench` zeigte Kamerafahrt 60 FPS und Masken
+  korrekt, die gezogene Figur aber nur ~27 FPS bei ~11–13 ms Skriptzeit je Schritt. Dazu misst der Benchmark den
+  Zug jetzt auch Teil für Teil (`"parts"`, Zeilen „Only …“; bei verfehltem Budget oder mit
+  `VITE_BENCH_DRAG_PARTS=always`), je Teil mit Bildrate und Schrittzeit einschließlich Grafikkarte, und setzt die
+  Figur alle 1,5 s ab. Ergebnis auf dem Gerät: nur Figur, nur Erinnerung, nur Licht halten 60 FPS (Schritt 11–13 ms
+  mit Grafikkarte); **nur der Nebel** kostet (19 ms, 48 FPS; alles zusammen 20 ms). Ursache: jede Nebeländerung
+  startete eine Überblendung mit vier Masken und zwei Nebelschichten – die beim Ziehen nie länger dauert als die
+  Zeit seit der Änderung davor, also ein Bild. Jetzt: folgt eine solche Änderung in weniger als 34 ms auf die
+  vorige, wird der Nebel direkt gesetzt (`FOLLOW_DIRECT_MS`, `render/pixi/renderer.ts`); einzelne Änderungen blenden
+  weiter über. Dazu behoben: der Benchmark zeichnete im Zug jedes Bild doppelt. Geprüft: Tests, Typprüfung; im
+  Browser sieht der TV beim und nach dem Ziehen aus wie vorher. **Neuer Lauf auf dem Gerät (2026-12-02):** gezogene
+  Figur 59,8 FPS, 1 von 897 Bildwechseln verpasst (0,11 %), Sicht und Merken 4,8 ms, Setzen und Zeichnen 2,9 ms je
+  Schritt (Median) – Budget erfüllt bei 3440×1440 ohne Videokarte. Offen: Lauf in 4K mit Videokarte, Abnahme in der
+  App am TV. Hinweis: der
+  Benchmark rechnet Sicht (DM-Fenster) und Zeichnen (TV) im selben Fenster – in der App teilen sich das zwei.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

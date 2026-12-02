@@ -45,12 +45,32 @@ export async function checkMasks(): Promise<string> {
     await renderer.init({ canvas, width: 16, height: 16, antialias: false });
     const maker = createMaskMaker(renderer);
     const { width, height, texel } = maskSize(MAP);
+    /** A texel stays revealed only if it and the eight round it are (beyond the border counts as it is at the border). */
+    const shrunk = (open: Uint8Array): Uint8Array => {
+      const out = new Uint8Array(open.length);
+      const at = (x: number, y: number) => open[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))] ?? 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          let all = 255;
+          for (let dy = -1; dy <= 1 && all; dy++) for (let dx = -1; dx <= 1 && all; dx++) all = at(x + dx, y + dy);
+          out[y * width + x] = all;
+        }
+      }
+      return out;
+    };
+    // What the mask has to be (DC-184): the area as the graphics card fills it, shrunk by a texel,
+    // then softened as `softFogAlpha` says.
     const reference = (areas: readonly Polygon[], edge: number): Uint8Array => {
+      const open = shrunk(maker.painted(areas, MAP).data);
+      return edge > 0 ? softFogAlpha({ width, height, data: open }, Math.max(2, Math.round(edge / texel))) : open.map((v) => 255 - v);
+    };
+    /** Texels the exact painting (2D canvas) covers only partly or not at all: fully fogged in every mask. */
+    const mustFog = (areas: readonly Polygon[]): Uint8Array => {
       const pixels = paintRevealed(areas, width, height, texel).getContext('2d')?.getImageData(0, 0, width, height).data;
       if (!pixels) throw new Error('No 2D canvas.');
-      const open = new Uint8Array(width * height);
-      for (let i = 0; i < open.length; i++) open[i] = pixels[i * 4] === 255 ? 255 : 0;
-      return edge > 0 ? softFogAlpha({ width, height, data: open }, Math.max(2, Math.round(edge / texel))) : open.map((v) => 255 - v);
+      const fog = new Uint8Array(width * height);
+      for (let i = 0; i < fog.length; i++) fog[i] = pixels[i * 4] === 255 ? 0 : 255;
+      return fog;
     };
     const read = (mask: GpuMask): Uint8Array => {
       const { pixels } = renderer.extract.pixels({ target: mask.texture });
@@ -67,7 +87,12 @@ export async function checkMasks(): Promise<string> {
     };
     for (const edge of [0, 35, 140]) {
       const mask = maker.soft(AREAS, MAP, edge);
-      note(edge ? `soft edge ${edge} px` : 'hard edge', read(mask), reference(AREAS, edge));
+      const got = read(mask);
+      note(edge ? `soft edge ${edge} px` : 'hard edge', got, reference(AREAS, edge));
+      // And never less fog than the exact painting asks for.
+      const exact = mustFog(AREAS);
+      const opened = compare(got, exact).opened;
+      if (opened > 0) wrong.push(`${edge ? `soft edge ${edge} px` : 'hard edge'}: ${opened} texels the exact painting hides are not fully fogged`);
       mask.texture.destroy(true);
     }
     const from = maker.soft(AREAS.slice(0, 2), MAP, 35);

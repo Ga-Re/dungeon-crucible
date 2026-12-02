@@ -20,8 +20,9 @@ import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
 import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
+import { sameData } from './sameData';
 
-export const FRAME_VERSION = 20;
+export const FRAME_VERSION = 21;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -271,18 +272,35 @@ export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readon
   });
 }
 
+/** A light's area within one area seen, by the two objects: worked out once for as long as both are what they are. */
+const lightCuts = new WeakMap<readonly Polygon[], WeakMap<Polygon, Polygon[]>>();
+
+/**
+ * `area` (a light's) within `part` (one of the areas seen now). What is seen is cut area by area:
+ * those that stay from frame to frame – what the DM revealed – are cut once per light, and a step of
+ * a dragged figure cuts only against its small sight. The parts may overlap; a list of areas means
+ * their union. A failure of the clipping library: nothing.
+ */
+function lightIn(area: readonly Polygon[], part: Polygon): Polygon[] {
+  let byPart = lightCuts.get(area);
+  if (!byPart) lightCuts.set(area, (byPart = new WeakMap()));
+  let cut = byPart.get(part);
+  if (!cut) {
+    try {
+      cut = intersectAreas(area, [part]);
+    } catch {
+      cut = [];
+    }
+    byPart.set(part, cut);
+  }
+  return cut;
+}
+
 /** Light for the players: only inside what they see now, so a light in remembered or hidden areas gives nothing away. */
 export function playerLighting(scene: Scene, lights: readonly LitSource[], clear: readonly Polygon[]): PlayerFrame['lighting'] {
   if (scene.ambient === 'lit') return { darkness: 0, lit: [], glows: [] };
-  const clip = (ps: readonly Polygon[]) => intersectAreas(ps, clear);
   // A light whose clipping fails is left out: the TV stays dark there rather than showing more.
-  const safeClip = (ps: readonly Polygon[]) => {
-    try {
-      return clip(ps);
-    } catch {
-      return [];
-    }
-  };
+  const safeClip = (ps: readonly Polygon[]) => clear.flatMap((part) => lightIn(ps, part));
   const glows = lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}), area: safeClip(l.area) })).filter((g) => g.area.length > 0);
   return { darkness: DARKNESS, lit: glows.flatMap((g) => g.area), glows };
 }
@@ -331,7 +349,6 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
-  const copy = (ps: readonly Polygon[]) => ps.map((p) => ({ outer: p.outer.map(([x, y]) => [x, y] as [number, number]), holes: p.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number])) }));
   return {
     version: FRAME_VERSION,
     cut: o.cut ? { ...o.cut } : { n: 0, play: 'cut', ms: 0 },
@@ -354,8 +371,10 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       showGrid: o.showGrid,
     },
     fog: {
-      open: copy(open),
-      clear: copy(clear),
+      // The areas themselves, not copies (they are never changed in place): what stays the same from
+      // frame to frame is the same object, told apart at a glance and not sent again (`frameWire.ts`).
+      open,
+      clear,
       memoryOpacity: o.memoryOpacity,
       look: { ...o.look },
       effect: { biome: effect.biome, strength: effect.strength },
@@ -385,6 +404,26 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     sun: scene.map.sun ?? DEFAULT_SUN,
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
+}
+
+/** What a frame shows, without what only says when it was made: its number, its time and the age of its pings. */
+const shownBy = (f: PlayerFrame) => ({ ...f, seq: 0, issuedAt: 0, pings: f.pings.map((p) => ({ x: p.x, y: p.y })) });
+
+/** Whether two frames show the same: the later one need not be sent, a heartbeat keeps the earlier one fresh. */
+export function sameFrame(a: PlayerFrame, b: PlayerFrame): boolean {
+  return sameData(shownBy(a), shownBy(b));
+}
+
+/**
+ * The heartbeat between frames: the frame with this number is still what the TV shows. It carries
+ * nothing of the scene; the table takes it only for the frame it has.
+ */
+export interface FrameBeat {
+  beat: number;
+}
+
+export function isFrameBeat(data: unknown): data is FrameBeat {
+  return typeof data === 'object' && data !== null && Number.isInteger((data as FrameBeat).beat) && Object.keys(data).length === 1;
 }
 
 export type FrameCheck = { ok: true; frame: PlayerFrame } | { ok: false; reason: string };

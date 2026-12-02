@@ -3,7 +3,6 @@
  * In the desktop app (Electron) it uses `window.dc` / `window.dcTable` from the preload
  * scripts; in a plain browser (development) it falls back to window.open + BroadcastChannel.
  */
-import type { PlayerFrame } from '../core/projection';
 import type { FloatingBackend } from '../dock/nativeWindows';
 import { assetUrlFor } from './asset-url';
 import type { CampaignInfo, DcApi, DcTableApi, LibraryEntry, LibraryImport, MonitorInfo, ScreenSetupInfo } from './desktop-api';
@@ -74,8 +73,8 @@ export function onTableClosed(cb: () => void): () => void {
 
 let channel: BroadcastChannel | null = null;
 
-/** Sends a frame to the table window only (never broadcast to other windows). */
-export async function sendFrame(frame: PlayerFrame): Promise<void> {
+/** Sends a frame – or the heartbeat between frames – to the table window only (never broadcast to other windows). */
+export async function sendFrame(frame: unknown): Promise<void> {
   if (isDesktop()) {
     dc().sendFrame(frame);
     return;

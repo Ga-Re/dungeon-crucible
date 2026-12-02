@@ -3,7 +3,7 @@
  * until it receives valid frames. Electron works in logical desktop coordinates on every
  * platform, so no physical/logical conversion is needed (unlike the former Tauri port).
  */
-import { BrowserWindow, screen, type Display } from 'electron';
+import { BrowserWindow, screen, type Display, type WebContents } from 'electron';
 import type { MonitorInfo, ScreenArea, ScreenSetupInfo } from '../src/platform/desktop-api';
 
 /** Displays in a stable order: the primary (the DM's) first. */
@@ -37,7 +37,8 @@ export function screenSetup(win: BrowserWindow | null): ScreenSetupInfo {
 export interface TableWindowOptions {
   preload: string;
   url: () => string;
-  onReady: () => void;
+  /** The table's page has loaded (again): `contents` is its page. */
+  onReady: (contents: WebContents) => void;
   onClosed: () => void;
 }
 
@@ -89,7 +90,7 @@ export class TableWindow {
       },
     });
     win.setMenuBarVisibility(false);
-    win.webContents.on('did-finish-load', () => this.opts.onReady());
+    win.webContents.on('did-finish-load', () => this.opts.onReady(win.webContents));
     win.on('closed', () => {
       if (this.win === win) this.win = null;
       this.opts.onClosed();

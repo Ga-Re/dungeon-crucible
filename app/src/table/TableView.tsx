@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame } from '../core/projection';
+import { sameData } from '../core/sameData';
 import { tokenGlideMs } from '../core/tokenGlide';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
@@ -26,8 +27,11 @@ import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { templatePath } from '../render/shared';
 
 export interface FrameSource {
-  /** Latest frame and when it arrived (ms, `Date.now()`), or null. */
-  current(): { frame: PlayerFrame; receivedAt: number } | null;
+  /**
+   * Latest frame, when it arrived and when it was last known to be the one to show – by itself or by
+   * a heartbeat – (ms, `Date.now()`), or null.
+   */
+  current(): { frame: PlayerFrame; receivedAt: number; freshAt: number } | null;
 }
 
 /** A picture of the frame (a door, a roof texture) that could not be loaded is tried again after this long. */
@@ -43,6 +47,8 @@ export function TableView({ source }: { source: FrameSource }) {
 
   useEffect(() => {
     const host = hostRef.current!;
+    /** The view itself: `host` is hidden on purpose while there is nothing to show. */
+    const root = host.parentElement!;
     const gl = rendererCanvas(glRef.current!);
     const canvas = gl.canvas;
     const overlay = overlayRef.current!;
@@ -59,6 +65,16 @@ export function TableView({ source }: { source: FrameSource }) {
     let shownTokens: PlayerFrame['tokens'] = [];
     /** A frame that could not be applied (DC-166): black until another one comes. */
     let failedSeq = -1;
+    /**
+     * What each part of the picture was last set from. Most frames change little (a figure moved, the
+     * view moved): a part that is as it was is not handed to the renderer again.
+     */
+    const applied = new Map<string, unknown>();
+    const changed = (part: string, from: unknown): boolean => {
+      if (applied.has(part) && sameData(applied.get(part), from)) return false;
+      applied.set(part, from);
+      return true;
+    };
     let map: ReturnType<typeof bindMap> | null = null;
     /** The storey picture shown (DC-152): its URL; a new version replaces it once loaded. */
     let pictureUrl: string | null = null;
@@ -111,7 +127,11 @@ export function TableView({ source }: { source: FrameSource }) {
             frameImages.set(url, loaded);
             picturesLoaded = true;
           },
-          () => frameImages.set(url, { failedAt: Date.now() }),
+          () => {
+            frameImages.set(url, { failedAt: Date.now() });
+            // Asked for again once it may be tried again: the frame is set whole then.
+            setTimeout(() => (picturesLoaded = true), PICTURE_RETRY_MS + 100);
+          },
         );
       }
       return img instanceof HTMLImageElement ? img : null;
@@ -224,18 +244,22 @@ export function TableView({ source }: { source: FrameSource }) {
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const r = renderer;
+      // Not shown (a preview in a panel put away): nothing to draw, and no frame asked for.
+      if (root.checkVisibility?.() === false) return;
       const latest = source.current();
       const now = Date.now();
       // Black at once, a transition and the check square included.
       const dark = () => {
         drawCheck(null, size());
         blank();
+        // Whatever comes next is set whole.
+        applied.clear();
         cut = null;
         cutCanvas.style.visibility = 'hidden';
         lastCut = -1;
       };
       // No fresh frame, or one that could not be applied.
-      if (!r || !latest || now - latest.receivedAt > MAX_FRAME_AGE_MS || latest.frame.seq === failedSeq) {
+      if (!r || !latest || now - latest.freshAt > MAX_FRAME_AGE_MS || latest.frame.seq === failedSeq) {
         dark();
         return;
       }
@@ -274,6 +298,8 @@ export function TableView({ source }: { source: FrameSource }) {
       const fit = Math.min(s.width / f.display.widthPx, s.height / f.display.heightPx);
       const camera = { centerX: f.center.x, centerY: f.center.y, zoom: f.zoom * fit, rotation: f.rotation };
       if (f.seq !== lastSeq || picturesLoaded) {
+        // A picture that came (a door's, a roof's texture): everything is set again with it.
+        if (picturesLoaded) applied.clear();
         picturesLoaded = false;
         const cell = f.map.grid.cellWidth;
         // A map built with the tools has no picture of its own: its size comes with the frame.
@@ -281,25 +307,28 @@ export function TableView({ source }: { source: FrameSource }) {
         // What covers first (DC-166): if it fails, nothing of the new frame is there yet.
         const look = lookFromWire(f.fog.look);
         // Another scene's fog comes at once, never grown out of the fog before (DC-105).
-        r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
-        r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
-        r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
+        if (changed('fog', [f.fog.open, f.fog.look, f.fog.effect, f.fog.quick, cell, f.map.seedKey, f.cut.n]))
+          r.setFog(f.fog.open, fogOptions({ look, cellSizePx: cell, seedKey: f.map.seedKey, effect: f.fog.effect, opacity: 1, quick: f.fog.quick, jump: newCut }));
+        if (changed('memory', [f.fog.clear, f.fog.memoryOpacity, look.softEdges, cell])) r.setMemory(f.fog.clear, { opacity: f.fog.memoryOpacity, softEdge: look.softEdges ? cell * 0.25 : 0 });
+        if (changed('light', [f.lighting, cell])) r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
         void map?.set(f.map.imageUrl, f.map.isVideo);
         showPicture(r, f.map.pictureUrl);
         showBelow(r, f.map.below);
         // What of the storey below shows through the holes (DC-179): its assets and doors.
-        r.setBelowExtras((f.map.below?.assets ?? []).map((a, i) => ({ ...a, id: `below-${i}` })), doorPictures(f, f.map.below?.openings ?? []));
-        r.setPictureCuts(f.pictureCuts);
-        r.setWalls([], doorPictures(f));
-        r.setRoofs(roofShapes(f));
-        r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
-        r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
-        r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
+        if (changed('below', [f.map.below?.assets, f.map.below?.openings])) r.setBelowExtras((f.map.below?.assets ?? []).map((a, i) => ({ ...a, id: `below-${i}` })), doorPictures(f, f.map.below?.openings ?? []));
+        if (changed('cuts', f.pictureCuts)) r.setPictureCuts(f.pictureCuts);
+        if (changed('doors', f.openings)) r.setWalls([], doorPictures(f));
+        if (changed('roofs', [f.roofs, f.sun, cell])) r.setRoofs(roofShapes(f));
+        if (changed('grid', [f.map.showGrid, f.map.grid])) r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
+        if (changed('assets', f.assets)) r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
+        if (changed('tokens', [f.tokens, cell])) r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
         shownTokens = f.tokens;
         // Applied whole: only now it counts as shown.
         lastSeq = f.seq;
       }
       r.setCamera(camera);
+      // Drawn in this animation frame, not the next: the TV is a frame closer to the DM's hand.
+      r.flush();
       drawOverlay(overlay, f, camera, s, age);
       // A frame the renderer could not draw stays hidden until it draws again.
       host.style.visibility = r.drawFailed() ? 'hidden' : 'visible';

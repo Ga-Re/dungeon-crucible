@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon } from '../ui/Icon';
-import { chooseNothing, chosenAssetIds, state, useStore, type AppState } from '../app/store';
+import { chooseNothing, chosenAssetIds, getContentVersion, state, useStore, type AppState } from '../app/store';
 import { browserTree, chooseInBrowser, elementMarks, hasFlags, marksCenter, setBrowserHover, setElementFlags, type BrowserItem, type BrowserKind } from '../app/mapBrowser';
 import { updateZone } from '../app/shapeSelection';
 import { showStorey, tvStorey } from '../app/storeys';
@@ -37,9 +37,8 @@ function isChosen(s: AppState, item: BrowserItem): boolean {
 export function MapForgeTree() {
   const { t } = useI18n();
   const mapName = useStore((s) => s.scene.map.name);
-  // What lies on the map changes with every edit: read again then.
-  useStore((s) => s.scene);
-  useStore((s) => s.assetInfo);
+  // What lies on the map changes with every edit: read again then – not with every step of a dragged figure.
+  useStore(() => getContentVersion());
   // What is chosen (marked in the tree).
   useStore((s) => JSON.stringify([s.shapeSelection, s.shapeMore, s.selectedLightId, s.selectedSoundId, s.selectedAssetId, s.assetMore, s.selectedZoneId, s.selectedWallIds, s.chosenMixed]));
   const [open, setOpen] = useState<Set<string>>(() => new Set());

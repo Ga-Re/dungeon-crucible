@@ -16,7 +16,8 @@ import { MixedProperties } from './MixedProperties';
 import { useI18n } from '../i18n/i18n';
 import { ShapeProperties } from './ShapeProperties';
 import type { MessageKey } from '../i18n/en';
-import { TableView, type FrameSource } from '../table/TableView';
+import { TableView } from '../table/TableView';
+import { PREVIEW_SOURCE } from './previewSource';
 import { BIOMES } from '../render/pixi/fog-living';
 import { tileCount } from '../render/mapImages';
 import { Icon } from '../ui/Icon';
@@ -656,8 +657,6 @@ export function InitiativePanel() {
 }
 
 /* ---------- Player preview (same renderer as the table) ---------- */
-
-const PREVIEW_SOURCE: FrameSource = { current: () => (state.frame ? { frame: state.frame, receivedAt: Date.now() } : null) };
 
 /** The table's own view component fed with the same frames: the preview is exactly the TV. */
 export function PreviewPanel() {

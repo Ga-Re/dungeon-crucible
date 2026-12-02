@@ -6,12 +6,12 @@ import { replacePath } from '../core/refs';
 import type { PlacementOverrides } from '../core/sidecar';
 import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
-import { useSyncExternalStore } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
-import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
+import { buildPlayerFrame, sameFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
 import { holeAreas, inHole, onAsset, type HoleMask } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
@@ -33,7 +33,8 @@ import { litSources, updateVision, visiblePolygons, type LitSource, type ViewerV
 import { placementCovers, placementLights } from '../core/cover';
 import { placementSounds } from '../core/assetEffects';
 import { combineSelection, segmentPiecesIn, turnCells, turnPlacement } from '../core/clip';
-import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, revealIn } from '../core/fogModel';
+import type { LevelFog } from '../core/poly/types';
+import { rectPolygon, forgetIn, hideAll, hideIn, rememberOnTheWay, rememberSeen, revealAll, revealIn } from '../core/fogModel';
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
@@ -500,6 +501,7 @@ function initial(): AppState {
 
 export const state: AppState = initial();
 let version = 0;
+let contentVersion = 0;
 const listeners = new Set<() => void>();
 
 /** Changes with every state change: views compare it to know when to push to the renderer. */
@@ -512,9 +514,20 @@ export function setFogMode(m: 'reveal' | 'hide'): void {
   emit();
 }
 
-export function emit(): void {
+/**
+ * Tells everyone the state changed. `'move'`: only where something stands changed, with what follows
+ * from it (a figure being dragged with its sight, the TV's view) – what is on the map and how it is
+ * set did not, so whatever shows only that keeps what it worked out (`getContentVersion`).
+ */
+export function emit(kind?: 'move'): void {
   version++;
+  if (kind !== 'move') contentVersion++;
   for (const l of listeners) l();
+}
+
+/** Changes with every state change but a mere move (`emit('move')`). */
+export function getContentVersion(): number {
+  return contentVersion;
 }
 
 /** Calls `l` after every state change (outside React). */
@@ -523,15 +536,29 @@ export function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+const isPlain = (v: unknown) => v === null || (typeof v !== 'object' && typeof v !== 'function');
+
+/**
+ * What `select` reads of the state. A component is drawn again after every change – it may read
+ * more of the state than it selects – except after a mere move (`emit('move')`, with every step of a
+ * dragged figure): then only when what it selects may have changed. That is a plain value (text,
+ * number, yes/no, nothing) that changed, or anything else: the state is changed in place, so an
+ * object or list may have changed without being another one.
+ */
 export function useStore<T>(select: (s: AppState) => T): T {
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => version,
-  );
-  return select(state);
+  // What was last read: for which state and by which `select` (a new one with every drawing).
+  const seen = useRef<{ version: number; content: number; select: unknown; value: T; stamp: number } | null>(null);
+  const snapshot = () => {
+    const last = seen.current;
+    if (last && last.version === version && last.select === select) return last.stamp;
+    const value = select(state);
+    const same = !!last && last.content === contentVersion && isPlain(value) && Object.is(value, last.value);
+    seen.current = { version, content: contentVersion, select, value, stamp: same ? last.stamp : version };
+    return seen.current.stamp;
+  };
+  useSyncExternalStore(subscribe, snapshot);
+  const last = seen.current;
+  return last && last.version === version && last.select === select ? last.value : select(state);
 }
 
 export function log(key: MessageKey, params?: Record<string, string | number>): void {
@@ -1330,10 +1357,11 @@ export function toggleDmFog(): void {
 
 /* ---------- Scene edits ---------- */
 
-let lastRemember = 0;
+/** The fog as last remembered on the way, and from which of its remembered areas on the way so far is kept. */
+let way: { fog: LevelFog; from: number } | null = null;
 /**
- * Recomputes token sight. What players see becomes memory fog once they leave it; the union is
- * throttled while dragging and always done for a final position.
+ * Recomputes token sight. What players see becomes memory fog once they leave it: on the way next to
+ * the explored map (`rememberOnTheWay`), made one with it for a final position.
  */
 let visionCost = 0;
 let visionAt = 0;
@@ -1360,10 +1388,15 @@ export function recomputeVision(final = true): void {
   state.lights = litSources(seen, extras);
   visionCost = performance.now() - started;
   visionAt = Date.now();
-  const now = Date.now();
-  if (final || now - lastRemember > 150) {
+  if (final) {
     state.scene.fog = rememberSeen(state.scene.fog, state.visible);
-    lastRemember = now;
+    way = null;
+  } else {
+    // On the way the explored map stays as it is; only the way so far grows (DC-184).
+    const from = way && way.fog === state.scene.fog ? way.from : state.scene.fog.remembered.length;
+    const fog = rememberOnTheWay(state.scene.fog, state.visible, from);
+    state.scene.fog = fog;
+    way = { fog, from };
   }
   state.fogQuick = true;
 }
@@ -1375,6 +1408,7 @@ export function snapPoint(p: Point): Point {
 export function moveToken(id: string, p: Point, final: boolean): void {
   const t = state.scene.tokens.find((x) => x.id === id);
   if (!t) return;
+  const scene = state.scene;
   const q = final ? snapPoint(p) : p;
   t.x = q.x;
   t.y = q.y;
@@ -1383,7 +1417,8 @@ export function moveToken(id: string, p: Point, final: boolean): void {
   if (final && t.kind === 'pc') applyInteriorTriggers();
   // Onto a transition (DC-160): asked whether it takes it.
   if (final && state.layer !== 'map') askTransition(t);
-  emit();
+  // On its way, nothing but where it stands and what is seen changed (the scene with its cave's walls: another one).
+  emit(final || state.scene !== scene ? undefined : 'move');
 }
 
 /** A figure let go on a transition of the storey shown: the DM is asked whether it takes it (DC-160). */
@@ -3156,12 +3191,12 @@ export function cleanUpOrphans(): void {
   emit();
 }
 
-let changesCache: { version: number; changes: ElementChange[] } | null = null;
+let changesCache: { version: number; scene: Scene; changes: ElementChange[] } | null = null;
 
 /** How the elements of the scene shown differ from the map (none in the Map Forge); cached per state. */
 export function currentChanges(): ElementChange[] {
   if (state.layer === 'map' || !state.mapDoc) return [];
-  if (changesCache?.version !== version) changesCache = { version, changes: sceneChanges(elementsFromSidecar(state.mapDoc), state.scene) };
+  if (changesCache?.version !== contentVersion || changesCache.scene !== state.scene) changesCache = { version: contentVersion, scene: state.scene, changes: sceneChanges(elementsFromSidecar(state.mapDoc), state.scene) };
   return changesCache.changes;
 }
 
@@ -3384,9 +3419,18 @@ export function clearTemplates(): void {
   emit();
 }
 
+/** How long a ping is kept (ms); it shows for less. */
+const PING_MS = 2000;
+
 export function addPing(p: Point): void {
-  state.scene.pings.push({ id: String(Date.now()), x: p.x, y: p.y, at: Date.now() });
+  const at = Date.now();
+  state.scene.pings.push({ id: String(at), x: p.x, y: p.y, at });
   emit();
+  // Gone once it has run out – also while no frame is built (nobody showing one), which drops them otherwise.
+  setTimeout(() => {
+    const left = state.scene.pings.filter((x) => Date.now() - x.at < PING_MS);
+    if (left.length !== state.scene.pings.length) state.scene.pings = left;
+  }, PING_MS + 50);
 }
 
 /* ---------- Combat ---------- */
@@ -3868,14 +3912,16 @@ export function moveTvView(p: Point): void {
   const c = clampToMap(state.scene.map, p);
   if (c.x === state.scene.table.centerX && c.y === state.scene.table.centerY) return;
   state.scene.table = { ...state.scene.table, centerX: c.x, centerY: c.y };
-  emit();
+  emit('move');
 }
 
-/** Builds the next frame for the table (and the preview). */
-export function produceFrame(now: number): PlayerFrame {
-  // Drop pings older than 2 s.
-  state.scene.pings = state.scene.pings.filter((p) => now - p.at < 2000);
-  state.frameSeq++;
+/**
+ * Builds the next frame for the table (and the preview). With `keepSame`, a frame that shows what
+ * the one before shows is not a new one: that one is returned again, with its number.
+ */
+export function produceFrame(now: number, keepSame = false): PlayerFrame {
+  // Drop pings that have run out.
+  state.scene.pings = state.scene.pings.filter((p) => now - p.at < PING_MS);
   // No scene on the TV: black, and nothing of any scene in the frame.
   const blank = { scene: emptyScene({ ...state.scene.table, blackout: true }), visible: [], lights: [], docs: () => null, turn: 0, resource: '', runs: {}, mapFile: '' };
   // The TV being calibrated (DC-054): the same, as a valid frame (a map of one pixel, no picture) that carries the square.
@@ -3887,8 +3933,8 @@ export function produceFrame(now: number): PlayerFrame {
   // Only the scene's shown placements: assets it hides never reach the TV.
   // Houses as switched in the scene (E-29); the TV never sees through a roof.
   const assets = assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs });
-  state.frame = buildPlayerFrame(tv.scene, {
-    seq: state.frameSeq,
+  const next = buildPlayerFrame(tv.scene, {
+    seq: state.frameSeq + 1,
     now,
     showGrid: state.tvGrid,
     memoryOpacity: state.memoryOpacity,
@@ -3909,7 +3955,10 @@ export function produceFrame(now: number): PlayerFrame {
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
   });
-  return state.frame;
+  if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
+  state.frameSeq++;
+  state.frame = next;
+  return next;
 }
 
 /**

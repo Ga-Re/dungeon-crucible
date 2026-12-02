@@ -3,10 +3,10 @@
  * it), `remembered` (seen before, dimmed) and – computed live, never stored – what player tokens
  * see right now. Token sight reveals automatically; what they leave turns into memory fog.
  */
-import { difference, union } from 'polyclip-ts';
+import { difference } from 'polyclip-ts';
 import type { VisibilityPoint } from './geometry';
 import { EMPTY_LEVEL_FOG, hideArea, isInside, revealArea } from './poly/fog';
-import { intersectAreas } from './poly/fast-clip';
+import { intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
 import { asGeom, fromClip } from './poly/polygon-clip';
 import { circleArea } from './poly/shapes';
 import type { LevelFog, Polygon } from './poly/types';
@@ -69,12 +69,27 @@ export function sightPolygon(origin: { x: number; y: number }, radius: number, v
   return intersectAreas([vis], [circleArea([origin.x, origin.y], radius, 64)]);
 }
 
-/** Memory: whatever players see now and is not DM-revealed is remembered from now on. */
+/**
+ * Memory: whatever players see now and is not DM-revealed is remembered from now on – as areas that
+ * do not overlap, with what was remembered on the way (`rememberOnTheWay`) made one with the rest.
+ */
 export function rememberSeen(fog: LevelFog, visible: readonly Polygon[]): LevelFog {
   if (visible.length === 0) return fog;
-  const fresh = fog.revealed.length ? fromClip(difference(asGeom(visible), asGeom(fog.revealed))) : [...visible];
-  if (fresh.length === 0) return fog;
-  return { ...fog, remembered: fromClip(union(asGeom(fog.remembered), asGeom(fresh))) };
+  const all = uniteAreas(fog.remembered, visible);
+  return { ...fog, remembered: fog.revealed.length ? subtractAreas(all, fog.revealed) : all };
+}
+
+/**
+ * Memory while a figure is on its way (DC-184): what is seen now joins only the remembered areas
+ * from index `from` on – the way so far. Those before it, the explored map, stay the very objects
+ * they are: what was worked out for them (their shapes on the graphics card) is kept, so a step
+ * costs the same however much is explored. The areas may overlap each other and what is revealed
+ * until `rememberSeen` makes them one (the figure put down).
+ */
+export function rememberOnTheWay(fog: LevelFog, visible: readonly Polygon[], from: number): LevelFog {
+  if (visible.length === 0) return fog;
+  const way = fog.remembered.slice(from);
+  return { ...fog, remembered: [...fog.remembered.slice(0, from), ...uniteAreas(way, visible)] };
 }
 
 /** Not covered by opaque fog: revealed, remembered or in sight now. */

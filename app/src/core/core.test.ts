@@ -252,7 +252,7 @@ describe('player projection (fail-closed)', () => {
     scene.table.rotation = 270;
     const frame = buildPlayerFrame(scene, frameOpts(1, 0, visiblePolygons(updateVision(scene))));
     expect(frame.rotation).toBe(270);
-    expect(Object.keys(frame.map).sort()).toEqual(['grid', 'heightPx', 'imageUrl', 'isVideo', 'pictureUrl', 'seedKey', 'showGrid', 'widthPx']);
+    expect(Object.keys(frame.map).sort()).toEqual(['below', 'grid', 'heightPx', 'imageUrl', 'isVideo', 'pictureUrl', 'seedKey', 'showGrid', 'widthPx']);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
   });
   it('door pictures go as they are; a closed secret door never – not even its look (DC-152)', () => {

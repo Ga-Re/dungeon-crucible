@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, Cave, MapAside, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, Cave, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -54,7 +54,7 @@ function fileElements(walls: readonly Segment[]): { lines: WallLine[]; openings:
 }
 
 function emptyStorey(): Storey {
-  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [] };
+  return { ...FIRST_STOREY, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [], transitions: [], roofs: [] };
 }
 
 /** A storey's painted ground: its slots' textures and how they blend (E-102, DC-146). */
@@ -127,6 +127,16 @@ export function withPatterns(aside: MapAside | undefined, patterns: readonly Pat
 /** `aside` with the shown storey's water replaced. */
 export function withWaters(aside: MapAside | undefined, waters: readonly Water[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
+}
+
+/** The roofs of the storey shown (DC-160). */
+export function roofsOf(aside: MapAside | undefined): readonly Roof[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.roofs ?? [];
+}
+
+/** `aside` with the shown storey's roofs replaced. */
+export function withRoofs(aside: MapAside | undefined, roofs: readonly Roof[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, roofs: [...roofs] }));
 }
 
 /** `aside` with the shown storey's buildings replaced. */
@@ -293,4 +303,98 @@ export function readMapFile(json: string, resolve?: (stored: string) => string):
 export function readSceneFile(json: string): ReadResult<SceneOverride> {
   const r = readDocument('scene', SceneFileSchema, json);
   return r.ok ? { ...r, value: sceneFromFile(r.value) } : r;
+}
+
+/* ---------- several storeys (DC-160, E-109) ---------- */
+
+/** A storey's name and id. */
+export interface StoreyInfo {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The storeys of a flat map, from the bottom up (the list order, E-109); a map without any: the first. */
+export function storeysOf(map: MapSidecar | null | undefined): StoreyInfo[] {
+  const list = map?.aside?.storeys ?? [];
+  return list.length ? list.map((x) => ({ id: x.id, name: x.name })) : [{ id: FIRST_STOREY.id, name: FIRST_STOREY.name }];
+}
+
+/** The storey a flat map shows. */
+export function shownStoreyOf(map: MapSidecar | null | undefined): string {
+  return map?.aside?.storey ?? FIRST_STOREY.id;
+}
+
+/** A flat map with its storeys as `change` makes them (the shown one kept in its flat form). */
+function withStoreys(map: MapSidecar, change: (storeys: Storey[]) => Storey[]): MapSidecar {
+  const file = mapToFile(map);
+  const next = change(file.storeys);
+  return mapFromFile({ ...file, storeys: next }, next.some((x) => x.id === shownStoreyOf(map)) ? shownStoreyOf(map) : next[0]!.id);
+}
+
+/** A new empty storey `id` named `name`, on top. */
+export function withStoreyAdded(map: MapSidecar, id: string, name: string): MapSidecar {
+  return withStoreys(map, (list) => [...list, { ...emptyStorey(), id, name }]);
+}
+
+export function withStoreyRenamed(map: MapSidecar, id: string, name: string): MapSidecar {
+  return withStoreys(map, (list) => list.map((x) => (x.id === id ? { ...x, name } : x)));
+}
+
+/** Storey `id` taken out with everything on it; the last one stays. */
+export function withStoreyRemoved(map: MapSidecar, id: string): MapSidecar {
+  return withStoreys(map, (list) => (list.length > 1 ? list.filter((x) => x.id !== id) : list));
+}
+
+/** Storey `id` one place up (`1`) or down (`-1`) in the order. */
+export function withStoreyMoved(map: MapSidecar, id: string, dir: 1 | -1): MapSidecar {
+  return withStoreys(map, (list) => {
+    const i = list.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return list;
+    const out = [...list];
+    [out[i], out[j]] = [out[j]!, out[i]!];
+    return out;
+  });
+}
+
+/** The map and its scene shown on storey `id` instead (the other storeys as they are). */
+export function atStorey(map: MapSidecar, ov: SceneOverride | null, id: string): { map: MapSidecar; ov: SceneOverride | null } {
+  if (shownStoreyOf(map) === id) return { map, ov: ov ? sceneForStorey(ov, id) : null };
+  return { map: mapFromFile(mapToFile(map), id), ov: ov ? sceneForStorey(ov, id) : null };
+}
+
+/** The storey below `id` in the order (none: it is the lowest). */
+export function storeyBelow(map: MapSidecar | null | undefined, id: string): StoreyInfo | null {
+  const list = storeysOf(map);
+  const i = list.findIndex((x) => x.id === id);
+  return i > 0 ? list[i - 1]! : null;
+}
+
+/** The transitions of the storey shown (DC-160). */
+export function transitionsOf(aside: MapAside | undefined): readonly Transition[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.transitions ?? [];
+}
+
+/** `aside` with a pair of transitions: `a` on storey `from`, `b` on storey `to`, each leading to the other. */
+export function withTransitionPair(aside: MapAside, from: string, a: { id: string; x: number; y: number }, to: string, b: { id: string; x: number; y: number }): MapAside {
+  return {
+    ...aside,
+    storeys: aside.storeys.map((s) =>
+      s.id === from ? { ...s, transitions: [...(s.transitions ?? []), { ...a, to, toId: b.id }] }
+      : s.id === to ? { ...s, transitions: [...(s.transitions ?? []), { ...b, to: from, toId: a.id }] }
+      : s,
+    ),
+  };
+}
+
+/** `aside` without transition `id` and its other end. */
+export function withoutTransition(aside: MapAside, id: string): MapAside {
+  const end = aside.storeys.flatMap((s) => s.transitions ?? []).find((t) => t.id === id);
+  const gone = new Set([id, ...(end ? [end.toId] : [])]);
+  return { ...aside, storeys: aside.storeys.map((s) => (s.transitions?.some((t) => gone.has(t.id)) ? { ...s, transitions: s.transitions.filter((t) => !gone.has(t.id)) } : s)) };
+}
+
+/** The other end of transition `t`: where a figure stands after taking it. */
+export function transitionEnd(aside: MapAside | undefined, t: Transition): Transition | null {
+  return aside?.storeys.find((s) => s.id === t.to)?.transitions?.find((x) => x.id === t.toId) ?? null;
 }

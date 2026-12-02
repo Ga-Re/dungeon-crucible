@@ -125,7 +125,12 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   und Assets. Aus der Maske berechnet und nicht gespeichert: Boden, Fels, Saum, Schatten, Randstreifen und die
   Sichtwände entlang der Kante (blockieren Sicht und Licht wie Wände; kleine Inseln ausgelassen). Auf dem TV ist der
   Fels schwarz.
-- Dächer und Materialien kommen mit ihren Stufen als weitere Listen dazu.
+- **transitions** (Version 27, DC-160, E-109): Übergänge zwischen Stockwerken – je Eintrag `id`, `x`, `y` (px),
+  `to` (Ziel-Stockwerk) und `toId` (der Gegenpunkt dort; beide Enden verweisen aufeinander). Nur der DM sieht sie.
+- **roofs** (Version 27, DC-160, E-109): Dächer – `building` (Id eines Gebäudes, dessen Umriss das Dach nimmt) oder
+  `shape` (eigener Umriss), `form` (`gable` | `hip` | `flat` | `cone`), `texture`, `color`, `overhang` (px), `ridge`
+  (Grad, Satteldach). Kartenweit `sun` (Grad: woher das Licht für die Schattierung kommt).
+- Materialien kommen mit ihrer Stufe als weitere Liste dazu.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 
@@ -133,7 +138,9 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 
 - `fog` wird zu `fogs: { "<stockwerk>": { revealed, remembered } }`, ebenso `start.fog` → `start.fogs` (Nebel je
   Stockwerk, E-102).
-- neu `tvStorey`: welches Stockwerk der TV zeigt (fehlt: das erste).
+- neu `tvStorey`: welches Stockwerk der TV zeigt (fehlt: das erste – DM 2026-12-02; der TV folgt nicht dem, das der DM gerade ansieht; DC-160).
+- Version 20 (DC-160): `roofs` – je Dach-Id von Hand geöffnet (`true`) oder geschlossen (`false`); fehlt: wie die
+  Figuren es ergeben.
 - Figuren bekommen `storey` (fehlt: das erste).
 - `added` (Wände, Bereiche, Licht, Klänge nur dieser Szene) wird je Stockwerk abgelegt (`added.<stockwerk>`). Darin
   und in `overrides` bleiben Wände vorerst Strecken (`x1 … y2`); sie werden mit dem neuen Wand-Werkzeug (DC-148)

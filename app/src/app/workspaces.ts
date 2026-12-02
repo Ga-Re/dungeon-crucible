@@ -25,9 +25,9 @@ export interface RibbonTab {
 }
 
 export type PanelId =
-  | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
+  | 'map' | 'browser' | 'properties' | 'storeys' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolTransitions' | 'toolRoofs' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -151,7 +151,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'tool:openings', icon: 'door', label: 'tool.openings', tool: 'openings', panel: 'toolOpenings' },
               { id: 'tool:patterns', icon: 'grid', label: 'tool.patterns', tool: 'patterns', panel: 'toolPatterns' },
               { id: 'tool:buildings', icon: 'home', label: 'tool.building', tool: 'buildings', panel: 'toolBuildings' },
-              { id: 'soon:roof', icon: 'home', label: 'tool.roof', soon: 3 },
+              { id: 'tool:transitions', icon: 'up', label: 'tool.transitions', tool: 'transitions', panel: 'toolTransitions' },
+              { id: 'tool:roofs', icon: 'roof', label: 'tool.roof', tool: 'roofs', panel: 'toolRoofs' },
             ],
           },
           {
@@ -200,8 +201,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     ],
     layout: {
       center: 'map',
-      left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
+      left: ['browser', 'properties', 'storeys'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -305,7 +306,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     ],
     layout: {
       center: 'map',
-      left: ['browser', 'assets', 'fog'],
+      left: ['browser', 'assets', 'fog', 'storeys'],
       right: ['initiative', 'party', 'mapSound', 'table'],
       bottom: ['sound', 'dice', 'log'],
       floating: [{ id: 'preview', width: 360, height: 260 }],
@@ -382,7 +383,10 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolSelect: 'panel.toolSelect',
   toolWalls: 'panel.toolWalls',
   toolGround: 'panel.toolGround',
+  storeys: 'panel.storeys',
   toolCave: 'panel.toolCave',
+  toolTransitions: 'panel.toolTransitions',
+  toolRoofs: 'panel.toolRoofs',
   toolPatterns: 'panel.toolPatterns',
   toolOpenings: 'panel.toolOpenings',
   toolAreas: 'panel.toolAreas',

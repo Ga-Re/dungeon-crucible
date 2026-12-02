@@ -13,12 +13,12 @@ export interface PanelStorage {
 
 /** What each layout offers until the DM chooses: its own panels and those that fit its work. */
 export const DEFAULT_PANELS: Record<LayoutId, PanelId[]> = {
-  forge: ['browser', 'properties', 'toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog', 'log', 'history', 'preview', 'table'],
+  forge: ['browser', 'properties', 'storeys', 'toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'textures', 'fog', 'log', 'history', 'preview', 'table'],
   catalog: ['browser', 'properties'],
   vault: ['browser', 'asset', 'log'],
   creatures: ['browser', 'dice', 'log', 'party', 'encounter'],
   atlas: ['browser', 'encounter', 'party', 'log'],
-  play: ['browser', 'assets', 'fog', 'initiative', 'party', 'mapSound', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
+  play: ['browser', 'assets', 'fog', 'storeys', 'initiative', 'party', 'mapSound', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
 };
 
 export const panelsKey = (layout: LayoutId): string => `dc.panels.${layout}`;

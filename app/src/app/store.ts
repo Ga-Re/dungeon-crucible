@@ -9,14 +9,16 @@ import type { RescueCopy } from '../core/rescue';
 import { useSyncExternalStore } from 'react';
 import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
-import { buildPlayerFrame, type PlayerFrame } from '../core/projection';
+import { buildPlayerFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
+import { inHole } from '../core/holes';
+import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
-import type { InteriorTrigger, PathLine, WallLine } from '../core/sidecar';
+import type { InteriorTrigger, PathLine, RoofForm, WallLine } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
 import { drawnPlacements, footprintPolygon, interiorChanges, interiorOf, interiorWalls } from '../core/interiors';
 import { anchorPoint, flipAboutAnchor, rotateAboutAnchor, scaleAboutAnchor, snapAnchored } from '../core/anchor';
@@ -31,7 +33,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberSeen, revealAll, reveal
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { allWallLines, withLineWalls, withOpenings, withPaths } from '../core/storeys';
+import { allWallLines, atStorey, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withLineWalls, withOpenings, withPaths } from '../core/storeys';
 import { flattenWall } from '../core/wallLines';
 import { lineLength } from '../core/openings';
 import { newId, slugId } from '../core/documents';
@@ -72,7 +74,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'areas', 'lights', 'sounds'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -80,7 +82,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'water' | 'lava';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava';
 
 export interface LogEntry {
   at: number;
@@ -161,6 +163,12 @@ export interface AppState {
   groundOptions: { slot: number; size: number; intensity: number };
   /** The cave tool (DC-155): how it digs – a brush of `size` cells, or a shape. */
   caveOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'polygon'; size: number };
+  /** The storey below shown dimmed under the one shown (DC-160, the DM's window only). */
+  showBelow: boolean;
+  /** A figure stepped onto a transition (DC-160): take it to the other storey? */
+  transitionAsk: { tokenId: string; transitionId: string; name: string; storey: string } | null;
+  /** The transition tool's first end, set on a storey, waiting for its other end on another (DC-160). */
+  transitionDraft: { storey: string; x: number; y: number } | null;
   /**
    * The pattern tool (E-102, DC-147): how the next pattern is drawn and looks – kept while the tool
    * is not in use; `texture` null: the first pattern texture of the library.
@@ -181,9 +189,13 @@ export interface AppState {
    * and the look – colours, depth and shore line width in cells.
    */
   waterOptions: WaterToolOptions;
+  /** The roof tool (DC-160, E-109): the form, texture (null: tiles drawn in the colour), colour (null: the texture's own, red-brown tiles), overhang in cells. */
+  roofOptions: { form: RoofForm; texture: string | null; color: string | null; overhang: number };
+  /** How the DM's view shows roofs (DC-160): not at all, see-through, or as the TV does. */
+  roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof'; id: string } | null;
   /**
    * The openings tool (E-102, DC-149), as Dungeondraft's portals: the kind and look (apart, E-102; null
    * look: none – a plain opening), width in cells, turned round, a door's start state, free-standing.
@@ -358,8 +370,13 @@ function initial(): AppState {
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     caveOptions: { shape: 'brush', size: 3 },
+    showBelow: false,
+    transitionAsk: null,
+    transitionDraft: null,
     buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
+    roofOptions: { form: 'hip', texture: null, color: null, overhang: 0.25 },
+    roofView: 'full',
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
@@ -562,7 +579,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', patterns: 'tool.patterns', openings: 'tool.openings',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -1187,6 +1204,12 @@ export function setWorkspace(ws: WorkspaceId): void {
   emit();
 }
 
+/** "Darunter zeigen" (DC-160): the storey below dimmed under the one shown. */
+export function setShowBelow(on: boolean): void {
+  state.showBelow = on;
+  emit();
+}
+
 /** Switches whether the select tool may choose `kind` in the Map Forge (DC-150). */
 export function toggleSelectKind(kind: SelectKind): void {
   state.selectKinds = { ...state.selectKinds, [kind]: !state.selectKinds[kind] };
@@ -1323,6 +1346,52 @@ export function moveToken(id: string, p: Point, final: boolean): void {
   if (t.kind === 'pc') recomputeVision(final);
   // A character that stepped into or out of a house with an interior (E-29).
   if (final && t.kind === 'pc') applyInteriorTriggers();
+  // Onto a transition (DC-160): asked whether it takes it.
+  if (final && state.layer !== 'map') askTransition(t);
+  emit();
+}
+
+/** A figure let go on a transition of the storey shown: the DM is asked whether it takes it (DC-160). */
+function askTransition(t: Token): void {
+  const cell = state.scene.map.grid.cellWidth;
+  const on = transitionsOf(state.scene.mapAside).find((x) => Math.hypot(x.x - t.x, x.y - t.y) < cell * 0.5);
+  if (!on) return;
+  const name = state.scene.mapAside?.storeys.find((s) => s.id === on.to)?.name ?? on.to;
+  state.transitionAsk = { tokenId: t.id, transitionId: on.id, name, storey: on.to };
+}
+
+/** The answer to "take the transition?": yes puts the figure at its other end, on the other storey. */
+export function answerTransitionAsk(yes: boolean): void {
+  const ask = state.transitionAsk;
+  state.transitionAsk = null;
+  if (yes && ask) {
+    const at = transitionsOf(state.scene.mapAside).find((x) => x.id === ask.transitionId);
+    const end = at ? transitionEnd(state.scene.mapAside, at) : null;
+    if (end) moveTokenToStorey(ask.tokenId, ask.storey, { x: end.x, y: end.y });
+  }
+  emit();
+}
+
+/**
+ * Figure `tokenId` (of the storey shown) put on storey `storey` (DC-160) – where it stands, or at
+ * `at` (a transition's other end) – one undo step.
+ */
+export function moveTokenToStorey(tokenId: string, storey: string, at?: Point): void {
+  const aside = state.scene.sceneAside;
+  const t = state.scene.tokens.find((x) => x.id === tokenId);
+  const shown = state.scene.mapAside?.storey;
+  if (!aside || !t || storey === shown || !state.scene.mapAside?.storeys.some((x) => x.id === storey)) return;
+  checkpoint('storeys.tokenStep');
+  const moved = { ...t, ...(at ? { x: at.x, y: at.y } : {}), storey };
+  const start = state.layer === 'start';
+  state.scene = {
+    ...state.scene,
+    tokens: state.scene.tokens.filter((x) => x.id !== tokenId),
+    sceneAside: start ? { ...aside, startTokens: [...(aside.startTokens ?? []), moved] } : { ...aside, tokens: [...aside.tokens, moved] },
+  };
+  if (state.selectedTokenId === tokenId) state.selectedTokenId = null;
+  recomputeVision();
+  markDirty();
   emit();
 }
 
@@ -1416,6 +1485,7 @@ function keepShapeSelectionValid(): void {
     : sel.kind === 'path' ? aside?.paths.some((x) => x.id === sel.id)
     : sel.kind === 'building' ? shown?.buildings.some((x) => x.id === sel.id)
     : sel.kind === 'water' ? shown?.waters.some((x) => x.id === sel.id)
+    : sel.kind === 'roof' ? shown?.roofs.some((x) => x.id === sel.id)
     : aside?.openings.some((x) => x.id === sel.id);
   if (!there) dropShapeSelection();
 }
@@ -3551,8 +3621,34 @@ export function produceFrame(now: number): PlayerFrame {
     pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,
+    below: tvBelow(tv),
   });
   return state.frame;
+}
+
+/**
+ * The storey below the TV's (DC-160): its pictures, its figures, and where the TV's storey has holes
+ * – its picture see-through. Until that picture is read there are no holes (no figure from below).
+ */
+function tvBelow(tv: TvView): ProjectionOptions['below'] {
+  const aside = tv.scene.mapAside;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  // A storey with its own picture or video is covered everywhere: no holes.
+  if (!aside || !tv.mapFile || at <= 0 || tv.scene.map.imageUrl || tv.scene.map.isVideo) return undefined;
+  const lower = aside.storeys[at - 1]!;
+  const lowerKey = terrainKey(tv.mapFile, lower.id);
+  const upperKey = terrainKey(tv.mapFile, aside.storey);
+  const upperUrl = pictureUrl(upperKey, pictureVersion(upperKey));
+  const media = lower.ground.media && !lower.ground.media.isVideo ? storeyPictureUrl(lower.ground.media.resource) || null : null;
+  const mask = upperUrl ? holeMask(upperUrl, emit) : null;
+  const { widthPx, heightPx } = tv.scene.map;
+  return {
+    imageUrl: media,
+    pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
+    // A figure without a storey stands on the first.
+    tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
+    inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p),
+  };
 }
 
 interface TvView {
@@ -3567,7 +3663,7 @@ interface TvView {
 }
 
 let tvCache: { version: string; scene: Scene; visible: Polygon[]; lights: LitSource[] } | null = null;
-let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; caves: number; view: TvView } | null = null;
+let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapSidecar | null; caves: number; views: number; view: TvView } | null = null;
 
 /**
  * What the TV shows: the TV's scene (E-30). The scene shown in the DM window in its play state is
@@ -3575,6 +3671,44 @@ let backgroundTv: { session: Session; info: Record<string, AssetInfo>; map: MapS
  * changes and state (fog, tokens) – rebuilt only when something changed. A scene in a tab in the
  * background is built from its files (it does not change while another tab is shown).
  */
+/* ---------- the TV's storey (DC-160) ---------- */
+
+/** The URLs of storeys' own pictures (another storey's ground on the TV), by resource; looked up once. */
+const storeyPictures = new Map<string, string | null>();
+let resolveStoreyPicture: (resource: string) => Promise<string | null> = async () => null;
+
+/** How a storey's picture is found (`storeys.ts` says: the store does not read files). */
+export function setStoreyPictureResolver(resolve: (resource: string) => Promise<string | null>): void {
+  resolveStoreyPicture = resolve;
+}
+
+/** The URL of storey picture `resource` ('' while it is looked up, or none). */
+function storeyPictureUrl(resource: string): string {
+  if (!resource) return '';
+  if (!storeyPictures.has(resource)) {
+    storeyPictures.set(resource, null);
+    void resolveStoreyPicture(resource).then(
+      (url) => {
+        storeyPictures.set(resource, url);
+        viewVersion++;
+        emit();
+      },
+      // Not found: none (the TV shows the storey without it).
+      () => storeyPictures.set(resource, null),
+    );
+  }
+  return storeyPictures.get(resource) ?? '';
+}
+
+/** The map and scene on the storey the TV shows (DC-160), with its picture's URL; null: the one shown. */
+function atTvStorey(map: MapSidecar, ov: SceneOverride | null): { map: MapSidecar; ov: SceneOverride | null; imageUrl: string } | null {
+  // None chosen: the first storey (DM 2026-12-02).
+  const tv = ov?.aside?.tvStorey ?? storeysOf(map)[0]!.id;
+  if (tv === shownStoreyOf(map) || !storeysOf(map).some((x) => x.id === tv)) return null;
+  const at = atStorey(map, ov, tv);
+  return { ...at, imageUrl: storeyPictureUrl(at.map.resource) };
+}
+
 function tvView(): TvView | null {
   // Without any scene file (the sample before a campaign is opened) the TV shows what is shown.
   const untabbed = state.scenePath === null && state.tabs.length === 0;
@@ -3582,9 +3716,14 @@ function tvView(): TvView | null {
   if (state.tvScenePath && state.tvScenePath !== state.scenePath) return backgroundView(state.tvScenePath);
   const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns, mapFile: state.mapFile };
   const pending = state.tvMapPending && tvMap;
-  if (!state.mapDoc || (state.layer === 'scene' && !pending)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
+  // The TV shows another storey than the one shown (DC-160): built from the documents on it.
+  // None chosen: the first storey (DM 2026-12-02).
+  const tvId = state.scene.sceneAside ? (state.scene.sceneAside.tvStorey ?? state.scene.mapAside?.storeys[0]?.id) : undefined;
+  const tvOther = !!state.mapDoc && !!tvId && tvId !== (state.scene.mapAside?.storey ?? shownStoreyOf(state.mapDoc));
+  if (!state.mapDoc || (state.layer === 'scene' && !pending && !tvOther)) return { scene: state.scene, visible: state.visible, lights: state.lights, ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.
-  const stamp = `${pending ? `p${version}` : `v${viewVersion}`}|${caveVersion()}`;
+  // Another storey on the TV (DC-160): it follows every change (a figure put there, its fog).
+  const stamp = `${pending || tvOther ? `p${version}` : `v${viewVersion}`}|${caveVersion()}`;
   if (!tvCache || tvCache.version !== stamp) {
     // Editing the map or the start state: the TV shows the play state, with the map as the TV
     // has it (its changes wait for the DM, E-30) and the scene's changes as they are being edited.
@@ -3594,7 +3733,8 @@ function tvView(): TvView | null {
       const fromView = sceneOverrideFromScene(state.scene, state.sceneName, ov.map, { round: state.round, turn: state.turn }, map, layerOf(ov));
       ov = { ...ov, overrides: fromView.overrides, added: fromView.added };
     }
-    const built = sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
+    const other = atTvStorey(map, ov ?? null);
+    const built = other ? sceneFromDocuments(other.map, other.ov, other.imageUrl, state.scene.table, 'scene') : sceneFromDocuments(map, ov, state.scene.map.imageUrl, state.scene.table, 'scene');
     // Its cave's walls (DC-155); not known yet: nothing seen.
     const scene = withCave(built, tvMapFile() ?? state.mapFile);
     if (!scene) tvCache = { version: stamp, scene: built, visible: [], lights: [] };
@@ -3616,8 +3756,9 @@ function backgroundView(scenePath: string): TvView | null {
   if (!s) return null;
   const map = tvMap ?? openMaps.get(s.mapFile) ?? s.mapDoc;
   if (!map) return null;
-  if (!backgroundTv || backgroundTv.session !== s || backgroundTv.info !== state.assetInfo || backgroundTv.map !== map || backgroundTv.caves !== caveVersion()) {
-    const built = sceneFromDocuments(map, s.sceneDoc, s.imageUrl, state.scene.table, 'scene');
+  if (!backgroundTv || backgroundTv.session !== s || backgroundTv.info !== state.assetInfo || backgroundTv.map !== map || backgroundTv.caves !== caveVersion() || backgroundTv.views !== viewVersion) {
+    const other = atTvStorey(map, s.sceneDoc);
+    const built = other ? sceneFromDocuments(other.map, other.ov, other.imageUrl, state.scene.table, 'scene') : sceneFromDocuments(map, s.sceneDoc, s.imageUrl, state.scene.table, 'scene');
     // Its cave's walls (DC-155); not known yet: nothing seen.
     const scene = withCave(built, s.mapFile);
     const sight = scene ? (() => {
@@ -3625,7 +3766,7 @@ function backgroundView(scenePath: string): TvView | null {
       const seen = withAssetDoors(scene);
       return { visible: visiblePolygons(updateVision(seen, extras)), lights: litSources(seen, extras) };
     })() : { visible: [], lights: [] };
-    backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), view: { scene: scene ?? built, ...sight, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
+    backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), views: viewVersion, view: { scene: scene ?? built, ...sight, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };
   }
   // The TV's settings stay live; the centre is the scene's own.
   backgroundTv.view.scene.table = { ...state.scene.table, centerX: s.center.x, centerY: s.center.y };

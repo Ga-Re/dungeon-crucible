@@ -8,7 +8,8 @@ import { addBuilding, buildingFloor, buildingsWallLines, cutBuildings, type Buil
 import { keepBuildingOpenings, openingBuilding } from '../core/buildingOpenings';
 import type { Polygon } from '../core/poly/types';
 import type { Building, Pattern } from '../core/sidecar';
-import { buildingsOf, withBuildings, withOpenings } from '../core/storeys';
+import { buildingsOf, roofsOf, withBuildings, withOpenings, withRoofs } from '../core/storeys';
+import { withoutOrphanRoofs } from '../core/roofs';
 import { checkpoint, emit, freshId, log, recomputeVision, setTool, state } from './store';
 
 export type BuildingOptions = typeof state.buildingOptions;
@@ -87,7 +88,11 @@ export function setBuildings(next: readonly Building[], final = true, moved = fa
   const openings = final && !moved
     ? keepBuildingOpenings(all, before, next, state.scene.map.grid.cellWidth)
     : all.filter((o) => !openingBuilding(o) || kept.has(o.wall!));
-  state.scene = { ...state.scene, mapAside: withOpenings(withBuildings(state.scene.mapAside, next), openings) };
+  // Roofs on buildings that are gone go with them (DC-160).
+  const aside = withOpenings(withBuildings(state.scene.mapAside, next), openings);
+  const roofs = roofsOf(aside);
+  const roofsKept = withoutOrphanRoofs(roofs, next);
+  state.scene = { ...state.scene, mapAside: roofsKept === roofs ? aside : withRoofs(aside, roofsKept) };
   recomputeVision(final);
 }
 

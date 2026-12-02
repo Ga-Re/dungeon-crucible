@@ -15,6 +15,8 @@ import { OPENING_WIDTH } from '../app/openings';
 import { wallThickness } from '../core/wallLines';
 import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
+import { selectedRoof, updateSelectedRoof } from '../app/shapeSelection';
+import { RoofFormButtons, SunRow } from './RoofToolPanel';
 
 /** A texture of the library to pick by its name, the one in use first if the library lacks it. */
 export function TextureSelect({ id, art, value, sightOnly, noLook, none, onChange }: { id: string; art: 'patterns' | 'walls' | 'openings' | 'paths' | 'terrain'; value: string | null; sightOnly?: boolean; noLook?: boolean; none?: MessageKey; onChange: (ref: string | null) => void }) {
@@ -295,8 +297,43 @@ function PathProperties() {
   );
 }
 
+function RoofProperties() {
+  const { t } = useI18n();
+  const r = useStore(() => selectedRoof());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!r) return null;
+  const overhang = Math.round((r.overhang / cell) * 100) / 100;
+  return (
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t(r.building ? 'roofs.onBuilding' : 'roofs.own')}</span></div>
+      <RoofFormButtons value={r.form} onChange={(form) => updateSelectedRoof({ form })} />
+      {r.form === 'gable' && (
+        <div className="row">
+          <label htmlFor="sr-ridge">{t('roofs.ridge')}</label>
+          <span className="range-value">
+            <input id="sr-ridge" type="range" min={0} max={165} step={15} value={((r.ridge % 180) + 180) % 180} onChange={(e) => updateSelectedRoof({ ridge: Number(e.target.value) })} />
+            <output htmlFor="sr-ridge">{((r.ridge % 180) + 180) % 180}°</output>
+          </span>
+        </div>
+      )}
+      <div className="row">
+        <label htmlFor="sr-over">{t('roofs.overhang')}</label>
+        <span className="range-value">
+          <input id="sr-over" type="range" min={0} max={1} step={0.05} value={overhang} onChange={(e) => updateSelectedRoof({ overhang: Number(e.target.value) * cell })} />
+          <output htmlFor="sr-over">{t('ground.cells', { n: overhang })}</output>
+        </span>
+      </div>
+      <ColorRow id="sr-color" value={r.color ?? null} onChange={(color) => updateSelectedRoof({ color })} />
+      <div className="row"><label htmlFor="sr-tex">{t('patterns.texture')}</label><TextureSelect id="sr-tex" art="patterns" value={r.texture} none="roofs.tiles" onChange={(texture) => updateSelectedRoof({ texture })} /></div>
+      <SunRow />
+      {!r.building && <p className="hint">{t('roofs.editHint')}</p>}
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('roofs.delete')}</button>
+    </div>
+  );
+}
+
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  return kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
 }

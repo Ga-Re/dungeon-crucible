@@ -165,6 +165,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-106 | Bibliothek mit Ordnern je Typ | DM 2026-12-01: Die Bibliothek bekommt **feste Ordner je Typ** – `maps/`, `assets/`, `audio/`, `textures/`, `creatures/`, `players/`, `handouts/`, `packs/` – mit **Unterarten** auf der zweiten Ebene (Vorschlagsliste, von der App angelegt und übersetzt, eigene erlaubt; Ordnernamen englisch und fest); tiefere Ordner werden Tags. **Ein Ordner mit Hauptdatei ist ein Ding** (`map.json`, `asset.json`, `creature.json`, `character.json`), einfache Dinge bleiben **Einzeldateien** mit optionalem Sidecar. **Karten** sind Ordner mit Kartendatei, Bild/Video, Untergrund-Gewichten und Render-Bild (eine Kartenform); weitere Karten auf demselben Bild **verweisen per Id auf die Ursprungskarte**. **Verweise** gehen über eine **feste Id**, der Pfad ist Rückfall (Verschieben im Finder bricht nichts); Pack-Inhalte bleiben bei `pack:<Pack>/<Pfad>`. **Assets als Paket** bringen Varianten, Licht und Klang mit; **Lichtarten** Durchgehend, Flackern, Pulsieren, Kerze, Blitz, Farbwechsel (mit Stärke und Tempo); **je Platzierung** lassen sich Licht und Klang abweichend einstellen. **Kreaturen und Spieler getrennt**; Spieler mit ihren Charakteren global, die Kampagne verweist nur. **Packs** eigener Herkunft und das Grundset haben den Aufbau der Bibliothek, fremde behalten ihre Ordnung; ein Pack-Asset wird über Einstellungen in der eigenen Bibliothek angepasst (das Bild bleibt im Pack). **Asset-Protokoll** (DM-Freigabe Sicherheit): nur Medien, nie `.json`, aus `creatures/` und `players/` nur Token- und Porträtbilder. **Reihenfolge:** erst die Fehler aus der Code-Einschätzung und der Muster-Pinsel, dann die Bibliothek; der Karteneditor pausiert bis nach Stufe 2. Dateien und Formate: `docs/BIBLIOTHEK-STRUKTUR.md`. | Löst aus **E-1** die flache Bibliothek ab, aus **E-27** das Sidecar je Datei als einzige Form und die Art „Geräusch“/„Handout“ als Asset, aus **E-31** die Objekt-Datei (geht in `asset.json` auf), aus **E-32** die Kartenkopie neben dem Bild, aus **E-102** `library/packs/<Pack>/` in freier Ordnung für eigene Packs und die `.data`-Ordner; die Spieler ziehen aus `campaign.dm.json` (DC-096) in die Bibliothek. |
 | E-107 | Verweise per Id (DC-170) | DM 2026-12-01 (Interview): Auf **Id mit Pfad als Rückfall** (`{ "id": "…", "path": "…" }`, L-2) stellen um: die **Karte einer Szene**, das **Bild einer anderen Karte** (Kopien, E-32), **platzierte Assets** (Karte und Szene) und **alle Klangverweise** (Klangquellen, Kartenklang, Asset-Klang, Szenen-Ambience); Kreaturen mit DC-171, Paket-Varianten mit DC-172 (`variants[].id` in `asset.json`); Pack-Inhalte bleiben `pack:<Pack>/<Pfad>`. Die App sucht über einen **Index im Datenordner der App**. **Id vergeben:** Karten in `map.json`, Einzeldateien im Sidecar – ein Ding ohne Id bekommt sie **beim ersten Verweis**. **Doppelte Id** (im Finder kopiert): das Ding, auf das schon verwiesen wird, sonst das ältere, behält sie; das andere bekommt automatisch eine neue, mit Hinweis. **Fehlendes:** Platzhalter (Asset als Platzhalter-Kachel, Klang stumm, Karte leerer Hintergrund); beim Öffnen einer Karte oder Szene listet ein **Dialog** alles Fehlende, „Zuordnen …“ wählt Ersatz **aus der Bibliothek** und stellt alle Verweise darauf auf einmal um, „Später“ lässt die Platzhalter; der Verweis bleibt und greift wieder, sobald das Ding zurück ist. **Verschieben:** Karten zwischen Kategorien im Katalog, Assets, Klänge und Handouts zwischen Unterordnern im Vault – je „Verschieben nach …“ (Menü und Details) und Ziehen auf eine Kategorie bzw. einen Ordner im Browser; das Sidecar wandert mit. | konkretisiert **E-106** (§5 von `docs/BIBLIOTHEK-STRUKTUR.md`) |
 | E-108 | Höhlen (DC-155) | DM 2026-12-01 (Interview): **gemalte Maske** je Stockwerk `<stockwerk>.cave.png` (8 Punkte je Feld, hell = gegraben); `map.json` Version 26 mit `cave` je Stockwerk: `rock` `all` (ganzes Stockwerk Fels) oder `band` (`bandCells` Felder um die Höhle), `rockColor` mit optionaler `rockTexture`, optional `floorTexture` (sonst Untergrund der Karte) und `edgeTexture` (Streifen entlang der Kante), `edgeWidth`, `roughness`, `shadow` (nach innen), `rim` (dunkler Saum außen). Liegt über dem Untergrund, unter allem anderen. **Werkzeug „Höhle“** (Ribbon TERRAIN): Pinsel, Rechteck, Ellipse, Polygon, Alt füllt; **Biom-Vorgaben** setzen Farben und Texturen. Aus der Maske berechnet: Boden, Fels, Saum, Schatten, Randstreifen und **Sichtwände** entlang der Kante (kleine Inseln ausgelassen). **TV**: Fels schwarz. Generator (DC-159) später. Bauen in Schritten (a) Maske, Datei, Pinsel/Formen, einfacher Look; (b) Rand, Saum, Schatten, Texturen, Biome; (c) Sichtwände und TV. | konkretisiert E-102 (Höhle als Maske, DM 2026-11-30) |
+| E-109 | Stockwerke und Dächer (DC-160) | DM 2026-12-02 (Interview): **Stockwerk-Leiste** im Panel (hinzufügen, umbenennen, löschen, Reihenfolge von unten nach oben; ein Klick zeigt es), Schalter **„Darunter zeigen“** (das Stockwerk darunter gedämpft, nur im DM-Fenster). Stockwerke haben nur eine Reihenfolge, keine Höhe. **TV-Stockwerk je Szene** (`tvStorey`; ohne Wahl das erste, DM 2026-12-02), Nebel je Stockwerk; eine Figur wechselt über **„Auf Stockwerk …“** oder einen **Übergang**: ein Werkzeug setzt ein verbundenes Paar (Punkt hier, Zielpunkt auf einem anderen Stockwerk, hin und zurück; nur der DM sieht die Punkte), eine Figur, die darauf gezogen wird, wechselt nach Rückfrage (`transitions` je Stockwerk). **Dächer** am Gebäude oder frei gezeichnet (`roofs` je Stockwerk): Sattel, Walm, Flach, Kegel; Textur mit Farbe, Überstand, Firstwinkel, Ziegel quer zur Neigung, First- und Gratlinien, Schatten unter der Traufe; kartenweit `sun` (Richtung der Schattierung). Der DM schaltet Dächer aus / durchscheinend / voll; auf dem TV verschwindet ein Dach, solange eine Spielerfigur im Gebäude steht, je Szene auch von Hand (`roofs` in der Szenendatei). **Löcher**: wo oben nichts gebaut ist, zeigt der TV das Stockwerk darunter – mit der Sicht der Figuren oben, Figuren unten nur dort. Kartendatei Version 27, Szene Version 20. Schritte: (a) Stockwerke, TV-Stockwerk, Nebel, Figur umsetzen; (b) Übergänge; (c) Dächer; (d) Löcher. | konkretisiert E-102 (Stockwerke, Dächer) |
 
 ---
 
@@ -783,9 +784,61 @@ seit DC-148 nicht mehr gezeichnet werden können).
 
 - **DC-159 Generator** (E-102): Dungeon oder Höhle, Rand, Komplexität, Dichte, Stile, Türen/Geheimtüren, Licht,
   Gangbreite, Einrichtung; bei neuer Karte und als Werkzeug in einem Bereich; Vorschau, neu würfeln, ein Rückgängig-Schritt.
-- **DC-160 Dächer und Stockwerke** (E-102): Dachtypen wie Dungeondraft; mehrere Stockwerke bedienen, TV-Stockwerk wählen,
-  Nebel je Stockwerk, Dach verschwindet beim Eintreten.
+- ✓ **DC-160 Dächer und Stockwerke** (E-102, E-109): Dachtypen wie Dungeondraft; mehrere Stockwerke bedienen,
+  TV-Stockwerk wählen, Nebel je Stockwerk, Dach verschwindet beim Eintreten. Einzelheiten E-109.
+  Stand (a): Panel „Stockwerke“ (Kartenschmiede und Spieltisch): von oben nach unten, ein Klick zeigt ein Stockwerk (Karte
+  und Szene auf ihm: Wände, Untergrund, Figuren, Nebel; der Verlauf beginnt neu), Doppelklick benennt um, Pfeile ordnen,
+  Löschen nach Rückfrage (rückgängig möglich), „Stockwerk hinzufügen“; in einer Szene wählt der TV-Knopf das Stockwerk
+  des TV (`tvStorey`; der TV zeigt es mit seinen Figuren, seinem Nebel und seinem Bild, auch wenn der DM ein anderes
+  ansieht). „Darunter zeigen“ legt das Bild des Stockwerks darunter gedämpft unter das gezeigte (nur DM-Fenster). In der
+  Initiative setzt „Auf Stockwerk …“ eine Figur auf ein anderes Stockwerk. Eine gebaute Karte füllt den Untergrund nur
+  auf ihrem untersten Stockwerk (oben bleibt offen, wo nichts gebaut ist). In der App geprüft (Obergeschoss angelegt,
+  Erdgeschoss darunter gezeigt).
+  Stand (b): Kartendatei Version 27 mit `transitions` je Stockwerk. Werkzeug „Übergang“ (Ribbon DESIGN): Klick setzt das
+  eine Ende, das Panel bietet das Ziel-Stockwerk an (zeigt es), ein Klick dort setzt das andere – ein Paar, hin und zurück,
+  ein Rückgängig-Schritt; Alt+Klick entfernt ein Paar; Esc oder ein anderes Werkzeug verwirft ein halbes. Die Punkte
+  zeichnet nur das DM-Fenster (Ring mit ⇅ und Ziel). Eine Figur, die auf einem Ende losgelassen wird, fragt „nach … wechseln?“;
+  Ja setzt sie ans andere Ende auf das andere Stockwerk. In der App geprüft.
+  Stand (c): `roofs` je Stockwerk, kartenweit `sun`, Szene Version 20 mit `roofs` (von Hand offen/zu). Werkzeug „Dach“
+  (Ribbon DESIGN): Klick auf ein Gebäude deckt es (ein zweiter Klick wählt sein Dach), ein gezogenes Rechteck bekommt ein
+  eigenes Dach (Ecken mit „Auswählen“). Optionen: Sattel/Walm/Flach/Kegel, Überstand, Farbe, Textur (Unterart „Dächer“
+  zuerst; ohne Textur Ziegel in der Farbe), Sonne. Ein Satteldach bekommt den First längs der längeren Seite; in den
+  Eigenschaften Form, First, Überstand, Farbe, Textur, Löschen. Gezeichnet per Shader: Ziegelreihen entlang der Traufe,
+  Flächen zur Sonne heller, First- und Gratlinien, Rand am Flachdach, Schatten von der Sonne weg. Ein Dach geht mit seinem
+  Gebäude. DM-Fenster: Dächer aus / durchscheinend / voll (Panel „Stockwerke“); „Auswählen“ trifft Dächer nur bei „voll“;
+  im Spieltisch fehlen dort, wie auf dem TV, offene Dächer. TV (Frame Version 20): ein Dach ist zu, bis eine Spielerfigur
+  auf seinem Grundriss steht, oder wie der DM es je Dach im Panel „Stockwerke“ stellt; gesendet wird nur ein Dach, von
+  dem die Spieler einen Teil gesehen haben (dann ganz, über dem Nebel, dunkler wo nur erinnert oder ohne Licht). In der
+  App geprüft (alle vier Formen, TV-Ansicht, Figur betritt das Haus → Dach weg).
+  Stand (d): Zeigt der TV ein oberes Stockwerk, bekommt er das Stockwerk darunter (sein Kartenbild und sein gebautes Bild)
+  und legt es unter das obere – es scheint durch, wo oben nichts gebaut ist (das Bild dort durchsichtig), unter dem Nebel
+  der Figuren oben. Figuren von unten gehen nur mit, wo oben ein Loch ist und sie gesehen werden; das Loch liest die App
+  aus dem Bild des oberen Stockwerks (verkleinert), bis dahin geht keine Figur von unten (schließt sicher). In der App
+  geprüft (Obergeschoss mit einem Bodenstück über der Gruft: die Gruft mit ihren Figuren durch die Löcher).
 - **DC-161 Materialien** (E-102): organische Flächen mit eigenem Rand.
+
+### Als Nächstes: Oberfläche des Karteneditors (DM 2026-12-02)
+
+Wünsche des DM nach DC-160; Einzelheiten (Fenster oder Dialog, Gruppen, Reihenfolge) werden vor dem Start im Interview
+geklärt.
+
+- **DC-175 Eigenschaften für alles Angeklickte**: Was in der Kartenschmiede angeklickt wird – Wand, Muster, Pfad,
+  Gebäude, Wasser, Dach, Öffnung, Asset, Licht, Klang, Bereich, Übergang, Höhle –, zeigt das Panel „Eigenschaften“
+  mit allem, was sein Werkzeug einstellt, und lässt es dort ändern (Beispiel Pfad: Textur, Art, Anfang, Ende,
+  Glättung, Breite, Reihenfolge). Zuerst ein Abgleich, was je Art fehlt.
+- **DC-176 Texturauswahl als Fenster**: In Werkzeug-Panels und Eigenschaften nur noch Texturfelder (Vorschau und
+  Name); ein Klick öffnet ein Fenster mit allen Texturen – Suche, Filter (Art, Unterart, Paket), Kachelgröße, Anzahl,
+  ähnlich dem Asset-Manager (Skizze des DM: Suchzeile oben, darunter Filter, darunter das Raster). Es ersetzt das Panel
+  „Texturen“.
+- **DC-177 Browser der Kartenschmiede**: listet alles, was auf der Karte liegt, gruppiert (Gebäude, Wände, Öffnungen,
+  Dächer, Muster, Pfade, Wasser, Assets, Licht, Klänge, Bereiche, Übergänge); ganz oben der Kartenname – angeklickt
+  zeigen die Eigenschaften die Karte, ein Eintrag wählt sein Element. Darin auch die Dächer mit Namen statt „Dach 1,
+  2 …“ und Hervorheben auf der Karte beim Zeigen.
+- **DC-178 Ribbon-Bereich „Gebäude“**: Gebäude, Mauern, Dach und Öffnungen bekommen einen eigenen Bereich im Ribbon.
+- **DC-179 Löcher vollständig** (aus dem Review von DC-160): durch die Löcher auch Assets, Türen und Licht des
+  Stockwerks darunter; Assets des oberen Stockwerks (Brücke, Teppich) zählen als gebaut, Figuren von unten liegen
+  nicht darüber.
+- **DC-180 Stockwerk per Tastatur umbenennen** (aus dem Review von DC-160): F2 oder ein Knopf statt nur Doppelklick.
 
 ### 3.0 Fundament (zuerst)
 

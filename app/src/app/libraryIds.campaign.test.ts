@@ -18,7 +18,7 @@ const MAP = 'library/maps/turm/map.json';
 const FASS = 'library/assets/objects/fass.png';
 
 const mapFile = (extra: object = {}) => JSON.stringify({
-  kind: 'map', schemaVersion: 26, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 27, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [{ id: 'eg', name: 'Erdgeschoss' }], ...extra,
 });
 

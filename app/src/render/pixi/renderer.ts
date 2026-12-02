@@ -34,6 +34,7 @@ import { createCaveLayer, type CaveLook } from "./cave-layer";
 import { createPatternLayer, type PatternShape, type PatternStroke } from "./pattern-layer";
 import { createWallLayer, type OpeningPicture, type WallGroup } from "./wall-layer";
 import { createPathLayer, type PathShape } from "./path-layer";
+import { createRoofLayer, type RoofShape } from "./roof-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
 import { lightAt, mixColor, type LightAnimation } from "../../core/lightAnimation";
 import { paintMapPicture, type PictureInput } from "./map-picture";
@@ -249,6 +250,12 @@ export interface Renderer {
   /** Gaps cut out of the storey picture (map px; DC-152: open secret doors, which it shows as wall). */
   setPictureCuts(cuts: readonly Polygon[]): void;
   /**
+   * The storey below (DC-160): its pictures in order under the painted ground of the one shown, each
+   * scaled to the map – dimmed in the DM's window (`alpha`), whole on the TV, where it shows through
+   * the holes. None removes it. The renderer owns their textures from now on.
+   */
+  setBelow(images: readonly MapImage[], alpha?: number): void;
+  /**
    * Shows a video map (ADR-0010): `video` must lie directly under the canvas in the same
    * positioned box; the renderer sizes, transforms and shows it, the caller owns it (loading,
    * playing, removing). It stays hidden until a frame was drawn with the fog known, and on
@@ -300,6 +307,11 @@ export interface Renderer {
    * the TV gets them in the storey picture.
    */
   setWaters(waters: readonly WaterShape[]): void;
+  /**
+   * Roofs (DC-160): over everything on the map, the fog included – the TV is sent only roofs its
+   * players have seen part of (`tvRoofs`). `alpha` below 1: see-through (the DM's view).
+   */
+  setRoofs(roofs: readonly RoofShape[], alpha?: number): void;
   /**
    * Animations on or off (DM 2026-12-01, the map's toolbar; the DM's view only): off, lights do not
    * flicker, living fog does not drift, videos pause – and the view no longer draws every frame. On
@@ -600,6 +612,9 @@ export async function createRenderer(
   // The fog on top of everything, in the map's own space like the other area layers (E-33).
   const fogHost = new Container();
   world.addChild(fogHost);
+  // Roofs over the fog (DC-160): a roof seen in part shows whole, as from outside a house.
+  const roofLayer = createRoofLayer();
+  world.addChild(roofLayer.container);
   let memoryInput: { readonly clear: readonly Polygon[]; readonly opacity: number; readonly softEdge: number } | null = null;
   let memoryBuiltFrom: string | null = null;
   // Per token id: what its look was built from, and the container drawn at its centre.
@@ -783,6 +798,8 @@ export async function createRenderer(
   // The size without picture or video (`setMapSize`), and the built storey's picture over the map.
   let fallbackSize: Size | null = null;
   let picture: { node: Container; width: number; height: number } | null = null;
+  /** The storey below (DC-160): its pictures, each with its size. */
+  let below: { node: Container; parts: { node: Container; width: number; height: number }[] } | null = null;
   let pictureCuts: readonly Polygon[] = [];
   let pictureCutsKey = "[]";
   let cutMask: Graphics | null = null;
@@ -803,7 +820,13 @@ export async function createRenderer(
     picture.node.setMask({ mask: g, inverse: true });
     cutMask = g;
   };
+  const placeBelow = () => {
+    if (!below) return;
+    below.node.visible = mapSize !== null;
+    if (mapSize) for (const p of below.parts) p.node.scale.set(mapSize.width / p.width, mapSize.height / p.height);
+  };
   const placePicture = () => {
+    placeBelow();
     if (!picture) return;
     picture.node.visible = mapSize !== null;
     if (mapSize) picture.node.scale.set(mapSize.width / picture.width, mapSize.height / picture.height);
@@ -1265,6 +1288,27 @@ export async function createRenderer(
       }
       requestDraw();
     },
+    setBelow(images, alpha = 0.4) {
+      if (below) {
+        world.removeChild(below.node);
+        below.node.destroy({ children: true, texture: true, textureSource: true });
+        below = null;
+      }
+      if (images.length) {
+        const node = new Container();
+        const parts = images.map((image) => {
+          const part = mapSprites(image, maxTextureSize);
+          node.addChild(part);
+          return { node: part, width: image.width, height: image.height };
+        });
+        node.alpha = alpha;
+        // Over the map, under the storey picture, the painted ground and all else.
+        world.addChildAt(node, world.getChildIndex(picture ? picture.node : terrainLayer.container));
+        below = { node, parts };
+        placeBelow();
+      }
+      requestDraw();
+    },
     setPictureCuts(cuts) {
       const key = JSON.stringify(cuts);
       if (key === pictureCutsKey) return;
@@ -1350,6 +1394,10 @@ export async function createRenderer(
     },
     setWaters(waters) {
       waterLayer.set(waters);
+      requestDraw();
+    },
+    setRoofs(roofs, alpha = 1) {
+      roofLayer.set(roofs, alpha);
       requestDraw();
     },
     setAnimations(on) {
@@ -1450,6 +1498,8 @@ export async function createRenderer(
       pathLayer.destroy();
       world.removeChild(waterLayer.container);
       waterLayer.destroy();
+      world.removeChild(roofLayer.container);
+      roofLayer.destroy();
       world.removeChild(patternLayer.container);
       patternLayer.destroy();
       world.removeChild(terrainLayer.container);

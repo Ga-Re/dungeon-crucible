@@ -17,9 +17,10 @@ import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
 import { fogOptions, lookFromWire } from '../render/fogOptions';
 import { bindMap } from '../render/mapBinding';
-import { loadImageOnce } from '../render/mapImages';
+import { loadImageOnce, loadMapImage } from '../render/mapImages';
 import type { OpeningPicture } from '../render/pixi/wall-layer';
-import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/renderer';
+import type { RoofShape } from '../render/pixi/roof-layer';
+import { createRenderer, type MapImage, type Renderer, type TokenShape } from '../render/pixi/renderer';
 import { rendererCanvas } from '../render/pixi/gl-canvas';
 import { templatePath } from '../render/shared';
 
@@ -28,8 +29,8 @@ export interface FrameSource {
   current(): { frame: PlayerFrame; receivedAt: number } | null;
 }
 
-/** A door picture that could not be loaded is tried again after this long. */
-const DOOR_RETRY_MS = 10_000;
+/** A picture of the frame (a door, a roof texture) that could not be loaded is tried again after this long. */
+const PICTURE_RETRY_MS = 10_000;
 
 export function TableView({ source }: { source: FrameSource }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -59,9 +60,9 @@ export function TableView({ source }: { source: FrameSource }) {
     /** The storey picture shown (DC-152): its URL; a new version replaces it once loaded. */
     let pictureUrl: string | null = null;
     let pictureToken = 0;
-    /** Door and window pictures (DC-152), by URL (a failed one: when, to try again later); a newly loaded one has the openings set again. */
-    const doorImages = new Map<string, HTMLImageElement | 'loading' | { failedAt: number }>();
-    let doorsLoaded = false;
+    /** Door and window pictures (DC-152) and roof textures (DC-160), by URL (a failed one: when, to try again later); a newly loaded one has the frame applied again. */
+    const frameImages = new Map<string, HTMLImageElement | 'loading' | { failedAt: number }>();
+    let picturesLoaded = false;
 
     const size = () => ({ width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) });
 
@@ -96,23 +97,62 @@ export function TableView({ source }: { source: FrameSource }) {
       );
     };
 
+    /** A picture of the frame (a door, a roof's texture) once loaded; asked for the first time (or again after a failure a while ago): loading starts. */
+    const framePicture = (url: string): HTMLImageElement | null => {
+      let img = frameImages.get(url);
+      if (!img || (typeof img === 'object' && 'failedAt' in img && Date.now() - img.failedAt > PICTURE_RETRY_MS)) {
+        img = 'loading';
+        frameImages.set(url, img);
+        loadImageOnce(url).then(
+          (loaded) => {
+            frameImages.set(url, loaded);
+            picturesLoaded = true;
+          },
+          () => frameImages.set(url, { failedAt: Date.now() }),
+        );
+      }
+      return img instanceof HTMLImageElement ? img : null;
+    };
+
+    /**
+     * The storey below (DC-160), shown whole through the holes of the one above: its own picture and
+     * its built picture, set once both are loaded (one that fails is left out); another goes at once.
+     */
+    let belowKey = '';
+    let belowToken = 0;
+    const showBelow = (r: Renderer, below: PlayerFrame['map']['below']) => {
+      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}` : '';
+      if (key === belowKey) return;
+      belowKey = key;
+      const mine = ++belowToken;
+      // Another one replaces it once loaded (a newer picture of the same storey must not flash empty).
+      if (!below) {
+        r.setBelow([], 1);
+        return;
+      }
+      const settle = (p: Promise<MapImage>) => p.then((img): MapImage | null => img, () => null);
+      void Promise.all([
+        below.imageUrl ? settle(loadMapImage(below.imageUrl)) : null,
+        below.pictureUrl ? settle(loadImageOnce(below.pictureUrl)) : null,
+      ]).then((images) => {
+        if (mine === belowToken) r.setBelow(images.filter((x): x is MapImage => !!x), 1);
+      });
+    };
+
     /** The door and window pictures of the frame, those loaded; the others ask to be loaded. */
     const doorPictures = (f: PlayerFrame): OpeningPicture[] =>
       f.openings.map((o) => {
-        let img = doorImages.get(o.url);
-        if (!img || (typeof img === 'object' && 'failedAt' in img && Date.now() - img.failedAt > DOOR_RETRY_MS)) {
-          img = 'loading';
-          doorImages.set(o.url, img);
-          loadImageOnce(o.url).then(
-            (loaded) => {
-              doorImages.set(o.url, loaded);
-              doorsLoaded = true;
-            },
-            () => doorImages.set(o.url, { failedAt: Date.now() }),
-          );
-        }
-        const image = img instanceof HTMLImageElement ? img : null;
+        const image = framePicture(o.url);
         return { key: `${o.url}|${o.x}|${o.y}|${o.angle}|${o.length}|${image ? 1 : 0}`, image, x: o.x, y: o.y, angle: o.angle, length: o.length };
+      });
+
+    /** The roofs of the frame (DC-160); one whose texture is still loading has tiles in its colour meanwhile. */
+    const roofShapes = (f: PlayerFrame): RoofShape[] =>
+      f.roofs.map((roof) => {
+        const image = roof.texture ? framePicture(roof.texture) : null;
+        const { brightness, ...look } = roof;
+        const cellPx = f.map.grid.cellWidth;
+        return { ...look, key: JSON.stringify({ look, sun: f.sun, cellPx, image: !!image }), image, cellPx, sun: f.sun, brightness };
       });
 
     /** What this view shows now, as one still: the map with its fog, then templates and pings. */
@@ -230,8 +270,8 @@ export function TableView({ source }: { source: FrameSource }) {
       // CSS pixels per physical TV pixel; on the TV itself this is 1 / devicePixelRatio.
       const fit = Math.min(s.width / f.display.widthPx, s.height / f.display.heightPx);
       const camera = { centerX: f.center.x, centerY: f.center.y, zoom: f.zoom * fit, rotation: f.rotation };
-      if (f.seq !== lastSeq || doorsLoaded) {
-        doorsLoaded = false;
+      if (f.seq !== lastSeq || picturesLoaded) {
+        picturesLoaded = false;
         const cell = f.map.grid.cellWidth;
         // A map built with the tools has no picture of its own: its size comes with the frame.
         r.setMapSize({ width: f.map.widthPx, height: f.map.heightPx });
@@ -243,8 +283,10 @@ export function TableView({ source }: { source: FrameSource }) {
         r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
         void map?.set(f.map.imageUrl, f.map.isVideo);
         showPicture(r, f.map.pictureUrl);
+        showBelow(r, f.map.below);
         r.setPictureCuts(f.pictureCuts);
         r.setWalls([], doorPictures(f));
+        r.setRoofs(roofShapes(f));
         r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
         r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: 120 });

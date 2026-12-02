@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { atStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyMoved, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 26, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 27, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -125,6 +125,40 @@ describe('a map with storeys', () => {
   });
 });
 
+describe('managing storeys (DC-160)', () => {
+  it('added on top, renamed, moved, removed – the shown one keeps its flat form and what was changed on it', () => {
+    let flat = mapFromFile(built);
+    flat.walls.push({ id: 'w3', kind: 'wall', x1: 0, y1: 0, x2: 0, y2: 9 });
+    flat = withStoreyAdded(flat, 'dg', 'Dach');
+    expect(storeysOf(flat).map((x) => x.id)).toEqual(['eg', 'og', 'dg']);
+    expect(shownStoreyOf(flat)).toBe('eg');
+    expect(flat.walls.map((w) => w.id)).toContain('w3');
+    flat = withStoreyRenamed(flat, 'og', 'Obergeschoss');
+    flat = withStoreyMoved(flat, 'dg', -1);
+    expect(storeysOf(flat).map((x) => [x.id, x.name])).toEqual([['eg', 'Erdgeschoss'], ['dg', 'Dach'], ['og', 'Obergeschoss']]);
+    expect(storeyBelow(flat, 'og')).toEqual({ id: 'dg', name: 'Dach' });
+    expect(storeyBelow(flat, 'eg')).toBeNull();
+    flat = withStoreyRemoved(flat, 'dg');
+    expect(storeysOf(flat).map((x) => x.id)).toEqual(['eg', 'og']);
+    expect(mapToFile(flat).storeys[0]!.walls.map((w) => w.id)).toContain('w3');
+    // The last one stays.
+    expect(storeysOf(withStoreyRemoved(withStoreyRemoved(flat, 'og'), 'eg')).map((x) => x.id)).toEqual(['eg']);
+  });
+
+  it('the shown storey removed: the map shows the first then', () => {
+    const flat = withStoreyRemoved(mapFromFile(built, 'og'), 'og');
+    expect(shownStoreyOf(flat)).toBe('eg');
+  });
+
+  it('map and scene shown on another storey: its walls, its figures and fog; back again as it was', () => {
+    const flat = mapFromFile(built);
+    const at = atStorey(flat, null, 'og');
+    expect(shownStoreyOf(at.map)).toBe('og');
+    expect(at.map.walls.map((w) => w.id)).toEqual(['w9']);
+    expect(mapToFile(atStorey(at.map, null, 'eg').map)).toEqual(built);
+  });
+});
+
 describe('the painted ground of the storey shown (DC-146)', () => {
   it('slots and blending reach the shown storey in the file; its picture and the other storey stay', () => {
     const flat = mapFromFile(built, 'og');
@@ -182,7 +216,7 @@ describe('scene files', () => {
 
   it('a scene with two storeys: the TV storey shown, the other kept as it was', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 19, name: 'S', map: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 20, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });
@@ -200,7 +234,7 @@ describe('scene files', () => {
 describe('the scene follows the storey the map shows', () => {
   it('a scene file read for another storey is shown with the map’s storey', () => {
     const file: SceneFile = SceneFileSchema.parse({
-      kind: 'scene', schemaVersion: 19, name: 'S', map: 'm', tvStorey: 'og',
+      kind: 'scene', schemaVersion: 20, name: 'S', map: 'm', tvStorey: 'og',
       fogs: { eg: fog(1), og: fog(2) },
       tokens: [token('a', { storey: 'eg' }), token('b', { storey: 'og' })],
     });

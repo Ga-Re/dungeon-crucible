@@ -3,6 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { decodePng } from '../core/png';
 import { dugAt } from '../core/cave';
+import { MAP_VERSION } from '../core/sidecar';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
 import { recomputeVision, setTool, shownTerrainKey, sightWalls, state, undo } from './store';
 import { caveWallsFor } from './caveWallsSource';
@@ -19,7 +20,7 @@ const CAVE = 'library/maps/hoehle/eg.cave.png';
 
 beforeEach(() => {
   clearCaves();
-  files = new Map([[MAP, JSON.stringify({ kind: 'map', schemaVersion: 26, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }] })]]);
+  files = new Map([[MAP, JSON.stringify({ kind: 'map', schemaVersion: 27, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }] })]]);
   data = new Map();
   const api: Partial<DcApi> = {
     readText: async (rel: string) => {
@@ -105,7 +106,7 @@ describe('digging a cave', () => {
     digCaveShape({ outer: [[140, 140], [560, 140], [560, 560], [140, 560]], holes: [] }, false);
     await saveCampaign(true);
     const file = JSON.parse(files.get(MAP)!);
-    expect(file.schemaVersion).toBe(26);
+    expect(file.schemaVersion).toBe(MAP_VERSION);
     expect(file.storeys[0].cave).toMatchObject({ rock: 'all' });
     const png = await decodePng(data.get(CAVE)!, inflate);
     expect([png.width, png.height]).toEqual([80, 80]);

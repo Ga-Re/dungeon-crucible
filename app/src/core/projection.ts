@@ -8,9 +8,9 @@
 import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
-import { clearArea, openArea } from './fogModel';
+import { clearArea, openArea, seenNow } from './fogModel';
 import { polygonSchema, type Polygon } from './poly/types';
-import type { Scene } from './scene';
+import type { Scene, Token } from './scene';
 import type { TransitionPlay } from './transition';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
 import { intersection } from 'polyclip-ts';
@@ -19,8 +19,9 @@ import { pictureCuts, tvOpenings } from './openings';
 import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
+import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
 
-export const FRAME_VERSION = 19;
+export const FRAME_VERSION = 20;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -67,6 +68,11 @@ export const PlayerFrameSchema = z.object({
      * picture or video, scaled to the map. Doors and windows are not in it; a secret door is wall.
      */
     pictureUrl: z.string().nullable().default(null),
+    /**
+     * The storey below (DC-160): its own picture and its built picture, shown through the holes of the
+     * storey above – where nothing is built there –, under its fog. None on the lowest storey.
+     */
+    below: z.object({ imageUrl: z.string().nullable(), pictureUrl: z.string().nullable() }).nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -132,6 +138,20 @@ export const PlayerFrameSchema = z.object({
   openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
   /** Gaps of open secret doors (DC-152): cut out of the storey picture, where it shows them as wall. */
   pictureCuts: z.array(polygonSchema).default([]),
+  /**
+   * Roofs (DC-160): those closed – no player character under one, or closed by hand – that players
+   * have seen part of, one part each; drawn over the fog, darker where not seen now or in the dark.
+   */
+  roofs: z.array(z.object({
+    part: polygonSchema,
+    form: z.enum(['gable', 'hip', 'flat', 'cone']),
+    ridge: z.number().finite(),
+    color: z.string().nullable(),
+    texture: z.string().nullable(),
+    brightness: z.number().min(0).max(1),
+  })).default([]),
+  /** Where the light comes from for the roofs, degrees clockwise from north. */
+  sun: z.number().finite().default(DEFAULT_SUN),
   /** Placed assets (DC-041): under the fog like the map; assets a scene hides are never sent. */
   assets: z.array(z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), once: z.number().optional(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() })).default([]),
 });
@@ -165,6 +185,11 @@ export interface ProjectionOptions {
   checkSquarePx?: number | null;
   /** The URL of the storey picture of the TV's map (DC-152); none: the map has none. */
   pictureUrl?: string | null;
+  /**
+   * The storey below the TV's (DC-160): its pictures, and its figures with where the storey shown has
+   * holes – only those standing in a hole, and seen, go to the TV.
+   */
+  below?: { imageUrl: string | null; pictureUrl: string | null; tokens: readonly Token[]; inHole: (p: { x: number; y: number }) => boolean };
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
 }
@@ -190,6 +215,40 @@ function frameOpenings(scene: Scene, o: ProjectionOptions): PlayerFrame['opening
   });
 }
 
+/** Whether `a` and `b` overlap; a failure of the clipping library counts as not (nothing more is sent). */
+function overlap(a: readonly Polygon[], b: readonly Polygon[]): boolean {
+  if (!a.length || !b.length) return false;
+  try {
+    return fromClip(intersection(asGeom(a), asGeom(b))).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** How much darker a roof is that players do not see now, or that no light reaches on a dark map. */
+const ROOF_UNSEEN = 0.55;
+
+/**
+ * The roofs the TV draws (DC-160): of the TV's storey, those closed – as the DM set them by hand,
+ * else while no player character stands under one – that the players have seen part of (in the
+ * open area: seen, remembered or revealed); a roof never seen is not sent.
+ */
+export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readonly Polygon[], lit: readonly Polygon[] | null, textureUrl?: (ref: string) => string | null): PlayerFrame['roofs'] {
+  const aside = scene.mapAside;
+  const storey = aside?.storeys.find((s) => s.id === aside.storey);
+  if (!storey?.roofs?.length) return [];
+  const pcs = scene.tokens.filter((t) => t.kind === 'pc');
+  return storey.roofs.flatMap((roof) => {
+    const footprint = roofFootprint(roof, storey.buildings);
+    if (!footprint.length || !roofClosed(footprint, pcs, scene.roofsOpen[roof.id])) return [];
+    const parts = roofOutline(roof, storey.buildings);
+    if (!overlap(parts, open)) return [];
+    const bright = overlap(parts, clear) && (lit === null || overlap(parts, lit)) ? 1 : ROOF_UNSEEN;
+    const texture = roof.texture && textureUrl ? textureUrl(roof.texture) : null;
+    return parts.map((part) => ({ part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, texture, brightness: bright }));
+  });
+}
+
 /** Light for the players: only inside what they see now, so a light in remembered or hidden areas gives nothing away. */
 export function playerLighting(scene: Scene, lights: readonly LitSource[], clear: readonly Polygon[]): PlayerFrame['lighting'] {
   if (scene.ambient === 'lit') return { darkness: 0, lit: [], glows: [] };
@@ -207,7 +266,13 @@ export function playerLighting(scene: Scene, lights: readonly LitSource[], clear
 }
 
 export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFrame {
-  const visibleTokens = tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers);
+  const open = openArea(scene.fog, o.visible);
+  const clear = clearArea(scene.fog, o.visible);
+  const lighting = playerLighting(scene, o.lights, clear);
+  // Figures below (DC-160) only in a hole, seen from above.
+  // Seen counts for them all – the players' own characters below too.
+  const below = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t) && seenNow(scene.fog, o.visible, t)) : [];
+  const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...below];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
   const copy = (ps: readonly Polygon[]) => ps.map((p) => ({ outer: p.outer.map(([x, y]) => [x, y] as [number, number]), holes: p.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number])) }));
@@ -225,6 +290,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       imageUrl: scene.map.imageUrl,
       isVideo: scene.map.isVideo,
       pictureUrl: o.pictureUrl ?? null,
+      below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl } : null,
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,
@@ -232,8 +298,8 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       showGrid: o.showGrid,
     },
     fog: {
-      open: copy(openArea(scene.fog, o.visible)),
-      clear: copy(clearArea(scene.fog, o.visible)),
+      open: copy(open),
+      clear: copy(clear),
       memoryOpacity: o.memoryOpacity,
       look: { ...o.look },
       effect: { biome: effect.biome, strength: effect.strength },
@@ -252,12 +318,15 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       active: t.id === o.activeTokenId,
       ...(t.creatureId && o.tokenImages?.[t.creatureId] ? { image: o.tokenImages[t.creatureId] } : {}),
     })),
-    lighting: playerLighting(scene, o.lights, clearArea(scene.fog, o.visible)),
+    lighting,
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),
     pings: scene.pings.map((p) => ({ x: p.x, y: p.y, age: Math.max(0, o.now - p.at) })),
     checkSquarePx: o.checkSquarePx ?? null,
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
+    // On a dark map, a roof no light reaches is darker.
+    roofs: frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl),
+    sun: scene.map.sun ?? DEFAULT_SUN,
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };
 }

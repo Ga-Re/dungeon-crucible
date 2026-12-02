@@ -41,11 +41,14 @@ import { createRenderer, type Renderer, type TokenShape } from '../render/pixi/r
 import { beginGroundStroke, endGroundStroke, paintGround, shownTerrainLook, stepGroundSize, type GroundStroke } from '../app/terrain';
 import { loadShownTerrain } from '../app/terrainFiles';
 import { loadShownCave } from '../app/caveFiles';
+import { cancelTransition, transitionClick } from '../app/transitions';
+import { transitionsOf } from '../core/storeys';
 import { beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
 import { caveVersion } from '../app/caveState';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
+import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -54,9 +57,9 @@ import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
   chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine,
-  selectedOpening, frameOf,
+  selectedOpening, frameOf, pickRoof,
 } from '../app/shapeSelection';
-import type { Building, Opening, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
+import type { Building, Opening, PathLine, Pattern, Roof, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -68,10 +71,14 @@ import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken,
   addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
-  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
+  activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, deletePlacedAsset, flipPlacedAsset, moveAssetTo, placeAsset, placedAssetAt, rotatePlacedAsset, scalePlacedAsset, selectPlacedAsset,
   addWallPoint, bendLastWallSection, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
 } from '../app/store';
+import { shownStoreyOf, storeyBelow } from '../core/storeys';
+import { pictureUrl, pictureVersion } from '../app/mapPicture';
+import { loadImageOnce } from '../render/mapImages';
+import { terrainKey as storeyKey } from '../app/terrainState';
 
 /** Drag-and-drop type for creatures dragged from the browser onto the map. */
 export const CREATURE_DRAG = 'application/x-dc-creature';
@@ -81,7 +88,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', patterns: 'hint.patterns', buildings: 'hint.buildings', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -114,7 +121,7 @@ type Drag =
   | { kind: 'ground'; stroke: GroundStroke; last: Point; at: Point; time: number }
   /** The pattern tool (DC-147): a rectangle or circle dragged, a brush stroke, a corner dragged; `cut`: Alt, holes. */
   /** A rectangle or circle dragged for a pattern, a building or water (DC-147, DC-154, DC-157). */
-  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' | 'cave' }
+  | { kind: 'pattern-drag'; tool: 'rect' | 'ellipse'; a: Point; b: Point; cut: boolean; target: 'pattern' | 'building' | 'water' | 'cave' | 'roof' }
   /** A brush stroke, shown as the patterns it makes while painted (`preview`, made at most every few frames). */
   | { kind: 'pattern-brush'; path: Point[]; cut: boolean }
   /** A water or lava brush stroke (DC-157): shown as a mask until let go (DM 2026-12-01, as Dungeondraft). */
@@ -125,7 +132,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | WallLine | PathLine | Opening | Zone; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -180,10 +187,13 @@ function DmMap() {
     let pushed = -1;
     let pushedTerrain = '';
     let pushedCave = '';
+    let pushedBelow: string | null = null;
+    let belowToken = 0;
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; caveEdges: unknown; key: string } = { list: null, waters: null, caveEdges: null, key: '' };
     let pushedWaters: unknown = null;
+    let pushedRoofs: { shapes: unknown; alpha: number } = { shapes: null, alpha: 1 };
     let pushedAnimations = true;
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
     let lastCam = '';
@@ -316,6 +326,17 @@ function DmMap() {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
         }
+        // The storey below (DC-160): its picture dimmed, while "Darunter zeigen" is on.
+        const viewMap = state.mapDoc ? { ...state.mapDoc, aside: state.scene.mapAside ?? state.mapDoc.aside } : null;
+        const lower = state.showBelow && viewMap ? storeyBelow(viewMap, shownStoreyOf(viewMap)) : null;
+        const lowerKey = lower ? storeyKey(state.mapFile, lower.id) : '';
+        const lowerUrl = lowerKey ? pictureUrl(lowerKey, pictureVersion(lowerKey)) : null;
+        if (lowerUrl !== pushedBelow) {
+          pushedBelow = lowerUrl;
+          const mine = ++belowToken;
+          if (!lowerUrl) r.setBelow([]);
+          else loadImageOnce(lowerUrl).then((img) => mine === belowToken && r.setBelow([img]), () => mine === belowToken && r.setBelow([]));
+        }
         // The cave (DC-155): another map or storey, dug, its look changed.
         const caveKey = `${shownTerrainKey()}|${caveVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}|${state.scene.map.grid.cellWidth}|${textureImagesVersion()}`;
         if (caveKey !== pushedCave) {
@@ -352,6 +373,12 @@ function DmMap() {
         if (waters !== pushedWaters) {
           pushedWaters = waters;
           r.setWaters(waterShapes(waters));
+        }
+        // Roofs (DC-160): as the DM's view shows them; built again only when they changed.
+        const roofs = roofShapes();
+        if (roofs.shapes !== pushedRoofs.shapes || roofs.alpha !== pushedRoofs.alpha) {
+          pushedRoofs = roofs;
+          r.setRoofs(roofs.shapes, roofs.alpha);
         }
         // Paths (DC-156): changed, their pictures loaded, the grid changed. A path being drawn shows as
         // it will be, up to the pointer (Dungeondraft): worked out when its points or the pointer moved.
@@ -425,6 +452,10 @@ function DmMap() {
   useEffect(() => {
     freeDraft.current = [];
   }, [tool, patternShape, buildingShape, caveShape, sceneVersion]);
+  // The transition tool put away: its first end goes (DC-160; another storey shown keeps it).
+  useEffect(() => {
+    if (tool !== 'transitions') cancelTransition();
+  }, [tool]);
 
   // Placed assets need the library's asset data (size, group, file): read when a scene opens.
   const root = useStore((s) => s.root?.root);
@@ -467,6 +498,7 @@ function DmMap() {
         else if (state.wallCommand) cancelWallCommand();
         else if (!drawing && state.areaCommand) cancelAreaCommand();
       }
+      if (e.key === 'Escape' && state.transitionDraft) cancelTransition();
       if (e.key === 'Enter') {
         if (freeDraft.current.length > 0) finishFree(e.altKey);
         else if (polygonDraft.current.length > 0) finishPolygon(e.altKey);
@@ -557,6 +589,8 @@ function DmMap() {
       selectedWallIds: state.selectedWallIds,
       wallDraft: wallDraftOf() ?? openingDraftOf(d),
       wallEnds: d?.kind === 'wall-ends' ? d.to : null,
+      // Transitions (DC-160), on the map and in scenes: the DM's only.
+      transitions: transitionMarks(),
       // Red while Alt cuts out or erases with it (DM 2026-12-01).
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2, cut: altHeld.current } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2, cut: altHeld.current }
         : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2, cut: altHeld.current }
@@ -615,9 +649,10 @@ function DmMap() {
         return { p: wallTarget(p, alt), mode: alt ? 'free' : 'draw' };
       case 'patterns':
       case 'buildings':
+      case 'roofs':
       case 'water':
       case 'lava': {
-        const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.buildingOptions.shape;
+        const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
         if (shape === 'brush') return null;
         // Alt cuts here, so snapping follows only the grid switch.
@@ -817,6 +852,11 @@ function DmMap() {
       drag.current = { kind: 'pan', sx: e.clientX - r.left, sy: e.clientY - r.top, vx: view.current.x, vy: view.current.y };
       return;
     }
+    // A transition's end (DC-160); Alt takes a pair away.
+    if (state.tool === 'transitions' && e.button === 0) {
+      transitionClick(p, e.altKey);
+      return;
+    }
     // The cave (DC-155): the brush digs (Alt fills back); a rectangle or ellipse is dragged, a polygon clicked.
     if (state.tool === 'cave' && state.layer === 'map' && e.button === 0) {
       const o = state.caveOptions;
@@ -925,7 +965,7 @@ function DmMap() {
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if (selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
+            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -938,6 +978,13 @@ function DmMap() {
             selectShapePoint(at);
             const q = shapePointPosition(at)!;
             drag.current = { kind: 'shape-point', at, ox: q.x - p.x, oy: q.y - p.y, moved: false, to: q };
+            return;
+          }
+          // A roof shown full (DC-160) lies over everything: chosen first, its own outline dragged with Ctrl.
+          if (roofsPickable() && !shapeEdgeAt(p, tol) && pickRoof(p)) {
+            selectWall(null);
+            selectZone(null);
+            selectPlacedAsset(null);
             return;
           }
           // An opening (DC-149): over its wall – chosen, and dragged along it (before the chosen wall's edges).
@@ -1118,6 +1165,12 @@ function DmMap() {
         }
         return;
       }
+      // Roofs (DC-160): a click on a building roofs it (or chooses its roof); a rectangle dragged gets one of its own.
+      case 'roofs': {
+        if (roofToolClick(p)) return;
+        drag.current = { kind: 'pattern-drag', tool: 'rect', a: p, b: p, cut: false, target: 'roof' };
+        return;
+      }
       // Water is drawn as patterns are (DC-157).
       // Lava is drawn as water is (E-105).
       case 'water':
@@ -1252,6 +1305,8 @@ function DmMap() {
       return;
     }
     if (d.kind === 'shape-move') {
+      // A roof on a building moves with the building only.
+      if ('form' in d.base && !d.base.shape) return;
       if (!d.moved) {
         if (Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.current.zoom < 3) return;
         beginShapeEdit(true);
@@ -1394,6 +1449,7 @@ function DmMap() {
       if (part && d.target === 'cave') digCaveShape(part, d.cut);
       else if (part && d.target === 'building') drawBuildingPart(part, d.cut);
       else if (part && d.target === 'water') drawWaterPart(part, d.cut);
+      else if (part && d.target === 'roof') drawRoofPart(part);
       else if (part) drawPatternPart(part, d.cut);
     } else if (d.kind === 'pattern-brush') {
       paintPatternStroke(d.path, d.cut);
@@ -1518,6 +1574,7 @@ function DmMap() {
       {/* The Map Forge without a map open: the map catalog over the canvas (E-32, DC-117). */}
       {catalog && <MapCatalogView />}
       {ws === 'play' && <InteriorAsks />}
+      <TransitionAsk />
       {ws === 'play' && <TvAsk />}
       <TvMapPending />
       {/* In the Map Forge the commands show in their tools' panels (E-102); placing in play stays here. */}
@@ -1662,6 +1719,35 @@ function templateDraft(shape: TemplateShape, a: Point, b: Point) {
   return { shape, x: a.x, y: a.y, angle: Math.atan2(b.y - a.y, b.x - a.x), sizeFt, color: '#e2a03c' };
 }
 
+/** The transitions of the storey shown and the first end being set (DC-160), for the overlay. */
+function transitionMarks(): { x: number; y: number; label: string; draft?: boolean }[] {
+  const aside = state.scene.mapAside;
+  const name = (id: string) => aside?.storeys.find((s) => s.id === id)?.name ?? id;
+  const out: { x: number; y: number; label: string; draft?: boolean }[] = transitionsOf(aside).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}` }));
+  const d = state.transitionDraft;
+  if (d && d.storey === aside?.storey) out.push({ x: d.x, y: d.y, label: '…', draft: true });
+  return out;
+}
+
+/** "Take the transition?" after a figure was let go on one (DC-160): yes or no, without blocking play. */
+function TransitionAsk() {
+  const { t } = useI18n();
+  const ask = useStore((s) => s.transitionAsk);
+  const token = useStore((s) => (s.transitionAsk ? s.scene.tokens.find((x) => x.id === s.transitionAsk!.tokenId)?.name ?? '' : ''));
+  if (!ask) return null;
+  return (
+    <div className="interior-asks" role="status">
+      <div className="interior-ask">
+        <span>{t('transitions.ask', { token, name: ask.name })}</span>
+        <div className="library-buttons">
+          <button className="btn sm pri" onClick={() => answerTransitionAsk(true)}>{t('transitions.yes')}</button>
+          <button className="btn sm" onClick={() => answerTransitionAsk(false)}>{t('transitions.no')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** "Show the interior?" after a player character came into a house set to ask first (E-29): yes or no, without blocking play. */
 function InteriorAsks() {
   const { t } = useI18n();
@@ -1720,6 +1806,11 @@ function TvMapPending() {
 /** The direction from `pivot` to `p` in degrees, clockwise from up (as an asset's turn). */
 function angleOf(pivot: Point, p: Point): number {
   return (Math.atan2(p.x - pivot.x, pivot.y - p.y) * 180) / Math.PI;
+}
+
+/** Roofs are chosen with "Auswählen" only while the DM's view shows them full: see-through, what is under them is. */
+function roofsPickable(): boolean {
+  return state.roofView === 'full' && selectable('roofs');
 }
 
 /** The water and lava tools draw the same way (E-105). */

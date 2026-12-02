@@ -14,6 +14,9 @@ describe("the TV's view on the map (DC-055)", () => {
 
   it('stands upright on the map when the TV is turned a quarter', () => {
     const c = tvViewCorners({ ...table, rotation: 90 }, 2);
+    // The TV's top left is the view's lower left on the map: the map is turned clockwise on the TV.
+    expect(c[0]!.x).toBeCloseTo(1000 - 540);
+    expect(c[0]!.y).toBeCloseTo(800 + 960);
     const xs = c.map((p) => Math.round(p.x));
     const ys = c.map((p) => Math.round(p.y));
     expect(Math.max(...xs) - Math.min(...xs)).toBe(1080);

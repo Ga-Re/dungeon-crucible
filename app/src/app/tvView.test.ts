@@ -32,6 +32,12 @@ describe("the TV's view in the DM window", () => {
     state.ws = 'play';
     showCheckSquare(true);
     expect(tvFrame()).toBeNull();
+    showCheckSquare(false);
+    // Another scene on the TV: its view is not this map's.
+    const tv = state.tvScenePath;
+    state.tvScenePath = 'campaigns/x/scenes/other.scene.json';
+    expect(tvFrame()).toBeNull();
+    state.tvScenePath = tv;
   });
 
   it('moves with its centre, which stays on the map, and the TV follows at the same zoom', () => {

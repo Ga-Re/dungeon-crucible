@@ -547,8 +547,9 @@ function DmMap() {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrow[0] * step, arrow[1] * step);
-      } else if (arrow && state.tool === 'pan' && tvFrame()) {
-        // The TV's view (DC-055): one cell per arrow key, with the pan tool.
+      } else if (arrow && state.tool === 'pan' && tvFrame() && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && (e.target as HTMLElement).ownerDocument.activeElement === (e.target as HTMLElement).ownerDocument.body) {
+        // The TV's view (DC-055): one cell per arrow key, with the pan tool – while no control has
+        // the keys (a splitter, a list): the players would see every press.
         e.preventDefault();
         const g = state.scene.map.grid;
         moveTvView({ x: state.scene.table.centerX + arrow[0] * g.cellWidth, y: state.scene.table.centerY + arrow[1] * g.cellHeight });
@@ -891,12 +892,21 @@ function DmMap() {
    * Whether `p` is on the border of the TV's view, with a tool that leaves it free: selecting or
    * panning (other tools draw there), and no figure under the pointer.
    */
-  const overTvBorder = (p: Point): boolean => {
-    if (state.tool !== 'select' && state.tool !== 'pan') return false;
+  const overTvBorder = (p: Point, alt = altHeld.current): boolean => {
+    if ((state.tool !== 'select' && state.tool !== 'pan') || state.placing || space.current) return false;
     const frame = tvFrame();
     if (!frame || !onFrameBorder(frame, p, HANDLE_PX / view.current.zoom)) return false;
+    if (state.tool === 'pan') return true;
+    // Selecting: what a click there would take, switch or ping goes first.
     const cell = state.scene.map.grid.cellWidth;
-    return state.tool === 'pan' || !state.scene.tokens.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2);
+    return !alt && !state.scene.tokens.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < (cell * k.size) / 2) && !lightAt(p) && !soundAt(p) && !anyAssetAt(p) && !doorAt(p);
+  };
+
+  /** The door a click at `p` in a scene would open or close. */
+  const doorAt = (p: Point) => {
+    const cell = state.scene.map.grid.cellWidth;
+    const door = sightWalls(state.scene).find((w) => (w.kind === 'door' || w.kind === 'secret-door') && Math.hypot((w.x1 + w.x2) / 2 - p.x, (w.y1 + w.y2) / 2 - p.y) < cell * 0.45);
+    return door && (door.kind === 'door' || door.open) ? door : null;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -919,7 +929,7 @@ function DmMap() {
       return;
     }
     // The TV's view (DC-055): held by its border and dragged; inside it the map is worked on as ever.
-    if (e.button === 0 && !space.current && overTvBorder(p)) {
+    if (e.button === 0 && overTvBorder(p, e.altKey)) {
       drag.current = { kind: 'tv-frame', ox: state.scene.table.centerX - p.x, oy: state.scene.table.centerY - p.y };
       return;
     }
@@ -1026,8 +1036,8 @@ function DmMap() {
           return;
         }
         if (state.ws === 'play') {
-          const door = sightWalls(state.scene).find((w) => (w.kind === 'door' || w.kind === 'secret-door') && Math.hypot((w.x1 + w.x2) / 2 - p.x, (w.y1 + w.y2) / 2 - p.y) < cell * 0.45);
-          if (door && (door.kind === 'door' || door.open)) {
+          const door = doorAt(p);
+          if (door) {
             toggleDoor(door.id);
             return;
           }

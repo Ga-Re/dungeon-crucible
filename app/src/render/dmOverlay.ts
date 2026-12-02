@@ -659,7 +659,6 @@ function drawCliff(g: CanvasRenderingContext2D, w: Omit<Wall, 'id'>, px: number)
   g.fill();
 }
 
-/** The frame round what is chosen (DC-150): dashed, square handles at its corners, a round one on a stem above. */
 /** The TV's view (DC-055): a light frame with a dark edge, readable on any map; stronger while held. */
 function drawTvFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['tvFrame']>, px: number): void {
   const [first, ...rest] = f.corners;
@@ -677,9 +676,12 @@ function drawTvFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['t
   g.strokeStyle = f.held ? MAP_ACCENT : '#f4f1ea';
   g.stroke();
   g.restore();
-  label(g, f.label, first.x + 6 * px, first.y + 18 * px, px);
+  // At the corner that is top left on the map, whichever way the TV is turned.
+  const corner = f.corners.reduce((best, c) => (c.x + c.y < best.x + best.y ? c : best), first);
+  label(g, f.label, corner.x + 6 * px, corner.y + 18 * px, px);
 }
 
+/** The frame round what is chosen (DC-150): dashed, square handles at its corners, a round one on a stem above. */
 function drawTransformFrame(g: CanvasRenderingContext2D, f: NonNullable<OverlayState['transformFrame']>, px: number): void {
   const { x0, y0, x1, y1 } = f.box;
   g.save();

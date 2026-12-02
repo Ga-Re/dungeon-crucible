@@ -3853,12 +3853,13 @@ export function tableZoom(grid = state.scene.map.grid): number {
 
 /**
  * The TV's view as a frame on the map shown (DC-055): its corners in map pixels – while the table
- * window is open in the Game Orchestrator and shows the scene shown; else null.
+ * window is open in the Game Orchestrator and shows the scene shown, with its map as it is; else null.
  */
 export function tvFrame(): Point[] | null {
   const untabbed = state.scenePath === null && state.tabs.length === 0;
   const shownOnTv = state.tvScenePath ? state.tvScenePath === state.scenePath : untabbed;
-  if (!state.tableOpen || state.ws !== 'play' || !shownOnTv || state.checkSquare) return null;
+  // While the TV's map waits for the DM (E-30), the TV still has the map before: no frame that may not fit it.
+  if (!state.tableOpen || state.ws !== 'play' || !shownOnTv || state.checkSquare || tvMapWaits(state.mapFile)) return null;
   return tvViewCorners(state.scene.table, tableZoom());
 }
 

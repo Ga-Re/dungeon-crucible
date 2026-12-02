@@ -1670,8 +1670,8 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - ◐ **DC-055 TV-Ausschnitt im DM-Fenster ziehen, Rasterlinien auf dem TV** (T-106b/c; DM 2026-12-02): In wahrer
   Größe ist die Karte meist größer als der TV. Der Game-Orchestrator zeigt den Ausschnitt des TVs als Rahmen mit
   Schild „TV“ auf der Karte, solange das Tischfenster offen ist und die gezeigte Szene auf dem TV liegt (nicht beim
-  Prüfquadrat). Am **Rand** gezogen (Auswählen oder Verschieben; innen wird wie immer gearbeitet, eine Figur unter
-  dem Zeiger geht vor) wandert der Ausschnitt, mit dem Verschieben-Werkzeug auch **ein Feld je Pfeiltaste**; die
+  Prüfquadrat und nicht, solange die Karte des TVs noch auf „Auf den TV“ wartet). Am **Rand** gezogen (Auswählen oder Verschieben; innen wird wie immer gearbeitet; beim Auswählen geht vor,
+  was ein Klick dort nähme oder schaltete: Figur, Licht, Klangquelle, Asset, Tür, Alt-Ping) wandert der Ausschnitt, mit dem Verschieben-Werkzeug auch **ein Feld je Pfeiltaste**; die
   Mitte bleibt auf der Karte, Zoom, Drehung und Kalibrierung bleiben (`core/tvView.ts`, `tvFrame`, `moveTvView`).
   Die Mitte gilt wie bisher je offener Szene und wird nicht gespeichert. **Rasterlinien auf dem TV** haben einen
   eigenen Schalter „Raster auf dem TV“ (Reiter TISCH), ab Werk aus – der Raster-Schalter der Kartenleiste gilt nur

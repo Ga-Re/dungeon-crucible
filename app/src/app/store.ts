@@ -21,6 +21,7 @@ import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { clampToMap, tvViewCorners } from '../core/tvView';
+import { enclosedAreas, roomChanges } from '../core/rooms';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
@@ -130,6 +131,10 @@ export interface AppState {
   fogLook: FogLook;
   /** The dashed guide from the last point to the pointer while walls or paths are drawn (this device; DM 2026-12-01). */
   drawGuide: boolean;
+  /** Places that walls or a building close become areas right away (DC-189; kept on this device). */
+  autoRooms: boolean;
+  /** Such an area's name is asked for (its area opens to be named) instead of just numbered. */
+  roomAsk: boolean;
   memoryOpacity: number;
   brushCells: number;
   /** "Nebel ausblenden" (key N): fog hidden in the DM window only; the TV never changes. */
@@ -354,6 +359,12 @@ export interface AppState {
   rescueOffer: RescueCopy[];
 }
 
+// Switches kept on this device. Up here: `initial` reads them while this module is still loading –
+// declared further down they were not there yet, and the guide's switch always read as on.
+const DRAW_GUIDE_KEY = 'dc.drawGuide';
+const AUTO_ROOMS_KEY = 'dc.autoRooms';
+const ROOM_ASK_KEY = 'dc.roomAsk';
+
 function initial(): AppState {
   const scene = createSampleScene();
   scene.map.imageUrl = 'builtin:crypt';
@@ -370,6 +381,8 @@ function initial(): AppState {
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
     drawGuide: readDrawGuide(),
+    autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
+    roomAsk: readSwitch(ROOM_ASK_KEY, false),
     memoryOpacity: 0.6,
     brushCells: 1.5,
     dmFogHidden: false,
@@ -1329,7 +1342,88 @@ export function setFogLook(patch: Partial<FogLook>): void {
   emit();
 }
 
-const DRAW_GUIDE_KEY = 'dc.drawGuide';
+
+/** A switch kept on this device; `fallback` while nothing is kept. */
+function readSwitch(key: string, fallback: boolean): boolean {
+  try {
+    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+    return v === 'on' ? true : v === 'off' ? false : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function keepSwitch(key: string, on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+}
+
+/** Whether places closed by walls or a building become areas at once (DC-189). */
+export function setAutoRooms(on: boolean): void {
+  keepSwitch(AUTO_ROOMS_KEY, on);
+  state.autoRooms = on;
+  emit();
+}
+
+/** Whether such an area's name is asked for. */
+export function setRoomAsk(on: boolean): void {
+  keepSwitch(ROOM_ASK_KEY, on);
+  state.roomAsk = on;
+  emit();
+}
+
+/** How a room made by itself is called (set by the app, which knows the language): its number in. */
+let roomName: (n: number) => string = (n) => `Room ${String(n)}`;
+export function setRoomNamer(name: (n: number) => string): void {
+  roomName = name;
+}
+
+/** The places the walls of the storey shown close now; null while rooms are not made by themselves. */
+export function roomsBefore(): Polygon[] | null {
+  if (!state.autoRooms || state.layer !== 'map') return null;
+  const cell = state.scene.map.grid.cellWidth;
+  // Smaller than a cell: the gap between walls drawn close, no room.
+  return enclosedAreas(allWallLines(state.scene.mapAside), (l) => wallThickness(l, cell), cell * cell);
+}
+
+/**
+ * After walls or buildings changed: every place they close now that was not closed `before` and is
+ * not an area yet becomes one (DC-189), named by number – part of the step being done. A room that
+ * was an area and is cut up by a new wall: its area is the largest piece, the others become areas. With the name
+ * asked for, the first one's area opens to be named.
+ */
+export function addNewRooms(before: Polygon[] | null): void {
+  if (!before) return;
+  const after = roomsBefore();
+  if (!after) return;
+  const { add: fresh, reshape } = roomChanges(before, after, state.scene.zones);
+  // A room cut up by the new wall: its area is the largest piece from now on.
+  for (const r of reshape) {
+    const zone = state.scene.zones.find((z) => z.id === r.id);
+    if (zone) zone.shape = [r.shape];
+  }
+  if (!fresh.length) return;
+  const ids: string[] = [];
+  for (const room of fresh) {
+    let n = state.scene.zones.length + 1;
+    while (state.scene.zones.some((z) => z.name === roomName(n))) n++;
+    const id = freshId('area');
+    state.scene.zones.push({ id, name: roomName(n), shape: [room], secret: false, color: AREA_COLOR, discovered: true });
+    ids.push(id);
+  }
+  log('log.roomsCreated', { n: fresh.length });
+  if (state.roomAsk) {
+    const first = ids[0]!;
+    // Once the tool at work has finished its step.
+    setTimeout(() => {
+      if (state.layer === 'map' && state.scene.zones.some((z) => z.id === first)) startAreaCommand(first);
+    }, 0);
+  }
+}
+
 
 function readDrawGuide(): boolean {
   try {
@@ -2201,6 +2295,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
     commitPathDraft(c, closed);
     return;
   }
+  const roomsWere = roomsBefore();
   const before = c.continues ? (shownLines() as readonly WallLine[]).find((w) => w.id === c.continues) : undefined;
   const o = state.wallOptions;
   const cell = state.scene.map.grid.cellWidth;
@@ -2242,6 +2337,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
     state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings) };
   }
   log('log.wallsAdded', { n: 1 });
+  addNewRooms(roomsWere);
   recomputeVision();
 }
 

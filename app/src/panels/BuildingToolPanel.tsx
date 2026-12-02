@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
+import { AutoRooms } from './AutoRooms';
 import { setBuildingOption, type BuildingOptions } from '../app/buildings';
 
 const SHAPES: { id: BuildingOptions['shape']; icon: IconName; label: MessageKey }[] = [
@@ -44,6 +45,7 @@ export function BuildingToolPanel() {
       </div>
       <p className="hint">{t(o.shape === 'free' ? 'patterns.freeHint' : 'buildings.dragHint')}</p>
 
+      <AutoRooms />
       <div className="sec">{t('buildings.walls')}</div>
       <div className="row">
         <label htmlFor="b-thick">{t('walls.thickness')}</label>

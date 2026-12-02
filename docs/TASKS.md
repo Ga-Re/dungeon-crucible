@@ -1855,6 +1855,24 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Randstreifen mit Textur bei hoher Rauheit). **Noch nicht gemacht (Wunsch):** geschlossene Bereiche aus Wand- und
   Gebäudewerkzeug wahlweise gleich als Raum anlegen – dazu sind Fragen offen (was zählt als geschlossen, Name,
   Voreinstellung).
+- ◐ **DC-189 Geschlossene Bereiche werden Räume** (DM 2026-12-02): Was Wände oder ein Gebäude ringsum schließen,
+  wird gleich als Bereich (Area) angelegt – umbenennen und löschen wie jeden Bereich (Browser, Eigenschaften).
+  Entscheidungen des DM: (1) es zählt jeder geschlossene Bereich, auch wenn ihn erst mehrere Wände zusammen
+  schließen; (2) der Name wird nummeriert („Raum 1“ …), eine Einstellung fragt stattdessen danach; (3) der Schalter
+  ist im Standard an. Umsetzung: `core/rooms.ts` findet die Räume als Löcher der vereinigten Wandkörper aller Wände
+  des Stockwerks (Linien und Gebäudewände; Türen und Fenster zählen als Wand, öffnen also keinen Raum), was darin
+  steht (Säule, innere Wand) ist ausgenommen, kleiner als ein Feld zählt nicht; der Raum reicht eine halbe (dünnste)
+  Wandstärke in die Wände. Nach jedem Schritt des Wand- und des Gebäudewerkzeugs werden die Räume vorher und nachher
+  verglichen (`roomChanges`): ein neuer, den noch kein Bereich überwiegend deckt, wird Bereich – im selben
+  Rückgängig-Schritt. Teilt eine neue Wand einen Raum, der ein Bereich ist, bleibt dieser (mit seinem Namen) das
+  größere Stück, das andere wird ein neuer Bereich; ein von Hand gezeichneter Bereich über mehreren Räumen bleibt,
+  wie er ist. Schalter „Geschlossene Bereiche werden Räume“ im Wand- und im Gebäudewerkzeug (einer für beide, je
+  Gerät gemerkt, Standard an); Einstellungen → Karteneditor: „Nach dem Namen fragen …“ (Standard aus): dann öffnet
+  sich der erste neue Raum zum Benennen im Bereichswerkzeug. Dabei behoben: die Geräte-Schalter des Editors wurden
+  beim Start nie gelesen (die Hilfslinie war nach jedem Start wieder an). Geprüft: Tests (`rooms.test.ts`,
+  `rooms.campaign.test.ts`), Typprüfung, Build; in der App legt ein geschlossener Wandzug „Room 7“ an. Offen:
+  Abnahme durch den DM; Wände, die mit dem Auswahlwerkzeug verschoben werden, legen keine Räume an (nur die beiden
+  Werkzeuge), und gelöschte Wände nehmen ihren Raum nicht mit.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

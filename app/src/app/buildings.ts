@@ -10,7 +10,7 @@ import type { Polygon } from '../core/poly/types';
 import type { Building, Pattern } from '../core/sidecar';
 import { buildingsOf, roofsOf, withBuildings, withOpenings, withRoofs } from '../core/storeys';
 import { withoutOrphanRoofs } from '../core/roofs';
-import { checkpoint, emit, freshId, log, recomputeVision, setTool, state } from './store';
+import { addNewRooms, checkpoint, emit, freshId, log, recomputeVision, roomsBefore, setTool, state } from './store';
 
 export type BuildingOptions = typeof state.buildingOptions;
 
@@ -71,7 +71,10 @@ function changeBuildings(change: (before: readonly Building[]) => readonly Build
   }
   if (after.length === before.length && after.every((b, i) => b === before[i])) return;
   checkpoint('tool.building');
+  // A building closes a room: an area of its own, if the DM has that on (DC-189).
+  const roomsWere = roomsBefore();
   setBuildings(after);
+  addNewRooms(roomsWere);
   emit();
 }
 

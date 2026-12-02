@@ -8,6 +8,7 @@ import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { cancelWallCommand, finishWallCommand, setWallOption, useStore, type WallOptions } from '../app/store';
+import { AutoRooms } from './AutoRooms';
 import { TextureField } from './TextureField';
 
 const ALIGNS: { id: WallOptions['align']; label: MessageKey }[] = [
@@ -36,6 +37,7 @@ export function WallCommandPanel() {
         </div>
       )}
       <p className="hint">{t('toolHint.walls')}</p>
+      <AutoRooms />
 
       <div className="sec">{t('patterns.look')}</div>
       <div className="row">

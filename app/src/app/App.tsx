@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  applyDeviceCalibration, clearTemplates, emit, fogAll, getContentVersion, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, getContentVersion, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setRoomNamer, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { canCopy, copyNow, cutNow } from './chosen';
@@ -36,6 +36,9 @@ import { MissingDialog } from './MissingDialog';
 
 export function App() {
   const ws = useStore((s) => s.ws);
+  // Rooms made by themselves (DC-189) are named in the DM's language.
+  const { t: tr } = useI18n();
+  useEffect(() => setRoomNamer((n) => tr('rooms.name', { n })), [tr]);
   const rootDir = useStore((s) => s.root?.root ?? null);
   // A root folder there (first start, or another chosen): the starter set into it, then the packs (E-102).
   useEffect(() => {

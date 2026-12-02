@@ -4,7 +4,7 @@
  * 1/100 map pixel – which is fast and does not trip over edges that almost coincide. Everything
  * else (the Map Forge, the DM's fog tools) stays with polyclip-ts (`polygon-clip.ts`).
  */
-import { booleanOpDWithPolyTree, ClipType, FillRule, isPositiveD, PolyTreeD, type PathD, type PathsD, type PolyPathD } from 'clipper2-ts';
+import { booleanOpDWithPolyTree, ClipType, EndType, FillRule, inflatePathsD, isPositiveD, JoinType, PolyTreeD, type PathD, type PathsD, type PolyPathD } from 'clipper2-ts';
 import type { Polygon, Ring } from './types';
 
 /** Decimal places kept: 1/100 map pixel. */
@@ -108,5 +108,17 @@ export function withoutHoles(polygons: readonly Polygon[]): Polygon[] {
     if (pieces.some((q) => q.holes.length >= p.holes.length && pieces.length <= 2)) out.push(...pieces.map((q) => ({ outer: q.outer, holes: [] })));
     else todo.push(...pieces);
   }
+  return out;
+}
+
+/** `polygons` grown by `delta` map pixels all round (corners kept sharp); shrunk with a negative one. */
+export function growAreas(polygons: readonly Polygon[], delta: number): Polygon[] {
+  if (!polygons.length || delta === 0) return [...polygons];
+  const grown = inflatePathsD(paths(polygons), delta, JoinType.Miter, EndType.Polygon, 2, PRECISION);
+  // Tidied into areas with their holes.
+  const tree = new PolyTreeD();
+  booleanOpDWithPolyTree(ClipType.Union, grown, [], tree, FillRule.NonZero, PRECISION);
+  const out: Polygon[] = [];
+  collect(tree, out);
   return out;
 }

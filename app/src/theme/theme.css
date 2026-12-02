@@ -538,6 +538,7 @@ fieldset.plain:disabled { opacity: 0.55; }
 .settings-slider span { min-width: 60px; }
 .settings-pair { display: flex; gap: 4px; min-width: 0; }
 .settings-pair input { flex: 1 1 0; width: 0; box-sizing: border-box; }
+.settings-body .setting-refused { color: var(--crit); }
 .settings-check { display: flex; gap: 6px; align-items: center; }
 .settings-buttons { grid-column: 1 / -1; }
 .settings-link { margin-top: 10px; }

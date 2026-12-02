@@ -115,8 +115,11 @@ export const MEASURE_UNITS = ['cm', 'in'] as const;
 export type MeasureUnit = (typeof MEASURE_UNITS)[number];
 export const CM_PER_INCH = 2.54;
 
-/** The smallest and largest cell on the table (inches): a typing slip must not blow the TV's view up or shrink it to nothing. */
-export const CELL_INCHES = { min: 0.2, max: 12 } as const;
+/**
+ * The smallest and largest cell on the table (inches; half a centimetre to a foot): a typing slip
+ * must not blow the TV's view up or shrink it to nothing.
+ */
+export const CELL_INCHES = { min: 0.5 / CM_PER_INCH, max: 12 } as const;
 
 /** The size of a cell on the table in `unit`, to 1/100 – as the settings show it (stored in inches). */
 export function cellSizeIn(inchesPerCell: number, unit: MeasureUnit): number {
@@ -126,8 +129,10 @@ export function cellSizeIn(inchesPerCell: number, unit: MeasureUnit): number {
 /** The inches per cell for a size typed in `unit` (a comma is a decimal point too); null when it is no size within `CELL_INCHES`. */
 export function inchesPerCellFrom(text: string, unit: MeasureUnit): number | null {
   const typed = text.trim().replace(',', '.');
-  const value = typed ? Number(typed) : NaN;
-  if (!Number.isFinite(value) || value <= 0) return null;
+  // Digits with at most one decimal point: nothing else `Number` would read ("1e1", "0x10").
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(typed)) return null;
+  const value = Number(typed);
+  if (value <= 0) return null;
   const inches = unit === 'cm' ? value / CM_PER_INCH : value;
   return inches >= CELL_INCHES.min && inches <= CELL_INCHES.max ? inches : null;
 }

@@ -15,8 +15,13 @@ describe('the size of a cell on the table, in centimetres or inches (DC-054)', (
   });
 
   it('takes nothing that is no size, or one far too small or large', () => {
-    for (const text of ['', 'abc', '0', '-2', '1e9', '2 cm']) expect(inchesPerCellFrom(text, 'cm')).toBeNull();
+    for (const text of ['', 'abc', '0', '-2', '1e9', '1e1', '0x10', '2 cm', '1.2.3']) expect(inchesPerCellFrom(text, 'cm')).toBeNull();
     expect(inchesPerCellFrom('0.1', 'in')).toBeNull();
+    // The ends the settings name: half a centimetre and 0.2 inches are taken.
+    expect(inchesPerCellFrom('0,5', 'cm')).not.toBeNull();
+    expect(inchesPerCellFrom('0.4', 'cm')).toBeNull();
+    expect(inchesPerCellFrom('0.2', 'in')).not.toBeNull();
+    expect(inchesPerCellFrom('.5', 'in')).toBe(0.5);
     expect(inchesPerCellFrom('40', 'cm')).toBeNull();
     expect(inchesPerCellFrom('30', 'cm')).not.toBeNull();
   });

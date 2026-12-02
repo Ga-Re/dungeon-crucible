@@ -161,6 +161,7 @@ function CellSizeField({ inchesPerCell }: { inchesPerCell: number }) {
   const show = (inches: number, u: MeasureUnit) => cellSizeIn(inches, u).toLocaleString(locale, { maximumFractionDigits: 2, useGrouping: false });
   const [unit, setUnit] = useState<MeasureUnit>(() => readMeasureUnit(deviceStorage()));
   // What is typed stays as typed (a size half typed is no size yet); the table follows every valid one.
+  // Read once: nothing else changes the size while this section of the modal dialog is shown.
   const [text, setText] = useState(() => show(inchesPerCell, unit));
   const valid = inchesPerCellFrom(text, unit) !== null;
   const pick = (u: MeasureUnit) => {
@@ -190,7 +191,11 @@ function CellSizeField({ inchesPerCell }: { inchesPerCell: number }) {
           </div>
         </div>
       </div>
-      <div className="row"><label /><span className="hint" id="t-cell-hint">{t(valid ? 'table.cellSizeHint' : 'table.cellSizeInvalid')}</span></div>
+      <div className="row"><label />
+        {valid
+          ? <span className="hint" id="t-cell-hint">{t('table.cellSizeHint')}</span>
+          : <span className="hint setting-refused" id="t-cell-hint" role="alert">{t('table.cellSizeInvalid')}</span>}
+      </div>
     </>
   );
 }

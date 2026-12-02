@@ -820,6 +820,12 @@ seit DC-148 nicht mehr gezeichnet werden können).
 - **DC-161 Materialien** (E-102, E-111): organische Flächen mit eigenem Rand. Schritte: (a) Format v29, Kern
   (Hinzufügen, Verschmelzen, Schneiden, Rand), Zeichnen in Ansicht und Stockwerk-Bild, Werkzeug mit Pinsel und Formen;
   (b) Füllen eines Raums, Auswahl, Eigenschaften, Browser; (c) Voreinstellungen.
+  Stand (a): Kartendatei Version 29 mit `materials` je Stockwerk (`docs/KARTENEDITOR-DATEIEN.md`). Werkzeug „Material“
+  (Reiter TERRAIN): Pinsel (Größe), Rechteck, Kreis, frei; der Rand ausgefranst; gleiches Aussehen verschmilzt, Alt
+  radiert/schneidet; Gesperrtes und Ausgeblendetes bleibt unberührt. Panel: Füllung (Texturfeld, Drehung, Farbe,
+  Deckkraft, weich zum Rand), Rand (Texturfeld der Art „Materialien“ oder kein Rand, Breite, außen/mittig/innen). Die
+  Füllung zeichnet wie ein Muster, der Rand als Streifen entlang jedes Rings; beides über Untergrund und Höhle, unter
+  den Mustern – in der Ansicht und im Stockwerk-Bild. In der App geprüft.
 
 ### Als Nächstes: Oberfläche des Karteneditors (DM 2026-12-02)
 

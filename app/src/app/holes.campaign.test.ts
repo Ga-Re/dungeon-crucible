@@ -18,7 +18,7 @@ const asset = (id: string, x: number) => ({ id, assetPath: 'library/assets/fass.
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 28, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 29, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [
       { id: 'eg', name: 'EG', assets: [asset('a1', 350), asset('a2', 455), asset('a3', 35)], openings: [{ id: 's1', kind: 'secret-door', look: 'pack:p/door.webp', from: { x: 300, y: 600 }, to: { x: 370, y: 600 } }] },
       { id: 'og', name: 'OG' },

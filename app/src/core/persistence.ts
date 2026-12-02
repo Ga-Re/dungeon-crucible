@@ -366,7 +366,7 @@ export function sceneFromDocuments(map: MapSidecar, read: SceneOverride | null, 
 export function asideIds(scene: Pick<Scene, 'mapAside' | 'sceneAside'>): string[] {
   const m = scene.mapAside;
   const sc = scene.sceneAside;
-  const ofStorey = (s: Storey) => [...s.patterns, ...s.buildings, ...s.waters, ...s.walls, ...s.openings, ...s.paths, ...s.zones, ...s.pois, ...s.lights, ...s.sounds, ...s.assets, ...(s.transitions ?? []), ...(s.roofs ?? [])];
+  const ofStorey = (s: Storey) => [...s.patterns, ...s.buildings, ...s.waters, ...s.walls, ...s.openings, ...s.paths, ...s.zones, ...s.pois, ...s.lights, ...s.sounds, ...s.assets, ...(s.transitions ?? []), ...(s.roofs ?? []), ...(s.materials ?? [])];
   return [
     ...(m ? [...m.storeys.flatMap(ofStorey), ...m.walls, ...m.openings, ...m.paths] : []),
     ...(sc ? [...sc.tokens, ...(sc.startTokens ?? []), ...Object.values(sc.added).flatMap((a) => [...a.walls, ...a.zones, ...a.lights, ...a.sounds])] : []),

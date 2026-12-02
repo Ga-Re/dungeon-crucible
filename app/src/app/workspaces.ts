@@ -27,7 +27,7 @@ export interface RibbonTab {
 export type PanelId =
   | 'map' | 'browser' | 'properties' | 'fog' | 'initiative' | 'preview' | 'table'
   | 'dice' | 'log' | 'encounter' | 'creature' | 'atlas' | 'vault' | 'asset' | 'assets' | 'sound' | 'party' | 'mapSound' | 'history' | 'textures'
-  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolTransitions' | 'toolRoofs' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
+  | 'toolSelect' | 'toolWalls' | 'toolAreas' | 'toolLight' | 'toolCalibrate' | 'toolGround' | 'toolCave' | 'toolTransitions' | 'toolRoofs' | 'toolMaterials' | 'toolPatterns' | 'toolOpenings' | 'toolPaths' | 'toolBuildings' | 'toolWater' | 'toolLava' | 'toolScatter' | 'toolSounds';
 
 export interface DefaultLayout {
   center: PanelId;
@@ -188,7 +188,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'tool:water', icon: 'water', label: 'tool.water', tool: 'water', panel: 'toolWater' },
               { id: 'tool:lava', icon: 'flame', label: 'tool.lava', tool: 'lava', panel: 'toolLava' },
               { id: 'tool:paths', icon: 'line', label: 'tool.paths', tool: 'paths', panel: 'toolPaths' },
-              { id: 'soon:material', icon: 'eraser', label: 'tool.material', soon: 3 },
+              { id: 'tool:materials', icon: 'eraser', label: 'tool.material', tool: 'materials', panel: 'toolMaterials' },
             ],
           },
         ],
@@ -213,7 +213,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
     layout: {
       center: 'map',
       left: ['browser', 'properties'],
-      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'fog'],
+      right: ['toolSelect', 'toolWalls', 'toolOpenings', 'toolPatterns', 'toolBuildings', 'toolAreas', 'toolGround', 'toolCave', 'toolTransitions', 'toolRoofs', 'toolWater', 'toolLava', 'toolMaterials', 'toolPaths', 'toolLight', 'toolScatter', 'toolSounds', 'toolCalibrate', 'assets', 'fog'],
       bottom: ['log', 'history'],
     },
   },
@@ -397,6 +397,7 @@ export const PANEL_TITLES: Record<PanelId, MessageKey> = {
   toolCave: 'panel.toolCave',
   toolTransitions: 'panel.toolTransitions',
   toolRoofs: 'panel.toolRoofs',
+  toolMaterials: 'panel.toolMaterials',
   toolPatterns: 'panel.toolPatterns',
   toolOpenings: 'panel.toolOpenings',
   toolAreas: 'panel.toolAreas',

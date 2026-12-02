@@ -301,6 +301,8 @@ export interface Renderer {
    * given. The DM's view only, like the ground. An empty list removes them.
    */
   setPatterns(patterns: readonly PatternShape[]): void;
+  /** Materials (DC-161): their fills and edge strips, over the ground and the cave, under the patterns. */
+  setMaterials(fills: readonly PatternShape[], edges: readonly PathShape[]): void;
   /** Dungeon Crucible (DC-168): the pattern brush's stroke while it is painted, above the patterns; null: none. */
   setPatternStroke(stroke: PatternStroke | null): void;
   /** Dungeon Crucible (E-102, DC-148): walls drawn as lines, over the patterns, under the grid. DM view only. */
@@ -400,6 +402,11 @@ export async function createRenderer(
   // The cave (DC-155): over the ground, under the patterns.
   const caveLayer = createCaveLayer();
   world.addChild(caveLayer.container);
+  // Materials (DC-161): over the ground and the cave, under the patterns – their fills, then their edges.
+  const materialFillLayer = createPatternLayer(app.renderer);
+  world.addChild(materialFillLayer.container);
+  const materialEdgeLayer = createPathLayer();
+  world.addChild(materialEdgeLayer.container);
   // Pattern areas (DC-147): over the ground, below the grid.
   const patternLayer = createPatternLayer(app.renderer);
   world.addChild(patternLayer.container);
@@ -1434,6 +1441,11 @@ export async function createRenderer(
       patternLayer.set(patterns);
       requestDraw();
     },
+    setMaterials(fills, edges) {
+      materialFillLayer.set(fills);
+      materialEdgeLayer.set(edges);
+      requestDraw();
+    },
     setPatternStroke(stroke) {
       patternLayer.setStroke(stroke);
       requestDraw();
@@ -1559,6 +1571,8 @@ export async function createRenderer(
       roofLayer.destroy();
       world.removeChild(patternLayer.container);
       patternLayer.destroy();
+      materialFillLayer.destroy();
+      materialEdgeLayer.destroy();
       world.removeChild(terrainLayer.container);
       terrainLayer.destroy();
       caveLayer.destroy();

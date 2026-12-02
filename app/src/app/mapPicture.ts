@@ -11,7 +11,7 @@
  * to the TV. A picture that failed is painted again on the next save.
  */
 import { pictureSize } from '../core/mapPicture';
-import type { Opening, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
+import type { Opening, PathLine, Pattern, WallLine, Water, Material } from '../core/sidecar';
 import type { TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
 import { absolutePath, isDesktop, listFiles, listLibrary, writeMapData } from '../platform/bridge';
@@ -27,6 +27,7 @@ import { terrainEntry } from './terrainState';
 import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
 import { crustShapes, shownWaters, waterShapes } from './waters';
+import { materialShapes, shownMaterials } from './materials';
 import { caveContentKey, caveForPicture, edgeStrips, shownCave, type CavePicture } from './cave';
 
 /** Paints a picture: its WebP bytes. Set by the map view, which has the GPU; none set: no picture is made. */
@@ -116,6 +117,7 @@ function contentKey(): string {
     shownFloors(),
     shownPatterns(),
     shownWaters(),
+    shownMaterials(),
     shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
@@ -130,7 +132,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownMaterials().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -177,6 +179,7 @@ interface Job {
   readonly terrain: Omit<TerrainLook, 'textures'> & { slots: readonly string[] };
   readonly patterns: readonly Pattern[];
   readonly waters: readonly Water[];
+  readonly materials: readonly Material[];
   readonly paths: readonly PathLine[];
   readonly lines: readonly WallLine[];
   readonly openings: readonly Opening[];
@@ -212,6 +215,7 @@ function jobNow(mapFile: string): Job | null {
     // Floors under the pattern areas, as the map view draws them.
     patterns: [...shownFloors(), ...shownPatterns()],
     waters: shownWaters(),
+    materials: shownMaterials(),
     paths: shownPathLines(),
     lines: shownWallLines(),
     openings: shownOpenings(),
@@ -227,6 +231,7 @@ async function paint(job: Job): Promise<void> {
       ...job.patterns.map((p) => p.texture),
       ...job.paths.flatMap((p) => (p.texture ? [p.texture] : [])),
       ...job.waters.flatMap((w) => (w.crust ? [w.crust] : [])),
+      ...job.materials.flatMap((m) => [m.fill, ...(m.edge ? [m.edge] : [])]),
       ...job.lines.flatMap((w) => (w.style ? [w.style] : [])),
       ...(job.cave?.floorTexture ? [job.cave.floorTexture] : []),
       ...(job.cave?.edgeTexture ? [job.cave.edgeTexture] : []),
@@ -244,6 +249,7 @@ async function paint(job: Job): Promise<void> {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
       cave: job.cave ? { ...job.cave.look, rockImage: null, floorImage: job.cave.floorTexture ? textureImage(job.cave.floorTexture) : null } : null,
+      materials: materialShapes(job.materials, job.cell),
       patterns: shapesOfPatterns(job.patterns, job.cell),
       waters: waterShapes(job.waters),
       // Lava's textured crust (DM 2026-12-01) under the paths.

@@ -79,8 +79,8 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 /** A scene's own sound everywhere instead of the map's (E-37), or `"none"`: silent. Missing: the map's. */
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
-/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108); version 27: transitions between storeys, roofs and the sun (DC-160, E-109); version 28: names, hidden and locked in the editor (DC-177, E-110). */
-export const MAP_VERSION = 28;
+/** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108); version 27: transitions between storeys, roofs and the sun (DC-160, E-109); version 28: names, hidden and locked in the editor (DC-177, E-110); version 29: materials (DC-161, E-111). */
+export const MAP_VERSION = 29;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172); version 20: roofs opened or closed by hand (DC-160). */
 export const SCENE_VERSION = 20;
 
@@ -329,6 +329,27 @@ export type Cave = z.infer<typeof caveSchema>;
 export const storeyTransitionSchema = z.object({ id, x: z.number(), y: z.number(), to: id, toId: id, ...editorFlags });
 export type StoreyTransition = z.infer<typeof storeyTransitionSchema>;
 
+/**
+ * A material (version 29, DC-161, E-111), as Dungeondraft's: an organic area painted over the ground,
+ * under the patterns – a fill texture (turned, tinted, see-through, fading out toward its edge by
+ * `softEdge` px) and a strip of an edge texture along its outline, `edgeWidth` px wide, outside,
+ * centred on or inside it (`edge` null: none). Shapes of the same look melt into one.
+ */
+export const materialSchema = z.object({
+  id,
+  shape: z.array(polygonSchema).min(1),
+  fill: z.string().min(1),
+  rotation: z.number().default(0),
+  color: color.optional(),
+  opacity: z.number().min(0).max(1).default(1),
+  softEdge: z.number().min(0).default(0),
+  edge: z.string().min(1).nullable().default(null),
+  edgeWidth: z.number().min(0).default(0),
+  edgeSide: z.enum(['outside', 'center', 'inside']).default('center'),
+  ...editorFlags,
+});
+export type Material = z.infer<typeof materialSchema>;
+
 /** The forms of a roof (DC-160, E-109). */
 export const ROOF_FORMS = ['gable', 'hip', 'flat', 'cone'] as const;
 export type RoofForm = (typeof ROOF_FORMS)[number];
@@ -358,6 +379,7 @@ export const storeySchema = z.object({
   patterns: z.array(patternSchema).default([]),
   buildings: z.array(buildingSchema).default([]),
   waters: z.array(waterSchema).default([]),
+  materials: z.array(materialSchema).default([]),
   walls: z.array(wallLineSchema).default([]),
   openings: z.array(openingSchema).default([]),
   paths: z.array(pathLineSchema).default([]),

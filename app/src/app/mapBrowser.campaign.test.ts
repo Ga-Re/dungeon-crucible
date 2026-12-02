@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MAP_VERSION } from '../core/sidecar';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign } from './campaign';
@@ -17,7 +18,7 @@ const square = (x: number, y: number, s: number) => ({ outer: [[x, y], [x + s, y
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 28, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 29, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [
       {
         id: 'eg', name: 'Erdgeschoss',
@@ -84,7 +85,7 @@ describe('hidden, locked and named in the editor (E-110)', () => {
     expect(lightAt({ x: 350, y: 140 })).toBeNull();
     await saveCampaign(true);
     const saved = JSON.parse(files.get(MAP)!);
-    expect(saved.schemaVersion).toBe(28);
+    expect(saved.schemaVersion).toBe(MAP_VERSION);
     expect(saved.storeys[0].roofs[0]).toMatchObject({ id: 'r1', editorHidden: true });
     expect(saved.storeys[0].patterns[0]).toMatchObject({ id: 'pt1', locked: true, name: 'Steinboden' });
     expect(saved.storeys[0].lights.find((l: { id: string }) => l.id === light)).toMatchObject({ editorHidden: true });

@@ -49,6 +49,7 @@ import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
 import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
+import { drawMaterialPart, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
@@ -90,7 +91,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -195,6 +196,7 @@ function DmMap() {
     let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; caveEdges: unknown; key: string } = { list: null, waters: null, caveEdges: null, key: '' };
     let pushedWaters: unknown = null;
+    let pushedMaterials: { list: unknown; key: string } = { list: null, key: '' };
     let pushedRoofs: { shapes: unknown; alpha: number } = { shapes: null, alpha: 1 };
     let pushedAnimations = true;
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
@@ -377,6 +379,13 @@ function DmMap() {
           pushedWaters = waters;
           r.setWaters(waterShapes(waters));
         }
+        // Materials (DC-161): changed, their pictures loaded, the grid changed (hidden in the editor: not drawn).
+        const materials = shownInEditor(shownMaterials());
+        if (materials !== pushedMaterials.list || patternKey !== pushedMaterials.key) {
+          pushedMaterials = { list: materials, key: patternKey };
+          const m = materialShapes(materials, cellPx);
+          r.setMaterials(m.fills, m.edges);
+        }
         // Roofs (DC-160): as the DM's view shows them; built again only when they changed.
         const roofs = roofShapes();
         if (roofs.shapes !== pushedRoofs.shapes || roofs.alpha !== pushedRoofs.alpha) {
@@ -520,7 +529,7 @@ function DmMap() {
         const step = e.shiftKey ? 10 : 1;
         moveCalibration(arrow[0] * step, arrow[1] * step);
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || isWaterTool())) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || paintsMask())) {
         // Dungeondraft: the last point of a freeform shape.
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
         return;
@@ -600,7 +609,7 @@ function DmMap() {
       transitions: transitionMarks(),
       // Red while Alt cuts out or erases with it (DM 2026-12-01).
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2, cut: altHeld.current } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2, cut: altHeld.current }
-        : isWaterTool() && waterOptions().shape === 'brush' ? { p: mouse.current, r: (waterOptions().brushSize * cell) / 2, cut: altHeld.current }
+        : paintsMask() && maskToolOptions().shape === 'brush' ? { p: mouse.current, r: (maskToolOptions().brushSize * cell) / 2, cut: altHeld.current }
         // The cave brush (DC-155): red while Alt fills back.
         : state.tool === 'cave' && state.layer === 'map' && state.caveOptions.shape === 'brush' ? { p: mouse.current, r: (state.caveOptions.size * cell) / 2, cut: altHeld.current }
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
@@ -660,8 +669,9 @@ function DmMap() {
       case 'buildings':
       case 'roofs':
       case 'water':
-      case 'lava': {
-        const shape = state.tool === 'patterns' ? state.patternOptions.shape : isWaterTool() ? waterOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
+      case 'lava':
+      case 'materials': {
+        const shape = state.tool === 'patterns' ? state.patternOptions.shape : paintsMask() ? maskToolOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
         if (shape === 'brush') return null;
         // Alt cuts here, so snapping follows only the grid switch.
@@ -720,13 +730,13 @@ function DmMap() {
     if (!part) return;
     if (state.tool === 'cave') digCaveShape(part, cut);
     else if (state.tool === 'buildings') drawBuildingPart(part, cut);
-    else if (isWaterTool()) drawWaterPart(part, cut);
+    else if (paintsMask()) drawMaskPart(part, cut);
     else drawPatternPart(part, cut);
   };
 
   const areaDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
     // Water and lava show as a mask instead (`waterMaskOf`).
-    if (isWaterTool()) return null;
+    if (paintsMask()) return null;
     if ((state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave') && state.layer === 'map') return patternDraftOf(d);
     const c = state.areaCommand;
     if (!c) return null;
@@ -752,16 +762,16 @@ function DmMap() {
    * shape or brush stroke – yellow, red while Alt cuts out; the water comes when it is let go.
    */
   const waterMaskOf = (d: Drag | null): OverlayState['waterMask'] => {
-    if (!isWaterTool() || state.layer !== 'map') return null;
+    if (!paintsMask() || state.layer !== 'map') return null;
     if (d?.kind === 'pattern-drag' && d.target === 'water') {
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
       // Frayed as the water made will be.
-      return part ? { shape: [frayShape(part)], cut: d.cut } : null;
+      return part ? { shape: [frayMask(part)], cut: d.cut } : null;
     }
     if (d?.kind === 'water-brush') {
       // Worked out again as the stroke grows (a brush stroke's area is cheap).
       if (d.maskOf !== d.path.length) {
-        d.mask = waterBrushMask(d.path);
+        d.mask = maskOfStroke(d.path);
         d.maskOf = d.path.length;
       }
       return d.mask ? { shape: [d.mask], cut: d.cut } : null;
@@ -769,7 +779,7 @@ function DmMap() {
     const free = freeDraft.current;
     if (free.length) {
       const ring = [...freeformOutline(free), mouse.current].map((q) => [q.x, q.y] as [number, number]);
-      return ring.length >= 3 ? { shape: [frayShape({ outer: ring, holes: [] })], cut: altHeld.current } : null;
+      return ring.length >= 3 ? { shape: [frayMask({ outer: ring, holes: [] })], cut: altHeld.current } : null;
     }
     return null;
   };
@@ -891,7 +901,7 @@ function DmMap() {
       return;
     }
     // Alt pings, except where it changes a drawing tool (fog: the other mode; area, walls: no snapping).
-    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns' && state.tool !== 'buildings' && !isWaterTool() && state.tool !== 'scatter' && state.tool !== 'sounds') || state.tool === 'ping') {
+    if ((e.altKey && !state.tool.startsWith('fog-') && state.tool !== 'area' && state.tool !== 'wall' && state.tool !== 'paths' && state.tool !== 'selection' && state.tool !== 'patterns' && state.tool !== 'buildings' && !paintsMask() && state.tool !== 'scatter' && state.tool !== 'sounds') || state.tool === 'ping') {
       addPing(p);
       return;
     }
@@ -1202,8 +1212,10 @@ function DmMap() {
       // Water is drawn as patterns are (DC-157).
       // Lava is drawn as water is (E-105).
       case 'water':
-      case 'lava': {
-        const o = waterOptions();
+      case 'lava':
+      // Materials too (DC-161).
+      case 'materials': {
+        const o = maskToolOptions();
         if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'water' };
         else if (o.shape === 'brush') drag.current = { kind: 'water-brush', path: [p], cut: e.altKey, mask: null, maskOf: 0 };
         else {
@@ -1282,7 +1294,7 @@ function DmMap() {
     }
     // A freeform pattern: Shift bends the line drawn last toward the pointer (Dungeondraft).
     const free = freeDraft.current;
-    if (!d && e.shiftKey && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || isWaterTool()) && free.length >= 2) {
+    if (!d && e.shiftKey && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || paintsMask()) && free.length >= 2) {
       const a = free[free.length - 2]!;
       const b = free[free.length - 1]!;
       freeDraft.current = [...free.slice(0, -1), { x: b.x, y: b.y, bend: bendThrough(a, b, p) }];
@@ -1476,13 +1488,13 @@ function DmMap() {
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
       if (part && d.target === 'cave') digCaveShape(part, d.cut);
       else if (part && d.target === 'building') drawBuildingPart(part, d.cut);
-      else if (part && d.target === 'water') drawWaterPart(part, d.cut);
+      else if (part && d.target === 'water') drawMaskPart(part, d.cut);
       else if (part && d.target === 'roof') drawRoofPart(part);
       else if (part) drawPatternPart(part, d.cut);
     } else if (d.kind === 'pattern-brush') {
       paintPatternStroke(d.path, d.cut);
     } else if (d.kind === 'water-brush') {
-      paintWaterStroke(d.path, d.cut);
+      paintMaskStroke(d.path, d.cut);
     } else if (d.kind === 'shape-point') {
       if (d.moved) moveShapePoint(d.at, d.to, true);
     } else if (d.kind === 'walls-move') {
@@ -1842,14 +1854,36 @@ function roofsPickable(): boolean {
   return state.roofView === 'full' && selectable('roofs');
 }
 
-/** The water and lava tools draw the same way (E-105). */
-function isWaterTool(): boolean {
-  return state.tool === 'water' || state.tool === 'lava';
+/** The water, lava (E-105) and material (DC-161) tools draw the same way: a mask until let go. */
+function paintsMask(): boolean {
+  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials';
 }
 
-/** The options of the water or lava tool in use. */
-function waterOptions() {
-  return state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
+/** The options of the water, lava or material tool in use: its shape and brush. */
+function maskToolOptions(): { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number } {
+  return state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
+}
+
+/** A shape drawn with the water, lava or material tool: made, or cut out (Alt). */
+function drawMaskPart(part: Polygon, cut: boolean): void {
+  if (state.tool === 'materials') drawMaterialPart(part, cut);
+  else drawWaterPart(part, cut);
+}
+
+/** A brush stroke with the water, lava or material tool. */
+function paintMaskStroke(path: Point[], cut: boolean): void {
+  if (state.tool === 'materials') paintMaterialStroke(path, cut);
+  else paintWaterStroke(path, cut);
+}
+
+/** The mask a brush stroke shows while it is painted. */
+function maskOfStroke(path: Point[]): Polygon | null {
+  return state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
+}
+
+/** A drawn shape frayed as the tool's will be. */
+function frayMask(part: Polygon): Polygon {
+  return state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
 }
 
 /** A wall or path being drawn point by point. */

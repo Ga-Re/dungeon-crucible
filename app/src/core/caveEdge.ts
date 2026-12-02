@@ -60,7 +60,7 @@ export interface CaveEdge {
  */
 export function caveEdges(m: CaveMask, tol = 0.5, minArea = 4): CaveEdge[] {
   const { width: w, data } = m;
-  return fieldEdges(w, m.height, (x, y) => data[(y * w + x) * 4]!, tol, minArea);
+  return fieldEdges(w, m.height, data, 4, tol, minArea);
 }
 
 /**
@@ -102,7 +102,7 @@ export function roughCaveEdges(m: CaveMask, roughness: number, fine = 2, tol = 0
       field[fy * fw + fx] = top + (bottom - top) * ay;
     }
   }
-  return fieldEdges(fw, fh, (x, y) => field[y * fw + x]!, tol * fine, minArea * fine * fine).map((e) => ({ closed: e.closed, points: e.points.map((p) => ({ x: p.x / fine, y: p.y / fine })) }));
+  return fieldEdges(fw, fh, field, 1, tol * fine, minArea * fine * fine).map((e) => ({ closed: e.closed, points: e.points.map((p) => ({ x: p.x / fine, y: p.y / fine })) }));
 }
 
 /** Per texel whether one of another kind (dug or not) lies within `reach` texels of it (a square round it). */
@@ -140,8 +140,9 @@ function nearEdge(w: number, h: number, isDug: (x: number, y: number) => boolean
   return out;
 }
 
-/** The edge of a field of values 0…255 (`v` at whole `x`, `y`; texel centres at x + 0.5) where it crosses half, as `caveEdges` says. */
-function fieldEdges(w: number, h: number, v: (x: number, y: number) => number, tol: number, minArea: number): CaveEdge[] {
+/** The edge of a field of values 0…255 (every `step`-th of `values`, row by row; texel centres at x + 0.5) where it crosses half, as `caveEdges` says. */
+function fieldEdges(w: number, h: number, values: Uint8Array | Uint8ClampedArray, step: number, tol: number, minArea: number): CaveEdge[] {
+  const v = (x: number, y: number) => values[(y * w + x) * step]!;
   // Edge points keyed by the grid edge between texel centres they lie on: horizontal or vertical.
   const key = (x: number, y: number, vertical: boolean) => (y * w + x) * 2 + (vertical ? 1 : 0);
   const point = (x: number, y: number, vertical: boolean): Point => {
@@ -164,15 +165,19 @@ function fieldEdges(w: number, h: number, v: (x: number, y: number) => number, t
   };
   for (let y = 0; y < h - 1; y++) {
     for (let x = 0; x < w - 1; x++) {
-      const tl = v(x, y) > LEVEL ? 1 : 0;
-      const tr = v(x + 1, y) > LEVEL ? 1 : 0;
-      const br = v(x + 1, y + 1) > LEVEL ? 1 : 0;
-      const bl = v(x, y + 1) > LEVEL ? 1 : 0;
+      const i = (y * w + x) * step;
+      const tl = values[i]! > LEVEL ? 1 : 0;
+      const tr = values[i + step]! > LEVEL ? 1 : 0;
+      const br = values[i + (w + 1) * step]! > LEVEL ? 1 : 0;
+      const bl = values[i + w * step]! > LEVEL ? 1 : 0;
+      // All dug or none (nearly every cell): no edge crosses it.
+      const corners = tl * 8 + tr * 4 + br * 2 + bl;
+      if (corners === 0 || corners === 15) continue;
       const T: [number, number, boolean] = [x, y, false];
       const B: [number, number, boolean] = [x, y + 1, false];
       const L: [number, number, boolean] = [x, y, true];
       const R: [number, number, boolean] = [x + 1, y, true];
-      switch (tl * 8 + tr * 4 + br * 2 + bl) {
+      switch (corners) {
         case 1: link(L, B); break;
         case 2: link(B, R); break;
         case 3: link(L, R); break;

@@ -11,6 +11,20 @@ import type { Polygon } from './poly/types';
 import type { WallLine } from './sidecar';
 import { wallBody } from './wallLines';
 
+const boxOf = (ring: readonly (readonly [number, number])[]) => {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of ring) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+};
+
 const areaOf = (ps: readonly Polygon[]) => ps.reduce((n, p) => n + ringArea(p.outer) - p.holes.reduce((m, h) => m + ringArea(h), 0), 0);
 
 /**
@@ -25,10 +39,14 @@ export function enclosedAreas(lines: readonly WallLine[], thickness: (line: Wall
     const walls = uniteAreas(bodies, []);
     const grow = Math.min(...lines.map(thickness)) / 2;
     const out: Polygon[] = [];
+    const boxes = walls.map((w) => boxOf(w.outer));
     for (const wall of walls) {
       for (const hole of wall.holes) {
-        // The place inside the hole, less what stands in it (a pillar, a wall within the room).
-        const inside = subtractAreas([{ outer: hole, holes: [] }], walls);
+        // The place inside the hole, less what stands in it (a pillar, a wall within the room) –
+        // only walls whose box lies in the hole's can stand in it; mostly there are none.
+        const box = boxOf(hole);
+        const within = walls.filter((w, i) => w !== wall && boxes[i]!.x0 >= box.x0 && boxes[i]!.x1 <= box.x1 && boxes[i]!.y0 >= box.y0 && boxes[i]!.y1 <= box.y1);
+        const inside = within.length ? subtractAreas([{ outer: hole, holes: [] }], within) : [{ outer: hole, holes: [] }];
         // Piece by piece: what stands in a room has a place of its own inside it (a ring of walls
         // round a pillar), too small to be a room and not to be grown into the room round it.
         for (const piece of inside) {

@@ -435,8 +435,11 @@ export function liftedCave(final = true): { shape: readonly Polygon[]; set: (sha
       e.mask = mask;
       e.revision = nextCaveRevision();
       lift = shape ? { ...l, shown: mask, shape } : null;
-      bandDone = null;
-      ringsDone = null;
+      // On the way the band and the edge follow as often as they can be afforded (as while digging); let go, at once.
+      if (final || !shape) {
+        bandDone = null;
+        ringsDone = null;
+      }
       touchCave();
       // Sight follows the new edge once the piece is let go.
       if (final) recomputeVision();

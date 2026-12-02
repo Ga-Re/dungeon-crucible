@@ -1917,6 +1917,20 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Fels im Inneren), Typprüfung, Build; in der App gewählt und mit Strg verschoben. Offen: Abnahme durch den DM;
   Höhlenstücke, die bis an den Kartenrand reichen, sind noch nicht wählbar (ihr Rand ist kein geschlossener Ring);
   der weiche Pinselrand wird beim ersten Bearbeiten zur gezeichneten Kante (im Rahmen der Vereinfachung, ~1 Texel).
+- ◐ **DC-193 Editor auf großen Karten: Höhlenrand, Wandkörper, Raumerkennung** (DM 2026-12-02, nach DC-187):
+  Gemessen in Node an einer Karte von 100 × 100 Feldern (Masken 800 × 800 Texel, 300 geschlossene Wände). Billig
+  und unverändert: Pinseltupfer (Boden, Höhle < 0,1 ms; größter Bodenpinsel 5 ms), Maske kopieren (1–3 ms),
+  Felsband (13 ms), PNG schreiben (24 ms). Teuer waren: (1) **Höhlenrand nachzeichnen** 51 ms, rau 104 ms – die
+  Schleife legte je Zelle vier kleine Listen an, auch wo kein Rand ist; jetzt werden Zellen ohne Rand sofort
+  übersprungen und die Werte direkt gelesen: 10 ms, rau 42 ms. (2) **Wandkörper** aller Wände wurden bei jeder
+  Änderung einer einzigen neu berechnet (88 ms für 300 geschlossene Wände, geschlossene brauchen das langsame
+  Schneiden); jetzt je Wand behalten (`wallBody`, und mit den Lücken ihrer Öffnungen in `app/walls.ts`), eine
+  geänderte Wand ist ein neues Objekt. (3) **Raumerkennung** (DC-190) 334 ms je Wandänderung bei 300 Räumen – jedes
+  Loch wurde gegen alle Wände geschnitten; jetzt nur gegen Wände, deren Rahmen im Loch liegt (meist keine): 11 ms
+  nach einer geänderten Wand. Dazu: beim Ziehen eines Höhlenstücks (DC-192) folgen Band und Rand wie beim Graben so
+  oft, wie es die Karte erlaubt, statt mit jeder Bewegung. Geprüft: Tests unverändert grün, Typprüfung, Build.
+  Offen: Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten (brauchen die App, nicht Node);
+  Abnahme durch den DM.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

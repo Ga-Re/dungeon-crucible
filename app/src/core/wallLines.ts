@@ -99,6 +99,18 @@ export function wallMiddle(line: WallLine, thicknessPx: number): Point[] {
 
 /** The wall's body: `thicknessPx` wide along the line, as its `align` and corners (`rounded`) say. */
 export function wallBody(line: WallLine, thicknessPx: number): Polygon[] {
+  // Kept per wall (a changed wall is another object): one dragged point works out one wall's body,
+  // not every wall's – a closed wall's takes clipping.
+  const kept = bodies.get(line);
+  if (kept && kept.thickness === thicknessPx) return kept.body;
+  const body = workOutBody(line, thicknessPx);
+  bodies.set(line, { thickness: thicknessPx, body });
+  return body;
+}
+
+const bodies = new WeakMap<WallLine, { thickness: number; body: Polygon[] }>();
+
+function workOutBody(line: WallLine, thicknessPx: number): Polygon[] {
   const flat = flattenWall(line);
   if (flat.length < 2) return [];
   const mid = alignOffset(line.align, thicknessPx);

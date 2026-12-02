@@ -52,6 +52,18 @@ function bodyWithGaps(w: WallLine, cell: number, openings: readonly Opening[]) {
   const thick = wallThickness(w, cell);
   const body = wallBody(w, thick);
   if (!openings.length) return body;
+  // Kept per wall while its openings are the same: cutting the gaps takes the slow clipping.
+  const key = `${cell}|${openings.map((o) => `${o.id}:${o.at}:${o.width}:${o.kind}`).join(',')}`;
+  const kept = gapped.get(w);
+  if (kept?.key === key) return kept.body;
+  const cut = cutGaps(w, cell, thick, body, openings);
+  gapped.set(w, { key, body: cut });
+  return cut;
+}
+
+const gapped = new WeakMap<WallLine, { key: string; body: Polygon[] }>();
+
+function cutGaps(w: WallLine, cell: number, thick: number, body: Polygon[], openings: readonly Opening[]): Polygon[] {
   const middle = wallMiddle(w, thick);
   return openings.reduce((shape, o) => {
     const f = openingFrame(o, middle, cell);

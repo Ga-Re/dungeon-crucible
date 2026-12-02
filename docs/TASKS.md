@@ -1805,6 +1805,19 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Figur und ihr Nebel erscheinen am TV, ohne Fehler in beiden Fenstern. Offen: Abnahme am echten TV durch den DM.
   Nicht gemacht: Masken-Texturen wiederverwenden – sicher geht das nur mit klarer Zuständigkeit je Textur (wer gibt
   sie zurück), ein Umbau der Nebel-Entsorgung; erst wenn die Messung auf dem Gerät zeigt, dass es nötig ist.
+- ◐ **DC-186 Nebel einer gezogenen Figur ohne Überblendung, wenn die Änderungen Bild für Bild kommen** (DM
+  2026-12-02, Messung auf dem Gerät: Apple M5, 3440×1440): `npm run bench` zeigte Kamerafahrt 60 FPS und Masken
+  korrekt, die gezogene Figur aber nur ~27 FPS bei ~11–13 ms Skriptzeit je Schritt. Dazu misst der Benchmark den
+  Zug jetzt auch Teil für Teil (`"parts"`, Zeilen „Only …“; bei verfehltem Budget oder mit
+  `VITE_BENCH_DRAG_PARTS=always`), je Teil mit Bildrate und Schrittzeit einschließlich Grafikkarte, und setzt die
+  Figur alle 1,5 s ab. Ergebnis auf dem Gerät: nur Figur, nur Erinnerung, nur Licht halten 60 FPS (Schritt 11–13 ms
+  mit Grafikkarte); **nur der Nebel** kostet (19 ms, 48 FPS; alles zusammen 20 ms). Ursache: jede Nebeländerung
+  startete eine Überblendung mit vier Masken und zwei Nebelschichten – die beim Ziehen nie länger dauert als die
+  Zeit seit der Änderung davor, also ein Bild. Jetzt: folgt eine solche Änderung in weniger als 34 ms auf die
+  vorige, wird der Nebel direkt gesetzt (`FOLLOW_DIRECT_MS`, `render/pixi/renderer.ts`); einzelne Änderungen blenden
+  weiter über. Dazu behoben: der Benchmark zeichnete im Zug jedes Bild doppelt. Geprüft: Tests, Typprüfung; im
+  Browser sieht der TV beim und nach dem Ziehen aus wie vorher. Offen: neuer Lauf auf dem Gerät. Hinweis: der
+  Benchmark rechnet Sicht (DM-Fenster) und Zeichnen (TV) im selben Fenster – in der App teilen sich das zwei.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

@@ -1099,6 +1099,9 @@ export async function createRenderer(
       return null;
     // A change that follows a moving figure: no front to travel, and no longer than since the last one.
     const follows = target.options.follow === true && !spreads;
+    // While the changes come one frame after the other (a figure being dragged), such a fade would be
+    // over before the next frame: the fog is set as it is, without the masks and layers a fade takes.
+    if (follows && now() - fogChangedAt < FOLLOW_DIRECT_MS) return null;
     const made: GpuMask[] = [];
     const make = (mask: GpuMask) => {
       made.push(mask);
@@ -1838,6 +1841,11 @@ function drawSoftFog(mask: GpuMask, opacity: number): Sprite {
   return sprite;
 }
 
+/**
+ * A change that follows a figure and comes sooner than this after the one before (ms: two frames at
+ * 60 Hz) is shown at once, without a fade (DC-186).
+ */
+export const FOLLOW_DIRECT_MS = 34;
 /** Everything turns over together over the whole duration: a change that follows a figure (DC-182). */
 const TOGETHER: SpreadShares = { spread: 0, front: 1 };
 

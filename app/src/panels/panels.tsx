@@ -34,7 +34,8 @@ import { VaultBrowser } from './VaultPanels';
 import { MapCatalogBrowser, MapDetails } from './MapCatalog';
 import { BUILTIN_PREFIX, BUILTIN_SFX, masterLevel } from '../app/audio';
 import { importAudio, setMaster, setTrackVolume, stopAll, toggleAmbience, trackFileName, triggerSfx } from '../app/soundboard';
-import { moveTokenToStorey, shownStorey, shownStoreys } from '../app/storeys';
+import { moveTokenToStorey, renameStorey, setStoreyValues, shownStorey, shownStoreys } from '../app/storeys';
+import { storeysOf, sunShadowsOf } from '../core/storeys';
 
 /* ---------- Browser ---------- */
 
@@ -299,6 +300,7 @@ function MapProperties() {
           <div className="row"><label>{t('map.ambient')}</label><span>{t(ambient === 'lit' ? 'ambient.lit' : 'ambient.dark')}</span></div>
           {!editable && <SceneSound />}
           <button className="btn sm" onClick={() => openMapSettings()}><Icon name="sliders" />{t('tool.mapSettings')} …</button>
+          {editable && <LevelProperties />}
           {editable && <p className="hint">{t('props.noSelection')}</p>}
         </>
       )}
@@ -325,6 +327,37 @@ function MapProperties() {
         <ZoneProperties id={zone.id} editable={editable} />
       ) : null}
     </div>
+  );
+}
+
+/** The level shown (DC-198): its name, its height in feet and whether the sun casts shadows on it. */
+function LevelProperties() {
+  const { t } = useI18n();
+  const level = useStore((s) => {
+    const list = storeysOf(s.mapDoc ? { ...s.mapDoc, aside: s.scene.mapAside ?? s.mapDoc.aside } : null);
+    const at = list.find((x) => x.id === (s.scene.mapAside?.storey ?? list[0]!.id)) ?? list[0]!;
+    return `${at.id}\n${at.name}\n${at.height}`;
+  });
+  const sun = useStore((s) => sunShadowsOf(s.scene.mapAside));
+  const hasMap = useStore((s) => !!s.mapDoc);
+  const [id, shownName, height] = level.split('\n') as [string, string, string];
+  const [name, setName] = useState<string | null>(null);
+  if (!hasMap) return null;
+  return (
+    <>
+      <div className="sec">{t('level.title')}</div>
+      <div className="row"><label htmlFor="lv-name">{t('props.name')}</label>
+        <input id="lv-name" type="text" value={name ?? shownName} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name !== null) renameStorey(id, name); setName(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      </div>
+      <div className="row"><label htmlFor="lv-height">{t('level.height')}</label>
+        <span className="range-value">
+          <input id="lv-height" type="number" step={5} value={Number(height)} onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) setStoreyValues(id, { height: v }); }} />
+          <output htmlFor="lv-height">{t('level.feet', { n: Number(height) })}</output>
+        </span>
+      </div>
+      <label className="cmd-check"><input type="checkbox" checked={sun} onChange={(e) => setStoreyValues(id, { sunShadows: e.target.checked })} />{t('level.sunShadows')}</label>
+      <p className="hint">{t('level.hint')}</p>
+    </>
   );
 }
 

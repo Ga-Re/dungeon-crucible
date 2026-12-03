@@ -3,7 +3,7 @@
  * ordering them (from the bottom up), which storey the TV shows in a scene (moving a figure to another
  * storey is the store's: a transition does it too). The map and the scene are documents with all storeys; the view shows one of them.
  */
-import { atStorey, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, type StoreyInfo, withStoreyAt } from '../core/storeys';
+import { atStorey, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
 import { newId } from '../core/documents';
 import { pictureUrlOf } from './campaign';
 import { checkpoint, clearHistory, commitView, emit, markDirty, refreshView, setStoreyPictureResolver, state } from './store';
@@ -69,6 +69,11 @@ export async function addStorey(name: string): Promise<void> {
 export function renameStorey(id: string, name: string): void {
   const n = name.trim();
   if (n && shownStoreys().find((x) => x.id === id)?.name !== n) changeStoreys((m) => withStoreyRenamed(m, id, n));
+}
+
+/** Storey `id`'s own values changed (DC-198): its height in feet, whether the sun casts shadows on it; one undo step. */
+export function setStoreyValues(id: string, patch: { height?: number | null; sunShadows?: boolean }): void {
+  changeStoreys((m) => (m.aside ? { ...m, aside: withStoreyValues(m.aside, id, patch) } : m));
 }
 
 /** Storey `id` put at place `index` (0: the lowest) – dragged in the browser (E-110); one undo step. */

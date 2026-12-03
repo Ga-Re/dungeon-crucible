@@ -18,7 +18,7 @@ import type { OpeningPicture } from '../render/pixi/wall-layer';
 import type { Wall } from '../core/scene';
 import type { WallGroup } from '../render/pixi/wall-layer';
 import { state } from './store';
-import { allWallLines } from '../core/storeys';
+import { allWallLines, sunShadowsOf } from '../core/storeys';
 import { textureImage } from './textureImages';
 
 /** One texture tile of a wall covers this many cells. */
@@ -157,7 +157,9 @@ function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, 
   }
   // Where a wall of a height casts its shadow: by the map's sun (DC-191).
   const map = state.scene.map;
-  const cast = (height: number | undefined) => shadowCast(height, map.sun ?? DEFAULT_SUN, cell / map.grid.feetPerCell);
+  // Not where the sun does not reach (DC-198: a storey underground): the shadow lies evenly round the wall.
+  const sun = sunShadowsOf(state.scene.mapAside);
+  const cast = (height: number | undefined) => shadowCast(sun ? height : undefined, map.sun ?? DEFAULT_SUN, cell / map.grid.feetPerCell);
   const groups: WallGroup[] = [];
   const used = new Set<string>();
   for (const [look, walls] of [...byLook].sort(([a], [b]) => a.localeCompare(b))) {

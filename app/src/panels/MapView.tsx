@@ -381,7 +381,9 @@ function DmMap() {
         const lowerUrl = lowerKey ? pictureUrl(lowerKey, pictureVersion(lowerKey)) : null;
         // Its own picture under what is built on it (a video shows nothing here).
         const lowerMedia = lower ? viewMap?.aside?.storeys.find((x) => x.id === lower.id)?.ground.media : undefined;
-        const lowerImage = lowerMedia && !lowerMedia.isVideo ? storeyPictureUrl(lowerMedia.resource) : '';
+        // (A map that comes with the app has no file to load.)
+        const lowerFile = lowerMedia && !lowerMedia.isVideo && !lowerMedia.resource.startsWith('builtin:') ? lowerMedia.resource : '';
+        const lowerImage = lowerFile ? storeyPictureUrl(lowerFile) : '';
         const belowKey = lowerUrl || lowerImage ? `${lowerImage}|${lowerUrl ?? ''}|${state.showBelow}` : null;
         if (belowKey !== pushedBelow) {
           pushedBelow = belowKey;

@@ -118,6 +118,25 @@ Ein Gebäude wird zu einem Ding über mehrere Ebenen:
 - Decken und Obergeschosse blenden wie Dächer aus.
 - An der Regel „der TV sieht nie Verborgenes“ ändert sich nichts: alles läuft weiter über die Projektion.
 
+## 7a. Abgleich mit dem Beispiel des DM (Karte in drei Lagen)
+
+Der DM hat eine gekaufte Karte mit drei Lagen als Vorbild gezeigt (nicht im Repository: lizenziert). So
+entstünde sie mit diesem Konzept:
+
+| Lage im Beispiel | Im Konzept |
+|---|---|
+| **Oberfläche:** Schneefeld mit Klippenlinien, dahinter das höhere Plateau; ein großes Loch, durch das man einen Eissee sieht | Ebene „Boden“ (0 ft) mit dem tiefen Gelände, darüber die **Höhenstufe** „Plateau“ aus der Klippenlinie. Das Loch ist ein **Durchblick** im Plateau, mit Randstreifen und Tiefenabdunklung. |
+| **Mittlere Lage:** dasselbe tiefe Gelände vorn, aber statt des Plateaus sieht man die Höhle darunter mit ihrem Eingang in der Klippe und dem Eissee | Dieselbe Ebene „Boden“: das Plateau ist eine **Decke** und ausgeblendet. Die Höhle ist mit dem Höhlenwerkzeug in den Fels unter dem Plateau gegraben; der Eingang liegt an der Klippenlinie. Kein eigenes Stockwerk nötig. |
+| **Untere Lage:** eine tiefere, geschlossene Höhle | Ebene „Untergrund“ (z. B. −20 ft) mit Füllung Fels, verbunden über Übergänge (Leiter, Schacht) und, wo gewünscht, einen Durchblick. |
+
+Wichtig am Beispiel: Oberfläche und mittlere Lage sind **dieselbe Ebene**, einmal mit und einmal ohne
+Decke. Genau das macht Abschnitt 5 – der DM zeichnet eine Karte und schaltet die Decke, statt zwei Lagen
+deckungsgleich zu pflegen. Am TV blendet sich das Plateau von selbst aus, sobald eine Spielerfigur die
+Höhle betritt.
+
+Für diesen Anwendungsfall reichen also die Bausteine Durchblick und Decke; Gebäudegeschosse sind davon
+unabhängig.
+
 ## 8. Daten und Aufwand
 
 | Baustein | Datei | Aufwand | Abhängig von |

@@ -2011,8 +2011,11 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     Ebene mit eigenem Bild **und** Gebautem zeigt als Decke nur das Bild; „Ebene darüber anlegen“ im Werkzeug.
 - **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
   den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang.
-- **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
-  überschreibbar.
+- ✓ **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
+  überschreibbar. Ohne `tvStorey` in der Szene folgt der TV der Gruppe (Gleichstand: die untere Ebene; keine
+  Spielerfigur: die erste) – das ersetzt die Vorgabe „erste Ebene“ vom 2026-12-02; der Bildschirm-Knopf an einer
+  Ebene legt sie von Hand fest, „TV folgt der Gruppe“ (Ebenen-Optionen in der Szene) gibt sie wieder frei. Kein
+  neues Feld in der Szenendatei.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

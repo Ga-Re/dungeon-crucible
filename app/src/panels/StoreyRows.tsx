@@ -11,7 +11,7 @@ import type { MessageKey } from '../i18n/en';
 import { Icon } from '../ui/Icon';
 import { PopupMenu } from '../ui/PopupMenu';
 import { setShowBelow, useStore } from '../app/store';
-import { addStorey, moveStoreyTo, removeStorey, renameStorey, setTvStorey, showStorey, shownStoreys } from '../app/storeys';
+import { addStorey, moveStoreyTo, removeStorey, renameStorey, setTvStorey, showStorey, shownStoreys, tvFollowsParty, tvStorey } from '../app/storeys';
 import { roofClosedNow, setRoofOpen, setRoofView, shownRoofs, type RoofView } from '../app/roofs';
 
 /** What a storey dragged carries (only within the browser). */
@@ -147,8 +147,11 @@ export function StoreyViewOptions({ inScene }: { inScene: boolean }) {
   useStore((s) => s.scene.mapAside);
   const byHand = useStore((s) => s.scene.roofsOpen);
   const roofs = shownRoofs();
+  const follows = useStore(() => tvFollowsParty());
   return (
     <div className="storey-options">
+      {/* The TV's level (DC-202): the party's, or the one set by hand with the screen button of a level. */}
+      {inScene && <label className="cmd-check" title={t('storeys.tvFollowsHint')}><input type="checkbox" checked={follows} onChange={(e) => setTvStorey(e.target.checked ? null : tvStorey())} />{t('storeys.tvFollows')}</label>}
       <label className="cmd-check"><input type="checkbox" checked={below} onChange={(e) => setShowBelow(e.target.checked)} />{t('storeys.showBelow')}</label>
       <div className="sec">{t('roofs.title')}</div>
       {/* Alone on its line: three choices do not fit beside a label in a narrow panel. */}
@@ -164,7 +167,7 @@ export function StoreyViewOptions({ inScene }: { inScene: boolean }) {
             const by = byHand[r.id] === undefined ? 'auto' : byHand[r.id] ? 'open' : 'closed';
             return (
               <div className="row" key={r.id}>
-                <label htmlFor={`roof-tv-${r.id}`}>{t('roofs.numbered', { n: i + 1 })}</label>
+                <label htmlFor={`roof-tv-${r.id}`}>{t(r.ceiling ? 'ceilings.numbered' : 'roofs.numbered', { n: i + 1 })}</label>
                 <select id={`roof-tv-${r.id}`} value={by} onChange={(e) => setRoofOpen(r.id, e.target.value === 'auto' ? undefined : e.target.value === 'open')}>
                   <option value="auto">{t('roofs.auto', { now: t(roofClosedNow(r) ? 'roofs.closed' : 'roofs.open') })}</option>
                   <option value="open">{t('roofs.open')}</option>

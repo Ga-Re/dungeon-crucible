@@ -440,6 +440,22 @@ export function atStorey(map: MapSidecar, ov: SceneOverride | null, id: string):
 }
 
 /** The storey below `id` in the order (none: it is the lowest). */
+/**
+ * The storey the TV shows while it follows the party (DC-202, E-112): the one most player characters
+ * stand on – of equals the lowest; without any, the first. `on`: each player character's storey
+ * (none: the first).
+ */
+export function partyStorey(order: readonly string[], on: readonly (string | undefined)[]): string | undefined {
+  const count = new Map<string, number>();
+  for (const s of on) {
+    const id = s !== undefined && order.includes(s) ? s : order[0];
+    if (id !== undefined) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  let best = order[0];
+  for (const id of order) if ((count.get(id) ?? 0) > (count.get(best!) ?? 0)) best = id;
+  return best;
+}
+
 export function storeyBelow(map: MapSidecar | null | undefined, id: string): StoreyInfo | null {
   const list = storeysOf(map);
   const i = list.findIndex((x) => x.id === id);

@@ -157,7 +157,8 @@ function PlayStoreys() {
   if (!hasMap) return null;
   const list = shownStoreys();
   const shown = shownStorey();
-  const tv = tvStorey();
+  // It may follow the party (DC-202): a figure changing level changes it.
+  const tv = useStore(() => tvStorey());
   return (
     <ul>
       {[...list].reverse().map((x) => <StoreyRow key={x.id} id={x.id} name={x.name} index={list.indexOf(x)} shown={x.id === shown} inScene={inScene} tv={tv} />)}

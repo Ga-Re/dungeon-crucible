@@ -123,6 +123,19 @@ export function paintCaveShape(m: CaveMask, rings: readonly (readonly Point[])[]
 }
 
 /**
+ * Where no rock is, into A in place (255: none, 0: rock): dug, or – with rock only in a band
+ * (`all` false) – beyond the band (G, worked out before). What falls on the ground but not on the
+ * rock is cut by it: the shadows of walls (DC-197).
+ */
+export function markOpen(m: CaveMask, all: boolean): void {
+  const d = m.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const cover = all ? 255 : d[i + 1]!;
+    d[i + 3] = 255 - Math.round(((255 - d[i]!) * cover) / 255);
+  }
+}
+
+/**
  * Marks the inside of `rings` (texels; a ring inside another is a hole) as calm, into B in place:
  * there the cave's edge is drawn straight, not rough (DC-195: round buildings and rooms, whose walls
  * the rock meets).

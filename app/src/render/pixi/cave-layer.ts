@@ -44,6 +44,8 @@ export interface CaveLayer {
   readonly container: Container;
   /** Shows `look`, or nothing with null. */
   set(look: CaveLook | null): void;
+  /** The mask shown as a texture (A: where no rock is) with the map's size it is stretched over; null: no cave. */
+  mask(): { readonly source: BufferImageSource; readonly width: number; readonly height: number } | null;
   destroy(): void;
 }
 
@@ -280,6 +282,9 @@ export function createCaveLayer(): CaveLayer {
       u.uRough = look.roughness;
       u.uShadow = look.shadow;
       u.uRim = look.rim;
+    },
+    mask() {
+      return built ? { source: built.source, width: built.width, height: built.height } : null;
     },
     destroy() {
       drop();

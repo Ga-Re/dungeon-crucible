@@ -108,3 +108,39 @@ describe("a cave's edge at the map's border and at buildings (DC-195)", () => {
     for (const p of rough) expect(Math.min(Math.abs(p.x - 40), Math.abs(p.x - 120), Math.abs(p.y - 40), Math.abs(p.y - 80))).toBeLessThan(1.5);
   });
 });
+
+describe('the edge at something built, and where no rock is (DC-197)', () => {
+  it('cuts the edge where it is calm; the runs left fade out at the cuts, a ring cut once is one run', async () => {
+    const { withoutCalm } = await import('./caveEdge');
+    const ring = { closed: true, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] };
+    // Nothing calm: as it is.
+    expect(withoutCalm(ring, () => false)).toEqual([ring]);
+    // Calm on the right side (x > 90): one run from the top right round the left to the bottom right, fading at both ends.
+    const cut = withoutCalm(ring, (p) => p.x > 90);
+    expect(cut).toHaveLength(1);
+    expect(cut[0]!.closed).toBe(false);
+    expect(cut[0]!.fade).toEqual([true, true]);
+    expect(cut[0]!.points.every((p) => p.x <= 90)).toBe(true);
+    expect(cut[0]!.points.some((p) => p.x === 0 && p.y === 0)).toBe(true);
+    // Calm in two places: two runs.
+    expect(withoutCalm(ring, (p) => p.x > 90 || p.x < 10)).toHaveLength(2);
+    // An open run cut in the middle: the outer ends stay hard.
+    const run = { closed: false, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] };
+    expect(withoutCalm(run, (p) => p.x > 40 && p.x < 60).map((e) => e.fade)).toEqual([[false, true], [true, false]]);
+  });
+
+  it('marks where no rock is: dug, or beyond the band', async () => {
+    const { markOpen, paintCaveShape, computeBand } = await import('./cave');
+    const m = emptyCave(40, 40);
+    paintCaveShape(m, [[{ x: 10, y: 10 }, { x: 20, y: 10 }, { x: 20, y: 20 }, { x: 10, y: 20 }]], true);
+    const a = (x: number, y: number) => m.data[(y * 40 + x) * 4 + 3];
+    markOpen(m, true);
+    expect(a(15, 15)).toBe(255);
+    expect(a(30, 30)).toBe(0);
+    computeBand(m, 3);
+    markOpen(m, false);
+    expect(a(15, 15)).toBe(255);
+    expect(a(22, 15)).toBe(0);
+    expect(a(35, 35)).toBe(255);
+  });
+});

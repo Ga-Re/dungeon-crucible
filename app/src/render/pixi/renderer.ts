@@ -1515,6 +1515,8 @@ export async function createRenderer(
     },
     setCave(cave) {
       caveLayer.set(cave);
+      // Walls cast no shadow onto the rock (DC-197): their shadows are cut by the cave's mask.
+      wallLayer.setShadowMask(caveLayer.mask());
       requestDraw();
     },
     setPatterns(patterns) {

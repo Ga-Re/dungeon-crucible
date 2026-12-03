@@ -130,6 +130,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **roofs** (Version 27, DC-160, E-109): Dächer – `building` (Id eines Gebäudes, dessen Umriss das Dach nimmt) oder
   `shape` (eigener Umriss), `form` (`gable` | `hip` | `flat` | `cone`), `texture`, `color`, `overhang` (px), `ridge`
   (Grad, Satteldach). Kartenweit `sun` (Grad: woher das Licht für die Schattierung kommt).
+  `ceiling` (DC-200, E-112; optional, Version bleibt 29): eine Decke – eigener `shape`, zeigt statt Ziegeln die
+  Ebene darüber und öffnet sich wie ein Dach.
 - **Editor-Merkmale** (Version 28, DC-177, E-110): jedes Element (Muster, Gebäude, Wasser, Wände als Linien, Öffnungen,
   Pfade, Dächer, Übergänge, Bereiche, Licht, Klänge, Assets) kann `name` (eigener Name; nicht bei Bereichen, die haben
   ihren), `editorHidden` (in der Kartenschmiede ausgeblendet) und `locked` (dort nicht anklickbar) tragen; fehlt: kein

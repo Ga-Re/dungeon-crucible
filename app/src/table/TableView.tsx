@@ -174,9 +174,11 @@ export function TableView({ source }: { source: FrameSource }) {
     const roofShapes = (f: PlayerFrame): RoofShape[] =>
       f.roofs.map((roof) => {
         const image = roof.texture ? framePicture(roof.texture) : null;
-        const { brightness, ...look } = roof;
+        const { brightness, level, ...look } = roof;
         const cellPx = f.map.grid.cellWidth;
-        return { ...look, key: JSON.stringify({ look, sun: f.sun, cellPx, image: !!image }), image, cellPx, sun: f.sun, brightness };
+        // A ceiling (DC-200): the storey above's picture over the whole map.
+        const size = level ? { width: f.map.widthPx, height: f.map.heightPx } : undefined;
+        return { ...look, key: JSON.stringify({ look, level, sun: f.sun, cellPx, image: !!image }), image, cellPx, sun: f.sun, brightness, level: size };
       });
 
     /** What this view shows now, as one still: the map with its fog, then templates and pings. */

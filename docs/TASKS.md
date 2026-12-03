@@ -1998,9 +1998,17 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   ein Durchblick genau die Ebene darunter); Randstreifen mit Textur (Klippenkante, Mauerkrone); Kopieren und
   Einfügen; wo auf einer gebauten Ebene nichts gebaut ist, zeigt der TV weiterhin die Ebene darunter (die Füllung der
   Ebene, die das abstellt, kommt mit der Decke).
-- **DC-200 Decken und Höhenstufen aus Klippen** (E-112, Konzept §5): Klippe „als Höhenstufe“ legt die Fläche auf der
+- ◐ **DC-200 Decken und Höhenstufen aus Klippen** (E-112, Konzept §5): Klippe „als Höhenstufe“ legt die Fläche auf der
   Ebene darüber an; darunter Fels, in den gegraben wird; die Decke blendet sich wie ein Dach aus, wenn eine
   Spielerfigur darunter steht. Baut auf DC-199 und der Dachlogik auf.
+  - ✓ **Decke**: Werkzeug „Decke“ (Gelände; Rechteck, Kreis, Freiform, Pinsel; verschmilzt, Alt nimmt weg). Eine
+    Decke ist ein Dach mit `ceiling: true` und zeigt statt Ziegeln das Bild der Ebene darüber (deren eigenes Bild,
+    sonst das Gebaute, wie zuletzt gespeichert; ohne Bild grauer Fels). Auf dem TV zu, bis eine Spielerfigur
+    darunter steht, oder von Hand (`roofsOpen`); in der DM-Sicht wie Dächer aus / durchscheinend / voll; wählbar,
+    Punkte bearbeitbar, im Browser unter „Dächer“. Frame-Version 22 unverändert (neues Feld `level` mit Vorgabe).
+  - offen: Klippe „als Höhenstufe“ (Fläche aus einer geschlossenen Klippe, Boden des Plateaus automatisch auf der
+    Ebene darüber); Felsfüllung unter der Decke; Figuren und Assets der Ebene darüber auf einer geschlossenen Decke;
+    Ebene mit eigenem Bild **und** Gebautem zeigt als Decke nur das Bild; „Ebene darüber anlegen“ im Werkzeug.
 - **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
   den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang.
 - **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene

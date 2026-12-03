@@ -375,6 +375,11 @@ export const roofSchema = z.object({
   color: color.optional(),
   overhang: z.number().min(0).default(0),
   ridge: z.number().default(0),
+  /**
+   * A ceiling (DC-200): instead of tiles it shows what is built on the storey above – a plateau over a
+   * cave, an overhang, a bridge. It opens as a roof does.
+   */
+  ceiling: z.boolean().optional(),
   ...editorFlags,
 });
 export type Roof = z.infer<typeof roofSchema>;

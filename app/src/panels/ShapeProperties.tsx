@@ -398,6 +398,16 @@ function RoofProperties() {
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!r) return null;
   const overhang = Math.round((r.overhang / cell) * 100) / 100;
+  // A ceiling (DC-200) has no look of its own: it shows the level above.
+  if (r.ceiling) {
+    return (
+      <div className="shape-props">
+        <div className="row"><label>{t('props.selection')}</label><span>{t('ceilings.kind')}</span></div>
+        <p className="hint">{t('ceilings.editHint')}</p>
+        <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('ceilings.delete')}</button>
+      </div>
+    );
+  }
   return (
     <div className="shape-props">
       <div className="row"><label>{t('props.selection')}</label><span>{t(r.building ? 'roofs.onBuilding' : 'roofs.own')}</span></div>

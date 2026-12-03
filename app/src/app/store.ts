@@ -93,7 +93,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'cutouts';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'cutouts' | 'ceilings';
 
 export interface LogEntry {
   at: number;
@@ -226,6 +226,8 @@ export interface AppState {
   lavaOptions: WaterToolOptions;
   /** The cutout tool (DC-199): its shape and brush (cells). */
   cutoutOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
+  /** The ceiling tool (DC-200): its shape and brush (cells). */
+  ceilingOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
   /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'cutout' | 'cave'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
@@ -434,6 +436,7 @@ function initial(): AppState {
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
     cutoutOptions: { shape: 'rect', brushSize: 2 },
+    ceilingOptions: { shape: 'free', brushSize: 2 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
@@ -666,7 +669,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material', cutouts: 'tool.cutouts',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material', cutouts: 'tool.cutouts', ceilings: 'tool.ceilings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -4228,11 +4231,28 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
     cutouts: shownCutoutLookOf(tv.scene.mapAside, tv.scene.map.grid),
+    ceilingUrl: ceilingPictureUrl(tv.mapFile, tv.scene.mapAside),
   });
   if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
   state.frameSeq++;
   state.frame = next;
   return next;
+}
+
+/**
+ * What the ceilings of the storey `aside` shows are drawn with (DC-200): the picture of the storey
+ * above – its own image, else what is built on it, as last saved. None: no storey above, or no
+ * picture of it yet.
+ */
+export function ceilingPictureUrl(mapFile: string | null, aside: Scene['mapAside']): string | null {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const upper = at >= 0 ? aside!.storeys[at + 1] : undefined;
+  if (!upper || !mapFile) return null;
+  const media = upper.ground.media;
+  // (A video would have to play unseen; a map that comes with the app has no file to load.)
+  if (media && !media.isVideo && !media.resource.startsWith('builtin:')) return storeyPictureUrl(media.resource) || null;
+  const key = terrainKey(mapFile, upper.id);
+  return pictureUrl(key, pictureVersion(key));
 }
 
 /**

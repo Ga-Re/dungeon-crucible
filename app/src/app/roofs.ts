@@ -10,7 +10,8 @@ import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline
 import type { Building, Roof } from '../core/sidecar';
 import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
 import type { RoofShape } from '../render/pixi/roof-layer';
-import { checkpoint, emit, freshId, pickable, selectShape, setTool, state } from './store';
+import { ceilingPictureUrl, checkpoint, emit, freshId, pickable, selectShape, setTool, state } from './store';
+import { ceilingImage, ceilingImagesVersion } from './ceilingImages';
 import { textureImage, textureImagesVersion } from './textureImages';
 import { shownInEditor } from './editorFlags';
 
@@ -149,12 +150,23 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
   const sun = state.scene.map.sun ?? DEFAULT_SUN;
   const playing = state.ws === 'play' && state.layer === 'scene';
   // Built again only when something they are made of changed.
-  const inputs = [roofs, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null];
+  // What ceilings show (DC-200): the storey above, over the whole map.
+  const above = roofs.some((r) => r.ceiling) ? ceilingPictureUrl(state.mapFile, state.scene.mapAside) : null;
+  const { widthPx, heightPx } = state.scene.map;
+  const inputs = [roofs, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null, above, ceilingImagesVersion(), widthPx, heightPx];
   if (!drawn || drawn.inputs.length !== inputs.length || drawn.inputs.some((x, i) => x !== inputs[i])) {
     const shown = playing ? roofs.filter(roofClosedNow) : roofs;
     drawn = {
       inputs,
       shapes: shown.flatMap((roof) => {
+        if (roof.ceiling) {
+          // Still loading: plain meanwhile.
+          const image = above ? ceilingImage(above, emit) : null;
+          return roofOutline(roof, buildings).map((part, i) => ({
+            key: `${roof.id}:${i}:${JSON.stringify(part)}:ceiling:${image ? above : ''}:${widthPx}x${heightPx}`,
+            part, form: 'flat' as const, ridge: 0, color: null, image, cellPx: cell, sun, brightness: 1, level: { width: widthPx, height: heightPx },
+          }));
+        }
         // Still loading: tiles in its colour meanwhile.
         const image = roof.texture ? textureImage(roof.texture) : null;
         return roofOutline(roof, buildings).map((part, i) => ({

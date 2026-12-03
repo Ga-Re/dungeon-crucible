@@ -57,6 +57,7 @@ import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
 import { cutoutBrushMask, drawCutoutPart, paintCutoutStroke, shownCutoutLook } from '../app/cutouts';
+import { ceilingBrushMask, drawCeilingPart, paintCeilingStroke } from '../app/ceilings';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -98,7 +99,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', cutouts: 'hint.cutouts', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', cutouts: 'hint.cutouts', ceilings: 'hint.ceilings', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -775,6 +776,7 @@ function DmMap() {
       case 'water':
       case 'lava':
       case 'cutouts':
+      case 'ceilings':
       case 'materials': {
         const shape = state.tool === 'patterns' ? state.patternOptions.shape : paintsMask() ? maskToolOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
@@ -1384,8 +1386,9 @@ function DmMap() {
       // Lava is drawn as water is (E-105).
       case 'water':
       case 'lava':
-      // Cutouts too (DC-199).
+      // Cutouts (DC-199) and ceilings (DC-200) too.
       case 'cutouts':
+      case 'ceilings':
       // Materials too (DC-161).
       case 'materials': {
         const o = maskToolOptions();
@@ -2052,19 +2055,20 @@ function roofsPickable(): boolean {
   return state.roofView === 'full' && selectable('roofs');
 }
 
-/** The water, lava (E-105), material (DC-161) and cutout (DC-199) tools draw the same way: a mask until let go. */
+/** The water, lava (E-105), material (DC-161), cutout (DC-199) and ceiling (DC-200) tools draw the same way: a mask until let go. */
 function paintsMask(): boolean {
-  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials' || state.tool === 'cutouts';
+  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials' || state.tool === 'cutouts' || state.tool === 'ceilings';
 }
 
 /** The options of the mask tool in use: its shape and brush. */
 function maskToolOptions(): { shape: 'brush' | 'rect' | 'ellipse' | 'free' | 'fill'; brushSize: number } {
-  return state.tool === 'cutouts' ? state.cutoutOptions : state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
+  return state.tool === 'cutouts' ? state.cutoutOptions : state.tool === 'ceilings' ? state.ceilingOptions : state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
 }
 
 /** A shape drawn with a mask tool: made, or cut out (Alt). */
 function drawMaskPart(part: Polygon, cut: boolean): void {
   if (state.tool === 'cutouts') drawCutoutPart(part, cut);
+  else if (state.tool === 'ceilings') drawCeilingPart(part, cut);
   else if (state.tool === 'materials') drawMaterialPart(part, cut);
   else drawWaterPart(part, cut);
 }
@@ -2072,19 +2076,20 @@ function drawMaskPart(part: Polygon, cut: boolean): void {
 /** A brush stroke with a mask tool. */
 function paintMaskStroke(path: Point[], cut: boolean): void {
   if (state.tool === 'cutouts') paintCutoutStroke(path, cut);
+  else if (state.tool === 'ceilings') paintCeilingStroke(path, cut);
   else if (state.tool === 'materials') paintMaterialStroke(path, cut);
   else paintWaterStroke(path, cut);
 }
 
 /** The mask a brush stroke shows while it is painted. */
 function maskOfStroke(path: Point[]): Polygon | null {
-  return state.tool === 'cutouts' ? cutoutBrushMask(path) : state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
+  return state.tool === 'cutouts' ? cutoutBrushMask(path) : state.tool === 'ceilings' ? ceilingBrushMask(path) : state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
 }
 
 /** A drawn shape frayed as the tool's will be. */
 function frayMask(part: Polygon): Polygon {
-  // A cutout is cut as drawn.
-  return state.tool === 'cutouts' ? part : state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
+  // A cutout and a ceiling are cut as drawn.
+  return state.tool === 'cutouts' || state.tool === 'ceilings' ? part : state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
 }
 
 /** A wall or path being drawn point by point. */

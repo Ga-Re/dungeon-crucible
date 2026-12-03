@@ -6,7 +6,7 @@
  * and the roof casts a shadow on the ground away from the sun. A part has at most `MAX_ROOF_EDGES`
  * edges (`roofEdges`); it is built again only when it changes.
  */
-import { Color, Container, ImageSource, Mesh, MeshGeometry, Shader, Texture, UniformGroup } from "pixi.js";
+import { Color, Container, Graphics, ImageSource, Mesh, MeshGeometry, Shader, Sprite, Texture, UniformGroup } from "pixi.js";
 import type { Polygon } from "../../core/poly/types";
 import { MAX_ROOF_EDGES, roofEdges, roofFrame } from "../../core/roofs";
 
@@ -29,6 +29,11 @@ export interface RoofShape {
   readonly sun: number;
   /** 1: as lit; less: darker (remembered, in the dark – the TV). */
   readonly brightness: number;
+  /**
+   * A ceiling (DC-200): `image` is the picture of the storey above, stretched over a map of this size
+   * and shown within `part`; without a picture the part is plain rock grey.
+   */
+  readonly level?: { readonly width: number; readonly height: number } | undefined;
 }
 
 export interface RoofLayer {
@@ -167,11 +172,16 @@ const DEFAULT_TILE = "#8a4b38";
 
 interface Built {
   readonly shape: RoofShape;
-  readonly mesh: Mesh<MeshGeometry, Shader>;
-  readonly shader: Shader;
-  readonly geometry: MeshGeometry;
-  readonly uniforms: UniformGroup;
+  /** What is drawn: a roof's mesh, or a ceiling's picture within its outline. */
+  readonly node: Container;
+  /** Sets how bright it is drawn. */
+  readonly brighten: (brightness: number) => void;
+  readonly free: () => void;
 }
+
+/** A ceiling without a picture of the storey above: rock. */
+const CEILING_PLAIN = 0x4a4a4e;
+const flat = (ring: readonly (readonly [number, number])[]) => ring.flatMap(([x, y]) => [x, y]);
 
 export function createRoofLayer(): RoofLayer {
   const container = new Container();
@@ -187,7 +197,50 @@ export function createRoofLayer(): RoofLayer {
     return src;
   };
 
+  /** A ceiling (DC-200): the storey above's picture over the whole map, shown within the part – exact, however many corners. */
+  const buildCeiling = (r: RoofShape, size: { width: number; height: number }): Built => {
+    const node = new Container();
+    const outline = () => {
+      const g = new Graphics().poly(flat(r.part.outer)).fill(0xffffff);
+      for (const h of r.part.holes) g.poly(flat(h)).cut();
+      return g;
+    };
+    const plain = outline();
+    plain.tint = CEILING_PLAIN;
+    node.addChild(plain);
+    let sprite: Sprite | null = null;
+    let texture: Texture | null = null;
+    if (r.image) {
+      texture = new Texture({ source: tileOf(r.image) });
+      sprite = new Sprite(texture);
+      sprite.width = size.width;
+      sprite.height = size.height;
+      const mask = outline();
+      node.addChild(sprite, mask);
+      sprite.mask = mask;
+    }
+    const brighten = (b: number) => {
+      const v = Math.round(255 * Math.max(0, Math.min(1, b)));
+      const tint = (v << 16) | (v << 8) | v;
+      if (sprite) sprite.tint = tint;
+      plain.tint = new Color(CEILING_PLAIN).multiply(new Color(tint)).toNumber();
+    };
+    brighten(r.brightness);
+    return {
+      shape: r,
+      node,
+      brighten,
+      free: () => {
+        if (sprite) sprite.mask = null;
+        node.destroy({ children: true });
+        // The picture's source is shared (`tiles`): only this view of it goes.
+        texture?.destroy(false);
+      },
+    };
+  };
+
   const build = (r: RoofShape): Built | null => {
+    if (r.level) return r.part.outer.length >= 3 ? buildCeiling(r, r.level) : null;
     const edges = roofEdges(r.part);
     if (edges.length < 12) return null;
     const frame = roofFrame(r.part, r.ridge, r.form);
@@ -226,15 +279,24 @@ export function createRoofLayer(): RoofLayer {
     });
     // Its texture is the shared white one: destroying the mesh must not reach it (see `drop`).
     const mesh = new Mesh({ geometry, shader, texture: Texture.WHITE });
-    return { shape: r, mesh, shader, geometry, uniforms };
+    return {
+      shape: r,
+      node: mesh,
+      brighten: (b) => {
+        uniforms.uniforms.uBright = b;
+      },
+      free: () => {
+        // The shader first: no texture is destroyed while still bound to it (DC-004).
+        shader.destroy();
+        mesh.destroy();
+        geometry.destroy();
+      },
+    };
   };
 
   const drop = (b: Built) => {
-    container.removeChild(b.mesh);
-    // The shader first: no texture is destroyed while still bound to it (DC-004).
-    b.shader.destroy();
-    b.mesh.destroy();
-    b.geometry.destroy();
+    container.removeChild(b.node);
+    b.free();
   };
 
   const forgetTiles = (keep: ReadonlySet<RoofImage>) => {
@@ -266,11 +328,11 @@ export function createRoofLayer(): RoofLayer {
           b = made;
           built.set(r.key, b);
         } else if (b.shape.brightness !== r.brightness) {
-          b.uniforms.uniforms.uBright = r.brightness;
+          b.brighten(r.brightness);
           b = { ...b, shape: r };
           built.set(r.key, b);
         }
-        container.addChildAt(b.mesh, Math.min(index++, container.children.length));
+        container.addChildAt(b.node, Math.min(index++, container.children.length));
       }
       forgetTiles(new Set(roofs.flatMap((r) => (r.image ? [r.image] : []))));
     },

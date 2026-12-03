@@ -6,6 +6,7 @@
  * player character under one, or opened by hand (`roofsOpen`). Every change is one undo step.
  */
 import type { Polygon } from '../core/poly/types';
+import { coverRoofs } from '../core/buildingFloors';
 import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from '../core/roofs';
 import type { Building, Roof } from '../core/sidecar';
 import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
@@ -131,6 +132,17 @@ export function setRoofOpen(id: string, open: boolean | undefined): void {
 
 /* ---------- the DM's view ---------- */
 
+let covers: { key: string; roofs: readonly Roof[] } = { key: '[]', roofs: [] };
+
+/** What covers the buildings of the storey shown that go on above (DC-201); the same list while nothing of it changed. */
+export function shownCovers(): readonly Roof[] {
+  const aside = state.scene.mapAside;
+  const now = aside ? coverRoofs(aside.storeys, aside.storeys.findIndex((s) => s.id === aside.storey)) : [];
+  const key = JSON.stringify(now);
+  if (key !== covers.key) covers = { key, roofs: now };
+  return covers.roofs;
+}
+
 /** The same empty list every time: the view compares by identity. */
 const NO_ROOFS: readonly RoofShape[] = [];
 
@@ -144,17 +156,19 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
   const view = state.roofView;
   if (view === 'off') return { shapes: NO_ROOFS, alpha: 1 };
   // Hidden in the editor (E-110): not drawn while the map is edited.
-  const roofs = shownInEditor(shownRoofs());
+  const own = shownInEditor(shownRoofs());
+  const over = shownCovers();
   const buildings = shownBuildings();
   const cell = state.scene.map.grid.cellWidth;
   const sun = state.scene.map.sun ?? DEFAULT_SUN;
   const playing = state.ws === 'play' && state.layer === 'scene';
   // Built again only when something they are made of changed.
   // What ceilings show (DC-200): the storey above, over the whole map.
-  const above = roofs.some((r) => r.ceiling) ? ceilingPictureUrl(state.mapFile, state.scene.mapAside) : null;
+  const above = own.some((r) => r.ceiling) || over.some((r) => r.ceiling) ? ceilingPictureUrl(state.mapFile, state.scene.mapAside) : null;
   const { widthPx, heightPx } = state.scene.map;
-  const inputs = [roofs, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null, above, ceilingImagesVersion(), widthPx, heightPx];
+  const inputs = [own, over, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null, above, ceilingImagesVersion(), widthPx, heightPx];
   if (!drawn || drawn.inputs.length !== inputs.length || drawn.inputs.some((x, i) => x !== inputs[i])) {
+    const roofs = over.length ? [...own, ...over] : own;
     const shown = playing ? roofs.filter(roofClosedNow) : roofs;
     drawn = {
       inputs,

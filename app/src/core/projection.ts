@@ -5,6 +5,7 @@
  * whitelist of fields. The table validates every frame with `parsePlayerFrame`; anything invalid,
  * stale or missing fog results in black.
  */
+import { coverRoofs } from './buildingFloors';
 import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
@@ -269,10 +270,13 @@ const ROOF_UNSEEN = 0.55;
  */
 export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readonly Polygon[], lit: readonly Polygon[] | null, textureUrl?: (ref: string) => string | null, ceilingUrl?: string | null): PlayerFrame['roofs'] {
   const aside = scene.mapAside;
-  const storey = aside?.storeys.find((s) => s.id === aside.storey);
-  if (!storey?.roofs?.length) return [];
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const storey = aside?.storeys[at];
+  // Its own roofs, and what covers its buildings that go on above (DC-201).
+  const roofs = storey ? [...(storey.roofs ?? []), ...coverRoofs(aside!.storeys, at)] : [];
+  if (!storey || !roofs.length) return [];
   const pcs = scene.tokens.filter((t) => t.kind === 'pc');
-  return storey.roofs.flatMap((roof): PlayerFrame['roofs'] => {
+  return roofs.flatMap((roof): PlayerFrame['roofs'] => {
     const footprint = roofFootprint(roof, storey.buildings);
     if (!footprint.length || !roofClosed(footprint, pcs, scene.roofsOpen[roof.id])) return [];
     const parts = roofOutline(roof, storey.buildings);

@@ -87,3 +87,24 @@ describe('cutouts on the TV (DC-199)', () => {
     expect(closed.tokens).toEqual([]);
   });
 });
+
+describe('cutouts chosen (DC-199)', () => {
+  it('a click inside chooses it; moved, it opens the level there; deleted, it is closed (each one undo step)', async () => {
+    const { pickCutout, selectedCutout, moveSelectedShape, deleteSelectedShape } = await import('./shapeSelection');
+    const { browserTree } = await import('./mapBrowser');
+    await onTv();
+    await showStorey('og');
+    expect(pickCutout({ x: 20, y: 20 })).toBe(false);
+    expect(pickCutout({ x: 350, y: 350 })).toBe(true);
+    const chosen = selectedCutout()!;
+    expect(chosen.id).toBe('c1');
+    expect(JSON.stringify(browserTree())).toContain('"kind":"cutout","id":"c1"');
+    // Moved over the figure at 600: that one shows, the other no more.
+    moveSelectedShape(chosen, 250, 0, true);
+    expect(produceFrame(Date.now()).tokens.map((t) => t.id)).toEqual(['m2']);
+    deleteSelectedShape();
+    expect(shownCutouts()).toEqual([]);
+    undo();
+    expect(shownCutouts().map((c) => c.id)).toEqual(['c1']);
+  });
+});

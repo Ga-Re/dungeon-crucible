@@ -1,6 +1,7 @@
 # Konzept: Ebenen, Höhen und Geschosse
 
-Stand: 2026-12-03 · Entwurf zur Entscheidung durch den DM · noch nichts davon umgesetzt
+Stand: 2026-12-03 · vom DM entschieden (E-112: alle sechs Punkte wie empfohlen) · umgesetzt: Ebenen-Eigenschaften
+(DC-198) und Durchblick (DC-199); offen: Decken (DC-200), Gebäudegeschosse (DC-201), TV folgt der Gruppe (DC-202)
 
 ## 1. Ausgangslage
 

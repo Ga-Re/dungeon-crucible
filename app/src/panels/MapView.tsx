@@ -55,6 +55,7 @@ import { cornerScale, moveBy, turnFromDrag, type Affine } from '../core/transfor
 import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
+import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
 import { cutoutBrushMask, drawCutoutPart, paintCutoutStroke, shownCutoutLook } from '../app/cutouts';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
@@ -63,10 +64,10 @@ import {
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
-  chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine, pickCaveEdge, selectedCavePiece, type CavePiece,
+  chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickCutout, selectedCutout, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine, pickCaveEdge, selectedCavePiece, type CavePiece,
   selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition, chosenMoreMarks, pickMaterial,
 } from '../app/shapeSelection';
-import type { Building, Material, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
+import type { Building, Cutout, Material, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -147,7 +148,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Opening | Zone | CavePiece; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | Material | Cutout | WallLine | PathLine | Opening | Zone | CavePiece; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -608,6 +609,16 @@ function DmMap() {
         const g = state.scene.map.grid;
         moveTvView({ x: state.scene.table.centerX + arrow[0] * g.cellWidth, y: state.scene.table.centerY + arrow[1] * g.cellHeight });
       }
+      // Page up / down (DC-198): the level above / below, while nothing is being drawn.
+      if ((e.key === 'PageUp' || e.key === 'PageDown') && !e.altKey && !e.ctrlKey && !e.metaKey && state.mapDoc && !drag.current) {
+        const levels = shownStoreys();
+        const next = levels[levels.findIndex((x) => x.id === shownStorey()) + (e.key === 'PageUp' ? 1 : -1)];
+        if (next) {
+          e.preventDefault();
+          void showStorey(next.id);
+        }
+        return;
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && (state.tool === 'patterns' || state.tool === 'buildings' || state.tool === 'cave' || paintsMask())) {
         // Dungeondraft: the last point of a freeform shape.
         if (freeDraft.current.length > 0) freeDraft.current = freeDraft.current.slice(0, -1);
@@ -883,7 +894,7 @@ function DmMap() {
   /** The pattern, building or area chosen with "Auswählen" (DC-150): its outline and corners, the corner chosen marked. */
   const selectedPatternDraft = (): OverlayState['areaDraft'] => {
     const on = state.tool === 'select' && state.layer === 'map';
-    const pattern = on ? (selectedPattern() ?? selectedBuilding() ?? selectedWater()) : null;
+    const pattern = on ? (selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedCutout()) : null;
     const zone = on && !pattern ? selectedZone() : null;
     // A piece of the cave chosen (DC-192) shows like them: its edge and points.
     const cave = on ? selectedCavePiece() : null;
@@ -1134,7 +1145,7 @@ function DmMap() {
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('paths') && pickCaveEdge(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
+            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('paths') && pickCaveEdge(p, tol)) || (selectable('cutouts') && pickCutout(p)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -1238,6 +1249,11 @@ function DmMap() {
           // The cave's edge (DC-192), chosen like a path: the piece of the cave it belongs to, as a shape
           // with points; it moves whole with Ctrl.
           if (selectable('paths') && pickCaveEdge(p, tol)) {
+            selectZone(null);
+            return;
+          }
+          // A cutout (DC-199): what lies in it is not drawn, so it is chosen first; it moves whole only with Ctrl.
+          if (selectable('cutouts') && pickCutout(p)) {
             selectZone(null);
             return;
           }

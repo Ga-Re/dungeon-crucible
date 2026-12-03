@@ -334,6 +334,18 @@ function PathProperties() {
   );
 }
 
+/** A cutout chosen (DC-199): what it is and how it is edited – it has no look of its own. */
+function CutoutProperties() {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.cutouts')}</span></div>
+      <p className="hint">{t('cutouts.editHint')}</p>
+      <p className="hint">{t('toolHint.cutouts')}</p>
+    </>
+  );
+}
+
 /** A material chosen (DC-161): its fill and edge as the tool sets them (in cells there, in px stored). */
 function MaterialProperties() {
   const { t } = useI18n();
@@ -455,7 +467,7 @@ function CaveProperties() {
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
+  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'cutout' ? <CutoutProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
   return view && (
     <>
       <ChosenSummary />

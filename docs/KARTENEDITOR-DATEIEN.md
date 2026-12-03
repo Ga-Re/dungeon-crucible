@@ -139,6 +139,10 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   `rotation`, `color`, `opacity`, `softEdge` (px, weich zum Rand), `edge` (Randtextur oder `null`), `edgeWidth` (px),
   `edgeSide` (`outside` | `center` | `inside`); dazu die Editor-Merkmale. Liegt über Untergrund und Höhle, unter den
   Mustern.
+- **height**, **sunShadows** (DC-198, E-112; optional, Version bleibt 29): Höhe der Ebene in Fuß (fehlt: 10 ft über
+  der Ebene darunter, die erste Ebene der Karte bei 0) und ob Wände den Schatten der Sonne werfen (fehlt: ja).
+- **cutouts** (DC-199, E-112; optional): Durchblicke – `shape` (Polygone mit Löchern), dazu die Editor-Merkmale. Im
+  Durchblick wird nichts von der Ebene gezeichnet; die Ebene darunter zeigt sich dort.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

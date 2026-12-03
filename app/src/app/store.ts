@@ -85,7 +85,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'areas', 'lights', 'sounds', 'transitions'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'cutouts', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -227,7 +227,7 @@ export interface AppState {
   /** The cutout tool (DC-199): its shape and brush (cells). */
   cutoutOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
   /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'cave'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'cutout' | 'cave'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
   /** Elements of several kinds chosen at once (DC-150: a frame drawn with "Auswählen"); empty: none. */
@@ -1848,7 +1848,7 @@ function elementThere(kind: BrowserKind, id: string): boolean {
   const sc = state.scene;
   const lists: Record<BrowserKind, readonly { id: string }[] | undefined> = {
     pattern: shown?.patterns, wall: aside?.walls, zone: sc.zones, path: aside?.paths, building: shown?.buildings, water: shown?.waters,
-    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
+    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, cutout: shown?.cutouts, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
   };
   return !!lists[kind]?.some((x) => x.id === id);
 }

@@ -17,7 +17,7 @@ import { mapCommands } from './MapView';
 import { GROUPS } from './browserKinds';
 
 
-const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', transition: 'transition', zone: 'zone' };
+const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', cutout: 'cutout', transition: 'transition', zone: 'zone' };
 
 /** Whether `item` is among what is chosen now. */
 function isChosen(s: AppState, item: BrowserItem): boolean {

@@ -168,6 +168,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-109 | Stockwerke und Dächer (DC-160) | DM 2026-12-02 (Interview): **Stockwerk-Leiste** im Panel (hinzufügen, umbenennen, löschen, Reihenfolge von unten nach oben; ein Klick zeigt es), Schalter **„Darunter zeigen“** (das Stockwerk darunter gedämpft, nur im DM-Fenster). Stockwerke haben nur eine Reihenfolge, keine Höhe. **TV-Stockwerk je Szene** (`tvStorey`; ohne Wahl das erste, DM 2026-12-02), Nebel je Stockwerk; eine Figur wechselt über **„Auf Stockwerk …“** oder einen **Übergang**: ein Werkzeug setzt ein verbundenes Paar (Punkt hier, Zielpunkt auf einem anderen Stockwerk, hin und zurück; nur der DM sieht die Punkte), eine Figur, die darauf gezogen wird, wechselt nach Rückfrage (`transitions` je Stockwerk). **Dächer** am Gebäude oder frei gezeichnet (`roofs` je Stockwerk): Sattel, Walm, Flach, Kegel; Textur mit Farbe, Überstand, Firstwinkel, Ziegel quer zur Neigung, First- und Gratlinien, Schatten unter der Traufe; kartenweit `sun` (Richtung der Schattierung). Der DM schaltet Dächer aus / durchscheinend / voll; auf dem TV verschwindet ein Dach, solange eine Spielerfigur im Gebäude steht, je Szene auch von Hand (`roofs` in der Szenendatei). **Löcher**: wo oben nichts gebaut ist, zeigt der TV das Stockwerk darunter – mit der Sicht der Figuren oben, Figuren unten nur dort. Kartendatei Version 27, Szene Version 20. Schritte: (a) Stockwerke, TV-Stockwerk, Nebel, Figur umsetzen; (b) Übergänge; (c) Dächer; (d) Löcher. | konkretisiert E-102 (Stockwerke, Dächer) |
 | E-110 | Oberfläche des Karteneditors (DC-175 – DC-178) | DM 2026-12-02 (Interview): **Reiter GEBÄUDE** im Ribbon mit Gebäude, Wände, Öffnungen, Dach (DESIGN behält Auswählen, Muster, Übergang, Bearbeiten). **Eigenschaften** zeigen nur das Gewählte mit allem, was sein Werkzeug einstellt, änderbar; nichts gewählt (oder der Kartenname im Browser): die Karte; mehrere: gemeinsame Felder gemeinsam (ein Rückgängig-Schritt, „verschieden“ bei ungleichen Werten). **Browser**: Kartenname → Stockwerke → Arten → Elemente; Klick wählt und fährt hin, Zeigen hebt hervor, Auge (im Editor ausblenden) und Schloss (sperren) je Eintrag und Gruppe, Umbenennen (Doppelklick, F2, Rechtsklick). Das Panel „Stockwerke“ entfällt überall: Stockwerke mit ihren Funktionen (TV-Knopf, „Darunter zeigen“, Dächer) im Browser, auch im Spieltisch; Reihenfolge per Ziehen, Rechtsklick → „Neues Stockwerk“. Kartendatei Version 28: je Element optional `name`, `editorHidden`, `locked` (der TV beachtet die beiden letzten nicht). **Texturauswahl** als herauslösbares Panel, standardmäßig eigenes schwebendes Fenster: ein Texturfeld (Vorschau und Name) öffnet es auf seine Art, es bleibt offen und setzt die Textur ins zuletzt angeklickte Feld; Suche, Filter Art, Unterart, Paket, Kachelgröße, Anzahl, zuletzt benutzt und Favoriten (im Wurzelordner, Bibliothekseinstellungen mit neuer Version); ersetzt das Panel „Texturen“. Reihenfolge DC-178 → DC-175 → DC-177 → DC-176. | konkretisiert E-102 (Oberfläche) |
 | E-111 | Materialien (DC-161) | DM 2026-12-02 (Interview): Ein **Material** ist eine gemalte Fläche (Fülltextur) mit einem **Randstreifen** (Randtextur der Art „Materialien“, z. B. Uferrand); Füll- und Randtextur **frei kombiniert**, Kombinationen als **Voreinstellungen** in `library/library.json` (Version 2). **Malen** mit Pinsel, Formen (Rechteck, Kreis, frei) und **Füllen** eines von Wänden umschlossenen Raums; Alt radiert/schneidet; gleiches Material verschmilzt. **Rand:** Breite in Feldern, organisch ausgefranst, außen/mittig/innen, auch ohne Rand. **Optik:** Farbe (Tönung), Drehung der Füllung, Deckkraft, weicher Übergang innen. **Ebene:** über dem Untergrund, unter Mustern, Gebäuden und allem anderen; auf dem TV im Stockwerk-Bild. **Datei:** Liste `materials` je Stockwerk (Umrisse und Aussehen), Kartendatei Version 29; wählbar und bearbeitbar wie Wasser (Ecken, Eigenschaften, Mehrfachauswahl), im Browser (Auge, Schloss, Name), Werkzeuge schonen Gesperrtes. Werkzeug „Material“ im Reiter TERRAIN. | konkretisiert E-102 (Materialien) |
+| E-112 | Ebenen, Durchblicke, Decken, Geschosse (DC-198 ff.) | DM 2026-12-03 („wie empfohlen“ zu `docs/EBENEN-KONZEPT.md` §9): (1) Nach unten sieht man durch **gezeichnete Durchblicke**; (2) jede Ebene hat eine **Höhe in Fuß** (Vorgabe 10 ft je Ebene); (3) **Gebäudegeschosse** sind an die Kartenebenen gebunden; (4) eine **Klippe als Höhenstufe** ist eine echte Ebene, die als **Decke** über der unteren liegt; (5) der **TV folgt der Gruppe**, von Hand überschreibbar; (6) Reihenfolge: Ebenen-Eigenschaften und Durchblick, dann Decke, zuletzt Gebäudegeschosse. In der Oberfläche heißen Stockwerke **Ebenen**. Neue Felder der Kartendatei sind optional, die Version bleibt 29 (bestehende Karten bleiben lesbar). | ersetzt in E-109 „Stockwerke haben nur eine Reihenfolge, keine Höhe“; ergänzt die Löcher-Regel |
 
 ---
 
@@ -1976,6 +1977,34 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   (`withoutCalm`). Geprüft: Tests, Typprüfung; Vergleichsbild (Wand auf freiem Boden / im Fels). Offen: Abnahme
   durch den DM. **Konzept** für Ebenen, Durchblicke, Decken und Gebäudegeschosse: `docs/EBENEN-KONZEPT.md`
   (Entwurf, sechs Entscheidungen offen; darin auch „Stockwerke mit eigenen Eigenschaften“).
+- ✓ **DC-198 Ebenen mit eigenen Eigenschaften** (E-112, DM 2026-12-03): Eine Ebene hat eine **Höhe in Fuß**
+  (`height` je Stockwerk; ohne Angabe 10 ft je Ebene, die erste Ebene der Karte bei 0) und den Schalter **„Sonne wirft
+  Schatten“** (`sunShadows`; aus: der Wandschatten liegt gleichmäßig um die Wand, wie im Untergrund). Beides und der
+  Name stehen in den Eigenschaften unter der Karte (Abschnitt „Ebene“, für die gezeigte Ebene). Bild-auf / Bild-ab
+  wechselt die Ebene. Die Oberfläche sagt überall „Ebene“ statt „Stockwerk“. Geprüft: Tests, Typprüfung, Build, in
+  der App (Ebene angelegt, Höhe gesetzt). Offen aus dem Konzept: Leiste am Kartenrand mit Vorschaubild, Art der
+  Ebene mit Vorgaben, eigenes Umgebungslicht und Nebel je Ebene, Füllung (Fels überall), „Nachbarn zeigen“ auch nach
+  oben.
+- ◐ **DC-199 Durchblick** (E-112): Werkzeug „Durchblick“ (Ribbon GELÄNDE; Rechteck, Kreis, Freiform, Pinsel; Alt
+  schließt wieder; Berührendes verschmilzt; ein Rückgängig-Schritt je Form). Im Durchblick wird nichts von der Ebene
+  gezeichnet (Bild, Untergrund, Höhle, Materialien, Muster, Wasser, Pfade, Wände); die Ebene darunter scheint durch,
+  nach Tiefe abgedunkelt (aus den Höhen) und mit dem Schatten der Kante. Mit „Auswählen“: Punkte ziehen, mit Strg
+  verschieben, Entf löscht; im Browser unter „Durchblicke“ mit Auge und Schloss. **TV:** der Rahmen trägt
+  `map.cutouts` (Rahmenversion 22); Figuren, Assets, Türen und Licht der Ebene darunter zeigen sich im Durchblick wie
+  bisher in Löchern; eine Ebene mit eigenem Bild oder Video ist nur in ihren Durchblicken offen. Kartendatei:
+  `cutouts` je Stockwerk (optional). Geprüft: Tests (Kern, Projektion, Kampagne mit TV-Rahmen), Typprüfung, Build mit
+  TV-Bündel-Prüfung, Einzelbild des Renderers, in der App (gezeichnet über dem Erdgeschoss, ausgewählt). Nicht in der
+  App geprüft: das TV-Fenster selbst und eine Ebene mit eigenem Bild. **Offen:** mehrere Ebenen tief (heute zeigt
+  ein Durchblick genau die Ebene darunter); Randstreifen mit Textur (Klippenkante, Mauerkrone); Kopieren und
+  Einfügen; wo auf einer gebauten Ebene nichts gebaut ist, zeigt der TV weiterhin die Ebene darunter (die Füllung der
+  Ebene, die das abstellt, kommt mit der Decke).
+- **DC-200 Decken und Höhenstufen aus Klippen** (E-112, Konzept §5): Klippe „als Höhenstufe“ legt die Fläche auf der
+  Ebene darüber an; darunter Fels, in den gegraben wird; die Decke blendet sich wie ein Dach aus, wenn eine
+  Spielerfigur darunter steht. Baut auf DC-199 und der Dachlogik auf.
+- **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
+  den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang.
+- **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
+  überschreibbar.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

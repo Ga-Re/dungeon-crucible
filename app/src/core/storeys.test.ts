@@ -160,7 +160,7 @@ describe('managing storeys (DC-160)', () => {
     // Dragged to the bottom, past the end: put at the end.
     expect(storeysOf(withStoreyAt(flat, 'og', 0)).map((x) => x.id)).toEqual(['og', 'eg', 'dg']);
     expect(storeysOf(withStoreyAt(flat, 'eg', 9)).map((x) => x.id)).toEqual(['dg', 'og', 'eg']);
-    expect(storeyBelow(flat, 'og')).toEqual({ id: 'dg', name: 'Dach' });
+    expect(storeyBelow(flat, 'og')).toMatchObject({ id: 'dg', name: 'Dach' });
     expect(storeyBelow(flat, 'eg')).toBeNull();
     flat = withStoreyRemoved(flat, 'dg');
     expect(storeysOf(flat).map((x) => x.id)).toEqual(['eg', 'og']);
@@ -296,5 +296,34 @@ describe('states of what a scene does not show', () => {
     expect(out.soundLevels).toEqual({ 'kiste:sound': 0.4 });
     expect(out.interiors).toEqual({ kiste: true });
     expect(out.hidden).toContain('l1');
+  });
+});
+
+describe('storey values and cutouts (DC-198, DC-199)', () => {
+  const file = (storeys: object[]) => MapFileSchema.parse({ kind: 'map', schemaVersion: MAP_VERSION, name: 'k', widthPx: 100, heightPx: 100, grid: DEFAULT_GRID, storeys });
+
+  it('heights: ten feet a storey with the first storey of the map at 0; a height given counts from there on', async () => {
+    const { storeyHeights, depthBelow } = await import('./storeys');
+    expect(storeyHeights([{ id: 'keller' }, { id: 'eg' }, { id: 'og' }])).toEqual([-10, 0, 10]);
+    expect(storeyHeights([{ id: 'a' }, { id: 'b', height: 25 }, { id: 'c' }])).toEqual([0, 25, 35]);
+    const map = mapFromFile(file([{ id: 'eg', name: 'Boden' }, { id: 'p', name: 'Plateau', height: 30 }]), 'p');
+    expect(storeysOf(map).map((s) => s.height)).toEqual([0, 30]);
+    expect(depthBelow(map.aside, 'p')).toBe(30);
+    expect(depthBelow(map.aside, 'eg')).toBe(10);
+  });
+
+  it('a storey\'s own values and its cutouts go to the file and come back; cleared, they leave no field', async () => {
+    const { withStoreyValues, withCutouts, cutoutsOf, sunShadowsOf } = await import('./storeys');
+    const map = mapFromFile(file([{ id: 'eg', name: 'Boden' }]));
+    const shape = [{ outer: [[0, 0], [10, 0], [10, 10]] as [number, number][], holes: [] }];
+    let aside = withStoreyValues(map.aside!, 'eg', { height: -20, sunShadows: false });
+    aside = withCutouts(aside, [{ id: 'c1', shape }]);
+    const back = mapFromFile(MapFileSchema.parse(JSON.parse(JSON.stringify(mapToFile({ ...map, aside })))));
+    expect(storeysOf(back)[0]!.height).toBe(-20);
+    expect(sunShadowsOf(back.aside)).toBe(false);
+    expect(cutoutsOf(back.aside).map((c) => c.id)).toEqual(['c1']);
+    const cleared = withCutouts(withStoreyValues(back.aside!, 'eg', { height: null, sunShadows: true }), []);
+    const storey = mapToFile({ ...back, aside: cleared }).storeys[0]!;
+    expect('height' in storey || 'sunShadows' in storey || 'cutouts' in storey).toBe(false);
   });
 });

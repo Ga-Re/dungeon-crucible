@@ -252,8 +252,19 @@ describe('player projection (fail-closed)', () => {
     scene.table.rotation = 270;
     const frame = buildPlayerFrame(scene, frameOpts(1, 0, visiblePolygons(updateVision(scene))));
     expect(frame.rotation).toBe(270);
-    expect(Object.keys(frame.map).sort()).toEqual(['below', 'grid', 'heightPx', 'imageUrl', 'isVideo', 'pictureUrl', 'seedKey', 'showGrid', 'widthPx']);
+    expect(Object.keys(frame.map).sort()).toEqual(['below', 'cutouts', 'grid', 'heightPx', 'imageUrl', 'isVideo', 'pictureUrl', 'seedKey', 'showGrid', 'widthPx']);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
+  it('the cutouts of the storey shown go along as areas with their shade (DC-199); none: null', () => {
+    const scene = createSampleScene();
+    const visible = visiblePolygons(updateVision(scene));
+    expect(buildPlayerFrame(scene, frameOpts(1, 0, visible)).map.cutouts).toBeNull();
+    const areas = [{ outer: [[0, 0], [100, 0], [100, 100], [0, 100]] as [number, number][], holes: [] }];
+    const frame = buildPlayerFrame(scene, { ...frameOpts(1, 0, visible), cutouts: { areas, shade: 0.24, rimPx: 30 } });
+    expect(frame.map.cutouts).toEqual({ areas, shade: 0.24, rimPx: 30 });
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+    expect(buildPlayerFrame(scene, { ...frameOpts(1, 0, visible), cutouts: { areas: [], shade: 0.2, rimPx: 1 } }).map.cutouts).toBeNull();
   });
   it('door pictures go as they are; a closed secret door never – not even its look (DC-152)', () => {
     const scene = createSampleScene();

@@ -379,9 +379,21 @@ export const roofSchema = z.object({
 });
 export type Roof = z.infer<typeof roofSchema>;
 
+/**
+ * A cutout (DC-199): an area of its storey that is open – nothing of the storey is drawn there, the
+ * storey below shows, darker the deeper it lies. Cutouts that meet melt into one.
+ */
+export const cutoutSchema = z.object({ id, shape: z.array(polygonSchema).min(1), ...editorFlags });
+export type Cutout = z.infer<typeof cutoutSchema>;
+
 export const storeySchema = z.object({
   id,
   name: z.string().min(1),
+  /** How high the storey lies, in feet (DC-198); none: ten feet a storey, the first one at 0. */
+  height: z.number().min(-10000).max(10000).optional(),
+  /** Whether walls cast the sun's shadow here (DC-198); none: they do. */
+  sunShadows: z.boolean().optional(),
+  cutouts: z.array(cutoutSchema).optional(),
   ground: groundSchema.default({ slots: [], blend: 'organic' }),
   patterns: z.array(patternSchema).default([]),
   buildings: z.array(buildingSchema).default([]),

@@ -22,7 +22,7 @@ import { allWallLines } from './buildings';
 import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
-export const FRAME_VERSION = 21;
+export const FRAME_VERSION = 22;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -83,6 +83,11 @@ export const PlayerFrameSchema = z.object({
       assets: z.array(frameAssetSchema).default([]),
       openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
     }).nullable().default(null),
+    /**
+     * The cutouts of the storey shown (DC-199): where it is open (map px) – nothing of it is drawn
+     * there, the storey below shows, darkened by `shade`, the edge's shadow `rimPx` wide on it.
+     */
+    cutouts: z.object({ areas: z.array(polygonSchema), shade: z.number().min(0).max(1), rimPx: z.number().min(0) }).nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -213,6 +218,8 @@ export interface ProjectionOptions {
     /** Its holes as areas: what of its light may show. */
     areas?: readonly Polygon[];
   };
+  /** The cutouts of the storey the TV shows (DC-199); none: closed everywhere. */
+  cutouts?: { areas: readonly Polygon[]; shade: number; rimPx: number } | null;
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
 }
@@ -364,6 +371,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       isVideo: scene.map.isVideo,
       pictureUrl: o.pictureUrl ?? null,
       below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl, assets: below.assets, openings: below.openings } : null,
+      cutouts: o.cutouts?.areas.length ? { areas: o.cutouts.areas.map((p) => ({ outer: p.outer, holes: p.holes })), shade: o.cutouts.shade, rimPx: o.cutouts.rimPx } : null,
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,

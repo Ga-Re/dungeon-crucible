@@ -55,6 +55,7 @@ import { cornerScale, moveBy, turnFromDrag, type Affine } from '../core/transfor
 import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
+import { cutoutBrushMask, drawCutoutPart, paintCutoutStroke, shownCutoutLook } from '../app/cutouts';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -81,6 +82,7 @@ import {
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
   addWallPoint, bendLastWallSection, changeChosenAssets, chosenAssetIds, deleteChosenAssets, recomputeVision, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
   chooseNothing, clearSelection, beginStamp, moveStamp, endStamp, setPlacing, endPasteCommand, pasteAt, pasteGhost, selectArea, selectionNow, setTool, shownTerrainKey, selectable,
+  storeyPictureUrl,
 } from '../app/store';
 import { shownStoreyOf, storeyBelow } from '../core/storeys';
 import { pictureUrl, pictureVersion } from '../app/mapPicture';
@@ -95,7 +97,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', cutouts: 'hint.cutouts', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -209,6 +211,7 @@ function DmMap() {
     let pushedTerrain = '';
     let pushedCave = '';
     let pushedBelow: string | null = null;
+    let pushedCutouts: ReturnType<typeof shownCutoutLook> | null = null;
     let belowToken = 0;
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedStroke = '';
@@ -365,16 +368,32 @@ function DmMap() {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
         }
-        // The storey below (DC-160): its picture dimmed, while "Darunter zeigen" is on.
+        // The cutouts of the storey shown (DC-199): open, the storey below showing.
+        const cutouts = shownCutoutLook();
+        if (cutouts !== pushedCutouts) {
+          pushedCutouts = cutouts;
+          r.setCutouts(cutouts.areas.length ? cutouts : null);
+        }
+        // The storey below (DC-160): dimmed everywhere while "Darunter zeigen" is on; else whole inside the cutouts.
         const viewMap = state.mapDoc ? { ...state.mapDoc, aside: state.scene.mapAside ?? state.mapDoc.aside } : null;
-        const lower = state.showBelow && viewMap ? storeyBelow(viewMap, shownStoreyOf(viewMap)) : null;
+        const lower = (state.showBelow || cutouts.areas.length > 0) && viewMap ? storeyBelow(viewMap, shownStoreyOf(viewMap)) : null;
         const lowerKey = lower ? storeyKey(state.mapFile, lower.id) : '';
         const lowerUrl = lowerKey ? pictureUrl(lowerKey, pictureVersion(lowerKey)) : null;
-        if (lowerUrl !== pushedBelow) {
-          pushedBelow = lowerUrl;
+        // Its own picture under what is built on it (a video shows nothing here).
+        const lowerMedia = lower ? viewMap?.aside?.storeys.find((x) => x.id === lower.id)?.ground.media : undefined;
+        const lowerImage = lowerMedia && !lowerMedia.isVideo ? storeyPictureUrl(lowerMedia.resource) : '';
+        const belowKey = lowerUrl || lowerImage ? `${lowerImage}|${lowerUrl ?? ''}|${state.showBelow}` : null;
+        if (belowKey !== pushedBelow) {
+          pushedBelow = belowKey;
           const mine = ++belowToken;
-          if (!lowerUrl) r.setBelow([]);
-          else loadImageOnce(lowerUrl).then((img) => mine === belowToken && r.setBelow([img]), () => mine === belowToken && r.setBelow([]));
+          const dim = state.showBelow;
+          if (!belowKey) r.setBelow([]);
+          else {
+            const load = (url: string | null) => (url ? loadImageOnce(url).catch(() => null) : Promise.resolve(null));
+            void Promise.all([load(lowerImage), load(lowerUrl)]).then((images) => {
+              if (mine === belowToken) r.setBelow(images.filter((x) => x !== null), dim ? 0.4 : 1, !dim);
+            });
+          }
         }
         // The cave (DC-155): another map or storey, dug, its look changed.
         const caveKey = `${shownTerrainKey()}|${caveVersion()}|${terrainVersion()}|${getVersion()}|${JSON.stringify(shownCave() ?? null)}|${state.scene.map.widthPx}x${state.scene.map.heightPx}|${state.scene.map.grid.cellWidth}|${textureImagesVersion()}`;
@@ -742,6 +761,7 @@ function DmMap() {
       case 'roofs':
       case 'water':
       case 'lava':
+      case 'cutouts':
       case 'materials': {
         const shape = state.tool === 'patterns' ? state.patternOptions.shape : paintsMask() ? maskToolOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
@@ -1346,6 +1366,8 @@ function DmMap() {
       // Lava is drawn as water is (E-105).
       case 'water':
       case 'lava':
+      // Cutouts too (DC-199).
+      case 'cutouts':
       // Materials too (DC-161).
       case 'materials': {
         const o = maskToolOptions();
@@ -2012,36 +2034,39 @@ function roofsPickable(): boolean {
   return state.roofView === 'full' && selectable('roofs');
 }
 
-/** The water, lava (E-105) and material (DC-161) tools draw the same way: a mask until let go. */
+/** The water, lava (E-105), material (DC-161) and cutout (DC-199) tools draw the same way: a mask until let go. */
 function paintsMask(): boolean {
-  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials';
+  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials' || state.tool === 'cutouts';
 }
 
-/** The options of the water, lava or material tool in use: its shape and brush. */
+/** The options of the mask tool in use: its shape and brush. */
 function maskToolOptions(): { shape: 'brush' | 'rect' | 'ellipse' | 'free' | 'fill'; brushSize: number } {
-  return state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
+  return state.tool === 'cutouts' ? state.cutoutOptions : state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
 }
 
-/** A shape drawn with the water, lava or material tool: made, or cut out (Alt). */
+/** A shape drawn with a mask tool: made, or cut out (Alt). */
 function drawMaskPart(part: Polygon, cut: boolean): void {
-  if (state.tool === 'materials') drawMaterialPart(part, cut);
+  if (state.tool === 'cutouts') drawCutoutPart(part, cut);
+  else if (state.tool === 'materials') drawMaterialPart(part, cut);
   else drawWaterPart(part, cut);
 }
 
-/** A brush stroke with the water, lava or material tool. */
+/** A brush stroke with a mask tool. */
 function paintMaskStroke(path: Point[], cut: boolean): void {
-  if (state.tool === 'materials') paintMaterialStroke(path, cut);
+  if (state.tool === 'cutouts') paintCutoutStroke(path, cut);
+  else if (state.tool === 'materials') paintMaterialStroke(path, cut);
   else paintWaterStroke(path, cut);
 }
 
 /** The mask a brush stroke shows while it is painted. */
 function maskOfStroke(path: Point[]): Polygon | null {
-  return state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
+  return state.tool === 'cutouts' ? cutoutBrushMask(path) : state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
 }
 
 /** A drawn shape frayed as the tool's will be. */
 function frayMask(part: Polygon): Polygon {
-  return state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
+  // A cutout is cut as drawn.
+  return state.tool === 'cutouts' ? part : state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
 }
 
 /** A wall or path being drawn point by point. */

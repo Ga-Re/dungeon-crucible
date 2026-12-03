@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, Cave, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, Cave, Cutout, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -127,6 +127,21 @@ export function withPatterns(aside: MapAside | undefined, patterns: readonly Pat
 /** `aside` with the shown storey's water replaced. */
 export function withWaters(aside: MapAside | undefined, waters: readonly Water[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
+}
+
+const NO_CUTOUTS: readonly Cutout[] = Object.freeze([]);
+
+/** The cutouts of the storey shown (DC-199). */
+export function cutoutsOf(aside: MapAside | undefined): readonly Cutout[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.cutouts ?? NO_CUTOUTS;
+}
+
+/** `aside` with the shown storey's cutouts replaced (none left: the field goes). */
+export function withCutouts(aside: MapAside | undefined, cutouts: readonly Cutout[]): MapAside {
+  return withShownStorey(aside, (s) => {
+    const { cutouts: _c, ...rest } = s;
+    return cutouts.length ? { ...rest, cutouts: [...cutouts] } : rest;
+  });
 }
 
 /** The materials of the storey shown (DC-161). */
@@ -322,16 +337,61 @@ export function readSceneFile(json: string): ReadResult<SceneOverride> {
 
 /* ---------- several storeys (DC-160, E-109) ---------- */
 
-/** A storey's name and id. */
+/** A storey's name, id and height in feet. */
 export interface StoreyInfo {
   readonly id: string;
   readonly name: string;
+  readonly height: number;
+}
+
+/** The height between two storeys when none is given (DC-198). */
+export const STOREY_STEP_FT = 10;
+
+/**
+ * The heights of storeys in feet, from the bottom up (DC-198): its own where given; else ten feet
+ * above the one below – the first storey of the map (`eg`, else the lowest) at 0 when it has none.
+ */
+export function storeyHeights(list: readonly { id: string; height?: number | undefined }[]): number[] {
+  const ground = Math.max(0, list.findIndex((x) => x.id === FIRST_STOREY.id));
+  const out: number[] = [];
+  list.forEach((x, i) => out.push(x.height ?? (i === 0 ? 0 - ground * STOREY_STEP_FT : out[i - 1]! + STOREY_STEP_FT)));
+  return out;
 }
 
 /** The storeys of a flat map, from the bottom up (the list order, E-109); a map without any: the first. */
 export function storeysOf(map: MapSidecar | null | undefined): StoreyInfo[] {
   const list = map?.aside?.storeys ?? [];
-  return list.length ? list.map((x) => ({ id: x.id, name: x.name })) : [{ id: FIRST_STOREY.id, name: FIRST_STOREY.name }];
+  if (!list.length) return [{ id: FIRST_STOREY.id, name: FIRST_STOREY.name, height: 0 }];
+  const heights = storeyHeights(list);
+  return list.map((x, i) => ({ id: x.id, name: x.name, height: heights[i]! }));
+}
+
+/** How far storey `id` lies above the one below it, in feet (never less than 0); the lowest: one step. */
+export function depthBelow(aside: MapAside | undefined, id: string): number {
+  const list = aside?.storeys ?? [];
+  const i = list.findIndex((x) => x.id === id);
+  if (i <= 0) return STOREY_STEP_FT;
+  const h = storeyHeights(list);
+  return Math.max(0, h[i]! - h[i - 1]!);
+}
+
+/** Whether walls cast the sun's shadow on the storey shown (DC-198). */
+export function sunShadowsOf(aside: MapAside | undefined): boolean {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.sunShadows !== false;
+}
+
+/** `aside` with storey `id`'s own values changed (DC-198): its height (null: as the order gives it), whether the sun casts shadows. */
+export function withStoreyValues(aside: MapAside, id: string, patch: { height?: number | null; sunShadows?: boolean }): MapAside {
+  return {
+    ...aside,
+    storeys: aside.storeys.map((x) => {
+      if (x.id !== id) return x;
+      const { height, sunShadows, ...rest } = x;
+      const h = patch.height === undefined ? height : patch.height;
+      const sun = patch.sunShadows === undefined ? sunShadows : patch.sunShadows;
+      return { ...rest, ...(h === null || h === undefined ? {} : { height: h }), ...(sun === false ? { sunShadows: false } : {}) };
+    }),
+  };
 }
 
 /** The storey a flat map shows. */

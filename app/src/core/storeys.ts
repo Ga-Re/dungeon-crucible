@@ -6,6 +6,7 @@
  * the painted ground) rides along in `aside` and goes back to the file unchanged. Pure.
  */
 import { readDocument, type ReadResult } from './documents';
+import { withFloor } from './buildingFloors';
 import { withHeightStep } from './heightStep';
 import type { Polygon } from './poly/types';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
@@ -419,6 +420,20 @@ export function withStoreyAdded(map: MapSidecar, id: string, name: string): MapS
  */
 export function withMapHeightStep(map: MapSidecar, area: readonly Polygon[], ceilingId: string, ground: Material | null, added: { id: string; name: string }): MapSidecar {
   return withStoreys(map, (list) => withHeightStep(list, shownStoreyOf(map), area, ceilingId, ground, { ...emptyStorey(), ...added }));
+}
+
+/**
+ * A flat map with a floor of building `buildingId` of the storey shown on the storey above (`dir` 1)
+ * or below (DC-201) – a new storey `storey` when there is none. Says where the floor is; null: no such building.
+ */
+export function withMapFloor(map: MapSidecar, buildingId: string, dir: 1 | -1, ids: { group: string; building: string; storey: { id: string; name: string } }): { map: MapSidecar; storey: string; building: string } | null {
+  let made: ReturnType<typeof withFloor> = null;
+  const next = withStoreys(map, (list) => {
+    made = withFloor(list, shownStoreyOf(map), buildingId, dir, ids, { ...emptyStorey(), ...ids.storey });
+    return made?.storeys ?? list;
+  });
+  const done = made as ReturnType<typeof withFloor>;
+  return done ? { map: next, storey: done.storey, building: done.building } : null;
 }
 
 export function withStoreyRenamed(map: MapSidecar, id: string, name: string): MapSidecar {

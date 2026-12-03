@@ -4,7 +4,8 @@
  * undo step.
  */
 import type { MessageKey } from '../i18n/en';
-import { makeHeightStep } from '../app/storeys';
+import { addBuildingFloor, makeHeightStep, showBuildingFloor, shownStoreys } from '../app/storeys';
+import { floorsOf } from '../core/buildingFloors';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { CaveLook } from './CaveToolPanel';
@@ -104,6 +105,31 @@ function PatternProperties() {
 }
 
 /** A building (DC-154): its floor and walls swapped or taken away (not both), their look changed. */
+/** A building's floors (DC-201): those there, top first – a click shows one –, and a floor added above or below. */
+function BuildingFloors({ id, group }: { id: string; group: string | undefined }) {
+  const { t } = useI18n();
+  const storeys = useStore((s) => s.scene.mapAside?.storeys);
+  const floors = group && storeys ? floorsOf(storeys, group) : [];
+  const levelName = () => t('storeys.defaultName', { n: shownStoreys().length + 1 });
+  return (
+    <>
+      <div className="sec">{t('buildings.levels')}</div>
+      {floors.length > 1 && (
+        <div className="seg" role="list" aria-label={t('buildings.levels')}>
+          {[...floors].reverse().map((f) => (
+            <button key={f.building.id} type="button" role="listitem" className={f.building.id === id ? 'on' : ''} aria-current={f.building.id === id} onClick={() => void showBuildingFloor(f.storey.id, f.building.id)}>{f.storey.name}</button>
+          ))}
+        </div>
+      )}
+      <div className="cmd-row">
+        <button type="button" className="btn sm" onClick={() => void addBuildingFloor(id, 1, levelName())}><Icon name="up" />{t('buildings.levelAbove')}</button>
+        <button type="button" className="btn sm" onClick={() => void addBuildingFloor(id, -1, levelName())}><Icon name="down" />{t('buildings.levelBelow')}</button>
+      </div>
+      <p className="hint">{t('buildings.levelsHint')}</p>
+    </>
+  );
+}
+
 function BuildingProperties() {
   const { t } = useI18n();
   const b = useStore(() => selectedBuilding());
@@ -114,6 +140,7 @@ function BuildingProperties() {
   return (
     <div className="shape-props">
       <div className="row"><label>{t('props.selection')}</label><span>{t('tool.building')}</span></div>
+      <BuildingFloors id={b.id} group={b.group} />
       <div className="sec">{t('buildings.walls')}</div>
       <div className="row"><label htmlFor="sb-wall">{t('walls.style')}</label><TextureSelect id="sb-wall" label="walls.style" art="walls" none={b.floor ? 'buildings.noWalls' : undefined} value={b.wall} onChange={(wall) => updateSelectedBuilding({ wall })} /></div>
       {b.wall && (

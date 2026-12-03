@@ -2017,8 +2017,21 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     Textur ist in der Ansicht ein Segment und bietet den Knopf nicht; ist die Karte gerade auf dem TV und wartet
     auf „Auf den TV“ (E-30), wird das Bild der Ebene darüber erst danach neu gemalt – die Decke zeigt so lange den
     alten Stand.
-- **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
-  den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang.
+- ◐ **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
+  den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang. Entscheidungen des DM (2026-12-03): zuerst die
+  Geschosse, dann Treppen und Fokus als eigene Schritte; die Geschosse hängen über ein optionales Kennzeichen
+  zusammen (Kartenversion bleibt 29); ein Obergeschoss deckt am TV automatisch wie ein Dach zu; eine Treppe wird
+  ein Übergangspaar an gleicher Stelle auf beiden Geschossen.
+  - ✓ **Geschosse**: „Geschoss darüber“ / „Geschoss darunter“ in den Eigenschaften eines Gebäudes kopiert Umriss,
+    Boden und Wände auf die Nachbarebene (fehlt sie, wird sie oben bzw. unten angelegt) und zeigt sie; beide
+    Einträge tragen dasselbe `group`. Das Dach wandert mit nach oben. Die Geschossliste (oberstes zuerst) springt
+    zwischen den Geschossen. Von einem unteren Geschoss aus deckt das Dach des obersten Geschosses das Gebäude zu
+    – ohne Dach das Geschoss darüber als Decke –, in der DM-Sicht nach dem Dächer-Schalter, am TV bis eine
+    Spielerfigur im Gebäude steht. Diese Abdeckung steht nicht in der Datei, sie ergibt sich aus den Geschossen.
+  - offen: Treppe (Übergangspaar an gleicher Stelle); Gebäude-Fokus; die Abdeckung von Hand öffnen / schließen
+    (heute nur nach den Figuren); Räume nach dem Geschoss benennen; Öffnungen (Türen, Fenster) werden nicht
+    mitkopiert; ein geänderter Umriss wird nicht auf die anderen Geschosse übertragen; Gebäude gleichen Aussehens,
+    die sich berühren, verschmelzen weiterhin – auch über verschiedene Kennzeichen hinweg.
 - ✓ **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
   überschreibbar. Ohne `tvStorey` in der Szene folgt der TV der Gruppe (Gleichstand: die untere Ebene; keine
   Spielerfigur: die erste) – das ersetzt die Vorgabe „erste Ebene“ vom 2026-12-02; der Bildschirm-Knopf an einer

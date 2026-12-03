@@ -3,7 +3,7 @@
  * ordering them (from the bottom up), which storey the TV shows in a scene (moving a figure to another
  * storey is the store's: a transition does it too). The map and the scene are documents with all storeys; the view shows one of them.
  */
-import { atStorey, groundOf, withMapHeightStep, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
+import { atStorey, groundOf, withMapFloor, withMapHeightStep, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
 import { newId } from '../core/documents';
 import { cliffPlateau } from '../core/heightStep';
 import { pathMiddle } from '../core/pathLines';
@@ -11,7 +11,7 @@ import type { Polygon } from '../core/poly/types';
 import type { Material, PathLine } from '../core/sidecar';
 import { materialFillNow } from './materials';
 import { pictureUrlOf } from './campaign';
-import { checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, state } from './store';
+import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, state } from './store';
 export { moveTokenToStorey } from './store';
 
 /** The map as the view has it (undo changes the view first; the documents follow it on the next step). */
@@ -108,6 +108,30 @@ export async function makeHeightStep(cliff: PathLine, name: string): Promise<boo
   log('log.heightStepMade', { name: upper.name });
   await showStorey(upper.id);
   return true;
+}
+
+/**
+ * Building `buildingId` of the storey shown gets a floor above (`dir` 1) or below (DC-201, E-112):
+ * its outline and look on the neighbouring storey – a new one named `name` when there is none –,
+ * which is shown then with the floor chosen. A floor that is there already is only shown.
+ */
+export async function addBuildingFloor(buildingId: string, dir: 1 | -1, name: string): Promise<void> {
+  if (!state.mapDoc) return;
+  const taken = new Set(shownStoreys().map((x) => x.id));
+  let made: ReturnType<typeof withMapFloor> = null;
+  changeStoreys((m) => {
+    made = withMapFloor(m, buildingId, dir, { group: freshId('house'), building: freshId('building'), storey: { id: newId('st', (x) => taken.has(x)), name: name.trim() || 'Level' } });
+    return made?.map ?? m;
+  });
+  const done = made as ReturnType<typeof withMapFloor>;
+  if (done) await showBuildingFloor(done.storey, done.building);
+}
+
+/** Shows storey `storey` with its building `buildingId` chosen (a floor of the building, DC-201). */
+export async function showBuildingFloor(storey: string, buildingId: string): Promise<void> {
+  await showStorey(storey);
+  selectShape({ kind: 'building', id: buildingId });
+  emit();
 }
 
 export function renameStorey(id: string, name: string): void {

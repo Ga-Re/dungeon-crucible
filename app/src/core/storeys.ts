@@ -6,8 +6,10 @@
  * the painted ground) rides along in `aside` and goes back to the file unchanged. Pure.
  */
 import { readDocument, type ReadResult } from './documents';
+import { withHeightStep } from './heightStep';
+import type { Polygon } from './poly/types';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, Cave, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { Building, Cave, Cutout, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -127,6 +129,21 @@ export function withPatterns(aside: MapAside | undefined, patterns: readonly Pat
 /** `aside` with the shown storey's water replaced. */
 export function withWaters(aside: MapAside | undefined, waters: readonly Water[]): MapAside {
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
+}
+
+const NO_CUTOUTS: readonly Cutout[] = Object.freeze([]);
+
+/** The cutouts of the storey shown (DC-199). */
+export function cutoutsOf(aside: MapAside | undefined): readonly Cutout[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.cutouts ?? NO_CUTOUTS;
+}
+
+/** `aside` with the shown storey's cutouts replaced (none left: the field goes). */
+export function withCutouts(aside: MapAside | undefined, cutouts: readonly Cutout[]): MapAside {
+  return withShownStorey(aside, (s) => {
+    const { cutouts: _c, ...rest } = s;
+    return cutouts.length ? { ...rest, cutouts: [...cutouts] } : rest;
+  });
 }
 
 /** The materials of the storey shown (DC-161). */
@@ -322,16 +339,61 @@ export function readSceneFile(json: string): ReadResult<SceneOverride> {
 
 /* ---------- several storeys (DC-160, E-109) ---------- */
 
-/** A storey's name and id. */
+/** A storey's name, id and height in feet. */
 export interface StoreyInfo {
   readonly id: string;
   readonly name: string;
+  readonly height: number;
+}
+
+/** The height between two storeys when none is given (DC-198). */
+export const STOREY_STEP_FT = 10;
+
+/**
+ * The heights of storeys in feet, from the bottom up (DC-198): its own where given; else ten feet
+ * above the one below – the first storey of the map (`eg`, else the lowest) at 0 when it has none.
+ */
+export function storeyHeights(list: readonly { id: string; height?: number | undefined }[]): number[] {
+  const ground = Math.max(0, list.findIndex((x) => x.id === FIRST_STOREY.id));
+  const out: number[] = [];
+  list.forEach((x, i) => out.push(x.height ?? (i === 0 ? 0 - ground * STOREY_STEP_FT : out[i - 1]! + STOREY_STEP_FT)));
+  return out;
 }
 
 /** The storeys of a flat map, from the bottom up (the list order, E-109); a map without any: the first. */
 export function storeysOf(map: MapSidecar | null | undefined): StoreyInfo[] {
   const list = map?.aside?.storeys ?? [];
-  return list.length ? list.map((x) => ({ id: x.id, name: x.name })) : [{ id: FIRST_STOREY.id, name: FIRST_STOREY.name }];
+  if (!list.length) return [{ id: FIRST_STOREY.id, name: FIRST_STOREY.name, height: 0 }];
+  const heights = storeyHeights(list);
+  return list.map((x, i) => ({ id: x.id, name: x.name, height: heights[i]! }));
+}
+
+/** How far storey `id` lies above the one below it, in feet (never less than 0); the lowest: one step. */
+export function depthBelow(aside: MapAside | undefined, id: string): number {
+  const list = aside?.storeys ?? [];
+  const i = list.findIndex((x) => x.id === id);
+  if (i <= 0) return STOREY_STEP_FT;
+  const h = storeyHeights(list);
+  return Math.max(0, h[i]! - h[i - 1]!);
+}
+
+/** Whether walls cast the sun's shadow on the storey shown (DC-198). */
+export function sunShadowsOf(aside: MapAside | undefined): boolean {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.sunShadows !== false;
+}
+
+/** `aside` with storey `id`'s own values changed (DC-198): its height (null: as the order gives it), whether the sun casts shadows. */
+export function withStoreyValues(aside: MapAside, id: string, patch: { height?: number | null; sunShadows?: boolean }): MapAside {
+  return {
+    ...aside,
+    storeys: aside.storeys.map((x) => {
+      if (x.id !== id) return x;
+      const { height, sunShadows, ...rest } = x;
+      const h = patch.height === undefined ? height : patch.height;
+      const sun = patch.sunShadows === undefined ? sunShadows : patch.sunShadows;
+      return { ...rest, ...(h === null || h === undefined ? {} : { height: h }), ...(sun === false ? { sunShadows: false } : {}) };
+    }),
+  };
 }
 
 /** The storey a flat map shows. */
@@ -349,6 +411,14 @@ function withStoreys(map: MapSidecar, change: (storeys: Storey[]) => Storey[]): 
 /** A new empty storey `id` named `name`, on top. */
 export function withStoreyAdded(map: MapSidecar, id: string, name: string): MapSidecar {
   return withStoreys(map, (list) => [...list, { ...emptyStorey(), id, name }]);
+}
+
+/**
+ * A flat map with a height step over `area` (DC-200): a ceiling on the storey shown, `ground` on the
+ * one above – a new storey `added` when the shown one is the top.
+ */
+export function withMapHeightStep(map: MapSidecar, area: readonly Polygon[], ceilingId: string, ground: Material | null, added: { id: string; name: string }): MapSidecar {
+  return withStoreys(map, (list) => withHeightStep(list, shownStoreyOf(map), area, ceilingId, ground, { ...emptyStorey(), ...added }));
 }
 
 export function withStoreyRenamed(map: MapSidecar, id: string, name: string): MapSidecar {
@@ -380,6 +450,22 @@ export function atStorey(map: MapSidecar, ov: SceneOverride | null, id: string):
 }
 
 /** The storey below `id` in the order (none: it is the lowest). */
+/**
+ * The storey the TV shows while it follows the party (DC-202, E-112): the one most player characters
+ * stand on – of equals the lowest; without any, the first. `on`: each player character's storey
+ * (none: the first).
+ */
+export function partyStorey(order: readonly string[], on: readonly (string | undefined)[]): string | undefined {
+  const count = new Map<string, number>();
+  for (const s of on) {
+    const id = s !== undefined && order.includes(s) ? s : order[0];
+    if (id !== undefined) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  let best = order[0];
+  for (const id of order) if ((count.get(id) ?? 0) > (count.get(best!) ?? 0)) best = id;
+  return best;
+}
+
 export function storeyBelow(map: MapSidecar | null | undefined, id: string): StoreyInfo | null {
   const list = storeysOf(map);
   const i = list.findIndex((x) => x.id === id);

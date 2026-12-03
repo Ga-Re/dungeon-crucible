@@ -11,7 +11,7 @@ import {
 /** The store starts with the sample crypt (browser mode). */
 // The wall tool keeps its options between uses (E-102): each test starts from the defaults.
 beforeEach(() => {
-  state.wallOptions = { style: 'pack:Grundset/walls/brick.webp', thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true };
+  state.wallOptions = { style: 'pack:Grundset/walls/brick.webp', thickness: 0.25, align: 'center', color: null, shadow: true, height: 0, rounded: false, order: 'over', sight: true };
 });
 
 /** Plain sight segments as earlier maps have them, joined point to point; their ids. */

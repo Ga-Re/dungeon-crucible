@@ -130,6 +130,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **roofs** (Version 27, DC-160, E-109): Dächer – `building` (Id eines Gebäudes, dessen Umriss das Dach nimmt) oder
   `shape` (eigener Umriss), `form` (`gable` | `hip` | `flat` | `cone`), `texture`, `color`, `overhang` (px), `ridge`
   (Grad, Satteldach). Kartenweit `sun` (Grad: woher das Licht für die Schattierung kommt).
+  `ceiling` (DC-200, E-112; optional, Version bleibt 29): eine Decke – eigener `shape`, zeigt statt Ziegeln die
+  Ebene darüber und öffnet sich wie ein Dach.
 - **Editor-Merkmale** (Version 28, DC-177, E-110): jedes Element (Muster, Gebäude, Wasser, Wände als Linien, Öffnungen,
   Pfade, Dächer, Übergänge, Bereiche, Licht, Klänge, Assets) kann `name` (eigener Name; nicht bei Bereichen, die haben
   ihren), `editorHidden` (in der Kartenschmiede ausgeblendet) und `locked` (dort nicht anklickbar) tragen; fehlt: kein
@@ -139,6 +141,10 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   `rotation`, `color`, `opacity`, `softEdge` (px, weich zum Rand), `edge` (Randtextur oder `null`), `edgeWidth` (px),
   `edgeSide` (`outside` | `center` | `inside`); dazu die Editor-Merkmale. Liegt über Untergrund und Höhle, unter den
   Mustern.
+- **height**, **sunShadows** (DC-198, E-112; optional, Version bleibt 29): Höhe der Ebene in Fuß (fehlt: 10 ft über
+  der Ebene darunter, die erste Ebene der Karte bei 0) und ob Wände den Schatten der Sonne werfen (fehlt: ja).
+- **cutouts** (DC-199, E-112; optional): Durchblicke – `shape` (Polygone mit Löchern), dazu die Editor-Merkmale. Im
+  Durchblick wird nichts von der Ebene gezeichnet; die Ebene darunter zeigt sich dort.
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

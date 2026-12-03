@@ -23,12 +23,8 @@ export function CaveToolPanel() {
   const { t } = useI18n();
   const o = useStore((s) => s.caveOptions);
   const tool = useStore((s) => s.tool);
-  // The look lives in the storey: it changes with the map's aside.
-  useStore((s) => s.scene.mapAside);
-  const cave = shownCave();
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   const unreadable = useStore(() => shownCaveUnreadable());
-  const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('ground.noMap')}</p></div>;
   return (
     <div className="panel-body tool-panel cave-panel">
@@ -52,6 +48,23 @@ export function CaveToolPanel() {
         </div>
       )}
       <div className="sec">{t('cave.look')}</div>
+      <CaveLook />
+    </div>
+  );
+}
+
+/**
+ * The cave's look (rock, floor, edge, roughness, shadow, rim) and removing it: in the cave tool's
+ * panel, and in the properties when the cave's wall is chosen (DM 2026-12-03).
+ */
+export function CaveLook() {
+  const { t } = useI18n();
+  // The look lives in the storey: it changes with the map's aside.
+  useStore((s) => s.scene.mapAside);
+  const cave = shownCave();
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  return (
+    <>
       {!cave ? (
         <p className="hint">{t('cave.none')}</p>
       ) : (
@@ -89,7 +102,7 @@ export function CaveToolPanel() {
           <button type="button" className="btn sm danger" onClick={removeCave}><Icon name="trash" />{t('cave.remove')}</button>
         </>
       )}
-    </div>
+    </>
   );
 }
 

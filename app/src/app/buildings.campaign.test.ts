@@ -41,7 +41,7 @@ beforeEach(() => {
     { ref: WOOD, pack: 'Grundset', path: 'patterns/floor-wood.webp', name: 'floor-wood', art: 'patterns' },
     { ref: BRICK, pack: 'Grundset', path: 'walls/brick.webp', name: 'brick', art: 'walls' },
   ] };
-  state.buildingOptions = { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null };
+  state.buildingOptions = { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, height: 0, floorRotation: 0, floorColor: null, wallColor: null };
 });
 afterEach(async () => {
   await closeCampaign();

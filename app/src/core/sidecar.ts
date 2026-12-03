@@ -55,10 +55,13 @@ export const mapWallSchema = z.object({ id, kind: z.enum(['wall', 'door', 'secre
 export const mapAreaSchema = z.object({
   id,
   name: z.string(),
-  shape: z.array(polygonSchema).min(1),
+  // Empty only for a room (below) that is open or switched off.
+  shape: z.array(polygonSchema),
   secret: z.boolean().default(false),
   color,
   biome: biome.optional(),
+  /** A room (DC-190): the shape follows the walls round this point; `off`: switched off. No new version: files without it read as before. */
+  room: z.object({ x: z.number(), y: z.number(), off: z.boolean().optional() }).optional(),
   // An area has its name already.
   ...editorShowFlags,
 });
@@ -175,6 +178,8 @@ export const wallLineSchema = z.object({
   thickness: z.number().positive().optional(),
   color: color.optional(),
   shadow: z.boolean().optional(),
+  /** How high the wall is, in feet (DC-191): its shadow falls that much further, away from the sun. None: a plain shadow all round, as before. No new version: files without it read as before. */
+  height: z.number().min(0).max(200).optional(),
   rounded: z.boolean().optional(),
   /** Where the wall lies to the line drawn (E-102, DM 2026-11-30): left or right of it, or on it (none: on it). */
   align: z.enum(['left', 'center', 'right']).optional(),
@@ -268,6 +273,8 @@ export const buildingSchema = z.object({
   wallColor: color.optional(),
   rounded: z.boolean().optional(),
   shadow: z.boolean().optional(),
+  /** How high its walls are, in feet (DC-191, DC-194): their shadow is cast away from the sun. None: a plain shadow all round. */
+  height: z.number().min(0).max(200).optional(),
   ...editorFlags,
 });
 export type Building = z.infer<typeof buildingSchema>;
@@ -368,13 +375,30 @@ export const roofSchema = z.object({
   color: color.optional(),
   overhang: z.number().min(0).default(0),
   ridge: z.number().default(0),
+  /**
+   * A ceiling (DC-200): instead of tiles it shows what is built on the storey above – a plateau over a
+   * cave, an overhang, a bridge. It opens as a roof does.
+   */
+  ceiling: z.boolean().optional(),
   ...editorFlags,
 });
 export type Roof = z.infer<typeof roofSchema>;
 
+/**
+ * A cutout (DC-199): an area of its storey that is open – nothing of the storey is drawn there, the
+ * storey below shows, darker the deeper it lies. Cutouts that meet melt into one.
+ */
+export const cutoutSchema = z.object({ id, shape: z.array(polygonSchema).min(1), ...editorFlags });
+export type Cutout = z.infer<typeof cutoutSchema>;
+
 export const storeySchema = z.object({
   id,
   name: z.string().min(1),
+  /** How high the storey lies, in feet (DC-198); none: ten feet a storey, the first one at 0. */
+  height: z.number().min(-10000).max(10000).optional(),
+  /** Whether walls cast the sun's shadow here (DC-198); none: they do. */
+  sunShadows: z.boolean().optional(),
+  cutouts: z.array(cutoutSchema).optional(),
   ground: groundSchema.default({ slots: [], blend: 'organic' }),
   patterns: z.array(patternSchema).default([]),
   buildings: z.array(buildingSchema).default([]),

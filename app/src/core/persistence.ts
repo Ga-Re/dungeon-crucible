@@ -131,7 +131,7 @@ export function elementsFromScene(view: Pick<Scene, 'walls' | 'zones' | 'lights'
   const sounds = parts.flatMap((p) => p.sounds);
   return {
     walls: walls.map((w) => ({ id: w.id, kind: w.kind, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })),
-    zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}), ...editorFlagsOf(z) })),
+    zones: zones.map((z) => ({ id: z.id, name: z.name, shape: copyShape(z.shape), secret: z.secret, color: z.color, ...(z.biome ? { biome: z.biome } : {}), ...(z.room ? { room: { ...z.room } } : {}), ...editorFlagsOf(z) })),
     lights: lights.map((l) => ({ id: l.id, x: l.x, y: l.y, brightFt: l.brightFt, dimFt: l.dimFt, color: l.color, ...(l.animation ? { animation: { ...l.animation } } : {}), ...editorFlagsOf(l) })),
     sounds: sounds.map((x) => ({ id: x.id, sound: x.sound, x: x.x, y: x.y, radiusFt: x.radiusFt, volume: x.volume, fade: x.fade, ...editorFlagsOf(x) })),
   };

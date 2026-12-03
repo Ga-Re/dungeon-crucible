@@ -99,6 +99,18 @@ export function wallMiddle(line: WallLine, thicknessPx: number): Point[] {
 
 /** The wall's body: `thicknessPx` wide along the line, as its `align` and corners (`rounded`) say. */
 export function wallBody(line: WallLine, thicknessPx: number): Polygon[] {
+  // Kept per wall (a changed wall is another object): one dragged point works out one wall's body,
+  // not every wall's – a closed wall's takes clipping.
+  const kept = bodies.get(line);
+  if (kept && kept.thickness === thicknessPx) return kept.body;
+  const body = workOutBody(line, thicknessPx);
+  bodies.set(line, { thickness: thicknessPx, body });
+  return body;
+}
+
+const bodies = new WeakMap<WallLine, { thickness: number; body: Polygon[] }>();
+
+function workOutBody(line: WallLine, thicknessPx: number): Polygon[] {
   const flat = flattenWall(line);
   if (flat.length < 2) return [];
   const mid = alignOffset(line.align, thicknessPx);
@@ -247,4 +259,20 @@ export function removeWallPoint<T extends Line>(line: T, i: number): T | null {
 /** The wall moved by (dx, dy). */
 export function moveWall<T extends Line>(line: T, dx: number, dy: number): T {
   return { ...line, points: line.points.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })) };
+}
+
+/** A shadow reaches this share of the wall's height (the sun stands high: about 73°). */
+const SHADOW_PER_HEIGHT = 0.3;
+
+/**
+ * Where a wall's shadow falls (DC-191), in map px: away from the sun (`sunDeg` clockwise from north,
+ * where the light comes from; north is up on the map), as far as the wall is high. No height: none
+ * (the shadow lies evenly round the wall).
+ */
+export function shadowCast(heightFt: number | undefined, sunDeg: number, pxPerFoot: number): { x: number; y: number } {
+  if (!heightFt || !(heightFt > 0)) return { x: 0, y: 0 };
+  const a = (sunDeg * Math.PI) / 180;
+  const reach = heightFt * SHADOW_PER_HEIGHT * pxPerFoot;
+  // The sun's direction on the map is (sin a, −cos a); the shadow goes the other way.
+  return { x: -Math.sin(a) * reach, y: Math.cos(a) * reach };
 }

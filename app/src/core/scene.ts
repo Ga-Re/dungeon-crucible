@@ -44,6 +44,12 @@ export interface Zone extends Omit<EditorFlags, 'name'> {
   biome?: FogBiome;
   /** Secret areas stay locked in the fog until discovered. */
   discovered?: boolean;
+  /**
+   * A room (DC-190): the area's shape is not drawn but follows the walls – it is what they close
+   * round this point (map px). While they close nothing there, or the room is switched `off`, its
+   * shape is empty: it is no area then, and one again once closed or switched on.
+   */
+  room?: { x: number; y: number; off?: boolean };
 }
 
 export type TokenKind = 'pc' | 'npc' | 'monster';

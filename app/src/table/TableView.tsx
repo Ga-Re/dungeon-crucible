@@ -143,8 +143,9 @@ export function TableView({ source }: { source: FrameSource }) {
      */
     let belowKey = '';
     let belowToken = 0;
-    const showBelow = (r: Renderer, below: PlayerFrame['map']['below']) => {
-      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}` : '';
+    const showBelow = (r: Renderer, below: PlayerFrame['map']['below'], covered: boolean) => {
+      // A storey with its own picture or video is open in its cutouts only (DC-199).
+      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}|${covered}` : '';
       if (key === belowKey) return;
       belowKey = key;
       const mine = ++belowToken;
@@ -158,7 +159,7 @@ export function TableView({ source }: { source: FrameSource }) {
         below.imageUrl ? settle(loadMapImage(below.imageUrl)) : null,
         below.pictureUrl ? settle(loadImageOnce(below.pictureUrl)) : null,
       ]).then((images) => {
-        if (mine === belowToken) r.setBelow(images.filter((x): x is MapImage => !!x), 1);
+        if (mine === belowToken) r.setBelow(images.filter((x): x is MapImage => !!x), 1, covered);
       });
     };
 
@@ -173,9 +174,11 @@ export function TableView({ source }: { source: FrameSource }) {
     const roofShapes = (f: PlayerFrame): RoofShape[] =>
       f.roofs.map((roof) => {
         const image = roof.texture ? framePicture(roof.texture) : null;
-        const { brightness, ...look } = roof;
+        const { brightness, level, ...look } = roof;
         const cellPx = f.map.grid.cellWidth;
-        return { ...look, key: JSON.stringify({ look, sun: f.sun, cellPx, image: !!image }), image, cellPx, sun: f.sun, brightness };
+        // A ceiling (DC-200): the storey above's picture over the whole map.
+        const size = level ? { width: f.map.widthPx, height: f.map.heightPx } : undefined;
+        return { ...look, key: JSON.stringify({ look, level, sun: f.sun, cellPx, image: !!image }), image, cellPx, sun: f.sun, brightness, level: size };
       });
 
     /** What this view shows now, as one still: the map with its fog, then templates and pings. */
@@ -313,7 +316,8 @@ export function TableView({ source }: { source: FrameSource }) {
         if (changed('light', [f.lighting, cell])) r.setLighting(f.lighting.darkness > 0 || f.lighting.glows.length ? { ...f.lighting, softEdge: cell * 0.35 } : null);
         void map?.set(f.map.imageUrl, f.map.isVideo);
         showPicture(r, f.map.pictureUrl);
-        showBelow(r, f.map.below);
+        showBelow(r, f.map.below, !!f.map.imageUrl || f.map.isVideo);
+        if (changed('cutouts', f.map.cutouts)) r.setCutouts(f.map.cutouts);
         // What of the storey below shows through the holes (DC-179): its assets and doors.
         if (changed('below', [f.map.below?.assets, f.map.below?.openings])) r.setBelowExtras((f.map.below?.assets ?? []).map((a, i) => ({ ...a, id: `below-${i}` })), doorPictures(f, f.map.below?.openings ?? []));
         if (changed('cuts', f.pictureCuts)) r.setPictureCuts(f.pictureCuts);

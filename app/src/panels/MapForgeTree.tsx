@@ -17,7 +17,7 @@ import { mapCommands } from './MapView';
 import { GROUPS } from './browserKinds';
 
 
-const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', transition: 'transition', zone: 'zone' };
+const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', cutout: 'cutout', transition: 'transition', zone: 'zone' };
 
 /** Whether `item` is among what is chosen now. */
 function isChosen(s: AppState, item: BrowserItem): boolean {
@@ -45,7 +45,8 @@ export function MapForgeTree() {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const newStorey = useNewStorey();
   const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
-  const tv = tvStorey();
+  // It may follow the party (DC-202): a figure changing level changes it.
+  const tv = useStore(() => tvStorey());
   const tree = browserTree();
   const toggle = (key: string) => setOpen((o) => {
     const next = new Set(o);
@@ -93,15 +94,16 @@ export function MapForgeTree() {
               {stOpen && (
                 <ul>
                   {st.groups.map((g) => {
-                    const gKey = `${st.id}:${g.kind}`;
+                    const gKey = `${st.id}:${g.kind}${g.rooms ? ':rooms' : ''}`;
+                    const gLabel = g.rooms ? t('browser.rooms') : t(GROUPS[g.kind].label);
                     const gOpen = open.has(gKey);
                     return (
-                      <li key={g.kind}>
+                      <li key={gKey}>
                         <div className="tn">
                           <button type="button" className="library-open" aria-expanded={gOpen} onClick={() => toggle(gKey)}>
-                            <Icon name={GROUPS[g.kind].icon} /><span className="nm">{t(GROUPS[g.kind].label)}</span><span className="meta">{g.items.length}</span>
+                            <Icon name={GROUPS[g.kind].icon} /><span className="nm">{gLabel}</span><span className="meta">{g.items.length}</span>
                           </button>
-                          {st.shown && <GroupFlags kind={g.kind} items={g.items} label={t(GROUPS[g.kind].label)} />}
+                          {st.shown && <GroupFlags kind={g.kind} items={g.items} label={gLabel} />}
                         </div>
                         {gOpen && (
                           <ul>
@@ -146,9 +148,11 @@ function ElementRow({ item, label, shown, chosen, onChoose }: { item: BrowserIte
   const [naming, setNaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const flags = shown && hasFlags(item.kind, item.id);
-  const rename = () => flags && setNaming(label);
+  // A room's mark (open, switched off) is no part of its name.
+  const plain = label.replace(/^[○◌] /, '');
+  const rename = () => flags && setNaming(plain);
   const finish = (value: string | null) => {
-    if (value !== null && value !== label) {
+    if (value !== null && value !== plain) {
       if (item.kind === 'zone') updateZone(item.id, { name: value });
       else setElementFlags(item.kind, [item.id], { name: value });
     }

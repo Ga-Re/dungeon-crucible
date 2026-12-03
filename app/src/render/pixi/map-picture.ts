@@ -59,6 +59,7 @@ export async function paintMapPicture(renderer: Renderer, input: PictureInput): 
     waters.set(input.waters);
     paths.set(input.paths);
     walls.set(input.walls, []);
+    walls.setShadowMask(cave.mask());
     const out = document.createElement("canvas");
     out.width = input.width;
     out.height = input.height;

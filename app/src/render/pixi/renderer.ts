@@ -48,6 +48,7 @@ import {
 } from "./fog-spread";
 import { createMaskMaker, type GpuMask, type MaskMaker } from "./gpu-mask";
 import { areasKey, drawAreas, polygonKey } from "./areas";
+import { rimBands } from "../../core/cutouts";
 import {
   drawLivingFog,
   livingReach,
@@ -258,9 +259,17 @@ export interface Renderer {
   /**
    * The storey below (DC-160): its pictures in order under the painted ground of the one shown, each
    * scaled to the map – dimmed in the DM's window (`alpha`), whole on the TV, where it shows through
-   * the holes. None removes it. The renderer owns their textures from now on.
+   * the holes. None removes it. The renderer owns their textures from now on. With `onlyInCutouts`
+   * it shows inside the cutouts only (DC-199: the storey shown has a picture of its own, or the DM's
+   * view without "Darunter zeigen").
    */
-  setBelow(images: readonly MapImage[], alpha?: number): void;
+  setBelow(images: readonly MapImage[], alpha?: number, onlyInCutouts?: boolean): void;
+  /**
+   * The cutouts of the storey shown (DC-199): inside `areas` (map px) nothing of the storey is drawn –
+   * its picture, ground, cave, materials, patterns, water, paths and walls –, the storey below shows,
+   * darkened by `shade` (0 … 1), with the edge's shadow `rimPx` wide on it. `null` or none: closed.
+   */
+  setCutouts(cutouts: { areas: readonly Polygon[]; shade: number; rimPx: number } | null): void;
   /**
    * The storey below's placed assets and door pictures (DC-179, the TV): over its pictures, under the
    * storey shown – they show where it has holes. Pictures only (a video shows still).
@@ -880,16 +889,76 @@ export async function createRenderer(
   // The cuts as an inverse mask of the picture, in map pixels (the picture's parent's space).
   const applyCuts = () => {
     dropCuts();
-    if (!picture || pictureCuts.length === 0) return;
+    const open = cutouts?.areas ?? [];
+    if (!picture || (pictureCuts.length === 0 && open.length === 0)) return;
     const g = new Graphics();
     for (const p of pictureCuts) g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill(0xffffff);
+    // The cutouts (DC-199) too: the picture is open there.
+    for (const p of open) {
+      g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill(0xffffff);
+      for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
+    }
     world.addChild(g);
     picture.node.setMask({ mask: g, inverse: true });
     cutMask = g;
   };
+  // Cutouts (DC-199): the storey shown is open there.
+  let cutouts: { areas: readonly Polygon[]; shade: number; rimPx: number } | null = null;
+  let cutoutsKey = "";
+  let belowOnlyInCutouts = false;
+  /** The darkening and the edge's shadow: over the storey below, under the one shown. */
+  const cutoutShade = new Container();
+  cutoutShade.label = "cutout-shade";
+  world.addChildAt(cutoutShade, world.getChildIndex(belowExtras) + 1);
+  /** How many bands make the edge's shadow: enough for none to show on its own. */
+  const RIM_STEPS = 8;
+  /** The masks made for the cutouts, each with what it masks. */
+  let cutoutMasks: { target: Container; mask: Container }[] = [];
+  const placeShade = () => {
+    world.removeChild(cutoutShade);
+    world.addChildAt(cutoutShade, world.getChildIndex(belowExtras) + 1);
+  };
+  const maskWith = (target: Container, areas: readonly Polygon[], inverse: boolean) => {
+    const mask = drawAreas(areas);
+    world.addChild(mask);
+    target.setMask({ mask, inverse });
+    cutoutMasks.push({ target, mask });
+  };
+  const applyCutouts = () => {
+    for (const { target, mask } of cutoutMasks) {
+      if (!target.destroyed) target.mask = null;
+      world.removeChild(mask);
+      mask.destroy({ children: true });
+    }
+    cutoutMasks = [];
+    for (const child of cutoutShade.removeChildren()) child.destroy();
+    const areas = cutouts?.areas ?? [];
+    if (below) below.node.visible = mapSize !== null && !(belowOnlyInCutouts && areas.length === 0);
+    if (areas.length && cutouts) {
+      // What is built on the storey shown is not drawn inside (the picture: with its own cuts, below).
+      const closed = [map, terrainLayer.container, caveLayer.container, materialFillLayer.container, materialEdgeLayer.container, patternLayer.container, waterLayer.container, pathLayer.container, wallLayer.container];
+      for (const target of closed) if (target) maskWith(target, areas, true);
+      if (below && belowOnlyInCutouts) maskWith(below.node, areas, false);
+      const g = new Graphics();
+      for (const p of areas) {
+        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: cutouts.shade });
+        for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
+      }
+      // The edge's shadow: bands in from the edge, one over the other – darkest at the edge.
+      for (const band of rimBands(areas, cutouts.rimPx, RIM_STEPS)) {
+        for (const p of band) {
+          g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: 0.07 });
+          for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
+        }
+      }
+      cutoutShade.addChild(g);
+      maskWith(cutoutShade, areas, false);
+    }
+    applyCuts();
+  };
   const placeBelow = () => {
     if (!below) return;
-    below.node.visible = mapSize !== null;
+    below.node.visible = mapSize !== null && !(belowOnlyInCutouts && !cutouts?.areas.length);
     if (mapSize) for (const p of below.parts) p.node.scale.set(mapSize.width / p.width, mapSize.height / p.height);
   };
   const placePicture = () => {
@@ -1377,6 +1446,8 @@ export async function createRenderer(
         world.addChildAt(map, 0);
         mapImageSize = { width: image.width, height: image.height };
       }
+      // The new picture is open in the cutouts too (DC-199).
+      if (cutouts?.areas.length) applyCutouts();
       mapSize = mapImageSize ? mapImageSize : video ? videoSize : fallbackSize;
       placePicture();
       // A new map never fades: its fog is there at once, also if the map's size and fog are
@@ -1426,7 +1497,16 @@ export async function createRenderer(
     setBelowExtras(assets, openings) {
       drawBelowExtras(assets, openings);
     },
-    setBelow(images, alpha = 0.4) {
+    setCutouts(next) {
+      const key = next?.areas.length ? `${areasKey(next.areas)}|${next.shade}|${next.rimPx}` : "";
+      if (key === cutoutsKey) return;
+      cutoutsKey = key;
+      cutouts = key ? next : null;
+      applyCutouts();
+      requestDraw();
+    },
+    setBelow(images, alpha = 0.4, onlyInCutouts = false) {
+      belowOnlyInCutouts = onlyInCutouts;
       if (below) {
         world.removeChild(below.node);
         below.node.destroy({ children: true, texture: true, textureSource: true });
@@ -1446,8 +1526,11 @@ export async function createRenderer(
         world.removeChild(belowExtras);
         world.addChildAt(belowExtras, world.getChildIndex(node) + 1);
         below = { node, parts };
+        placeShade();
         placeBelow();
       }
+      // Its mask (shown in the cutouts only) is made with the others.
+      applyCutouts();
       requestDraw();
     },
     setPictureCuts(cuts) {
@@ -1515,6 +1598,8 @@ export async function createRenderer(
     },
     setCave(cave) {
       caveLayer.set(cave);
+      // Walls cast no shadow onto the rock (DC-197): their shadows are cut by the cave's mask.
+      wallLayer.setShadowMask(caveLayer.mask());
       requestDraw();
     },
     setPatterns(patterns) {
@@ -1649,6 +1734,9 @@ export async function createRenderer(
       glowTexture?.destroy(true);
       world.removeChild(wallLayer.container);
       wallLayer.destroy();
+      cutouts = null;
+      applyCutouts();
+      cutoutShade.destroy({ children: true });
       drawBelowExtras([], []);
       belowDoors.destroy();
       belowExtras.destroy({ children: true });

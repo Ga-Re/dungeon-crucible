@@ -1,6 +1,7 @@
 import type { Point, Polygon } from "./types";
 import { union, type Geom } from "polyclip-ts";
 import { isInside } from "./fog";
+import { uniteAreas } from "./fast-clip";
 
 // Shapes the DM draws fog with (SPEC 4), in map pixels. Pure; never call polyclip's setPrecision.
 
@@ -197,6 +198,12 @@ export function strokeArea(
 ): Polygon | null {
   if (points.length === 0 || !(radius > 0)) return null;
   const kept = simplify(points, radius / 4);
+  // First the fast union (clipper2, whole numbers of 1/100 map pixel: no trouble where arcs cross):
+  // a brush stroke is worked out again with every frame it grows (the water and material brushes'
+  // preview), and polyclip-ts took tens of milliseconds for that. Taken when it gives one area
+  // holding every point of the stroke; else the slow way below, as before.
+  const fast = uniteFast(kept, radius);
+  if (fast && points.every((point) => isInside([fast], point))) return fast;
   // polyclip-ts can fail on floating-point noise where arcs cross ("Unable to complete output
   // ring"), or – worse – silently drop part of a self-crossing stroke (T-240). Snapping every
   // corner to a grid makes shared and crossing points exact; a coarser grid is the fallback (a
@@ -212,6 +219,24 @@ export function strokeArea(
   }
   // core has no logger: the caller learns from `null` that even the coarsest grid failed.
   return null;
+}
+
+/** The stroke's parts united by clipper2; null when that fails or leaves no area. */
+function uniteFast(points: readonly Point[], radius: number): Polygon | null {
+  const [single] = points;
+  const parts: Polygon[] =
+    points.length === 1 && single
+      ? [circleArea(single, radius)]
+      : points.slice(1).map((point, index) => ({ outer: capsule(points[index] ?? point, point, radius), holes: [] }));
+  try {
+    const united = uniteAreas(parts, []);
+    // A connected stroke unites to one area; a sliver beside it (rounding) is not the stroke.
+    let largest: Polygon | null = null;
+    for (const polygon of united) if (!largest || ringArea(polygon.outer) > ringArea(largest.outer)) largest = polygon;
+    return largest;
+  } catch {
+    return null;
+  }
 }
 
 function unite(

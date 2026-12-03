@@ -3,16 +3,23 @@
  * (rectangle, ellipse, polygon); Alt fills it back. The first dig gives the storey its cave look; the
  * look is changed in the panel. A stroke or a shape is one undo step, dug on a fresh copy of the mask.
  */
-import { caveEdges, type CaveEdge } from '../core/caveEdge';
+import { caveEdges, closedCaveEdges, roughCaveEdges, withoutCalm, type CaveEdge } from '../core/caveEdge';
 import { pathStrip } from '../core/pathLines';
 import type { PathShape } from '../render/pixi/path-layer';
-import { CAVE_TEXELS_PER_CELL, computeBand, copyCave, paintCave, paintCaveShape, type CaveMask } from '../core/cave';
+import { CAVE_TEXELS_PER_CELL, computeBand, copyCave, markCalm, markOpen, paintCave, paintCaveShape, type CaveMask } from '../core/cave';
+import { caveRoughReach } from '../core/caveNoise';
+import { areasKey } from '../core/poly/key';
+import { buildingsOf } from '../core/storeys';
+import { terrainEntry } from './terrainState';
 import type { CaveLook } from '../render/pixi/cave-layer';
 import { starterTerrainRef, TERRAIN_BIOME_IDS, TERRAIN_TILE_CELLS, terrainSize, type TerrainBiome } from '../core/terrain';
 import { STARTER_PACK, textureRef } from '../core/packs';
 import { textureImage } from './textureImages';
 import type { Point } from '../core/geometry';
 import type { Polygon } from '../core/poly/types';
+import { growAreas } from '../core/poly/fast-clip';
+import { isInside } from '../core/poly/fog';
+import { ringArea } from '../core/caveEdge';
 import { caveSchema, type Cave } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
 import { caveEntry, nextCaveRevision, touchCave } from './caveState';
@@ -180,11 +187,80 @@ export function digCaveShape(part: Polygon, fill: boolean): void {
   emit();
 }
 
+/* ---------- buildings and rooms in the rock (DC-195) ---------- */
+
+/** The outlines of what is built into the rock on `scene`'s storey: its buildings and its rooms. */
+function builtInto(scene: Scene): Polygon[] {
+  return [...buildingsOf(scene.mapAside).flatMap((b) => b.shape), ...scene.zones.filter((z) => z.room && z.shape.length).flatMap((z) => z.shape)];
+}
+
+/**
+ * `mask` as the cave is drawn and seen with what is built into the rock: inside a building or a room
+ * there is no rock (it reads as dug), and round it the edge is calm – the rock meets its walls
+ * straight, and a cave dug up to a wall joins it without a rough seam. With rock only in a band, only
+ * what stands at the cave counts (a house in the open gets no rock round it). Written into `into`
+ * (a mask of the same size); the stored mask itself is never changed by this.
+ */
+function withBuilt(mask: CaveMask, into: CaveMask, cave: Cave, shapes: readonly Polygon[], map: { widthPx: number; heightPx: number }): void {
+  into.data.set(mask.data);
+  const k = maskScale(mask, map.widthPx, map.heightPx);
+  const texels = (ring: readonly (readonly [number, number])[]) => ring.map(([x, y]) => ({ x: x / k.x, y: y / k.y }));
+  const atCave = (shape: Polygon) => shape.outer.some(([x, y]) => {
+    const i = (Math.min(mask.height - 1, Math.max(0, Math.floor(y / k.y))) * mask.width + Math.min(mask.width - 1, Math.max(0, Math.floor(x / k.x)))) * 4;
+    return mask.data[i]! > 0 || mask.data[i + 1]! > 0;
+  });
+  const calm = (caveRoughReach(cave.roughness) + 3) * k.x;
+  for (const shape of shapes) {
+    if (cave.rock === 'band' && !atCave(shape)) continue;
+    paintCaveShape(into, [shape.outer, ...shape.holes].map(texels), true);
+    let round: Polygon[];
+    try {
+      round = growAreas([{ outer: shape.outer, holes: [] }], calm);
+    } catch {
+      round = [shape];
+    }
+    for (const r of round) markCalm(into, [texels(r.outer)]);
+  }
+}
+
+/** The mask drawn for the storey shown: what `withBuilt` made last, in a buffer of its own that is written anew when something changed. */
+let drawn: { src: CaveMask; revision: number; key: string; out: CaveMask; count: number; at: number; cost: number } | null = null;
+
+/** The mask the storey shown is drawn with (see `withBuilt`); the stored one itself while nothing is built on the storey. */
+function drawnMask(e: { mask: CaveMask; revision: number }, cave: Cave): { mask: CaveMask; count: number } {
+  const shapes = builtInto(state.scene);
+  if (!shapes.length) {
+    drawn = null;
+    return { mask: e.mask, count: 0 };
+  }
+  const m = state.scene.map;
+  const key = `${areasKey(shapes)}|${cave.rock}|${String(cave.roughness)}|${String(m.widthPx)}x${String(m.heightPx)}`;
+  const same = drawn && drawn.src === e.mask && drawn.revision === e.revision && drawn.key === key;
+  const fits = drawn && drawn.out.width === e.mask.width && drawn.out.height === e.mask.height;
+  // While digging it follows as often as it can be afforded (as the band and the edge do).
+  if (!same && (!drawn || !fits || drawn.src !== e.mask || drawn.key !== key || Date.now() - drawn.at >= drawn.cost * REST)) {
+    const started = performance.now();
+    const out = fits ? drawn!.out : copyCave(e.mask);
+    withBuilt(e.mask, out, cave, shapes, m);
+    drawn = { src: e.mask, revision: e.revision, key, out, count: (drawn?.count ?? 0) + 1, at: Date.now(), cost: performance.now() - started };
+  }
+  return { mask: drawn!.out, count: drawn!.count };
+}
+
+/** For which mask and state "where no rock is" was last written, and how often (the mask is uploaded again). */
+let openDone: { mask: CaveMask; key: string } | null = null;
+let opens = 0;
+
 /** The band was last worked out for this mask, revision and width (a stroke works it out at most every few frames). */
-let bandDone: { mask: CaveMask; revision: number; cells: number; at: number } | null = null;
+let bandDone: { mask: CaveMask; revision: number; cells: number; at: number; cost: number } | null = null;
 /** Counts the bands worked out: the mask changed in place, so it is uploaded again. */
 let bands = 0;
-const BAND_EVERY_MS = 250;
+/**
+ * While digging, the band and the edge follow as often as they can be afforded: again once `REST`
+ * times what the last one took has passed – with every frame on most maps, every few on a huge one.
+ * (They followed every quarter of a second whatever they cost: the cave showed only then.)
+ */
+const REST = 3;
 
 /** "#rrggbb" → 0–1 each. */
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -195,27 +271,47 @@ export function shownCaveLook(): CaveLook | null {
   const e = caveEntry(shownTerrainKey());
   if (!cave || !e) return null;
   const m = state.scene.map;
+  // With rock only in a band, the stored mask's band says what stands at the cave (`withBuilt`): worked out first.
+  if (cave.rock === 'band' && !bandDone) computeBand(e.mask, (cave.bandCells * m.grid.cellWidth) / maskScale(e.mask, m.widthPx, m.heightPx).x);
+  const shown = drawnMask(e, cave);
+  const mask = shown.mask;
+  // The revision of what is drawn: the stored mask's, and how often the drawn one was written.
+  const revision = e.revision * 100_000 + shown.count;
   if (cave.rock === 'band') {
     const now = Date.now();
-    const stale = !bandDone || bandDone.mask !== e.mask || bandDone.revision !== e.revision || bandDone.cells !== cave.bandCells;
+    const stale = !bandDone || bandDone.mask !== mask || bandDone.revision !== revision || bandDone.cells !== cave.bandCells;
     // While digging, the band follows every few frames; once a stroke ends, at once.
-    if (stale && (!bandDone || bandDone.mask !== e.mask || bandDone.cells !== cave.bandCells || now - bandDone.at >= BAND_EVERY_MS)) {
-      computeBand(e.mask, (cave.bandCells * m.grid.cellWidth) / maskScale(e.mask, m.widthPx, m.heightPx).x);
-      bandDone = { mask: e.mask, revision: e.revision, cells: cave.bandCells, at: now };
+    if (stale && (!bandDone || bandDone.mask !== mask || bandDone.cells !== cave.bandCells || now - bandDone.at >= bandDone.cost * REST)) {
+      const started = performance.now();
+      computeBand(mask, (cave.bandCells * m.grid.cellWidth) / maskScale(mask, m.widthPx, m.heightPx).x);
+      bandDone = { mask, revision, cells: cave.bandCells, at: Date.now(), cost: performance.now() - started };
       bands++;
     }
   }
+  // Where no rock is (A of the mask): the shadows of walls fall there only (DC-197).
+  const openKey = `${String(revision)}:${String(bands)}:${cave.rock}`;
+  if (!openDone || openDone.mask !== mask || openDone.key !== openKey) {
+    markOpen(mask, cave.rock === 'all');
+    openDone = { mask, key: openKey };
+    opens++;
+  }
+  // The ground painted in the cave shows over the cave's floor (DC-195); on a map built with the
+  // tools the first slot is the ground everywhere on the lowest storey and is no paint.
+  const ground = terrainEntry(shownTerrainKey());
+  const lowest = !state.scene.mapAside || state.scene.mapAside.storeys[0]?.id === state.scene.mapAside.storey;
+  const over = ground && cave.floorTexture ? { weights: ground.weights, revision: ground.revision, base: !state.mapResource && lowest } : null;
   const cell = m.grid.cellWidth;
   return {
-    width: m.widthPx, height: m.heightPx, mask: e.mask, revision: `${String(e.revision)}:${String(bands)}`, rockAll: cave.rock === 'all', rock: rgb(cave.rockColor),
+    width: m.widthPx, height: m.heightPx, mask, revision: `${String(revision)}:${String(bands)}:${String(opens)}`, over, rockAll: cave.rock === 'all', rock: rgb(cave.rockColor),
     rockImage: cave.rockTexture ? textureImage(cave.rockTexture) : null, floorImage: cave.floorTexture ? textureImage(cave.floorTexture) : null,
-    tilePx: cell * TERRAIN_TILE_CELLS, texelPx: maskScale(e.mask, m.widthPx, m.heightPx).x, roughness: cave.roughness, shadow: cave.shadow, rim: cave.rim,
+    tilePx: cell * TERRAIN_TILE_CELLS, texelPx: maskScale(mask, m.widthPx, m.heightPx).x, roughness: cave.roughness, shadow: cave.shadow, rim: cave.rim,
   };
 }
 
 /** The edge was last worked out for this mask and revision (a stroke works it out at most every few frames). */
-let ringsDone: { mask: CaveMask; revision: number; cell: number; at: number; rings: CaveEdge[] } | null = null;
-const RINGS_EVERY_MS = 300;
+let ringsDone: { mask: CaveMask; revision: number; cell: number; rough: number; at: number; cost: number; rings: CaveEdge[] } | null = null;
+/** Masks up to this many texels have their rough edge traced twice as fine as the mask. */
+const FINE_EDGE_TEXELS = 400_000;
 /** Counts the edges worked out: strips of a new edge are built anew. */
 let ringsMade = 0;
 
@@ -225,10 +321,22 @@ export function shownCaveRings(): CaveEdge[] {
   if (!shownCave() || !e) return [];
   const cell = state.scene.map.grid.cellWidth;
   const now = Date.now();
-  const same = ringsDone && ringsDone.mask === e.mask && ringsDone.cell === cell;
-  if (!same || (ringsDone!.revision !== e.revision && now - ringsDone!.at >= RINGS_EVERY_MS)) {
-    const k = maskScale(e.mask, state.scene.map.widthPx, state.scene.map.heightPx);
-    ringsDone = { mask: e.mask, revision: e.revision, cell, at: now, rings: caveEdges(e.mask).map((r) => ({ closed: r.closed, points: r.points.map((p) => ({ x: p.x * k.x, y: p.y * k.y })) })) };
+  // As the edge is drawn: rough, with the pockets and islands that makes (DC-188).
+  const rough = shownCave()?.roughness ?? 0;
+  // Of the mask as it is drawn (with what is built into the rock, DC-195).
+  const shown = drawnMask(e, shownCave()!);
+  const mask = shown.mask;
+  const revision = e.revision * 100_000 + shown.count;
+  const same = ringsDone && ringsDone.mask === mask && ringsDone.cell === cell && ringsDone.rough === rough;
+  if (!same || (ringsDone!.revision !== revision && now - ringsDone!.at >= ringsDone!.cost * REST)) {
+    const started = performance.now();
+    const k = maskScale(mask, state.scene.map.widthPx, state.scene.map.heightPx);
+    // Where the edge runs into something built (the mask's calm part), its strip fades out (DC-197).
+    const calm = (p: Point) => mask.data[(Math.min(mask.height - 1, Math.max(0, Math.floor(p.y))) * mask.width + Math.min(mask.width - 1, Math.max(0, Math.floor(p.x)))) * 4 + 2]! > 127;
+    const rings = roughCaveEdges(mask, rough, mask.width * mask.height <= FINE_EDGE_TEXELS ? 2 : 1)
+      .flatMap((r) => (shown.count ? withoutCalm(r, calm) : [r]))
+      .map((r) => ({ closed: r.closed, ...(r.fade ? { fade: r.fade } : {}), points: r.points.map((p) => ({ x: p.x * k.x, y: p.y * k.y })) }));
+    ringsDone = { mask, revision, cell, rough, at: Date.now(), cost: performance.now() - started, rings };
     ringsMade++;
   }
   return ringsDone!.rings;
@@ -270,7 +378,7 @@ export function applyCaveBiome(biome: TerrainBiome): void {
 }
 
 /** The walls made per storey (`mapFile#storey`), kept while its mask is the same (sight compares them by identity). */
-const wallsMade = new Map<string, { mask: CaveMask; revision: number; cell: number; list: readonly Wall[] }>();
+const wallsMade = new Map<string, { mask: CaveMask; revision: number; cell: number; built: string; list: readonly Wall[] }>();
 const NONE: readonly Wall[] = Object.freeze([]);
 
 /**
@@ -290,16 +398,25 @@ export function caveWallsOf(mapFile: string, scene: Scene): readonly Wall[] | nu
     return null;
   }
   const cell = scene.map.grid.cellWidth;
+  // What is built into the rock is no rock for sight either (DC-195): a room in the cave is seen into from the cave.
+  const cave = caveOf(scene.mapAside)!;
+  const shapes = builtInto(scene);
+  const built = shapes.length ? `${areasKey(shapes)}|${cave.rock}` : '';
   const hit = wallsMade.get(key);
-  if (hit && hit.mask === e.mask && hit.revision === e.revision && hit.cell === cell) return hit.list;
+  if (hit && hit.mask === e.mask && hit.revision === e.revision && hit.cell === cell && hit.built === built) return hit.list;
   // Coarser than the drawn edge: fewer walls for sight, still within a texel or two.
   const k = maskScale(e.mask, scene.map.widthPx, scene.map.heightPx);
+  let mask = e.mask;
+  if (shapes.length) {
+    mask = copyCave(e.mask);
+    withBuilt(e.mask, mask, cave, shapes, scene.map);
+  }
   const list: Wall[] = [];
-  caveEdges(e.mask, 1.5, 16).forEach((edge, i) => {
+  caveEdges(mask, 1.5, 16).forEach((edge, i) => {
     const pts = edge.closed ? [...edge.points, edge.points[0]!] : edge.points;
     for (let j = 1; j < pts.length; j++) list.push({ id: `cave~${String(i)}~${String(j)}`, kind: 'wall', x1: pts[j - 1]!.x * k.x, y1: pts[j - 1]!.y * k.y, x2: pts[j]!.x * k.x, y2: pts[j]!.y * k.y });
   });
-  wallsMade.set(key, { mask: e.mask, revision: e.revision, cell, list });
+  wallsMade.set(key, { mask: e.mask, revision: e.revision, cell, built, list });
   return list;
 }
 
@@ -308,7 +425,7 @@ setCaveWallsSource(caveWallsOf);
 /** The edge strip along `rings`, `width` px wide, of `image` (its tiles as long as it is wide for its height). */
 export function edgeStrips(rings: readonly CaveEdge[], width: number, image: HTMLImageElement | null, key: string): PathShape[] {
   const tile = image ? width * (image.width / Math.max(1, image.height)) : width;
-  return rings.map((edge, i) => ({ key: `cave~edge~${key}~${String(i)}`, strip: pathStrip(edge.closed ? [...edge.points, edge.points[0]!] : edge.points, width, tile, 'hard', 'hard', edge.closed), image }));
+  return rings.map((edge, i) => ({ key: `cave~edge~${key}~${String(i)}`, strip: pathStrip(edge.closed ? [...edge.points, edge.points[0]!] : edge.points, width, tile, edge.fade?.[0] ? 'fade' : 'hard', edge.fade?.[1] ? 'fade' : 'hard', edge.closed), image }));
 }
 
 /** What the storey picture for the TV (DC-152) needs of the cave shown, as it is now (the mask copied); null: no cave. */
@@ -328,7 +445,7 @@ export function caveForPicture(): CavePicture | null {
   const { rockImage: _r, floorImage: _f, ...rest } = look;
   return {
     // On the TV the rock is black (unexplored, E-108); the inside as painted.
-    look: { ...rest, mask: { ...look.mask, data: look.mask.data.slice() }, rock: [0, 0, 0], rim: 0 },
+    look: { ...rest, mask: { ...look.mask, data: look.mask.data.slice() }, over: look.over ? { ...look.over, weights: { ...look.over.weights, a: look.over.weights.a.slice(), b: look.over.weights.b.slice() } } : null, rock: [0, 0, 0], rim: 0 },
     floorTexture: cave.floorTexture ?? null,
     edges: shownCaveRings(),
     edgeTexture: cave.edgeTexture && cave.edgeWidth > 0 ? cave.edgeTexture : null,
@@ -339,5 +456,97 @@ export function caveForPicture(): CavePicture | null {
 /** What changes the storey picture (its key): the cave's look and its mask's revision. */
 export function caveContentKey(): unknown {
   const e = caveEntry(shownTerrainKey());
-  return [shownCave() ?? null, e?.revision ?? null];
+  // What is built into the rock and the ground painted over the floor are part of the cave's picture (DC-195).
+  return [shownCave() ?? null, e?.revision ?? null, areasKey(builtInto(state.scene)), terrainEntry(shownTerrainKey())?.revision ?? null];
+}
+
+/* ---------- a piece of the cave chosen as a shape (DC-192) ---------- */
+
+/**
+ * A piece of the cave lifted off its mask to be worked on as a shape – its edge as points, moved whole
+ * or point by point like an area: the mask without the piece (`without`), the piece as it is now
+ * (`shape`, map px: the edge and, as holes, the rock left standing in it) and the mask shown with it.
+ * A mask shown that is another one (undone, dug with the brush) ends it.
+ */
+let lift: { key: string; without: CaveMask; shown: CaveMask; shape: Polygon[] } | null = null;
+
+const dist2 = (p: Point, a: Point, b: Point) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))) : 0;
+  return (p.x - a.x - t * dx) ** 2 + (p.y - a.y - t * dy) ** 2;
+};
+
+/**
+ * Lifts the piece of the cave whose edge runs within `tol` (map px) of `p`: the dug place that edge
+ * belongs to – also when the edge clicked is that of rock left standing inside it, and when the cave
+ * reaches the map's border (its edge runs along the border there). False: no edge there.
+ */
+export function liftCaveAt(p: Point, tol: number): boolean {
+  const key = shownTerrainKey();
+  const e = caveEntry(key);
+  if (!e || !shownCave() || state.layer !== 'map') return false;
+  const m = state.scene.map;
+  const k = maskScale(e.mask, m.widthPx, m.heightPx);
+  // Closed also where the cave reaches the map's border (the ring runs along it there).
+  const rings = closedCaveEdges(e.mask, 1, 16)
+    .map((r) => r.points.map((q) => ({ x: q.x * k.x, y: q.y * k.y })));
+  const near = (ring: readonly Point[]) => ring.some((a, i) => dist2(p, a, ring[(i + 1) % ring.length]!) <= tol * tol);
+  const hit = rings.find(near);
+  if (!hit) return false;
+  const poly = (ring: readonly Point[]): Polygon => ({ outer: ring.map((q) => [q.x, q.y] as [number, number]), holes: [] });
+  const dugAtPx = (x: number, y: number) => e.mask.data[(Math.min(e.mask.height - 1, Math.max(0, Math.floor(y / k.y))) * e.mask.width + Math.min(e.mask.width - 1, Math.max(0, Math.floor(x / k.x)))) * 4]! > 127;
+  // Rings round something dug (not round rock left standing): just inside their edge it is dug.
+  const roundDug = (ring: readonly Point[]) => {
+    const inside = ring.map((a, i) => {
+      const b = ring[(i + 1) % ring.length]!;
+      const c = ring[(i + 2) % ring.length]!;
+      return { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 };
+    }).filter((q) => isInside([poly(ring)], [q.x, q.y]));
+    return inside.filter((q) => dugAtPx(q.x, q.y)).length * 2 > inside.length;
+  };
+  const holds = (outer: readonly Point[], inner: readonly Point[]) => outer !== inner && isInside([poly(outer)], [inner[0]!.x, inner[0]!.y]);
+  // The smallest dug place the edge clicked lies in or is.
+  const places = rings.filter((r) => (r === hit || holds(r, hit)) && roundDug(r)).sort((a, b) => Math.abs(ringArea(a)) - Math.abs(ringArea(b)));
+  const outer = places[0];
+  if (!outer) return false;
+  const shape: Polygon[] = [{ outer: poly(outer).outer, holes: rings.filter((r) => holds(outer, r)).map((r) => poly(r).outer) }];
+  // The mask without the piece: rock again inside its edge and a little beyond (the edge is soft by a texel).
+  const without = copyCave(e.mask);
+  let cover: Polygon[];
+  try {
+    cover = growAreas([poly(outer)], 2 * k.x);
+  } catch {
+    cover = [poly(outer)];
+  }
+  for (const c of cover) paintCaveShape(without, [c.outer.map(([x, y]) => ({ x: x / k.x, y: y / k.y }))], false);
+  lift = { key, without, shown: e.mask, shape };
+  return true;
+}
+
+/** The piece lifted, if it is still what the mask shows: its shape, and how a changed one is put back (null: the piece goes). */
+export function liftedCave(final = true): { shape: readonly Polygon[]; set: (shape: Polygon[] | null) => void } | null {
+  const l = lift;
+  const e = l ? caveEntry(l.key) : undefined;
+  if (!l || !e || e.mask !== l.shown || l.key !== shownTerrainKey() || state.layer !== 'map') return null;
+  return {
+    shape: l.shape,
+    set: (shape) => {
+      const m = state.scene.map;
+      const k = maskScale(l.without, m.widthPx, m.heightPx);
+      const mask = copyCave(l.without);
+      for (const piece of shape ?? []) paintCaveShape(mask, [piece.outer, ...piece.holes].map((ring) => ring.map(([x, y]) => ({ x: x / k.x, y: y / k.y }))), true);
+      e.mask = mask;
+      e.revision = nextCaveRevision();
+      lift = shape ? { ...l, shown: mask, shape } : null;
+      // On the way the band and the edge follow as often as they can be afforded (as while digging); let go, at once.
+      if (final || !shape) {
+        bandDone = null;
+        ringsDone = null;
+      }
+      touchCave();
+      // Sight follows the new edge once the piece is let go.
+      if (final) recomputeVision();
+    },
+  };
 }

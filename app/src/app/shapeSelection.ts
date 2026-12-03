@@ -17,6 +17,8 @@ import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } f
 import { allWallLines, buildingsOf, patternsOf, transitionsOf, withLineWalls, withOpenings, withoutTransition, withPaths, withPatterns, withTransitionMoved } from '../core/storeys';
 import { setBuildings } from './buildings';
 import { setWaters, shownWaters } from './waters';
+import { setCutouts, shownCutouts } from './cutouts';
+import type { Cutout } from '../core/sidecar';
 import { roofAt, setRoofs, shownRoofs } from './roofs';
 import { roofOutline } from '../core/roofs';
 import type { WaterLook } from '../core/waters';
@@ -25,7 +27,8 @@ import { openingFrame, openingWidth, wallPlaceAt, type OpeningFrame } from '../c
 import { wallMiddle } from '../core/wallLines';
 import type { Opening } from '../core/sidecar';
 import { closedByEnd, insertWallPoint, moveWall, moveWallPoint, removeWallPoint, wallLineAt, wallPointAt, wallSectionAt, wallThickness } from '../core/wallLines';
-import { checkpoint, emit, freshId, pickable, recomputeVision, selectShape, selectZone, state, zoneAt } from './store';
+import { addNewRooms, carryRoomAnchors, checkpoint, emit, freshId, pickable, recomputeVision, roomsBefore, selectShape, selectZone, state, zoneAt } from './store';
+import { liftCaveAt, liftedCave } from './cave';
 
 const patterns = () => patternsOf(state.scene.mapAside);
 
@@ -120,6 +123,24 @@ export function pickWater(p: Point): boolean {
 
 function setWater(next: Water | null, id: string): void {
   setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id));
+}
+
+export function selectedCutout(): Cutout | null {
+  const s = state.shapeSelection;
+  return s?.kind === 'cutout' ? (shownCutouts().find((c) => c.id === s.id) ?? null) : null;
+}
+
+/** The cutout under the pointer: chosen (DC-199). */
+export function pickCutout(p: Point): boolean {
+  const hit = [...shownCutouts()].reverse().find((c) => pickable(c) && areaContains(c.shape, p));
+  if (!hit) return false;
+  selectShape({ kind: 'cutout', id: hit.id });
+  emit();
+  return true;
+}
+
+function setCutout(next: Cutout | null, id: string): void {
+  setCutouts(next ? shownCutouts().map((c) => (c.id === id ? next : c)) : shownCutouts().filter((c) => c.id !== id));
 }
 
 export function selectedRoof(): Roof | null {
@@ -258,8 +279,30 @@ export function pickZone(p: Point): boolean {
   return true;
 }
 
+/** A piece of the cave chosen (DC-192), as the element it stands for when moved whole. */
+export interface CavePiece {
+  readonly id: 'cave';
+  readonly cavePiece: true;
+  readonly shape: readonly Polygon[];
+}
+
+export function selectedCavePiece(): CavePiece | null {
+  const cave = state.shapeSelection?.kind === 'cave' ? liftedCave() : null;
+  return cave ? { id: 'cave', cavePiece: true, shape: cave.shape } : null;
+}
+
+/** The cave's edge under the pointer: the piece of the cave it belongs to is chosen, as a shape with points. */
+export function pickCaveEdge(p: Point, tol: number): boolean {
+  if (!liftCaveAt(p, tol)) return false;
+  selectShape({ kind: 'cave', id: 'cave' });
+  emit();
+  return true;
+}
+
 /** The pattern, building or area chosen: its shape, and how a changed one is put back (null: it goes). */
 function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Polygon[] | null) => void } | null {
+  // A piece of the cave (DC-192): its edge as a shape, put back into the mask.
+  if (state.shapeSelection?.kind === 'cave') return liftedCave(final);
   const pattern = selectedPattern();
   if (pattern) return { shape: pattern.shape, set: (shape) => setPattern(shape ? { ...pattern, shape } : null, pattern.id) };
   const building = selectedBuilding();
@@ -268,6 +311,8 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
   const material = selectedMaterial();
   if (material) return { shape: material.shape, set: (shape) => setMaterial(shape ? { ...material, shape } : null, material.id) };
+  const cutout = selectedCutout();
+  if (cutout) return { shape: cutout.shape, set: (shape) => setCutout(shape ? { ...cutout, shape } : null, cutout.id) };
   // A roof of its own outline (one on a building takes the building's).
   const roof = selectedRoof();
   if (roof?.shape) return { shape: roof.shape, set: (shape) => setRoof(shape ? { ...roof, shape } : null, roof.id) };
@@ -332,6 +377,18 @@ function setWall(next: WallLine | null, id: string, final = true): void {
 /** A drag of a point (or, `whole`, of the element) really begins – its first move: one undo step for all of it. */
 export function beginShapeEdit(whole = false): void {
   checkpoint(whole ? 'history.move' : 'history.points');
+  // The places closed before the change: one that a moved wall closes becomes a room (DC-194).
+  roomsAtStart = roomsBefore();
+}
+
+/** The places the walls closed when the change being made began; null: none being made, or rooms are not made by themselves. */
+let roomsAtStart: Polygon[] | null = null;
+
+/** A change of walls or buildings is done: rooms moved along (`by`: moved whole that far), then new ones for places closed by it. */
+function roomsAfterEdit(by?: { dx: number; dy: number }): void {
+  if (by) carryRoomAnchors(by.dx, by.dy);
+  addNewRooms(roomsAtStart);
+  roomsAtStart = null;
 }
 
 /** A point dragged to `to` (live; `done`: a pattern's shape is made valid again, the point found again where it is). */
@@ -352,6 +409,7 @@ export function moveShapePoint(at: VertexRef, to: Point, done: boolean): void {
       const closed = closing(moved);
       setWall(closed ?? moved, wall.id, done);
       if (closed) state.shapePoint = null;
+      if (done) roomsAfterEdit();
     }
     const path = selectedPathLine();
     if (path) {
@@ -437,6 +495,7 @@ export function deleteSelectedShape(): void {
     else if (kind === 'building') setBuilding(null, id);
     else if (kind === 'water') setWater(null, id);
     else if (kind === 'material') setMaterial(null, id);
+    else if (kind === 'cutout') setCutout(null, id);
     else if (kind === 'roof') setRoof(null, id);
     else if (kind === 'path') setPath(null, id);
     else if (kind === 'opening') setOpening(null, id);
@@ -463,6 +522,7 @@ export function chosenMoreMarks(): { areas: Polygon[]; lines: Point[][] } | null
     case 'building': return { areas: of(buildings()).flatMap((x) => x.shape), lines: [] };
     case 'water': return { areas: of(shownWaters()).flatMap((x) => x.shape), lines: [] };
     case 'material': return { areas: of(shownMaterials()).flatMap((x) => x.shape), lines: [] };
+    case 'cutout': return { areas: of(shownCutouts()).flatMap((x) => x.shape), lines: [] };
     case 'roof': return { areas: of(shownRoofs()).flatMap((x) => roofOutline(x, buildings())), lines: [] };
     case 'wall': return { areas: [], lines: of(walls()).map((w) => wallMiddle(w, wallThickness(w, cell))) };
     case 'path': return { areas: [], lines: of(pathLines()).map((x) => pathMiddle(x, cell)) };
@@ -476,7 +536,7 @@ export function chosenSummary(): { count: number; differing: string[] } {
   const sel = state.shapeSelection;
   if (!sel || !state.shapeMore.length) return { count: sel ? 1 : 0, differing: [] };
   const list: readonly { id: string }[] =
-    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'material' ? shownMaterials() : sel.kind === 'roof' ? shownRoofs()
+    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'material' ? shownMaterials() : sel.kind === 'cutout' ? shownCutouts() : sel.kind === 'roof' ? shownRoofs()
     : sel.kind === 'path' ? pathLines() : sel.kind === 'opening' ? openings() : sel.kind === 'wall' ? walls() : [];
   const ids = new Set([sel.id, ...state.shapeMore]);
   const chosen = list.filter((x) => ids.has(x.id)) as unknown as Record<string, unknown>[];
@@ -488,7 +548,13 @@ export function chosenSummary(): { count: number; differing: string[] } {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Zone, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | Cutout | WallLine | PathLine | Zone | CavePiece, dx: number, dy: number, done = false): void {
+  // A piece of the cave: dug where it is moved to, rock where it was.
+  if ('cavePiece' in base) {
+    liftedCave(done)?.set(base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })));
+    emit();
+    return;
+  }
   // A material (DC-161): its outline moved.
   if ('edgeSide' in base) {
     setMaterial({ ...base, shape: base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })) }, base.id);
@@ -513,17 +579,25 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Stor
       holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])),
     }));
     if ('texture' in base) setPattern({ ...base, shape }, base.id);
-    else if ('floor' in base) setBuilding({ ...base, shape }, base.id, done, true);
+    else if ('floor' in base) {
+      setBuilding({ ...base, shape }, base.id, done, true);
+      if (done) roomsAfterEdit({ dx, dy });
+    }
     else if ('shallowColor' in base) setWater({ ...base, shape }, base.id);
-    else setZone({ ...base, shape }, base.id, done);
+    else if ('secret' in base) setZone({ ...base, shape }, base.id, done);
+    // A cutout (DC-199) has nothing but its outline.
+    else setCutout({ ...base, shape }, base.id);
   } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
-  else setWall(moveWall(base, dx, dy), base.id, done);
+  else {
+    setWall(moveWall(base, dx, dy), base.id, done);
+    if (done) roomsAfterEdit({ dx, dy });
+  }
   emit();
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | WallLine | PathLine | Opening | Zone | null {
-  return selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | Cutout | WallLine | PathLine | Opening | Zone | CavePiece | null {
+  return selectedCavePiece() ?? selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedCutout() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */
@@ -659,16 +733,19 @@ export function updateZone(id: string, patch: ZonePatch): void {
   emit();
 }
 
-export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight' | 'closed'>> & { color?: string | null };
+export type WallLookPatch = Partial<Pick<WallLine, 'style' | 'thickness' | 'align' | 'shadow' | 'rounded' | 'order' | 'sight' | 'closed'>> & { color?: string | null; height?: number | null };
 
 /** The chosen wall's look changed: its style (null: sight only), thickness (px), position, colour, shadow, corners, order, sight. */
 export function updateSelectedWall(patch: WallLookPatch): void {
   const all = withMore(selectedWallLine(), walls());
   if (!all.length) return;
   lookStep(all[0]!.id, patch);
-  const { color, align, ...rest } = patch;
+  const { color, align, height, ...rest } = patch;
   for (const w of all) {
     const next: WallLine = { ...w, ...rest };
+    // No height: the plain shadow all round.
+    if (height === null) delete next.height;
+    else if (height !== undefined) next.height = height;
     if (color === null) delete next.color;
     else if (color !== undefined) next.color = color;
     if (align === 'center') delete next.align;
@@ -680,12 +757,12 @@ export function updateSelectedWall(patch: WallLookPatch): void {
   emit();
 }
 
-export type BuildingLookPatch = Partial<Pick<Building, 'floor' | 'wall' | 'thickness' | 'floorRotation' | 'rounded' | 'shadow'>> & { floorColor?: string | null; wallColor?: string | null };
+export type BuildingLookPatch = Partial<Pick<Building, 'floor' | 'wall' | 'thickness' | 'floorRotation' | 'rounded' | 'shadow'>> & { floorColor?: string | null; wallColor?: string | null; height?: number | null };
 
 /** The chosen building's look changed: floor (null: none), walls (null: none), thickness (px), floor turn and colour, wall colour, corners, shadow. */
 export function updateSelectedBuilding(patch: BuildingLookPatch): void {
   const all = withMore(selectedBuilding(), buildings());
-  const { floorColor, wallColor, ...rest } = patch;
+  const { floorColor, wallColor, height, ...rest } = patch;
   // Neither floor nor walls: nothing would be left to see or choose.
   const nexts = all.map((b) => ({ ...b, ...rest }));
   if (!all.length || nexts.some((n) => n.floor === null && n.wall === null)) return;
@@ -695,6 +772,9 @@ export function updateSelectedBuilding(patch: BuildingLookPatch): void {
     else if (floorColor !== undefined) next.floorColor = floorColor;
     if (wallColor === null) delete next.wallColor;
     else if (wallColor !== undefined) next.wallColor = wallColor;
+    // No height: the plain shadow all round.
+    if (height === null) delete next.height;
+    else if (height !== undefined) next.height = height;
     if (!next.floorRotation) delete next.floorRotation;
     if (!next.rounded) delete next.rounded;
     if (!next.shadow) delete next.shadow;

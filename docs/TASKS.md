@@ -168,6 +168,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-109 | Stockwerke und Dächer (DC-160) | DM 2026-12-02 (Interview): **Stockwerk-Leiste** im Panel (hinzufügen, umbenennen, löschen, Reihenfolge von unten nach oben; ein Klick zeigt es), Schalter **„Darunter zeigen“** (das Stockwerk darunter gedämpft, nur im DM-Fenster). Stockwerke haben nur eine Reihenfolge, keine Höhe. **TV-Stockwerk je Szene** (`tvStorey`; ohne Wahl das erste, DM 2026-12-02), Nebel je Stockwerk; eine Figur wechselt über **„Auf Stockwerk …“** oder einen **Übergang**: ein Werkzeug setzt ein verbundenes Paar (Punkt hier, Zielpunkt auf einem anderen Stockwerk, hin und zurück; nur der DM sieht die Punkte), eine Figur, die darauf gezogen wird, wechselt nach Rückfrage (`transitions` je Stockwerk). **Dächer** am Gebäude oder frei gezeichnet (`roofs` je Stockwerk): Sattel, Walm, Flach, Kegel; Textur mit Farbe, Überstand, Firstwinkel, Ziegel quer zur Neigung, First- und Gratlinien, Schatten unter der Traufe; kartenweit `sun` (Richtung der Schattierung). Der DM schaltet Dächer aus / durchscheinend / voll; auf dem TV verschwindet ein Dach, solange eine Spielerfigur im Gebäude steht, je Szene auch von Hand (`roofs` in der Szenendatei). **Löcher**: wo oben nichts gebaut ist, zeigt der TV das Stockwerk darunter – mit der Sicht der Figuren oben, Figuren unten nur dort. Kartendatei Version 27, Szene Version 20. Schritte: (a) Stockwerke, TV-Stockwerk, Nebel, Figur umsetzen; (b) Übergänge; (c) Dächer; (d) Löcher. | konkretisiert E-102 (Stockwerke, Dächer) |
 | E-110 | Oberfläche des Karteneditors (DC-175 – DC-178) | DM 2026-12-02 (Interview): **Reiter GEBÄUDE** im Ribbon mit Gebäude, Wände, Öffnungen, Dach (DESIGN behält Auswählen, Muster, Übergang, Bearbeiten). **Eigenschaften** zeigen nur das Gewählte mit allem, was sein Werkzeug einstellt, änderbar; nichts gewählt (oder der Kartenname im Browser): die Karte; mehrere: gemeinsame Felder gemeinsam (ein Rückgängig-Schritt, „verschieden“ bei ungleichen Werten). **Browser**: Kartenname → Stockwerke → Arten → Elemente; Klick wählt und fährt hin, Zeigen hebt hervor, Auge (im Editor ausblenden) und Schloss (sperren) je Eintrag und Gruppe, Umbenennen (Doppelklick, F2, Rechtsklick). Das Panel „Stockwerke“ entfällt überall: Stockwerke mit ihren Funktionen (TV-Knopf, „Darunter zeigen“, Dächer) im Browser, auch im Spieltisch; Reihenfolge per Ziehen, Rechtsklick → „Neues Stockwerk“. Kartendatei Version 28: je Element optional `name`, `editorHidden`, `locked` (der TV beachtet die beiden letzten nicht). **Texturauswahl** als herauslösbares Panel, standardmäßig eigenes schwebendes Fenster: ein Texturfeld (Vorschau und Name) öffnet es auf seine Art, es bleibt offen und setzt die Textur ins zuletzt angeklickte Feld; Suche, Filter Art, Unterart, Paket, Kachelgröße, Anzahl, zuletzt benutzt und Favoriten (im Wurzelordner, Bibliothekseinstellungen mit neuer Version); ersetzt das Panel „Texturen“. Reihenfolge DC-178 → DC-175 → DC-177 → DC-176. | konkretisiert E-102 (Oberfläche) |
 | E-111 | Materialien (DC-161) | DM 2026-12-02 (Interview): Ein **Material** ist eine gemalte Fläche (Fülltextur) mit einem **Randstreifen** (Randtextur der Art „Materialien“, z. B. Uferrand); Füll- und Randtextur **frei kombiniert**, Kombinationen als **Voreinstellungen** in `library/library.json` (Version 2). **Malen** mit Pinsel, Formen (Rechteck, Kreis, frei) und **Füllen** eines von Wänden umschlossenen Raums; Alt radiert/schneidet; gleiches Material verschmilzt. **Rand:** Breite in Feldern, organisch ausgefranst, außen/mittig/innen, auch ohne Rand. **Optik:** Farbe (Tönung), Drehung der Füllung, Deckkraft, weicher Übergang innen. **Ebene:** über dem Untergrund, unter Mustern, Gebäuden und allem anderen; auf dem TV im Stockwerk-Bild. **Datei:** Liste `materials` je Stockwerk (Umrisse und Aussehen), Kartendatei Version 29; wählbar und bearbeitbar wie Wasser (Ecken, Eigenschaften, Mehrfachauswahl), im Browser (Auge, Schloss, Name), Werkzeuge schonen Gesperrtes. Werkzeug „Material“ im Reiter TERRAIN. | konkretisiert E-102 (Materialien) |
+| E-112 | Ebenen, Durchblicke, Decken, Geschosse (DC-198 ff.) | DM 2026-12-03 („wie empfohlen“ zu `docs/EBENEN-KONZEPT.md` §9): (1) Nach unten sieht man durch **gezeichnete Durchblicke**; (2) jede Ebene hat eine **Höhe in Fuß** (Vorgabe 10 ft je Ebene); (3) **Gebäudegeschosse** sind an die Kartenebenen gebunden; (4) eine **Klippe als Höhenstufe** ist eine echte Ebene, die als **Decke** über der unteren liegt; (5) der **TV folgt der Gruppe**, von Hand überschreibbar; (6) Reihenfolge: Ebenen-Eigenschaften und Durchblick, dann Decke, zuletzt Gebäudegeschosse. In der Oberfläche heißen Stockwerke **Ebenen**. Neue Felder der Kartendatei sind optional, die Version bleibt 29 (bestehende Karten bleiben lesbar). | ersetzt in E-109 „Stockwerke haben nur eine Reihenfolge, keine Höhe“; ergänzt die Löcher-Regel |
 
 ---
 
@@ -1821,6 +1822,208 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Schritt (Median) – Budget erfüllt bei 3440×1440 ohne Videokarte. Offen: Lauf in 4K mit Videokarte, Abnahme in der
   App am TV. Hinweis: der
   Benchmark rechnet Sicht (DM-Fenster) und Zeichnen (TV) im selben Fenster – in der App teilen sich das zwei.
+- ◐ **DC-187 Editor: Wasser- und Materialpinsel flüssig („Block D“, erster Teil)** (DM 2026-12-02, eigener Zweig
+  `claude/editor-performance-block-d`, auf DC-183 – DC-186): Gemessen in der echten App (Electron, Beispiel-Gruft,
+  je ein Strich mit 80 Mausbewegungen unter dem Profiler, Skriptzeit je Bewegung): Boden 3,3 ms, Höhle 5,3 ms,
+  Muster 2,9 ms, Wandpunkt ziehen 1,9 ms – aber **Wasser 34 ms und Material 34 ms**: die Vorschau des Pinsels
+  vereinigt den ganzen Strich mit jedem Bild neu (`strokeArea`) und franst ihn aus (`frayed`), beides mit
+  `polyclip-ts` (BigNumber). Jetzt rechnen beide zuerst mit `clipper2-ts` (`core/poly/fast-clip.ts`); der langsame
+  Weg bleibt als Rückfall, wenn der schnelle scheitert oder nicht jeden Punkt des Strichs enthält. Danach: Wasser
+  6,9 ms, Material 5,5 ms je Bewegung. `strokeArea` nutzen auch der Nebelpinsel und der Musterpinsel (beim
+  Loslassen). Geprüft: Tests (Formen, Wasser, Materialien unverändert grün), Typprüfung, Build; in der App sieht der
+  Wasserstrich mit ausgefranstem Rand aus wie vorher. Offen: die Messung lief auf der kleinen Beispielkarte – was
+  mit der Kartengröße wächst (Höhlenband und -rand über die ganze Maske, Boden-Texturen ganz hochladen, das
+  Stockwerksbild beim Speichern, der Rückgängig-Schritt als ganzes JSON), zeigt sie nicht; dafür braucht es eine
+  große Testkarte oder die Rückmeldung des DM, welches Werkzeug auf seinen Karten hakt. Beim ersten Benutzen eines
+  Werkzeugs werden dessen Shader übersetzt (einmalig, im Profil sichtbar).
+- ◐ **DC-188 Rückmeldungen des DM zum Editor und zum TV-Ausschnitt** (DM 2026-12-02, Zweig
+  `claude/editor-performance-block-d`): (1) **Höhle erscheint verzögert:** Band und Rand folgten beim Graben nur alle
+  250/300 ms, egal was sie kosten. Jetzt so oft, wie es die Karte erlaubt (wieder nach dem Dreifachen der letzten
+  Rechenzeit – auf üblichen Karten mit jedem Bild). (2) **Rand bei hoher Rauheit:** der Shader liest die Maske je
+  Punkt etwas versetzt (Rauschen) – das verbiegt den Rand und öffnet Taschen und Inseln –, der Randstreifen folgte
+  aber der glatten Maske (dem Pinsel). Jetzt wird der Rand so nachgerechnet, wie er gezeichnet wird
+  (`roughCaveEdges`, doppelt so fein wie die Maske, nur nahe am Rand); damit beide dasselbe Rauschen haben, kommt es
+  aus einer festen Tabelle (`core/caveNoise.ts`), die der Shader als Textur liest – der raue Rand bestehender Höhlen
+  sieht dadurch im Detail anders aus (gleiche Art, andere Zacken). Die Sichtlinien der Höhle folgen weiter der
+  glatten Maske. (3) **Keil quer durch geschlossene Wände:** Wände, die einen Raum schließen, sind ein Polygon mit
+  Loch, das die Außenlinie berührt; die Dreiecke dafür gingen schief. Jetzt werden die Wandkörper mit der schnellen
+  Bibliothek vereinigt und in Stücke ohne Löcher geschnitten (`withoutHoles`), im Editor und im Stockwerksbild.
+  (4) **TV-Ausschnitt hatte die falsche Größe:** der Rahmen zeigte den eingerichteten Bildschirm (z. B. 3840×2160);
+  das TV-Fenster passt diesen aber in den gewählten Monitor ein, ein breiterer Monitor zeigt an der langen Seite
+  mehr. Der Rahmen rechnet jetzt mit dem Monitor des TV-Fensters (`shownDisplay`, `core/tvView.ts`). Geprüft:
+  Tests (Rand am gezeichneten Verlauf, Stücke ohne Löcher, Rahmen), Typprüfung, Build; in der App erscheint die
+  Höhle schon beim Halten mit rauem Rand. Offen: Abnahme durch den DM (Wand-Keil am eigenen Fall, Rahmen am TV,
+  Randstreifen mit Textur bei hoher Rauheit). **Noch nicht gemacht (Wunsch):** geschlossene Bereiche aus Wand- und
+  Gebäudewerkzeug wahlweise gleich als Raum anlegen – dazu sind Fragen offen (was zählt als geschlossen, Name,
+  Voreinstellung).
+- ◐ **DC-189 Geschlossene Bereiche werden Räume** (DM 2026-12-02): Was Wände oder ein Gebäude ringsum schließen,
+  wird gleich als Bereich (Area) angelegt – umbenennen und löschen wie jeden Bereich (Browser, Eigenschaften).
+  Entscheidungen des DM: (1) es zählt jeder geschlossene Bereich, auch wenn ihn erst mehrere Wände zusammen
+  schließen; (2) der Name wird nummeriert („Raum 1“ …), eine Einstellung fragt stattdessen danach; (3) der Schalter
+  ist im Standard an. Umsetzung: `core/rooms.ts` findet die Räume als Löcher der vereinigten Wandkörper aller Wände
+  des Stockwerks (Linien und Gebäudewände; Türen und Fenster zählen als Wand, öffnen also keinen Raum), was darin
+  steht (Säule, innere Wand) ist ausgenommen, kleiner als ein Feld zählt nicht; der Raum reicht eine halbe (dünnste)
+  Wandstärke in die Wände. Nach jedem Schritt des Wand- und des Gebäudewerkzeugs werden die Räume vorher und nachher
+  verglichen (`roomChanges`): ein neuer, den noch kein Bereich überwiegend deckt, wird Bereich – im selben
+  Rückgängig-Schritt. Teilt eine neue Wand einen Raum, der ein Bereich ist, bleibt dieser (mit seinem Namen) das
+  größere Stück, das andere wird ein neuer Bereich; ein von Hand gezeichneter Bereich über mehreren Räumen bleibt,
+  wie er ist. Schalter „Geschlossene Bereiche werden Räume“ im Wand- und im Gebäudewerkzeug (einer für beide, je
+  Gerät gemerkt, Standard an); Einstellungen → Karteneditor: „Nach dem Namen fragen …“ (Standard aus): dann öffnet
+  sich der erste neue Raum zum Benennen im Bereichswerkzeug. Dabei behoben: die Geräte-Schalter des Editors wurden
+  beim Start nie gelesen (die Hilfslinie war nach jedem Start wieder an). Geprüft: Tests (`rooms.test.ts`,
+  `rooms.campaign.test.ts`), Typprüfung, Build; in der App legt ein geschlossener Wandzug „Room 7“ an. Offen:
+  Abnahme durch den DM; Wände, die mit dem Auswahlwerkzeug verschoben werden, legen keine Räume an (nur die beiden
+  Werkzeuge), und gelöschte Wände nehmen ihren Raum nicht mit.
+- ◐ **DC-190 Räume folgen ihren Wänden (Anker), einzeln aus- und einschaltbar** (DM 2026-12-02, ersetzt die
+  kopierte Form aus DC-189): Ein Raum ist ein Bereich mit einem **Anker** – einem Punkt in seinem Inneren
+  (`Zone.room = { x, y, off? }`, in der Kartendatei beim Bereich). Seine Form wird nicht mehr einmal kopiert, sondern
+  ist immer das, was die Wände um den Anker gerade schließen (`roomShapes`, `core/rooms.ts`). Sie wird neu
+  bestimmt, sobald sich die Wände des gezeigten Stockwerks ändern – egal wodurch (Werkzeug, gezogener Punkt,
+  Löschen, Rückgängig), solange die Karte bearbeitet wird (`syncRooms`, vor jeder Zustandsmeldung, nur wenn die
+  Wandliste eine andere ist). Schließen die Wände dort nichts mehr, ist der Raum **offen**: kein Bereich (leere
+  Form), aber mit Name und Einstellungen noch da – wieder geschlossen ist er zurück. Wird ein Raum geteilt, bleibt
+  das Stück mit dem Anker der Raum, das andere wird (bei eingeschaltetem Schalter) ein neuer; fällt die Wand zwischen
+  zwei Räumen, hat der erste den Platz, der zweite ist leer, bis wieder eine Wand sie trennt. **Aus- und
+  einschalten:** in den Eigenschaften des Raums „Raum aktiv“ – ausgeschaltet ist er kein Bereich, was auch immer
+  seine Wände schließen, und es entsteht dort auch kein neuer; ein Schritt zum Rückgängigmachen. Offene und
+  ausgeschaltete Räume zeigt der Editor blass mit „○ Name“ am Anker; im Browser bleiben sie in der Liste. Neue
+  Räume legen weiter nur das Wand- und das Gebäudewerkzeug an (Schalter wie in DC-189). Mit „Nach dem Namen
+  fragen“ wird der neue Raum jetzt ausgewählt (Name in den Eigenschaften), statt das Bereichswerkzeug zu öffnen.
+  Wird die Form eines Raums von Hand neu gezeichnet (Bereich bearbeiten), ist er ab da ein gewöhnlicher Bereich
+  ohne Anker. **Dateiformat:** das Feld `room` ist neu und optional, die Form eines Bereichs darf leer sein; die
+  Version der Kartendatei bleibt, damit bestehende Karten lesbar bleiben (vor der ersten Veröffentlichung würde eine
+  neue Version alte Dateien ausschließen) – Abweichung von „Formatänderung hebt die Version“, bewusst. Geprüft:
+  Tests (`rooms.test.ts`: Anker, folgen, teilen, öffnen, schließen, ausschalten; `rooms.campaign.test.ts`),
+  Typprüfung, Build; in der App: Raum anlegen, auswählen, ausschalten. Offen: Abnahme durch den DM; Räume in
+  Szenen (Start- und Spielzustand) haben die Form, die die Karte beim Speichern hatte – sie folgen nur beim
+  Bearbeiten der Karte.
+- ◐ **DC-191 Räume im Browser; Wandhöhe für den Schattenwurf** (DM 2026-12-02): (1) Im Browser der Kartenschmiede
+  stehen Bereiche, die Räume sind (DC-190), in einer eigenen Gruppe „Räume“, getrennt von den von Hand gezeichneten
+  Bereichen; ein offener Raum ist mit „◌“, ein ausgeschalteter mit „○“ markiert (das Zeichen gehört nicht zum
+  Namen). (2) Wände haben eine **Höhe** in Fuß (`WallLine.height`, optional): eine Wand mit Höhe wirft ihren
+  Schatten von der Sonne der Karte weg, 0,3 ihrer Höhe weit (`shadowCast`, `core/wallLines.ts`); ohne Höhe liegt
+  der Schatten wie bisher gleichmäßig um die Wand. Einstellbar im Wandwerkzeug (neue Wände: 10 ft; 0 = gleichmäßig)
+  und in den Eigenschaften einer Wand; Wände gleicher Höhe werfen ihren Schatten gemeinsam. Das Feld ist neu und
+  optional, die Dateiversion bleibt (wie DC-190). Geprüft: Tests (`shadowCast`), Typprüfung, Build; gezeichnet
+  im Vergleich (gleichmäßig / geworfen). Offen: Abnahme durch den DM; Gebäudewände haben noch keine Höhe.
+- ◐ **DC-192 Höhlenwand auswählbar und verschiebbar** (DM 2026-12-02): Mit „Auswählen“ (Auswahlart Pfade) wählt ein
+  Klick auf den Rand der Höhle das Höhlenstück, zu dem er gehört – auch über den Rand von Fels, der darin
+  stehen geblieben ist (der gehört als Loch dazu). Das Stück zeigt seinen Rand als Punkte wie ein Bereich: Punkt
+  ziehen, auf einer Kante einen neuen setzen, einen löschen, mit Strg das Ganze verschieben, Entf entfernt das
+  Stück. Umsetzung (`app/cave.ts`): beim Auswählen wird das Stück von der Maske „abgehoben“ – die Maske ohne es
+  wird gemerkt, sein Rand (nachgezeichnet, vereinfacht) ist die Form; jede Änderung der Form gräbt sie neu in die
+  Maske ohne das Stück. In `shapeSelection.ts` läuft es über dieselbe Stelle wie Muster und Bereiche
+  (`chosenArea`), Rückgängig je Schritt wie beim Pinsel; nach einem Rückgängig ist das Stück losgelassen und wird
+  neu gewählt. Geprüft: Tests (`cave.campaign.test.ts`: abheben, verschieben, Punkt ziehen, löschen, rückgängig,
+  Fels im Inneren), Typprüfung, Build; in der App gewählt und mit Strg verschoben. Offen: Abnahme durch den DM;
+  Höhlenstücke, die bis an den Kartenrand reichen, sind noch nicht wählbar (ihr Rand ist kein geschlossener Ring);
+  der weiche Pinselrand wird beim ersten Bearbeiten zur gezeichneten Kante (im Rahmen der Vereinfachung, ~1 Texel).
+- ◐ **DC-193 Editor auf großen Karten: Höhlenrand, Wandkörper, Raumerkennung** (DM 2026-12-02, nach DC-187):
+  Gemessen in Node an einer Karte von 100 × 100 Feldern (Masken 800 × 800 Texel, 300 geschlossene Wände). Billig
+  und unverändert: Pinseltupfer (Boden, Höhle < 0,1 ms; größter Bodenpinsel 5 ms), Maske kopieren (1–3 ms),
+  Felsband (13 ms), PNG schreiben (24 ms). Teuer waren: (1) **Höhlenrand nachzeichnen** 51 ms, rau 104 ms – die
+  Schleife legte je Zelle vier kleine Listen an, auch wo kein Rand ist; jetzt werden Zellen ohne Rand sofort
+  übersprungen und die Werte direkt gelesen: 10 ms, rau 42 ms. (2) **Wandkörper** aller Wände wurden bei jeder
+  Änderung einer einzigen neu berechnet (88 ms für 300 geschlossene Wände, geschlossene brauchen das langsame
+  Schneiden); jetzt je Wand behalten (`wallBody`, und mit den Lücken ihrer Öffnungen in `app/walls.ts`), eine
+  geänderte Wand ist ein neues Objekt. (3) **Raumerkennung** (DC-190) 334 ms je Wandänderung bei 300 Räumen – jedes
+  Loch wurde gegen alle Wände geschnitten; jetzt nur gegen Wände, deren Rahmen im Loch liegt (meist keine): 11 ms
+  nach einer geänderten Wand. Dazu: beim Ziehen eines Höhlenstücks (DC-192) folgen Band und Rand wie beim Graben so
+  oft, wie es die Karte erlaubt, statt mit jeder Bewegung. Geprüft: Tests unverändert grün, Typprüfung, Build.
+  Offen: Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten (brauchen die App, nicht Node);
+  Abnahme durch den DM.
+- ◐ **DC-194 Lücken von Höhlenwand, Wandhöhe und Räumen geschlossen** (DM 2026-12-02): (1) **Höhlenstücke am
+  Kartenrand** sind wählbar (DC-192): ihr Rand läuft dort am Kartenrand entlang, als läge Fels um die Karte
+  (`closedCaveEdges`); weggeschoben ist die Seite, die am Rand lag, eine Kante des Stücks. (2) **Gebäude** haben
+  eine Wandhöhe wie Wände (DC-191; `Building.height`, optional): im Gebäudewerkzeug (neue: 10 ft) und in den
+  Eigenschaften; ihre Wände werfen den Schatten danach. (3) **Räume bei verschobenen Wänden** (DC-190): schließt
+  ein gezogener Wandpunkt einen Bereich, wird er beim Loslassen ein Raum (wie beim Wandwerkzeug, Schalter wie
+  dort); eine geschlossene Wand oder ein Gebäude, im Ganzen verschoben, nimmt seinen Raum mit – der Anker wandert
+  mit, wenn dort ein geschlossener Bereich ohne Raum liegt (`carryRoomAnchors`). Geprüft: Tests
+  (`cave.campaign.test.ts`, `rooms.campaign.test.ts`), Typprüfung, Build. Offen: Abnahme durch den DM; nicht in der
+  App angeklickt.
+- ◐ **DC-195 Höhle: Terrain malen, Gebäude und Räume im Fels, Kartenrand, Eigenschaften** (DM 2026-12-03):
+  (1) **Terrain in der Höhle:** der Boden der Höhle (Bodentextur) lag über dem gemalten Untergrund – gemalt wurde,
+  aber nichts war zu sehen. Jetzt bekommt der Höhlen-Shader die Gewichte des Untergrunds: wo der DM gemalt hat,
+  weicht die Bodentextur (der Schatten des Felsens fällt weiter darauf). Auf einer mit den Werkzeugen gebauten Karte
+  ist Feld 1 der Untergrund überall und zählt nicht als gemalt. (2) **Gebäude und Räume im Fels:** was in den Fels
+  gebaut ist – Gebäude und Räume (DC-190) –, gilt beim Zeichnen und für die Sicht als gegraben (`withBuilt`,
+  `app/cave.ts`: eine für das Zeichnen abgeleitete Maske; die gespeicherte Maske und ihre Datei bleiben, wie sie
+  sind), und um sie herum ist der Rand ruhig statt rau (Kanal B der Maske): der Fels schließt gerade an die Mauer
+  an, und eine bis an die Mauer gegrabene Höhle geht ohne raue Naht in sie über. Bei „Fels nur als Band“ zählt nur,
+  was an der Höhle steht. (3) **Kartenrand:** die Rauheit klingt zum Kartenrand hin aus – jenseits des Rands gibt es
+  keine Maske, das Nachschlagen dort zog den Rand in Streifen. Der nachgerechnete Rand (DC-188) macht beides mit.
+  (4) **Eigenschaften:** ist die Höhlenwand gewählt (DC-192), zeigen die Eigenschaften das Aussehen der Höhle wie
+  das Höhlenwerkzeug (jetzt ein gemeinsamer Baustein `CaveLook`) und „Dieses Stück wieder auffüllen“.
+  (5) **Browser der Kartenschmiede** zeigt keine Szenen der Kampagne mehr, nur was auf der Karte liegt. Geprüft:
+  Tests (abgeleitete Maske mit Raum, Sichtlinien, Datei unverändert; ruhiger Rand am Kartenrand und an
+  Markierungen), Typprüfung, Build; in der App kompiliert der Shader und zeichnet Höhle und Raum ohne Fehler.
+  Offen: Abnahme durch den DM – das Aussehen (Übergang Fels–Mauer, Terrain in der Höhle) habe ich nur in
+  Software-Grafik und ohne Wandtexturen gesehen.
+- ◐ **DC-196 Testfigur im Karteneditor** (DM 2026-12-03): Reiter „Karte“ → „Testfigur“ setzt eine Figur auf die
+  Karte, die gerade bearbeitet wird (Dunkelsicht 60 ft, Licht 20 ft), um Sicht, Licht und Nebel zu testen. Sie
+  lässt sich ziehen; der Editor zeigt dabei den Nebel, wie die Figur ihn hinterlässt (durchscheinend, die Karte
+  bleibt bearbeitbar), mit Erinnerungsnebel für das Gesehene. Gewählt zeigt sie ihre Eigenschaften: Dunkelsicht,
+  getragenes Licht, Größe, Entfernen. Sie gehört nicht zur Karte: nichts von ihr wird gespeichert, ihr Verschieben
+  ist kein Rückgängig-Schritt, was sie sieht, wird getrennt vom Startnebel der Karte gemerkt (`testFog`), und sie
+  bleibt über Schritte und Rückgängig hinweg stehen. In Szenen (Orchestrator) gibt es sie nicht. Geprüft: Tests
+  (`testToken.test.ts`), Typprüfung, Build; in der App eingeschaltet, gezogen, Eigenschaften gesehen. Offen:
+  Abnahme durch den DM.
+- ◐ **DC-197 Wandschatten nicht auf den Fels; Höhlenrand läuft an Mauern aus** (DM 2026-12-03): (1) Wo kein Fels
+  ist, steht jetzt im Alpha-Kanal der Höhlenmaske (`markOpen`); die Wandebene schneidet jeden Wandschatten damit:
+  ein Gebäude oder Raum im Fels beschattet sein Inneres, nicht den Fels ringsum – auch im Stockwerksbild für den
+  TV. (2) Der Randstreifen der Höhle wurde an einer Mauer am Fels hart abgeschnitten. Der Rand wird dort
+  getrennt, wo die Maske ruhig ist (um Gebautes, DC-195), und die übrigen Stücke blenden an den Schnittstellen aus
+  (`withoutCalm`). Geprüft: Tests, Typprüfung; Vergleichsbild (Wand auf freiem Boden / im Fels). Offen: Abnahme
+  durch den DM. **Konzept** für Ebenen, Durchblicke, Decken und Gebäudegeschosse: `docs/EBENEN-KONZEPT.md`
+  (Entwurf, sechs Entscheidungen offen; darin auch „Stockwerke mit eigenen Eigenschaften“).
+- ✓ **DC-198 Ebenen mit eigenen Eigenschaften** (E-112, DM 2026-12-03): Eine Ebene hat eine **Höhe in Fuß**
+  (`height` je Stockwerk; ohne Angabe 10 ft je Ebene, die erste Ebene der Karte bei 0) und den Schalter **„Sonne wirft
+  Schatten“** (`sunShadows`; aus: der Wandschatten liegt gleichmäßig um die Wand, wie im Untergrund). Beides und der
+  Name stehen in den Eigenschaften unter der Karte (Abschnitt „Ebene“, für die gezeigte Ebene). Bild-auf / Bild-ab
+  wechselt die Ebene. Die Oberfläche sagt überall „Ebene“ statt „Stockwerk“. Geprüft: Tests, Typprüfung, Build, in
+  der App (Ebene angelegt, Höhe gesetzt). Offen aus dem Konzept: Leiste am Kartenrand mit Vorschaubild, Art der
+  Ebene mit Vorgaben, eigenes Umgebungslicht und Nebel je Ebene, Füllung (Fels überall), „Nachbarn zeigen“ auch nach
+  oben.
+- ◐ **DC-199 Durchblick** (E-112): Werkzeug „Durchblick“ (Ribbon GELÄNDE; Rechteck, Kreis, Freiform, Pinsel; Alt
+  schließt wieder; Berührendes verschmilzt; ein Rückgängig-Schritt je Form). Im Durchblick wird nichts von der Ebene
+  gezeichnet (Bild, Untergrund, Höhle, Materialien, Muster, Wasser, Pfade, Wände); die Ebene darunter scheint durch,
+  nach Tiefe abgedunkelt (aus den Höhen) und mit dem Schatten der Kante. Mit „Auswählen“: Punkte ziehen, mit Strg
+  verschieben, Entf löscht; im Browser unter „Durchblicke“ mit Auge und Schloss. **TV:** der Rahmen trägt
+  `map.cutouts` (Rahmenversion 22); Figuren, Assets, Türen und Licht der Ebene darunter zeigen sich im Durchblick wie
+  bisher in Löchern; eine Ebene mit eigenem Bild oder Video ist nur in ihren Durchblicken offen. Kartendatei:
+  `cutouts` je Stockwerk (optional). Geprüft: Tests (Kern, Projektion, Kampagne mit TV-Rahmen), Typprüfung, Build mit
+  TV-Bündel-Prüfung, Einzelbild des Renderers, in der App (gezeichnet über dem Erdgeschoss, ausgewählt). Nicht in der
+  App geprüft: das TV-Fenster selbst und eine Ebene mit eigenem Bild. **Offen:** mehrere Ebenen tief (heute zeigt
+  ein Durchblick genau die Ebene darunter); Randstreifen mit Textur (Klippenkante, Mauerkrone); Kopieren und
+  Einfügen; wo auf einer gebauten Ebene nichts gebaut ist, zeigt der TV weiterhin die Ebene darunter (die Füllung der
+  Ebene, die das abstellt, kommt mit der Decke).
+- ◐ **DC-200 Decken und Höhenstufen aus Klippen** (E-112, Konzept §5): Klippe „als Höhenstufe“ legt die Fläche auf der
+  Ebene darüber an; darunter Fels, in den gegraben wird; die Decke blendet sich wie ein Dach aus, wenn eine
+  Spielerfigur darunter steht. Baut auf DC-199 und der Dachlogik auf.
+  - ✓ **Decke**: Werkzeug „Decke“ (Gelände; Rechteck, Kreis, Freiform, Pinsel; verschmilzt, Alt nimmt weg). Eine
+    Decke ist ein Dach mit `ceiling: true` und zeigt statt Ziegeln das Bild der Ebene darüber (deren eigenes Bild,
+    sonst das Gebaute, wie zuletzt gespeichert; ohne Bild grauer Fels). Auf dem TV zu, bis eine Spielerfigur
+    darunter steht, oder von Hand (`roofsOpen`); in der DM-Sicht wie Dächer aus / durchscheinend / voll; wählbar,
+    Punkte bearbeitbar, im Browser unter „Dächer“. Frame-Version 22 unverändert (neues Feld `level` mit Vorgabe).
+  - ✓ **Klippe als Höhenstufe**: „Als Höhenstufe anlegen“ in den Eigenschaften einer gewählten Klippe. Die höhere
+    Seite (links der Zeichenrichtung; geschlossene Klippe: innen oder alles außen herum; offene Klippe: bis zum
+    Kartenrand, beide Enden höchstens eine Zelle davor) wird hier zur Decke und auf der Ebene darüber zu Boden
+    (Material mit der ersten Bodentextur dieser Ebene, sonst der des Material-Werkzeugs). Fehlt die Ebene darüber,
+    wird sie als „Plateau“ angelegt; sie wird danach gezeigt. Ein Rückgängig-Schritt.
+  - offen: Felsfüllung unter der Decke; Figuren und Assets der Ebene darüber auf einer geschlossenen Decke; Ebene
+    mit eigenem Bild **und** Gebautem zeigt als Decke nur das Bild; die Höhenstufe ist eine einmalige Aktion (die
+    Klippe später verschoben: Decke und Plateau von Hand nachziehen); eine schlichte Klippe aus zwei Punkten ohne
+    Textur ist in der Ansicht ein Segment und bietet den Knopf nicht; ist die Karte gerade auf dem TV und wartet
+    auf „Auf den TV“ (E-30), wird das Bild der Ebene darüber erst danach neu gemalt – die Decke zeigt so lange den
+    alten Stand.
+- **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
+  den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang.
+- ✓ **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
+  überschreibbar. Ohne `tvStorey` in der Szene folgt der TV der Gruppe (Gleichstand: die untere Ebene; keine
+  Spielerfigur: die erste) – das ersetzt die Vorgabe „erste Ebene“ vom 2026-12-02; der Bildschirm-Knopf an einer
+  Ebene legt sie von Hand fest, „TV folgt der Gruppe“ (Ebenen-Optionen in der Szene) gibt sie wieder frei. Kein
+  neues Feld in der Szenendatei.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

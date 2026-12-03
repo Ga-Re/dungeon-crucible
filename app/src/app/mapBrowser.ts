@@ -14,12 +14,12 @@ import { pathMiddle } from '../core/pathLines';
 import { wallMiddle, wallThickness } from '../core/wallLines';
 import { checkpoint, chooseNothing, editableAssets, emit, selectLight, selectPlacedAsset, selectShape, selectSound, selectWallChain, selectZone, setEditableAssets, setTool, state } from './store';
 import type { EditorFlags } from '../core/scene';
-import { buildingsOf, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
+import { buildingsOf, cutoutsOf, withCutouts, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
 
-export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'material' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
+export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'material' | 'cutout' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
 
 /** The kinds in the order the browser lists them (E-110). */
-export const BROWSER_KINDS: readonly BrowserKind[] = ['building', 'wall', 'opening', 'roof', 'pattern', 'path', 'water', 'material', 'asset', 'light', 'sound', 'zone', 'transition'];
+export const BROWSER_KINDS: readonly BrowserKind[] = ['building', 'wall', 'opening', 'roof', 'pattern', 'path', 'water', 'material', 'cutout', 'asset', 'light', 'sound', 'zone', 'transition'];
 
 export interface BrowserItem {
   readonly kind: BrowserKind;
@@ -35,7 +35,8 @@ export interface BrowserStorey {
   readonly id: string;
   readonly name: string;
   readonly shown: boolean;
-  readonly groups: readonly { readonly kind: BrowserKind; readonly items: readonly BrowserItem[] }[];
+  /** `rooms`: the areas that are rooms (DC-190), listed apart from those drawn by hand. */
+  readonly groups: readonly { readonly kind: BrowserKind; readonly rooms?: boolean; readonly items: readonly BrowserItem[] }[];
 }
 
 const tail = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1).replace(/\.[a-z0-9]+$/i, '');
@@ -58,16 +59,20 @@ export function browserTree(): BrowserStorey[] {
       { kind: 'path', items: el.paths.map((p, i) => ({ kind: 'path', id: p.id, label: p.texture ? { text: textureName(p.texture) } : { key: 'browser.path', n: i + 1 } })) },
       { kind: 'water', items: el.waters.map((w, i) => ({ kind: 'water', id: w.id, label: { key: w.kind === 'lava' ? 'browser.lava' : 'browser.water', n: i + 1 } })) },
       { kind: 'material', items: el.materials.map((m) => ({ kind: 'material', id: m.id, label: { text: textureName(m.fill) } })) },
+      { kind: 'cutout', items: el.cutouts.map(numbered('cutout', 'browser.cutout')) },
       { kind: 'asset', items: el.assets.map((a) => ({ kind: 'asset', id: a.id, label: { text: state.assetInfo[a.assetPath]?.name ?? tail(a.assetPath) } })) },
       { kind: 'light', items: el.lights.map(numbered('light', 'browser.light')) },
       { kind: 'sound', items: el.sounds.map((x) => ({ kind: 'sound', id: x.id, label: { text: tail(x.sound) } })) },
-      { kind: 'zone', items: el.zones.map((z) => ({ kind: 'zone', id: z.id, label: { text: z.name } })) },
+      // Rooms (DC-190) in a group of their own – one that is open or switched off marked so – then the areas drawn by hand.
+      { kind: 'zone', rooms: true, items: el.zones.filter((z) => z.room).map((z) => ({ kind: 'zone', id: z.id, label: { text: z.room?.off ? `○ ${z.name}` : z.shape.length ? z.name : `◌ ${z.name}` } })) },
+      { kind: 'zone', items: el.zones.filter((z) => !z.room).map((z) => ({ kind: 'zone', id: z.id, label: { text: z.name } })) },
       { kind: 'transition', items: el.transitions.map((x) => ({ kind: 'transition', id: x.id, label: { key: 'browser.transition', text: storeys.find((o) => o.id === x.to)?.name ?? x.to } })) },
     ];
     // An element's own name (E-110) before what it is; its flags along.
     const flagsOf = new Map<string, EditorFlags>(Object.values(el).flat().map((x) => [(x as { id: string }).id, x as EditorFlags]));
     const named = groups.map((g) => ({
       kind: g.kind,
+      ...(g.rooms ? { rooms: true } : {}),
       items: g.items.map((i): BrowserItem => {
         const f = flagsOf.get(i.id) ?? {};
         return { ...i, ...(f.name && g.kind !== 'zone' ? { label: { text: f.name } } : {}), ...(f.editorHidden ? { hidden: true } : {}), ...(f.locked ? { locked: true } : {}) };
@@ -94,6 +99,7 @@ function shownElements() {
     paths: aside?.paths ?? [],
     waters: storey?.waters ?? [],
     materials: storey?.materials ?? [],
+    cutouts: storey?.cutouts ?? [],
     assets: sc.map.assets,
     lights: sc.lights,
     sounds: sc.sounds,
@@ -112,6 +118,7 @@ function otherElements(s: Storey) {
     paths: s.paths ?? [],
     waters: s.waters ?? [],
     materials: s.materials ?? [],
+    cutouts: s.cutouts ?? [],
     assets: s.assets ?? [],
     lights: s.lights ?? [],
     sounds: s.sounds ?? [],
@@ -130,6 +137,7 @@ export function elementMarks(kind: BrowserKind, id: string): { areas: Polygon[];
     case 'pattern': { const x = el.patterns.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'water': { const x = el.waters.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'material': { const x = el.materials.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
+    case 'cutout': { const x = el.cutouts.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'zone': { const x = el.zones.find((b) => b.id === id); return x ? { ...none, areas: x.shape } : null; }
     case 'roof': { const x = el.roofs.find((b) => b.id === id); return x ? { ...none, areas: roofOutline(x, el.buildings) } : null; }
     case 'wall': {
@@ -229,6 +237,7 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
     case 'water': state.scene = { ...sc, mapAside: withWaters(aside, (aside?.storeys.find((s) => s.id === aside.storey)?.waters ?? []).map(apply)) }; break;
     case 'roof': state.scene = { ...sc, mapAside: withRoofs(aside, roofsOf(aside).map(apply)) }; break;
     case 'material': state.scene = { ...sc, mapAside: withMaterials(aside, materialsOf(aside).map(apply)) }; break;
+    case 'cutout': state.scene = { ...sc, mapAside: withCutouts(aside, cutoutsOf(aside).map(apply)) }; break;
     case 'transition': state.scene = { ...sc, mapAside: withTransitions(aside, transitionsOf(aside).map(apply)) }; break;
     case 'wall': state.scene = { ...sc, mapAside: withLineWalls(aside, (aside?.walls ?? []).map(apply)) }; break;
     case 'opening': state.scene = { ...sc, mapAside: withOpenings(aside, (aside?.openings ?? []).map(apply)) }; break;

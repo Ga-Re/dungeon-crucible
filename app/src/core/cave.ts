@@ -123,6 +123,48 @@ export function paintCaveShape(m: CaveMask, rings: readonly (readonly Point[])[]
 }
 
 /**
+ * Where no rock is, into A in place (255: none, 0: rock): dug, or – with rock only in a band
+ * (`all` false) – beyond the band (G, worked out before). What falls on the ground but not on the
+ * rock is cut by it: the shadows of walls (DC-197).
+ */
+export function markOpen(m: CaveMask, all: boolean): void {
+  const d = m.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const cover = all ? 255 : d[i + 1]!;
+    d[i + 3] = 255 - Math.round(((255 - d[i]!) * cover) / 255);
+  }
+}
+
+/**
+ * Marks the inside of `rings` (texels; a ring inside another is a hole) as calm, into B in place:
+ * there the cave's edge is drawn straight, not rough (DC-195: round buildings and rooms, whose walls
+ * the rock meets).
+ */
+export function markCalm(m: CaveMask, rings: readonly (readonly Point[])[]): void {
+  const all = rings.flat();
+  if (!all.length) return;
+  const y0 = Math.max(0, Math.floor(Math.min(...all.map((p) => p.y))));
+  const y1 = Math.min(m.height - 1, Math.ceil(Math.max(...all.map((p) => p.y))));
+  for (let y = y0; y <= y1; y++) {
+    const sy = y + 0.5;
+    const xs: number[] = [];
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i]!;
+        const b = ring[j]!;
+        if (a.y > sy !== b.y > sy) xs.push(a.x + ((sy - a.y) * (b.x - a.x)) / (b.y - a.y));
+      }
+    }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const from = Math.max(0, Math.ceil(xs[k]! - 0.5));
+      const to = Math.min(m.width - 1, Math.ceil(xs[k + 1]! - 0.5) - 1);
+      for (let x = from; x <= to; x++) m.data[(y * m.width + x) * 4 + 2] = 255;
+    }
+  }
+}
+
+/**
  * The rock band round the cave (`rock: band`), into G in place: full within `bandTexels` of a dug
  * texel (half dug or more), fading out over two texels beyond – a chamfer distance, two passes.
  */

@@ -22,7 +22,7 @@ import { allWallLines } from './buildings';
 import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
-export const FRAME_VERSION = 21;
+export const FRAME_VERSION = 22;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -83,6 +83,11 @@ export const PlayerFrameSchema = z.object({
       assets: z.array(frameAssetSchema).default([]),
       openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
     }).nullable().default(null),
+    /**
+     * The cutouts of the storey shown (DC-199): where it is open (map px) – nothing of it is drawn
+     * there, the storey below shows, darkened by `shade`, the edge's shadow `rimPx` wide on it.
+     */
+    cutouts: z.object({ areas: z.array(polygonSchema), shade: z.number().min(0).max(1), rimPx: z.number().min(0) }).nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -159,6 +164,8 @@ export const PlayerFrameSchema = z.object({
     color: z.string().nullable(),
     texture: z.string().nullable(),
     brightness: z.number().min(0).max(1),
+    /** A ceiling (DC-200): `texture` is the picture of the storey above, stretched over the map and shown within `part`. */
+    level: z.boolean().default(false),
   })).default([]),
   /** Where the light comes from for the roofs, degrees clockwise from north. */
   sun: z.number().finite().default(DEFAULT_SUN),
@@ -213,6 +220,10 @@ export interface ProjectionOptions {
     /** Its holes as areas: what of its light may show. */
     areas?: readonly Polygon[];
   };
+  /** The picture of the storey above the TV's (DC-200): what its ceilings show; none: only their shape. */
+  ceilingUrl?: string | null;
+  /** The cutouts of the storey the TV shows (DC-199); none: closed everywhere. */
+  cutouts?: { areas: readonly Polygon[]; shade: number; rimPx: number } | null;
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
 }
@@ -256,19 +267,21 @@ const ROOF_UNSEEN = 0.55;
  * else while no player character stands under one – that the players have seen part of (in the
  * open area: seen, remembered or revealed); a roof never seen is not sent.
  */
-export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readonly Polygon[], lit: readonly Polygon[] | null, textureUrl?: (ref: string) => string | null): PlayerFrame['roofs'] {
+export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readonly Polygon[], lit: readonly Polygon[] | null, textureUrl?: (ref: string) => string | null, ceilingUrl?: string | null): PlayerFrame['roofs'] {
   const aside = scene.mapAside;
   const storey = aside?.storeys.find((s) => s.id === aside.storey);
   if (!storey?.roofs?.length) return [];
   const pcs = scene.tokens.filter((t) => t.kind === 'pc');
-  return storey.roofs.flatMap((roof) => {
+  return storey.roofs.flatMap((roof): PlayerFrame['roofs'] => {
     const footprint = roofFootprint(roof, storey.buildings);
     if (!footprint.length || !roofClosed(footprint, pcs, scene.roofsOpen[roof.id])) return [];
     const parts = roofOutline(roof, storey.buildings);
     if (!overlap(parts, open)) return [];
     const bright = overlap(parts, clear) && (lit === null || overlap(parts, lit)) ? 1 : ROOF_UNSEEN;
+    // A ceiling (DC-200) shows the storey above: its picture, or nothing but its shape while there is none.
+    if (roof.ceiling) return parts.map((part) => ({ part, form: 'flat' as const, ridge: 0, color: null, texture: ceilingUrl ?? null, brightness: bright, level: true }));
     const texture = roof.texture && textureUrl ? textureUrl(roof.texture) : null;
-    return parts.map((part) => ({ part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, texture, brightness: bright }));
+    return parts.map((part) => ({ part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, texture, brightness: bright, level: false }));
   });
 }
 
@@ -364,6 +377,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       isVideo: scene.map.isVideo,
       pictureUrl: o.pictureUrl ?? null,
       below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl, assets: below.assets, openings: below.openings } : null,
+      cutouts: o.cutouts?.areas.length ? { areas: o.cutouts.areas.map((p) => ({ outer: p.outer, holes: p.holes })), shade: o.cutouts.shade, rimPx: o.cutouts.rimPx } : null,
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,
@@ -400,7 +414,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
     // On a dark map, a roof no light reaches is darker.
-    roofs: frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl),
+    roofs: frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl, o.ceilingUrl),
     sun: scene.map.sun ?? DEFAULT_SUN,
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };

@@ -21,6 +21,10 @@ import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { clampToMap, tvViewCorners } from '../core/tvView';
+import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
+import { subtractAreas, uniteAreas } from '../core/poly/fast-clip';
+import { shownCutoutLookOf } from '../core/cutoutLook';
+import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
 import { randomChoices, rollPlacement, stampSteps, type PlaceOptions } from '../core/assetObjects';
@@ -38,7 +42,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberOnTheWay, rememberSeen,
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { allWallLines, atStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
+import { allWallLines, atStorey, partyStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
 import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformBuilding, transformLinePoints, transformShape, type Affine } from '../core/transform';
 import { buildingsWallLines } from '../core/buildings';
 import { flattenWall, wallMiddle } from '../core/wallLines';
@@ -81,7 +85,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'areas', 'lights', 'sounds', 'transitions'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'cutouts', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -89,7 +93,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'cutouts' | 'ceilings';
 
 export interface LogEntry {
   at: number;
@@ -130,6 +134,16 @@ export interface AppState {
   fogLook: FogLook;
   /** The dashed guide from the last point to the pointer while walls or paths are drawn (this device; DM 2026-12-01). */
   drawGuide: boolean;
+  /**
+   * The test figure of the Map Forge (DC-196): a character put on the map being edited to try sight,
+   * light and fog – it stands among the scene's figures while the map is shown, is never saved and is
+   * no part of a step to undo. Null: none.
+   */
+  testToken: Token | null;
+  /** Places that walls or a building close become areas right away (DC-189; kept on this device). */
+  autoRooms: boolean;
+  /** Such an area's name is asked for (its area opens to be named) instead of just numbered. */
+  roomAsk: boolean;
   memoryOpacity: number;
   brushCells: number;
   /** "Nebel ausblenden" (key N): fog hidden in the DM window only; the TV never changes. */
@@ -187,7 +201,7 @@ export interface AppState {
    * library; wall `'none'`: the floor only), thickness in cells and the rest of its look.
    */
   /** Floor and wall: a texture, `null` the library's first, `'none'` none (only a floor or only walls). */
-  buildingOptions: { shape: 'rect' | 'ellipse' | 'free'; floor: string | 'none' | null; wall: string | 'none' | null; thickness: number; rounded: boolean; shadow: boolean; floorRotation: number; floorColor: string | null; wallColor: string | null };
+  buildingOptions: { shape: 'rect' | 'ellipse' | 'free'; floor: string | 'none' | null; wall: string | 'none' | null; thickness: number; rounded: boolean; shadow: boolean; /** Of the walls, in feet (0: a plain shadow). */ height: number; floorRotation: number; floorColor: string | null; wallColor: string | null };
   patternOptions: { shape: 'rect' | 'ellipse' | 'free' | 'brush'; texture: string | null; rotation: number; color: string | null; opacity: number; outline: boolean; softEdge: number; brushSize: number };
   /**
    * A pattern, wall drawn as a line, opening or area, chosen with "Auswählen" (DC-150, DM 2026-11-30:
@@ -210,7 +224,12 @@ export interface AppState {
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material'; id: string } | null;
+  /** The cutout tool (DC-199): its shape and brush (cells). */
+  cutoutOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
+  /** The ceiling tool (DC-200): its shape and brush (cells). */
+  ceilingOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
+  /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'cutout' | 'cave'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
   /** Elements of several kinds chosen at once (DC-150: a frame drawn with "Auswählen"); empty: none. */
@@ -354,6 +373,12 @@ export interface AppState {
   rescueOffer: RescueCopy[];
 }
 
+// Switches kept on this device. Up here: `initial` reads them while this module is still loading –
+// declared further down they were not there yet, and the guide's switch always read as on.
+const DRAW_GUIDE_KEY = 'dc.drawGuide';
+const AUTO_ROOMS_KEY = 'dc.autoRooms';
+const ROOM_ASK_KEY = 'dc.roomAsk';
+
 function initial(): AppState {
   const scene = createSampleScene();
   scene.map.imageUrl = 'builtin:crypt';
@@ -370,6 +395,9 @@ function initial(): AppState {
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
     drawGuide: readDrawGuide(),
+    testToken: null,
+    autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
+    roomAsk: readSwitch(ROOM_ASK_KEY, false),
     memoryOpacity: 0.6,
     brushCells: 1.5,
     dmFogHidden: false,
@@ -393,13 +421,13 @@ function initial(): AppState {
     calibration: null,
     wallCommand: null,
     areaOptions: { tool: 'rect' },
-    wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, rounded: false, order: 'over', sight: true },
+    wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, height: 10, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
     caveOptions: { shape: 'brush', size: 3 },
     showBelow: false,
     transitionAsk: null,
     transitionDraft: null,
-    buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, floorRotation: 0, floorColor: null, wallColor: null },
+    buildingOptions: { shape: 'rect', floor: null, wall: null, thickness: 0.25, rounded: false, shadow: true, height: 10, floorRotation: 0, floorColor: null, wallColor: null },
     // The lake preset (`core/waters.ts`) until the DM picks another.
     roofOptions: { form: 'hip', texture: null, color: null, overhang: 0.25 },
     materialOptions: { shape: 'brush', brushSize: 2, fill: null, rotation: 0, color: null, opacity: 1, softEdge: 0.25, edge: null, edgeWidth: 0.5, edgeSide: 'center' },
@@ -407,6 +435,8 @@ function initial(): AppState {
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
+    cutoutOptions: { shape: 'rect', brushSize: 2 },
+    ceilingOptions: { shape: 'free', brushSize: 2 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
@@ -520,6 +550,8 @@ export function setFogMode(m: 'reveal' | 'hide'): void {
  * set did not, so whatever shows only that keeps what it worked out (`getContentVersion`).
  */
 export function emit(kind?: 'move'): void {
+  if (kind !== 'move') roomsFollowWalls();
+  if (kind !== 'move') keepTestToken();
   version++;
   if (kind !== 'move') contentVersion++;
   for (const l of listeners) l();
@@ -637,7 +669,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material', cutouts: 'tool.cutouts', ceilings: 'tool.ceilings',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -1329,7 +1361,224 @@ export function setFogLook(patch: Partial<FogLook>): void {
   emit();
 }
 
-const DRAW_GUIDE_KEY = 'dc.drawGuide';
+
+/** A switch kept on this device; `fallback` while nothing is kept. */
+function readSwitch(key: string, fallback: boolean): boolean {
+  try {
+    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+    return v === 'on' ? true : v === 'off' ? false : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function keepSwitch(key: string, on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+}
+
+/** The test figure's id (DC-196): no figure of a scene has it. */
+export const TEST_TOKEN_ID = 'test-figure';
+
+/** What the test figure has seen so far (its memory fog): kept apart, the map's start fog is not touched by it. */
+let testSeen: Polygon[] = [];
+
+/** The fog as the test figure leaves it: the map's start fog with what the figure has seen as memory. */
+export function testFog(): LevelFog {
+  const fog = state.scene.fog;
+  return testSeen.length ? { ...fog, remembered: [...fog.remembered, ...testSeen] } : fog;
+}
+
+/** Whether the test figure is on the map shown (the Map Forge, the map being edited). */
+export function testing(): boolean {
+  return state.layer === 'map' && !!state.testToken && state.scene.tokens.includes(state.testToken);
+}
+
+/**
+ * The test figure on or off (DC-196). On: a character with darkvision and a torch where the view's
+ * middle is (`at`), chosen, so its properties show. It is no part of the map: nothing of it is saved.
+ */
+export function setTestToken(on: boolean, at?: Point): void {
+  if (!on) {
+    const id = state.testToken?.id;
+    state.testToken = null;
+    testSeen = [];
+    state.scene.tokens = state.scene.tokens.filter((t) => t.id !== id);
+    if (state.selectedTokenId === id) state.selectedTokenId = null;
+    recomputeVision();
+    emit();
+    return;
+  }
+  if (state.layer !== 'map') return;
+  const m = state.scene.map;
+  const p = snapToCell(m.grid, at ?? { x: m.widthPx / 2, y: m.heightPx / 2 });
+  state.testToken = { id: TEST_TOKEN_ID, name: 'Test', label: 'T', kind: 'pc', x: p.x, y: p.y, size: 1, ringColor: '#e2a03c', visionFt: 60, lightFt: 20, hp: 1, maxHp: 1, ac: 10, initiative: 0, conditions: [] };
+  testSeen = [];
+  keepTestToken();
+  state.selectedTokenId = TEST_TOKEN_ID;
+  dropShapeSelection();
+  setTool('select');
+}
+
+/** The test figure's sight (darkvision), light and size changed. */
+export function updateTestToken(patch: Partial<Pick<Token, 'visionFt' | 'lightFt' | 'size'>>): void {
+  const t = state.testToken;
+  if (!t) return;
+  Object.assign(t, patch);
+  recomputeVision();
+  emit();
+}
+
+/** The test figure stands among the figures of the map shown – also after the view was built anew (an undo, another storey) – and nowhere else. */
+function keepTestToken(): void {
+  const t = state.testToken;
+  if (!t) return;
+  const there = state.scene.tokens.includes(t);
+  if (state.layer === 'map' && !there && state.scene.map.widthPx > 0) {
+    state.scene.tokens = [...state.scene.tokens.filter((x) => x.id !== t.id), t];
+    recomputeVision();
+  } else if (state.layer !== 'map' && state.scene.tokens.some((x) => x.id === t.id)) {
+    state.scene.tokens = state.scene.tokens.filter((x) => x.id !== t.id);
+    recomputeVision();
+  }
+}
+
+/** Whether places closed by walls or a building become areas at once (DC-189). */
+export function setAutoRooms(on: boolean): void {
+  keepSwitch(AUTO_ROOMS_KEY, on);
+  state.autoRooms = on;
+  emit();
+}
+
+/** Whether such an area's name is asked for. */
+export function setRoomAsk(on: boolean): void {
+  keepSwitch(ROOM_ASK_KEY, on);
+  state.roomAsk = on;
+  emit();
+}
+
+/** How a room made by itself is called (set by the app, which knows the language): its number in. */
+let roomName: (n: number) => string = (n) => `Room ${String(n)}`;
+export function setRoomNamer(name: (n: number) => string): void {
+  roomName = name;
+}
+
+/** The places the walls of the storey shown close now; null while rooms are not made by themselves. */
+export function roomsBefore(): Polygon[] | null {
+  if (!state.autoRooms || state.layer !== 'map') return null;
+  const cell = state.scene.map.grid.cellWidth;
+  // Smaller than a cell: the gap between walls drawn close, no room.
+  return enclosedAreas(allWallLines(state.scene.mapAside), (l) => wallThickness(l, cell), cell * cell);
+}
+
+/**
+ * After a step of the wall or the building tool: every place the walls close now that was not closed
+ * `before`, holds no room's anchor and is not an area drawn by hand becomes a room (DC-189, DC-190) –
+ * an area with an anchor inside, named by number, part of the step being done. With the name asked
+ * for, the first one is chosen, so its name can be typed in its properties.
+ */
+export function addNewRooms(before: Polygon[] | null): void {
+  if (!before) return;
+  const after = roomsBefore();
+  if (!after) return;
+  // The rooms there are first take their places as the walls are now (their anchors decide which piece is theirs).
+  syncRooms(after);
+  const fresh = newRooms(before, after, state.scene.zones);
+  if (!fresh.length) return;
+  const made: Zone[] = [];
+  for (const room of fresh) {
+    let n = state.scene.zones.length + made.length + 1;
+    while ([...state.scene.zones, ...made].some((z) => z.name === roomName(n))) n++;
+    made.push({ id: freshId('area'), name: roomName(n), shape: [room], secret: false, color: AREA_COLOR, discovered: true, room: insidePoint(room) });
+  }
+  state.scene.zones = [...state.scene.zones, ...made];
+  log('log.roomsCreated', { n: fresh.length });
+  if (state.roomAsk) state.selectedZoneId = made[0]!.id;
+}
+
+/**
+ * Walls or a building were moved whole by (dx, dy): a room left open by that – its walls are no
+ * longer round its anchor – goes along, if a closed place without a room lies where its anchor is
+ * moved to (DC-194). So a house moved keeps its room, name and all.
+ */
+export function carryRoomAnchors(dx: number, dy: number): void {
+  if (state.layer !== 'map' || (!dx && !dy) || !state.scene.zones.some((z) => z.room)) return;
+  const closed = roomsNow();
+  syncRooms(closed);
+  let moved = false;
+  const zones = state.scene.zones.map((z) => {
+    if (!z.room || z.room.off || z.shape.length) return z;
+    const at: [number, number] = [z.room.x + dx, z.room.y + dy];
+    const place = closed.find((r) => isInside([r], at));
+    // Not into a place another room has.
+    if (!place || state.scene.zones.some((o) => o !== z && o.room && isInside([place], [o.room.x, o.room.y]))) return z;
+    moved = true;
+    return { ...z, room: { ...z.room, x: at[0], y: at[1] } };
+  });
+  if (!moved) return;
+  state.scene.zones = zones;
+  syncRooms(closed);
+}
+
+/** The places the walls of the storey shown close now. */
+function roomsNow(): Polygon[] {
+  const cell = state.scene.map.grid.cellWidth;
+  return enclosedAreas(allWallLines(state.scene.mapAside), (l) => wallThickness(l, cell), cell * cell);
+}
+
+/** The walls the rooms' shapes were last worked out for (the list itself: it is another one once a wall changed). */
+let roomsSynced: { lines: unknown; cell: number } | null = null;
+
+/**
+ * Rooms follow their walls (DC-190): the shape of every area that is a room is what the walls close
+ * round its anchor now – nothing while they close nothing there or the room is switched off. Worked
+ * out when the walls of the storey shown changed, whatever changed them (a tool, a dragged point, an
+ * undo), while the map is edited; `rooms`: the places closed now, if already known.
+ */
+export function syncRooms(rooms?: Polygon[]): void {
+  if (state.layer !== 'map' || !state.scene.zones.some((z) => z.room)) return;
+  const cell = state.scene.map.grid.cellWidth;
+  const closed = rooms ?? enclosedAreas(allWallLines(state.scene.mapAside), (l) => wallThickness(l, cell), cell * cell);
+  const shapes = roomShapes(closed, state.scene.zones);
+  let changed = false;
+  const zones = state.scene.zones.map((z) => {
+    const shape = shapes.get(z.id);
+    if (!shape || areasKey(shape) === areasKey(z.shape)) return z;
+    changed = true;
+    return { ...z, shape };
+  });
+  if (changed) state.scene.zones = zones;
+  roomsSynced = { lines: allWallLines(state.scene.mapAside), cell };
+}
+
+/** Before a change is told: rooms take the shape of walls that changed since they were last worked out. */
+function roomsFollowWalls(): void {
+  if (state.layer !== 'map') return;
+  const lines = allWallLines(state.scene.mapAside);
+  const cell = state.scene.map.grid.cellWidth;
+  if (roomsSynced && roomsSynced.lines === lines && roomsSynced.cell === cell) return;
+  if (!state.scene.zones.some((z) => z.room)) {
+    roomsSynced = { lines, cell };
+    return;
+  }
+  syncRooms();
+}
+
+/** Switches a room off – it is no area then, whatever its walls close – or on again (one step to undo). */
+export function setRoomActive(id: string, on: boolean): void {
+  const z = state.scene.zones.find((x) => x.id === id);
+  if (!z?.room || state.layer !== 'map' || !z.room.off === on) return;
+  checkpoint();
+  const { off: _off, ...anchor } = z.room;
+  state.scene.zones = state.scene.zones.map((x) => (x.id === id ? { ...x, room: on ? anchor : { ...anchor, off: true } } : x));
+  syncRooms();
+  recomputeVision();
+  emit();
+}
+
 
 function readDrawGuide(): boolean {
   try {
@@ -1388,7 +1637,16 @@ export function recomputeVision(final = true): void {
   state.lights = litSources(seen, extras);
   visionCost = performance.now() - started;
   visionAt = Date.now();
-  if (final) {
+  if (state.layer === 'map') {
+    // The map being edited: what the test figure sees (DC-196) is remembered apart – the map's start fog stays as the DM set it.
+    if (state.testToken && state.visible.length) {
+      try {
+        testSeen = uniteAreas(testSeen, state.visible);
+      } catch {
+        // Not remembered this once.
+      }
+    }
+  } else if (final) {
     state.scene.fog = rememberSeen(state.scene.fog, state.visible);
     way = null;
   } else {
@@ -1511,6 +1769,8 @@ export interface WallOptions {
   align: 'left' | 'center' | 'right';
   color: string | null;
   shadow: boolean;
+  /** How high a new wall is, in feet (DC-191): its shadow is cast that far away from the sun; 0: a plain shadow all round. */
+  height: number;
   rounded: boolean;
   order: 'over' | 'under';
   /** Blocks sight (E-102: every wall does unless switched off). */
@@ -1591,7 +1851,7 @@ function elementThere(kind: BrowserKind, id: string): boolean {
   const sc = state.scene;
   const lists: Record<BrowserKind, readonly { id: string }[] | undefined> = {
     pattern: shown?.patterns, wall: aside?.walls, zone: sc.zones, path: aside?.paths, building: shown?.buildings, water: shown?.waters,
-    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
+    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, cutout: shown?.cutouts, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
   };
   return !!lists[kind]?.some((x) => x.id === id);
 }
@@ -1607,7 +1867,13 @@ function keepShapeSelectionValid(): void {
   // A mixed choice (DC-150) keeps what is still there.
   state.chosenMixed = state.chosenMixed.filter((r) => elementThere(r.kind, r.id));
   if (!sel) return;
-  const there = (id: string) => elementThere(sel.kind, id);
+  // A piece of the cave is what the mask showed when it was lifted: after an undo it is let go.
+  if (sel.kind === 'cave') {
+    dropShapeSelection();
+    return;
+  }
+  const kind = sel.kind;
+  const there = (id: string) => elementThere(kind, id);
   if (!there(sel.id)) dropShapeSelection();
   else state.shapeMore = state.shapeMore.filter((id) => there(id));
 }
@@ -2201,6 +2467,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
     commitPathDraft(c, closed);
     return;
   }
+  const roomsWere = roomsBefore();
   const before = c.continues ? (shownLines() as readonly WallLine[]).find((w) => w.id === c.continues) : undefined;
   const o = state.wallOptions;
   const cell = state.scene.map.grid.cellWidth;
@@ -2216,6 +2483,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
         ...(o.align !== 'center' ? { align: o.align } : {}),
         ...(o.color ? { color: o.color } : {}),
         shadow: o.shadow,
+        ...(o.shadow && o.height > 0 ? { height: o.height } : {}),
         rounded: o.rounded,
         order: o.order,
         sight: o.sight ? 'block' : 'none',
@@ -2242,6 +2510,7 @@ function commitWallDraft(step = true, closed = false, merged?: { id: string; tai
     state.scene = { ...state.scene, mapAside: withOpenings(state.scene.mapAside, openings) };
   }
   log('log.wallsAdded', { n: 1 });
+  addNewRooms(roomsWere);
   recomputeVision();
 }
 
@@ -2456,6 +2725,8 @@ export function finishAreaCommand(): boolean {
   let id: string;
   if (existing) {
     id = existing.id;
+    // A room whose shape was drawn anew by hand is a plain area from now on: it no longer follows its walls.
+    if (existing.room && areasKey(c.shape) !== areasKey(existing.shape)) delete existing.room;
     Object.assign(existing, fields, { discovered: !c.secret || existing.discovered });
     if (c.biome) existing.biome = c.biome;
     else delete existing.biome;
@@ -3802,6 +4073,8 @@ export function addCreatureToken(index: number, at?: Point): void {
 }
 
 export function removeToken(id: string): void {
+  // The test figure (DC-196) is switched off, not taken out of a scene.
+  if (id === TEST_TOKEN_ID) return setTestToken(false);
   const t = state.scene.tokens.find((x) => x.id === id);
   if (!t) return;
   checkpoint();
@@ -3904,7 +4177,10 @@ export function tvFrame(): Point[] | null {
   const shownOnTv = state.tvScenePath ? state.tvScenePath === state.scenePath : untabbed;
   // While the TV's map waits for the DM (E-30), the TV still has the map before: no frame that may not fit it.
   if (!state.tableOpen || state.ws !== 'play' || !shownOnTv || state.checkSquare || tvMapWaits(state.mapFile)) return null;
-  return tvViewCorners(state.scene.table, tableZoom());
+  // The screen the table window fills (in its own pixels): of another shape than the display set up, it shows more.
+  const monitor = state.monitors.find((m) => m.index === state.tableMonitor);
+  const screen = monitor ? { width: monitor.width / (monitor.scaleFactor || 1), height: monitor.height / (monitor.scaleFactor || 1) } : null;
+  return tvViewCorners(state.scene.table, tableZoom(), screen);
 }
 
 /** The TV's view moved so its centre is at `p` (kept on the map). Per open scene, not stored – as the centre always was. */
@@ -3954,11 +4230,29 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
+    cutouts: shownCutoutLookOf(tv.scene.mapAside, tv.scene.map.grid),
+    ceilingUrl: ceilingPictureUrl(tv.mapFile, tv.scene.mapAside),
   });
   if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
   state.frameSeq++;
   state.frame = next;
   return next;
+}
+
+/**
+ * What the ceilings of the storey `aside` shows are drawn with (DC-200): the picture of the storey
+ * above – its own image, else what is built on it, as last saved. None: no storey above, or no
+ * picture of it yet.
+ */
+export function ceilingPictureUrl(mapFile: string | null, aside: Scene['mapAside']): string | null {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const upper = at >= 0 ? aside!.storeys[at + 1] : undefined;
+  if (!upper || !mapFile) return null;
+  const media = upper.ground.media;
+  // (A video would have to play unseen; a map that comes with the app has no file to load.)
+  if (media && !media.isVideo && !media.resource.startsWith('builtin:')) return storeyPictureUrl(media.resource) || null;
+  const key = terrainKey(mapFile, upper.id);
+  return pictureUrl(key, pictureVersion(key));
 }
 
 /**
@@ -3968,17 +4262,21 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
 function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['below'] {
   const aside = tv.scene.mapAside;
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
-  // A storey with its own picture or video is covered everywhere: no holes.
-  if (!aside || !tv.mapFile || at <= 0 || tv.scene.map.imageUrl || tv.scene.map.isVideo) return undefined;
+  if (!aside || !tv.mapFile || at <= 0) return undefined;
+  // A storey with its own picture or video is covered everywhere: open in its cutouts only (DC-199).
+  const covered = !!tv.scene.map.imageUrl || tv.scene.map.isVideo;
+  const cut = shownCutoutLookOf(aside, tv.scene.map.grid).areas;
+  if (covered && !cut.length) return undefined;
   const lower = aside.storeys[at - 1]!;
   const lowerKey = terrainKey(tv.mapFile, lower.id);
   const upperKey = terrainKey(tv.mapFile, aside.storey);
   const upperUrl = pictureUrl(upperKey, pictureVersion(upperKey));
   const media = lower.ground.media && !lower.ground.media.isVideo ? storeyPictureUrl(lower.ground.media.resource) || null : null;
-  const mask = upperUrl ? holeMask(upperUrl, emit) : null;
+  const mask = !covered && upperUrl ? holeMask(upperUrl, emit) : null;
   const { widthPx, heightPx } = tv.scene.map;
   // The storey below as a scene (DC-179): its doors, its assets as switched, its lights with its walls.
   const view = lowerView(tv, lower.id);
+  const areas = openAreasOf(mask, cut, widthPx, heightPx, above);
   return {
     imageUrl: media,
     pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
@@ -3987,10 +4285,29 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
     // A video below would play unseen on the TV: left out.
     ...(view ? { scene: view.scene, assets: view.assets.filter((a) => !a.video), lights: view.lights } : {}),
     // Its light only where no asset above covers it either.
-    ...(mask ? { areas: holeAreasOf(mask, widthPx, heightPx, above) } : {}),
+    ...(areas.length ? { areas } : {}),
     // An asset above (a bridge, a rug) counts as built (DC-179): no hole under it.
-    inHole: (p) => !!mask && inHole(mask, widthPx, heightPx, p) && !onAsset(above, p),
+    inHole: (p) => ((!!mask && inHole(mask, widthPx, heightPx, p)) || (cut.length > 0 && areaContains(cut, p))) && !onAsset(above, p),
   };
+}
+
+let openCache: { mask: HoleMask | null; cut: readonly Polygon[]; key: string; areas: Polygon[] } | null = null;
+
+/** Where the TV's storey is open – its holes and its cutouts, without what assets above cover – once per mask, cutouts, map size and those assets. */
+function openAreasOf(mask: HoleMask | null, cut: readonly Polygon[], w: number, h: number, above: readonly AssetDraw[]): Polygon[] {
+  const key = `${w}x${h}|${above.map((a) => `${a.x},${a.y},${a.width},${a.height},${a.rotation}`).join(';')}`;
+  if (openCache && openCache.mask === mask && openCache.cut === cut && openCache.key === key) return openCache.areas;
+  let areas: Polygon[] = mask ? holeAreasOf(mask, w, h, above) : [];
+  if (cut.length) {
+    try {
+      const free = above.length ? subtractAreas(cut, above.map(assetArea)) : [...cut];
+      areas = areas.length ? uniteAreas(areas, free) : free;
+    } catch {
+      // The clipping library failed: the cutouts give no light from below (nothing more shown).
+    }
+  }
+  openCache = { mask, cut, key, areas };
+  return areas;
 }
 
 let lowerCache: { key: string; view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null } | null = null;
@@ -4077,7 +4394,7 @@ export function setStoreyPictureResolver(resolve: (resource: string) => Promise<
 }
 
 /** The URL of storey picture `resource` ('' while it is looked up, or none). */
-function storeyPictureUrl(resource: string): string {
+export function storeyPictureUrl(resource: string): string {
   if (!resource) return '';
   if (!storeyPictures.has(resource)) {
     storeyPictures.set(resource, null);
@@ -4094,10 +4411,24 @@ function storeyPictureUrl(resource: string): string {
   return storeyPictures.get(resource) ?? '';
 }
 
+/** The storey most player characters of the scene shown stand on (DC-202); none: the first. */
+export function partyStoreyNow(): string | undefined {
+  const aside = state.scene.mapAside;
+  if (!aside) return undefined;
+  const pcs = [
+    ...state.scene.tokens.filter((t) => t.kind === 'pc').map(() => aside.storey),
+    ...(state.scene.sceneAside?.tokens ?? []).filter((t) => t.kind === 'pc').map((t) => t.storey),
+  ];
+  return partyStorey(aside.storeys.map((s) => s.id), pcs);
+}
+
 /** The map and scene on the storey the TV shows (DC-160), with its picture's URL; null: the one shown. */
 function atTvStorey(map: MapSidecar, ov: SceneOverride | null): { map: MapSidecar; ov: SceneOverride | null; imageUrl: string } | null {
-  // None chosen: the first storey (DM 2026-12-02).
-  const tv = ov?.aside?.tvStorey ?? storeysOf(map)[0]!.id;
+  // None chosen: it follows the party (DC-202).
+  const order = storeysOf(map).map((x) => x.id);
+  const shown = shownStoreyOf(map);
+  const pcs = [...(ov?.tokens ?? []).filter((t) => t.kind === 'pc').map(() => shown), ...(ov?.aside?.tokens ?? []).filter((t) => t.kind === 'pc').map((t) => t.storey)];
+  const tv = ov?.aside?.tvStorey ?? partyStorey(order, pcs)!;
   if (tv === shownStoreyOf(map) || !storeysOf(map).some((x) => x.id === tv)) return null;
   const at = atStorey(map, ov, tv);
   return { ...at, imageUrl: storeyPictureUrl(at.map.resource) };
@@ -4111,8 +4442,8 @@ function tvView(): TvView | null {
   const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns, mapFile: state.mapFile };
   const pending = state.tvMapPending && tvMap;
   // The TV shows another storey than the one shown (DC-160): built from the documents on it.
-  // None chosen: the first storey (DM 2026-12-02).
-  const tvId = state.scene.sceneAside ? (state.scene.sceneAside.tvStorey ?? state.scene.mapAside?.storeys[0]?.id) : undefined;
+  // None chosen: it follows the party (DC-202).
+  const tvId = state.scene.sceneAside ? (state.scene.sceneAside.tvStorey ?? partyStoreyNow()) : undefined;
   const tvOther = !!state.mapDoc && !!tvId && tvId !== (state.scene.mapAside?.storey ?? shownStoreyOf(state.mapDoc));
   if (!state.mapDoc || (state.layer === 'scene' && !pending && !tvOther)) return { scene: state.scene, visible: state.visible, lights: state.lights, docs: () => (state.mapDoc ? docsFromView() : null), ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.

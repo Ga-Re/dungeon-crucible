@@ -3,10 +3,15 @@
  * ordering them (from the bottom up), which storey the TV shows in a scene (moving a figure to another
  * storey is the store's: a transition does it too). The map and the scene are documents with all storeys; the view shows one of them.
  */
-import { atStorey, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, type StoreyInfo, withStoreyAt } from '../core/storeys';
+import { atStorey, groundOf, withMapHeightStep, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
 import { newId } from '../core/documents';
+import { cliffPlateau } from '../core/heightStep';
+import { pathMiddle } from '../core/pathLines';
+import type { Polygon } from '../core/poly/types';
+import type { Material, PathLine } from '../core/sidecar';
+import { materialFillNow } from './materials';
 import { pictureUrlOf } from './campaign';
-import { checkpoint, clearHistory, commitView, emit, markDirty, refreshView, setStoreyPictureResolver, state } from './store';
+import { checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, state } from './store';
 export { moveTokenToStorey } from './store';
 
 /** The map as the view has it (undo changes the view first; the documents follow it on the next step). */
@@ -22,10 +27,14 @@ export function shownStorey(): string {
   return shownStoreyOf(viewMap());
 }
 
-/** The storey the TV shows in the scene shown (none set: the one shown). */
+/** The storey the TV shows in the scene shown: the one set by hand, else the party's (DC-202) – never the DM's looking at another. */
 export function tvStorey(): string {
-  // None chosen: the first (DM 2026-12-02) – the TV does not follow the DM looking at another.
-  return state.scene.sceneAside?.tvStorey ?? shownStoreys()[0]?.id ?? shownStorey();
+  return state.scene.sceneAside?.tvStorey ?? partyStoreyNow() ?? shownStoreys()[0]?.id ?? shownStorey();
+}
+
+/** Whether the TV follows the party in the scene shown (DC-202): no storey set by hand. */
+export function tvFollowsParty(): boolean {
+  return state.scene.sceneAside?.tvStorey === undefined;
 }
 
 /**
@@ -66,9 +75,49 @@ export async function addStorey(name: string): Promise<void> {
   await showStorey(id);
 }
 
+/**
+ * Cliff `cliff` of the storey shown made a height step (DC-200, E-112): the area on its upper side
+ * becomes a ceiling here and ground on the storey above (a new one named `name` when this is the top),
+ * which is shown then – there the plateau is built on. False: the cliff neither closes nor reaches
+ * the map's edge at both ends (said in the log).
+ */
+export async function makeHeightStep(cliff: PathLine, name: string): Promise<boolean> {
+  if (!state.mapDoc || cliff.kind !== 'cliff') return false;
+  const { widthPx, heightPx, grid } = state.scene.map;
+  let area: Polygon[] | null = null;
+  try {
+    area = cliffPlateau(pathMiddle(cliff, grid.cellWidth), !!cliff.closed, widthPx, heightPx, grid.cellWidth);
+  } catch {
+    // The clipping library failed on this line: said as "no area" below.
+  }
+  if (!area) {
+    log('log.heightStepOpen');
+    emit();
+    return false;
+  }
+  const shape = area;
+  const taken = new Set(shownStoreys().map((x) => x.id));
+  // The plateau's ground: this storey's first ground texture, else the material tool's.
+  const fill = groundOf(state.scene.mapAside).slots[0] ?? materialFillNow();
+  const ground: Material | null = fill ? { id: freshId('material'), shape, fill, rotation: 0, opacity: 1, softEdge: 0, edge: null, edgeWidth: 0, edgeSide: 'center' } : null;
+  const lower = shownStorey();
+  changeStoreys((m) => withMapHeightStep(m, shape, freshId('roof'), ground, { id: newId('st', (x) => taken.has(x)), name: name.trim() || 'Plateau' }));
+  const list = shownStoreys();
+  const upper = list[list.findIndex((x) => x.id === lower) + 1];
+  if (!upper) return false;
+  log('log.heightStepMade', { name: upper.name });
+  await showStorey(upper.id);
+  return true;
+}
+
 export function renameStorey(id: string, name: string): void {
   const n = name.trim();
   if (n && shownStoreys().find((x) => x.id === id)?.name !== n) changeStoreys((m) => withStoreyRenamed(m, id, n));
+}
+
+/** Storey `id`'s own values changed (DC-198): its height in feet, whether the sun casts shadows on it; one undo step. */
+export function setStoreyValues(id: string, patch: { height?: number | null; sunShadows?: boolean }): void {
+  changeStoreys((m) => (m.aside ? { ...m, aside: withStoreyValues(m.aside, id, patch) } : m));
 }
 
 /** Storey `id` put at place `index` (0: the lowest) – dragged in the browser (E-110); one undo step. */
@@ -86,11 +135,12 @@ export async function removeStorey(id: string): Promise<void> {
   changeStoreys((m) => withStoreyRemoved(m, id));
 }
 
-/** The TV shows storey `id` in the scene shown (saved with the scene). */
-export function setTvStorey(id: string): void {
+/** The TV shows storey `id` in the scene shown, or (null) follows the party (DC-202); saved with the scene. */
+export function setTvStorey(id: string | null): void {
   const aside = state.scene.sceneAside;
-  if (!aside || !state.sceneDoc || aside.tvStorey === id) return;
-  state.scene = { ...state.scene, sceneAside: { ...aside, tvStorey: id } };
+  if (!aside || !state.sceneDoc || aside.tvStorey === (id ?? undefined)) return;
+  const { tvStorey: _was, ...rest } = aside;
+  state.scene = { ...state.scene, sceneAside: id === null ? rest : { ...rest, tvStorey: id } };
   commitView();
   markDirty();
   emit();

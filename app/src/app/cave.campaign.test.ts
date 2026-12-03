@@ -170,3 +170,115 @@ describe('digging a cave', () => {
     expect(caveWallsFor(MAP, state.scene)).toEqual([]);
   });
 });
+
+describe("a piece of the cave chosen as a shape (DC-192)", () => {
+  const square = (x: number, y: number, size: number) => ({ outer: [[x, y], [x + size, y], [x + size, y + size], [x, y + size]] as [number, number][], holes: [] });
+
+  it('is lifted by its edge, moved whole and point by point, deleted, and undone step by step', async () => {
+    const { beginShapeEdit, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickCaveEdge, selectedCavePiece, shapePointAt } = await import('./shapeSelection');
+    await openMap();
+    digCaveShape(square(140, 140, 140), false);
+    digCaveShape(square(420, 420, 140), false);
+    setTool('select');
+    // Not on an edge: nothing; on the first room's edge: that piece, with points.
+    expect(pickCaveEdge({ x: 210, y: 210 }, 6)).toBe(false);
+    expect(pickCaveEdge({ x: 140, y: 210 }, 6)).toBe(true);
+    expect(state.shapeSelection).toEqual({ kind: 'cave', id: 'cave' });
+    const piece = selectedCavePiece()!;
+    expect(piece.shape).toHaveLength(1);
+    expect(dugAtPx(210, 210)).toBe(255);
+    // Moved whole by two cells to the right: dug there, rock where it was; the other piece untouched.
+    beginShapeEdit(true);
+    moveSelectedShape(selectedCavePiece()!, 280, 0, true);
+    expect(dugAtPx(490, 210)).toBe(255);
+    expect(dugAtPx(210, 210)).toBe(0);
+    expect(dugAtPx(490, 490)).toBe(255);
+    // A corner dragged out: dug as far as it went.
+    const corner = shapePointAt({ x: 560, y: 280 }, 12)!;
+    expect(corner).not.toBeNull();
+    expect(dugAtPx(590, 310)).toBe(0);
+    beginShapeEdit();
+    moveShapePoint(corner, { x: 620, y: 340 }, true);
+    expect(dugAtPx(590, 310)).toBe(255);
+    // Deleted: rock again; the step before it comes back with undo, then the move is undone too.
+    deleteSelectedShape();
+    expect(dugAtPx(490, 210)).toBe(0);
+    expect(dugAtPx(490, 490)).toBe(255);
+    undo();
+    expect(dugAtPx(490, 210)).toBe(255);
+    undo();
+    undo();
+    expect(dugAtPx(210, 210)).toBe(255);
+    expect(dugAtPx(490, 210)).toBe(0);
+    // After an undo the piece is let go: it is chosen anew to work on.
+    expect(selectedCavePiece()).toBeNull();
+  });
+
+  it('takes the rock left standing in it along as holes', async () => {
+    const { beginShapeEdit, moveSelectedShape, pickCaveEdge, selectedCavePiece } = await import('./shapeSelection');
+    await openMap();
+    digCaveShape(square(140, 140, 280), false);
+    digCaveShape(square(245, 245, 70), true);
+    expect(dugAtPx(280, 280)).toBe(0);
+    setTool('select');
+    // Chosen by the edge of the rock inside: the place round it, the rock a hole of it.
+    expect(pickCaveEdge({ x: 245, y: 280 }, 6)).toBe(true);
+    expect(selectedCavePiece()!.shape[0]!.holes).toHaveLength(1);
+    beginShapeEdit(true);
+    moveSelectedShape(selectedCavePiece()!, 140, 140, true);
+    expect(dugAtPx(160, 160)).toBe(0);
+    expect(dugAtPx(300, 300)).toBe(255);
+    expect(dugAtPx(420, 420)).toBe(0);
+    expect(dugAtPx(540, 540)).toBe(255);
+  });
+
+  it('a piece that reaches the map\'s border is chosen too, and moved off it', async () => {
+    const { beginShapeEdit, moveSelectedShape, pickCaveEdge, selectedCavePiece } = await import('./shapeSelection');
+    await openMap();
+    // Dug across the left border of the 700 px map.
+    digCaveShape(square(-70, 280, 210), false);
+    expect(dugAtPx(20, 350)).toBe(255);
+    setTool('select');
+    expect(pickCaveEdge({ x: 140, y: 350 }, 6)).toBe(true);
+    beginShapeEdit(true);
+    moveSelectedShape(selectedCavePiece()!, 280, 0, true);
+    expect(dugAtPx(20, 350)).toBe(0);
+    expect(dugAtPx(350, 350)).toBe(255);
+    // Its edge that lay on the border is an edge of the piece now.
+    expect(dugAtPx(250, 350)).toBe(0);
+  });
+});
+
+describe('what is built into the rock (DC-195)', () => {
+  it('a room in the rock reads as dug where the cave is drawn and seen – the stored mask stays as it is', async () => {
+    const { addWallPoint, finishWallCommand, setAutoRooms, startWallCommand } = await import('./store');
+    await openMap();
+    // A cave on the left, so the storey has rock everywhere else.
+    digCaveShape({ outer: [[70, 70], [210, 70], [210, 210], [70, 210]], holes: [] }, false);
+    setAutoRooms(true);
+    state.snap = false;
+    startWallCommand();
+    for (const [x, y] of [[350, 350], [560, 350], [560, 560], [350, 560]] as const) addWallPoint({ x, y });
+    finishWallCommand(true);
+    expect(state.scene.zones.some((z) => z.room)).toBe(true);
+    // Stored: rock in the room. Drawn: dug there, and calm round it; rock still between cave and room.
+    expect(dugAtPx(455, 455)).toBe(0);
+    const look = shownCaveLook()!;
+    const at = (x: number, y: number, channel: number) => look.mask.data[(Math.floor((y * 8) / 70) * look.mask.width + Math.floor((x * 8) / 70)) * 4 + channel]!;
+    expect(look.mask).not.toBe(mask());
+    expect(at(455, 455, 0)).toBe(255);
+    expect(at(455, 455, 2)).toBe(255);
+    expect(at(280, 280, 0)).toBe(0);
+    expect(at(140, 140, 0)).toBe(255);
+    expect(at(140, 140, 2)).toBe(0);
+    // Sight: the room's inside is no rock – the cave's walls run round the cave and round the room, none across it.
+    const walls = caveWallsFor(MAP, state.scene)!;
+    expect(walls.length).toBeGreaterThan(0);
+    expect(walls.every((w) => !(w.x1 > 380 && w.x1 < 530 && w.y1 > 380 && w.y1 < 530))).toBe(true);
+    // Nothing of it is written: the file's mask is the stored one.
+    await saveCampaign();
+    const png = await decodePng(data.get(CAVE)!, inflate);
+    expect(png.data[(Math.floor((455 * 8) / 70) * png.width + Math.floor((455 * 8) / 70)) * 4]).toBe(0);
+  });
+});
+

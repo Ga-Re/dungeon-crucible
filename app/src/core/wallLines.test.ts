@@ -134,3 +134,21 @@ describe('closing by an end (DM 2026-12-02)', () => {
     expect(closedByEnd({ points: open.points.slice(1) }, 2, 500)).toBeNull();
   });
 });
+
+describe("a wall's cast shadow (DC-191)", () => {
+  it('falls away from the sun, as far as the wall is high; no height, none', async () => {
+    const { shadowCast } = await import('./wallLines');
+    expect(shadowCast(undefined, 315, 14)).toEqual({ x: 0, y: 0 });
+    expect(shadowCast(0, 315, 14)).toEqual({ x: 0, y: 0 });
+    // Sun from the north (up on the map): the shadow falls down the map. 10 ft at 14 px a foot: 42 px.
+    const south = shadowCast(10, 0, 14);
+    expect(south.x).toBeCloseTo(0);
+    expect(south.y).toBeCloseTo(42);
+    // Sun from the north-west: to the south-east; twice as high, twice as far.
+    const se = shadowCast(10, 315, 14);
+    expect(se.x).toBeGreaterThan(0);
+    expect(se.y).toBeGreaterThan(0);
+    expect(Math.hypot(se.x, se.y)).toBeCloseTo(42);
+    expect(Math.hypot(shadowCast(20, 315, 14).x, shadowCast(20, 315, 14).y)).toBeCloseTo(84);
+  });
+});

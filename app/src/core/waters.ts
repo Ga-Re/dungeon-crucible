@@ -9,6 +9,7 @@
 import { sparedByTools } from './scene';
 import { difference, intersection, union } from 'polyclip-ts';
 import { asGeom, fromClip } from './poly/polygon-clip';
+import { uniteAreas } from './poly/fast-clip';
 import { simplify } from './poly/shapes';
 import type { Polygon } from './poly/types';
 import type { MapAside, Water } from './sidecar';
@@ -155,7 +156,17 @@ export function frayed(part: Polygon, amount: number, step: number): Polygon {
     ((noise2(x / (amount * 3) + seed, y / (amount * 3)) - 0.5) * 1.4 + (noise2(x / amount, y / amount + seed) - 0.5) * 0.6) * amount;
   const fray = (ring: readonly (readonly [number, number])[]): [number, number][] =>
     denser(ring, step).map(([x, y]) => [x + offset(x, y, 0), y + offset(x, y, 17.3)]);
-  const pieces = fromClip(union(asGeom([{ outer: fray(part.outer), holes: part.holes.map(fray) }])));
+  const rough: Polygon = { outer: fray(part.outer), holes: part.holes.map(fray) };
+  // Tidied where the frayed outline crosses itself. With the fast union first (clipper2): a brush's
+  // preview is frayed again with every frame the stroke grows. Should it fail or leave nothing, the
+  // slow one as before.
+  let pieces: Polygon[] = [];
+  try {
+    pieces = uniteAreas([rough], []);
+  } catch {
+    pieces = [];
+  }
+  if (!pieces.length) pieces = fromClip(union(asGeom([rough])));
   const size = (p: Polygon) => Math.abs(p.outer.reduce((n, [x, y], i) => {
     const [x2, y2] = p.outer[(i + 1) % p.outer.length]!;
     return n + x * y2 - x2 * y;

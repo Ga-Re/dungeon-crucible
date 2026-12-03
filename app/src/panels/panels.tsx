@@ -25,7 +25,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, setRoomActive, setTestToken, updateTestToken, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -34,7 +34,8 @@ import { VaultBrowser } from './VaultPanels';
 import { MapCatalogBrowser, MapDetails } from './MapCatalog';
 import { BUILTIN_PREFIX, BUILTIN_SFX, masterLevel } from '../app/audio';
 import { importAudio, setMaster, setTrackVolume, stopAll, toggleAmbience, trackFileName, triggerSfx } from '../app/soundboard';
-import { moveTokenToStorey, shownStorey, shownStoreys } from '../app/storeys';
+import { moveTokenToStorey, renameStorey, setStoreyValues, shownStorey, shownStoreys } from '../app/storeys';
+import { storeysOf, sunShadowsOf } from '../core/storeys';
 
 /* ---------- Browser ---------- */
 
@@ -77,7 +78,8 @@ export function BrowserPanel() {
   return (
     <div className="panel-body">
       <ul className="tree">
-        {campaign && (
+        {/* The Map Forge's browser holds what lies on the map being edited, nothing else (DM 2026-12-03): no scenes there. */}
+        {campaign && ws !== 'forge' && (
           <li>
             <div className="tn"><Icon name="folder" /><span className="nm">{campaign.name}</span><span className="meta">{t('campaign.scenes')}</span></div>
             <ul>
@@ -155,7 +157,8 @@ function PlayStoreys() {
   if (!hasMap) return null;
   const list = shownStoreys();
   const shown = shownStorey();
-  const tv = tvStorey();
+  // It may follow the party (DC-202): a figure changing level changes it.
+  const tv = useStore(() => tvStorey());
   return (
     <ul>
       {[...list].reverse().map((x) => <StoreyRow key={x.id} id={x.id} name={x.name} index={list.indexOf(x)} shown={x.id === shown} inScene={inScene} tv={tv} />)}
@@ -274,8 +277,11 @@ function MapProperties() {
   const walls = allWalls.filter((w) => selWalls.includes(w.id));
   // Something chosen: only it (E-110); nothing: the map. Several kinds (DC-150): what they are.
   const mixed = useStore((s) => s.chosenMixed.length > 0);
+  // The test figure chosen (DC-196): its sight and light, before anything else.
+  const test = useStore((s) => (s.layer === 'map' && s.testToken && s.selectedTokenId === s.testToken.id ? s.testToken : null));
   const chosen = !!light || !!selSound || shapeChosen || !!placedAsset || walls.length > 0 || !!zone;
   if (mixed) return <div className="panel-body"><MixedProperties /></div>;
+  if (test) return <div className="panel-body"><TestFigureProperties /></div>;
   return (
     <div className="panel-body">
       {!chosen && (
@@ -295,6 +301,7 @@ function MapProperties() {
           <div className="row"><label>{t('map.ambient')}</label><span>{t(ambient === 'lit' ? 'ambient.lit' : 'ambient.dark')}</span></div>
           {!editable && <SceneSound />}
           <button className="btn sm" onClick={() => openMapSettings()}><Icon name="sliders" />{t('tool.mapSettings')} …</button>
+          {editable && <LevelProperties />}
           {editable && <p className="hint">{t('props.noSelection')}</p>}
         </>
       )}
@@ -321,6 +328,37 @@ function MapProperties() {
         <ZoneProperties id={zone.id} editable={editable} />
       ) : null}
     </div>
+  );
+}
+
+/** The level shown (DC-198): its name, its height in feet and whether the sun casts shadows on it. */
+function LevelProperties() {
+  const { t } = useI18n();
+  const level = useStore((s) => {
+    const list = storeysOf(s.mapDoc ? { ...s.mapDoc, aside: s.scene.mapAside ?? s.mapDoc.aside } : null);
+    const at = list.find((x) => x.id === (s.scene.mapAside?.storey ?? list[0]!.id)) ?? list[0]!;
+    return `${at.id}\n${at.name}\n${at.height}`;
+  });
+  const sun = useStore((s) => sunShadowsOf(s.scene.mapAside));
+  const hasMap = useStore((s) => !!s.mapDoc);
+  const [id, shownName, height] = level.split('\n') as [string, string, string];
+  const [name, setName] = useState<string | null>(null);
+  if (!hasMap) return null;
+  return (
+    <>
+      <div className="sec">{t('level.title')}</div>
+      <div className="row"><label htmlFor="lv-name">{t('props.name')}</label>
+        <input id="lv-name" type="text" value={name ?? shownName} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name !== null) renameStorey(id, name); setName(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      </div>
+      <div className="row"><label htmlFor="lv-height">{t('level.height')}</label>
+        <span className="range-value">
+          <input id="lv-height" type="number" step={5} value={Number(height)} onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) setStoreyValues(id, { height: v }); }} />
+          <output htmlFor="lv-height">{t('level.feet', { n: Number(height) })}</output>
+        </span>
+      </div>
+      <label className="cmd-check"><input type="checkbox" checked={sun} onChange={(e) => setStoreyValues(id, { sunShadows: e.target.checked })} />{t('level.sunShadows')}</label>
+      <p className="hint">{t('level.hint')}</p>
+    </>
   );
 }
 
@@ -356,6 +394,12 @@ function ZoneProperties({ id, editable }: { id: string; editable: boolean }) {
         </select>
       </div>
       <label className="cmd-check"><input type="checkbox" checked={zone.secret} onChange={(e) => updateZone(id, { secret: e.target.checked })} />{t('area.cmd.secret')}</label>
+      {zone.room && (
+        <>
+          <label className="cmd-check" title={t('rooms.activeHint')}><input type="checkbox" checked={!zone.room.off} onChange={(e) => setRoomActive(id, e.target.checked)} />{t('rooms.active')}</label>
+          <p className="hint">{zone.room.off ? t('rooms.isOff') : zone.shape.length ? t('rooms.follows') : t('rooms.isOpen')}</p>
+        </>
+      )}
       <button className="btn sm" onClick={() => startAreaCommand(id)}><Icon name="zone" />{t('area.edit')} …</button>
       <button className="btn sm danger" onClick={() => deleteArea(id)}><Icon name="trash" />{t('area.delete')}</button>
     </>
@@ -587,6 +631,43 @@ export function FogPanel() {
       {/* How the fog looks and spreads is a device setting (E-101). */}
       <button className="btn sm settings-link" onClick={() => { window.focus(); openSettings('fog'); }}><Icon name="gear" />{t('settings.fogLink')}</button>
     </div>
+  );
+}
+
+/** The test figure of the Map Forge (DC-196): how far it sees in the dark, the light it carries, its size. */
+function TestFigureProperties() {
+  const { t } = useI18n();
+  // Read again with every change: the figure is changed in place.
+  const vision = useStore((s) => s.testToken?.visionFt ?? 0);
+  const lightFt = useStore((s) => s.testToken?.lightFt ?? 0);
+  const size = useStore((s) => s.testToken?.size ?? 1);
+  return (
+    <>
+      <div className="sec">{t('test.title')}</div>
+      <p className="hint">{t('test.hint')}</p>
+      <div className="row">
+        <label htmlFor="tf-vision">{t('test.darkvision')}</label>
+        <span className="range-value">
+          <input id="tf-vision" type="range" min={0} max={120} step={5} value={vision} onChange={(e) => updateTestToken({ visionFt: Number(e.target.value) })} />
+          <output htmlFor="tf-vision">{t('walls.feet', { n: vision })}</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="tf-light">{t('test.light')}</label>
+        <span className="range-value">
+          <input id="tf-light" type="range" min={0} max={60} step={5} value={lightFt} onChange={(e) => updateTestToken({ lightFt: Number(e.target.value) })} />
+          <output htmlFor="tf-light">{t('walls.feet', { n: lightFt })}</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="tf-size">{t('test.size')}</label>
+        <span className="range-value">
+          <input id="tf-size" type="range" min={1} max={4} step={1} value={size} onChange={(e) => updateTestToken({ size: Number(e.target.value) })} />
+          <output htmlFor="tf-size">{t('ground.cells', { n: size })}</output>
+        </span>
+      </div>
+      <button className="btn sm danger" onClick={() => setTestToken(false)}><Icon name="trash" />{t('test.remove')}</button>
+    </>
   );
 }
 

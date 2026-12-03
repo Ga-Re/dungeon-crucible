@@ -6,9 +6,11 @@
 import { shownInEditor, withoutHiddenBuildings } from './editorFlags';
 import { union } from 'polyclip-ts';
 import { asGeom, fromClip } from '../core/poly/polygon-clip';
+import { uniteAreas, withoutHoles } from '../core/poly/fast-clip';
 import type { Polygon } from '../core/poly/types';
 import type { WallLine } from '../core/sidecar';
-import { flattenWall, lineSightWalls, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
+import { flattenWall, lineSightWalls, shadowCast, wallBody, wallMiddle, wallThickness } from '../core/wallLines';
+import { DEFAULT_SUN } from '../core/roofs';
 import { openingCut, openingFrame, openingPose, sightWithOpenings } from '../core/openings';
 import { subtractShape } from '../core/areas';
 import type { Opening } from '../core/sidecar';
@@ -16,7 +18,7 @@ import type { OpeningPicture } from '../render/pixi/wall-layer';
 import type { Wall } from '../core/scene';
 import type { WallGroup } from '../render/pixi/wall-layer';
 import { state } from './store';
-import { allWallLines } from '../core/storeys';
+import { allWallLines, sunShadowsOf } from '../core/storeys';
 import { textureImage } from './textureImages';
 
 /** One texture tile of a wall covers this many cells. */
@@ -50,6 +52,18 @@ function bodyWithGaps(w: WallLine, cell: number, openings: readonly Opening[]) {
   const thick = wallThickness(w, cell);
   const body = wallBody(w, thick);
   if (!openings.length) return body;
+  // Kept per wall while its openings are the same: cutting the gaps takes the slow clipping.
+  const key = `${cell}|${openings.map((o) => `${o.id}:${o.at}:${o.width}:${o.kind}`).join(',')}`;
+  const kept = gapped.get(w);
+  if (kept?.key === key) return kept.body;
+  const cut = cutGaps(w, cell, thick, body, openings);
+  gapped.set(w, { key, body: cut });
+  return cut;
+}
+
+const gapped = new WeakMap<WallLine, { key: string; body: Polygon[] }>();
+
+function cutGaps(w: WallLine, cell: number, thick: number, body: Polygon[], openings: readonly Opening[]): Polygon[] {
   const middle = wallMiddle(w, thick);
   return openings.reduce((shape, o) => {
     const f = openingFrame(o, middle, cell);
@@ -108,16 +122,44 @@ export function pictureWallGroups(lines: readonly WallLine[] = shownWallLines(),
   return wallGroups(lines, openingsByWall(openings.filter((o) => o.kind !== 'secret-door')), cell, new Map());
 }
 
+/**
+ * Wall bodies as one shape to draw: united – with the fast union first (it runs with every step of a
+ * dragged wall point), the slow one should that fail – and cut into pieces without holes: a wall
+ * that closes a room is a polygon with a hole touching its outline here and there, which the
+ * triangles drawn for it got wrong (a wedge across the room).
+ */
+function joinedBodies(bodies: readonly Polygon[]): Polygon[] {
+  if (!bodies.length) return [];
+  let united: Polygon[];
+  try {
+    united = uniteAreas(bodies, []);
+  } catch {
+    united = [];
+  }
+  if (!united.length) united = fromClip(union(asGeom([bodies[0]!]), ...bodies.slice(1).map((b) => asGeom([b]))));
+  try {
+    return withoutHoles(united);
+  } catch {
+    return united;
+  }
+}
+
 /** Walls joined by look, under walls first; `cache` keeps joined shapes while their walls do not change. */
 function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, cell: number, cache: Map<string, Polygon[]>): WallGroup[] {
   const byLook = new Map<string, WallLine[]>();
   for (const w of lines) {
     if (!w.style) continue;
-    const look = `${w.order === 'under' ? 0 : 1}|${w.style}|${w.color ?? ''}|${w.shadow ? 1 : 0}`;
+    // Walls of one height cast one shadow together.
+    const look = `${w.order === 'under' ? 0 : 1}|${w.style}|${w.color ?? ''}|${w.shadow ? 1 : 0}|${w.shadow ? (w.height ?? '') : ''}`;
     const list = byLook.get(look);
     if (list) list.push(w);
     else byLook.set(look, [w]);
   }
+  // Where a wall of a height casts its shadow: by the map's sun (DC-191).
+  const map = state.scene.map;
+  // Not where the sun does not reach (DC-198: a storey underground): the shadow lies evenly round the wall.
+  const sun = sunShadowsOf(state.scene.mapAside);
+  const cast = (height: number | undefined) => shadowCast(sun ? height : undefined, map.sun ?? DEFAULT_SUN, cell / map.grid.feetPerCell);
   const groups: WallGroup[] = [];
   const used = new Set<string>();
   for (const [look, walls] of [...byLook].sort(([a], [b]) => a.localeCompare(b))) {
@@ -127,19 +169,20 @@ function wallGroups(lines: readonly WallLine[], byWall: Map<string, Opening[]>, 
     let shape = cache.get(shapeKey);
     if (!shape) {
       const bodies = walls.flatMap((w) => bodyWithGaps(w, cell, byWall.get(w.id) ?? []));
-      shape = bodies.length ? fromClip(union(asGeom([bodies[0]!]), ...bodies.slice(1).map((b) => asGeom([b])))) : [];
+      shape = joinedBodies(bodies);
       cache.set(shapeKey, shape);
     }
     used.add(shapeKey);
     const first = walls[0]!;
     const image = textureImage(first.style!);
     groups.push({
-      key: `${shapeKey}|${image ? 1 : 0}`,
+      key: `${shapeKey}|${image ? 1 : 0}|${cast(first.height).x},${cast(first.height).y}`,
       shape,
       image,
       color: first.color ?? null,
       shadow: !!first.shadow,
       shadowPx: Math.max(4, cell * 0.12),
+      shadowCast: cast(first.height),
       tilePx: WALL_TILE_CELLS * cell,
     });
   }

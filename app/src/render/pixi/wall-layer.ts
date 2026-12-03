@@ -5,7 +5,7 @@
  * X junctions – they join without a seam. "Under" walls are drawn before the others. Walls without
  * a style (sight only) are not drawn here.
  */
-import { BlurFilter, Container, FillPattern, Graphics, ImageSource, Matrix, Rectangle, Sprite, Texture, type Renderer } from "pixi.js";
+import { BlurFilter, Container, FillPattern, Graphics, ImageSource, Matrix, Rectangle, Sprite, Texture, type Renderer, type TextureSource } from "pixi.js";
 import type { Polygon } from "../../core/poly/types";
 
 export type WallImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
@@ -20,6 +20,8 @@ export interface WallGroup {
   readonly shadow: boolean;
   /** The shadow's reach, in map px (the same at every zoom). */
   readonly shadowPx: number;
+  /** How far and where the shadow is cast, in map px (a wall with a height, DC-191); none or zero: evenly round the wall. */
+  readonly shadowCast?: { readonly x: number; readonly y: number } | undefined;
   readonly tilePx: number;
 }
 
@@ -38,6 +40,8 @@ export interface WallLayer {
   readonly container: Container;
   /** The groups in drawing order (under walls first), then the openings' pictures over them. */
   set(groups: readonly WallGroup[], openings: readonly OpeningPicture[]): void;
+  /** Walls cast no shadow onto rock (DC-197): shadows are cut by `mask`; null: nowhere. */
+  setShadowMask(mask: ShadowMask | null): void;
   destroy(): void;
 }
 
@@ -49,6 +53,16 @@ interface Built {
   readonly node: Container;
   /** The baked shadow, freed with the node. */
   readonly shadow: Texture | null;
+  /** The shadow's sprite, and what cuts it where rock is (`setShadowMask`). */
+  readonly shadowSprite: Sprite | null;
+  cut: Sprite | null;
+}
+
+/** Where shadows may fall: a texture whose alpha is 0 on rock, stretched over the map (`width` × `height` map px). */
+export interface ShadowMask {
+  readonly source: TextureSource;
+  readonly width: number;
+  readonly height: number;
 }
 
 export function createWallLayer(renderer: Renderer): WallLayer {
@@ -78,13 +92,43 @@ export function createWallLayer(renderer: Renderer): WallLayer {
     }
   };
 
+  let shadowMask: ShadowMask | null = null;
+  let maskTexture: Texture | null = null;
+  /** Cuts `b`'s shadow by the mask there is now (or frees it of one). */
+  const cutShadow = (b: Built) => {
+    if (!b.shadowSprite) return;
+    if (b.cut) {
+      b.shadowSprite.mask = null;
+      b.node.removeChild(b.cut);
+      b.cut.destroy();
+      b.cut = null;
+    }
+    if (!shadowMask || !maskTexture) return;
+    const cut = new Sprite(maskTexture);
+    cut.setSize(shadowMask.width, shadowMask.height);
+    b.node.addChild(cut);
+    b.shadowSprite.setMask({ mask: cut, channel: "alpha" });
+    b.cut = cut;
+  };
+
   const build = (group: WallGroup): Built => {
     const node = new Container();
     let shadow: Texture | null = null;
+    let shadowSprite: Sprite | null = null;
     if (group.shadow) {
       // Blurred once, in map pixels (the same reach at every zoom), not on every frame.
-      const shade = new Graphics();
-      fillShape(shade, group.shape, () => shade.fill({ color: 0x000000, alpha: 0.55 }));
+      // A wall with a height casts its shadow away from the sun: the shape drawn along that way,
+      // step by step, before it is blurred. Solid here and see-through as a whole (the steps overlap).
+      const cast = group.shadowCast ?? { x: 0, y: 0 };
+      const reach = Math.hypot(cast.x, cast.y);
+      const steps = reach > 0 ? Math.min(48, Math.max(1, Math.ceil(reach / Math.max(2, group.shadowPx)))) : 0;
+      const shade = new Container();
+      for (let i = 0; i <= steps; i++) {
+        const g = new Graphics();
+        fillShape(g, group.shape, () => g.fill({ color: 0x000000 }));
+        if (steps) g.position.set((cast.x * i) / steps, (cast.y * i) / steps);
+        shade.addChild(g);
+      }
       const b = shade.getLocalBounds();
       const pad = Math.ceil(group.shadowPx * 2);
       const blur = new BlurFilter({ strength: group.shadowPx * SHADOW_RESOLUTION, quality: 3, resolution: SHADOW_RESOLUTION });
@@ -96,8 +140,10 @@ export function createWallLayer(renderer: Renderer): WallLayer {
       holder.destroy({ children: true });
       blur.destroy();
       const sprite = new Sprite(shadow);
+      sprite.alpha = 0.55;
       sprite.position.set(frame.x, frame.y);
       node.addChild(sprite);
+      shadowSprite = sprite;
     }
     const g = new Graphics();
     if (group.image) {
@@ -112,7 +158,9 @@ export function createWallLayer(renderer: Renderer): WallLayer {
       fillShape(g, group.shape, () => g.fill({ color: group.color ?? 0x3a3530 }));
     }
     node.addChild(g);
-    return { node, shadow };
+    const b: Built = { node, shadow, shadowSprite, cut: null };
+    cutShadow(b);
+    return b;
   };
 
   const drop = (b: Built) => {
@@ -123,6 +171,22 @@ export function createWallLayer(renderer: Renderer): WallLayer {
 
   return {
     container,
+    setShadowMask(mask) {
+      if ((mask?.source ?? null) === (shadowMask?.source ?? null) && mask?.width === shadowMask?.width && mask?.height === shadowMask?.height) return;
+      shadowMask = mask;
+      for (const b of built.values()) {
+        if (b.cut && b.shadowSprite) {
+          b.shadowSprite.mask = null;
+          b.node.removeChild(b.cut);
+          b.cut.destroy();
+          b.cut = null;
+        }
+      }
+      // A texture of this layer's own on the mask's source (the source belongs to the cave's layer).
+      maskTexture?.destroy(false);
+      maskTexture = mask ? new Texture({ source: mask.source }) : null;
+      for (const b of built.values()) cutShadow(b);
+    },
     set(groups, openings) {
       const keep = new Set(groups.map((x) => x.key));
       for (const [key, b] of built) {
@@ -173,6 +237,8 @@ export function createWallLayer(renderer: Renderer): WallLayer {
     destroy() {
       for (const b of built.values()) drop(b);
       built.clear();
+      maskTexture?.destroy(false);
+      maskTexture = null;
       for (const sprite of pictures.values()) sprite.destroy();
       pictures.clear();
       for (const t of textures.values()) t.destroy(true);

@@ -139,6 +139,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
             ],
           },
           view,
+          // A figure to try sight, light and fog on the map being edited (DC-196).
+          { label: 'group.test', buttons: [{ id: 'toggle:testToken', icon: 'token', label: 'tool.testToken' }] },
         ],
       },
       {

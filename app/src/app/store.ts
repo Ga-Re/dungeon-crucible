@@ -22,6 +22,7 @@ import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { clampToMap, tvViewCorners } from '../core/tvView';
 import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
+import { uniteAreas } from '../core/poly/fast-clip';
 import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
@@ -132,6 +133,12 @@ export interface AppState {
   fogLook: FogLook;
   /** The dashed guide from the last point to the pointer while walls or paths are drawn (this device; DM 2026-12-01). */
   drawGuide: boolean;
+  /**
+   * The test figure of the Map Forge (DC-196): a character put on the map being edited to try sight,
+   * light and fog – it stands among the scene's figures while the map is shown, is never saved and is
+   * no part of a step to undo. Null: none.
+   */
+  testToken: Token | null;
   /** Places that walls or a building close become areas right away (DC-189; kept on this device). */
   autoRooms: boolean;
   /** Such an area's name is asked for (its area opens to be named) instead of just numbered. */
@@ -383,6 +390,7 @@ function initial(): AppState {
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
     drawGuide: readDrawGuide(),
+    testToken: null,
     autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
     roomAsk: readSwitch(ROOM_ASK_KEY, false),
     memoryOpacity: 0.6,
@@ -536,6 +544,7 @@ export function setFogMode(m: 'reveal' | 'hide'): void {
  */
 export function emit(kind?: 'move'): void {
   if (kind !== 'move') roomsFollowWalls();
+  if (kind !== 'move') keepTestToken();
   version++;
   if (kind !== 'move') contentVersion++;
   for (const l of listeners) l();
@@ -1364,6 +1373,72 @@ function keepSwitch(key: string, on: boolean): void {
   }
 }
 
+/** The test figure's id (DC-196): no figure of a scene has it. */
+export const TEST_TOKEN_ID = 'test-figure';
+
+/** What the test figure has seen so far (its memory fog): kept apart, the map's start fog is not touched by it. */
+let testSeen: Polygon[] = [];
+
+/** The fog as the test figure leaves it: the map's start fog with what the figure has seen as memory. */
+export function testFog(): LevelFog {
+  const fog = state.scene.fog;
+  return testSeen.length ? { ...fog, remembered: [...fog.remembered, ...testSeen] } : fog;
+}
+
+/** Whether the test figure is on the map shown (the Map Forge, the map being edited). */
+export function testing(): boolean {
+  return state.layer === 'map' && !!state.testToken && state.scene.tokens.includes(state.testToken);
+}
+
+/**
+ * The test figure on or off (DC-196). On: a character with darkvision and a torch where the view's
+ * middle is (`at`), chosen, so its properties show. It is no part of the map: nothing of it is saved.
+ */
+export function setTestToken(on: boolean, at?: Point): void {
+  if (!on) {
+    const id = state.testToken?.id;
+    state.testToken = null;
+    testSeen = [];
+    state.scene.tokens = state.scene.tokens.filter((t) => t.id !== id);
+    if (state.selectedTokenId === id) state.selectedTokenId = null;
+    recomputeVision();
+    emit();
+    return;
+  }
+  if (state.layer !== 'map') return;
+  const m = state.scene.map;
+  const p = snapToCell(m.grid, at ?? { x: m.widthPx / 2, y: m.heightPx / 2 });
+  state.testToken = { id: TEST_TOKEN_ID, name: 'Test', label: 'T', kind: 'pc', x: p.x, y: p.y, size: 1, ringColor: '#e2a03c', visionFt: 60, lightFt: 20, hp: 1, maxHp: 1, ac: 10, initiative: 0, conditions: [] };
+  testSeen = [];
+  keepTestToken();
+  state.selectedTokenId = TEST_TOKEN_ID;
+  dropShapeSelection();
+  setTool('select');
+}
+
+/** The test figure's sight (darkvision), light and size changed. */
+export function updateTestToken(patch: Partial<Pick<Token, 'visionFt' | 'lightFt' | 'size'>>): void {
+  const t = state.testToken;
+  if (!t) return;
+  Object.assign(t, patch);
+  recomputeVision();
+  emit();
+}
+
+/** The test figure stands among the figures of the map shown – also after the view was built anew (an undo, another storey) – and nowhere else. */
+function keepTestToken(): void {
+  const t = state.testToken;
+  if (!t) return;
+  const there = state.scene.tokens.includes(t);
+  if (state.layer === 'map' && !there && state.scene.map.widthPx > 0) {
+    state.scene.tokens = [...state.scene.tokens.filter((x) => x.id !== t.id), t];
+    recomputeVision();
+  } else if (state.layer !== 'map' && state.scene.tokens.some((x) => x.id === t.id)) {
+    state.scene.tokens = state.scene.tokens.filter((x) => x.id !== t.id);
+    recomputeVision();
+  }
+}
+
 /** Whether places closed by walls or a building become areas at once (DC-189). */
 export function setAutoRooms(on: boolean): void {
   keepSwitch(AUTO_ROOMS_KEY, on);
@@ -1555,7 +1630,16 @@ export function recomputeVision(final = true): void {
   state.lights = litSources(seen, extras);
   visionCost = performance.now() - started;
   visionAt = Date.now();
-  if (final) {
+  if (state.layer === 'map') {
+    // The map being edited: what the test figure sees (DC-196) is remembered apart – the map's start fog stays as the DM set it.
+    if (state.testToken && state.visible.length) {
+      try {
+        testSeen = uniteAreas(testSeen, state.visible);
+      } catch {
+        // Not remembered this once.
+      }
+    }
+  } else if (final) {
     state.scene.fog = rememberSeen(state.scene.fog, state.visible);
     way = null;
   } else {
@@ -3982,6 +4066,8 @@ export function addCreatureToken(index: number, at?: Point): void {
 }
 
 export function removeToken(id: string): void {
+  // The test figure (DC-196) is switched off, not taken out of a scene.
+  if (id === TEST_TOKEN_ID) return setTestToken(false);
   const t = state.scene.tokens.find((x) => x.id === id);
   if (!t) return;
   checkpoint();

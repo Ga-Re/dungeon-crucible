@@ -76,7 +76,7 @@ import { TableView } from '../table/TableView';
 import { PREVIEW_SOURCE } from './previewSource';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken, moveTvView, tvFrame,
-  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, TEST_TOKEN_ID, testFog, testing, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
   addWallPoint, bendLastWallSection, changeChosenAssets, chosenAssetIds, deleteChosenAssets, recomputeVision, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -303,12 +303,21 @@ function DmMap() {
           : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, animation: l.animation, area: l.area })), softEdge: cell * 0.35 },
       );
       const editMode = state.ws === 'forge';
-      if (editMode || state.dmFogHidden) {
+      // The test figure (DC-196): the map being edited shows the fog as the figure leaves it – see-through, the map is still worked on.
+      const trying = testing();
+      if ((editMode && !trying) || state.dmFogHidden) {
         r.setMemory(null);
         r.setFog(null);
         return;
       }
-      const see = state.dmSeeThrough ? 0.55 : 1;
+      const see = trying || state.dmSeeThrough ? 0.55 : 1;
+      if (trying) {
+        const fog = testFog();
+        const effect = sc.fogEffect ?? { biome: sc.map.biome, strength: sc.map.biomeStrength };
+        r.setMemory(clearArea(fog, state.visible), { opacity: state.memoryOpacity * see, softEdge: state.fogLook.softEdges ? cell * 0.25 : 0 });
+        r.setFog(openArea(fog, state.visible), fogOptions({ look: state.fogLook, cellSizePx: cell, seedKey: state.mapResource || state.mapFile, effect, opacity: see, quick: state.fogQuick }));
+        return;
+      }
       const effect = sc.fogEffect ?? { biome: sc.map.biome, strength: sc.map.biomeStrength };
       r.setMemory(clearArea(sc.fog, state.visible), { opacity: state.memoryOpacity * see, softEdge: state.fogLook.softEdges ? cell * 0.25 : 0 });
       r.setFog(openArea(sc.fog, state.visible), fogOptions({ look: state.fogLook, cellSizePx: cell, seedKey: state.mapResource || state.mapFile, effect, opacity: see, quick: state.fogQuick }));
@@ -1512,7 +1521,8 @@ function DmMap() {
       moveTvView({ x: p.x + d.ox, y: p.y + d.oy });
     } else if (d.kind === 'token') {
       // The step to undo begins with the first move: a click alone changes nothing.
-      if (!d.moved) checkpoint();
+      // (The test figure is no part of the map: moving it is no step.)
+      if (!d.moved && d.id !== TEST_TOKEN_ID) checkpoint();
       d.moved = true;
       moveToken(d.id, { x: p.x + d.ox, y: p.y + d.oy }, false);
     } else if (d.kind === 'area-corner') {
@@ -1621,9 +1631,9 @@ function DmMap() {
       const tk = state.scene.tokens.find((x) => x.id === d.id)!;
       // Clicked only, but not on its cell (snapping was off when it was put there): let go, it snaps – a step too.
       const to = snapPoint(tk);
-      if (!d.moved && (to.x !== tk.x || to.y !== tk.y)) checkpoint();
+      if (!d.moved && d.id !== TEST_TOKEN_ID && (to.x !== tk.x || to.y !== tk.y)) checkpoint();
       moveToken(d.id, { x: tk.x, y: tk.y }, true);
-      if (d.moved) log('log.moved', { name: tk.name, ft: gridDistanceFeet(state.scene.map.grid, d.start, tk) });
+      if (d.moved && d.id !== TEST_TOKEN_ID) log('log.moved', { name: tk.name, ft: gridDistanceFeet(state.scene.map.grid, d.start, tk) });
     } else if (d.kind === 'opening-free') {
       placeFreeOpening(d.a, d.b);
     } else if (d.kind === 'pattern-drag') {

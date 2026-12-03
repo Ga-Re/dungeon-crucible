@@ -1941,6 +1941,33 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   mit, wenn dort ein geschlossener Bereich ohne Raum liegt (`carryRoomAnchors`). Geprüft: Tests
   (`cave.campaign.test.ts`, `rooms.campaign.test.ts`), Typprüfung, Build. Offen: Abnahme durch den DM; nicht in der
   App angeklickt.
+- ◐ **DC-195 Höhle: Terrain malen, Gebäude und Räume im Fels, Kartenrand, Eigenschaften** (DM 2026-12-03):
+  (1) **Terrain in der Höhle:** der Boden der Höhle (Bodentextur) lag über dem gemalten Untergrund – gemalt wurde,
+  aber nichts war zu sehen. Jetzt bekommt der Höhlen-Shader die Gewichte des Untergrunds: wo der DM gemalt hat,
+  weicht die Bodentextur (der Schatten des Felsens fällt weiter darauf). Auf einer mit den Werkzeugen gebauten Karte
+  ist Feld 1 der Untergrund überall und zählt nicht als gemalt. (2) **Gebäude und Räume im Fels:** was in den Fels
+  gebaut ist – Gebäude und Räume (DC-190) –, gilt beim Zeichnen und für die Sicht als gegraben (`withBuilt`,
+  `app/cave.ts`: eine für das Zeichnen abgeleitete Maske; die gespeicherte Maske und ihre Datei bleiben, wie sie
+  sind), und um sie herum ist der Rand ruhig statt rau (Kanal B der Maske): der Fels schließt gerade an die Mauer
+  an, und eine bis an die Mauer gegrabene Höhle geht ohne raue Naht in sie über. Bei „Fels nur als Band“ zählt nur,
+  was an der Höhle steht. (3) **Kartenrand:** die Rauheit klingt zum Kartenrand hin aus – jenseits des Rands gibt es
+  keine Maske, das Nachschlagen dort zog den Rand in Streifen. Der nachgerechnete Rand (DC-188) macht beides mit.
+  (4) **Eigenschaften:** ist die Höhlenwand gewählt (DC-192), zeigen die Eigenschaften das Aussehen der Höhle wie
+  das Höhlenwerkzeug (jetzt ein gemeinsamer Baustein `CaveLook`) und „Dieses Stück wieder auffüllen“.
+  (5) **Browser der Kartenschmiede** zeigt keine Szenen der Kampagne mehr, nur was auf der Karte liegt. Geprüft:
+  Tests (abgeleitete Maske mit Raum, Sichtlinien, Datei unverändert; ruhiger Rand am Kartenrand und an
+  Markierungen), Typprüfung, Build; in der App kompiliert der Shader und zeichnet Höhle und Raum ohne Fehler.
+  Offen: Abnahme durch den DM – das Aussehen (Übergang Fels–Mauer, Terrain in der Höhle) habe ich nur in
+  Software-Grafik und ohne Wandtexturen gesehen.
+- ◐ **DC-196 Testfigur im Karteneditor** (DM 2026-12-03): Reiter „Karte“ → „Testfigur“ setzt eine Figur auf die
+  Karte, die gerade bearbeitet wird (Dunkelsicht 60 ft, Licht 20 ft), um Sicht, Licht und Nebel zu testen. Sie
+  lässt sich ziehen; der Editor zeigt dabei den Nebel, wie die Figur ihn hinterlässt (durchscheinend, die Karte
+  bleibt bearbeitbar), mit Erinnerungsnebel für das Gesehene. Gewählt zeigt sie ihre Eigenschaften: Dunkelsicht,
+  getragenes Licht, Größe, Entfernen. Sie gehört nicht zur Karte: nichts von ihr wird gespeichert, ihr Verschieben
+  ist kein Rückgängig-Schritt, was sie sieht, wird getrennt vom Startnebel der Karte gemerkt (`testFog`), und sie
+  bleibt über Schritte und Rückgängig hinweg stehen. In Szenen (Orchestrator) gibt es sie nicht. Geprüft: Tests
+  (`testToken.test.ts`), Typprüfung, Build; in der App eingeschaltet, gezogen, Eigenschaften gesehen. Offen:
+  Abnahme durch den DM.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

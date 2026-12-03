@@ -13,7 +13,7 @@ import { BOTTOM_SPANS_FULL_WIDTH, PANEL_CONTENT, activateLayout, currentLayout, 
 import { choosablePanels } from './panelChoice';
 import type { DocTab } from './store';
 import {
-  applyDeviceCalibration, clearTemplates, emit, fogAll, getContentVersion, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setRoomNamer, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
+  applyDeviceCalibration, clearTemplates, emit, fogAll, getContentVersion, log, nextTurn, openMapSettings, openSettings, setTableRotation, showCheckSquare, placeParty, startCalibration, startPasteCommand, canPaste, redo, rotateTable, setFogMode, setRoomNamer, setTestToken, setTool, setWorkspace, state, toggle, toggleBlackout, toggleDmFog, undo, useStore,
 } from './store';
 import { stopAll } from './soundboard';
 import { canCopy, copyNow, cutNow } from './chosen';
@@ -180,7 +180,7 @@ function Ribbon() {
   const { t } = useI18n();
   const ws = useStore((s) => s.ws);
   const tool = useStore((s) => s.tool);
-  const flags = useStore((s) => ({ snap: s.snap, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, tvGrid: s.tvGrid, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath }));
+  const flags = useStore((s) => ({ snap: s.snap, testToken: !!s.testToken, viewAsPlayer: s.viewAsPlayer, moveLock: s.moveLock, tvGrid: s.tvGrid, blackout: s.scene.table.blackout, fogMode: s.fogMode, dmFogHidden: s.dmFogHidden, editStart: s.editStart, onTv: !!s.scenePath && s.scenePath === s.tvScenePath }));
   const [resetting, setResetting] = useState(false);
   const mapSettings = useStore((s) => s.mapSettingsOpen);
   const [tab, setTab] = useState(0);
@@ -197,6 +197,7 @@ function Ribbon() {
     if (b.tool) return tool === b.tool;
     if (b.id === 'toggle:snap') return flags.snap;
     if (b.id === 'toggle:viewAsPlayer') return flags.viewAsPlayer;
+    if (b.id === 'toggle:testToken') return flags.testToken;
     if (b.id === 'toggle:moveLock') return flags.moveLock;
     if (b.id === 'toggle:blackout') return flags.blackout;
     if (b.id === 'toggle:tvGrid') return flags.tvGrid;
@@ -217,6 +218,7 @@ function Ribbon() {
     switch (b.id) {
       case 'toggle:snap': return toggle('snap');
       case 'toggle:viewAsPlayer': return toggle('viewAsPlayer');
+      case 'toggle:testToken': return setTestToken(!state.testToken, mapCommands.centre() ?? undefined);
       case 'toggle:moveLock': return toggle('moveLock');
       case 'toggle:blackout': return toggleBlackout();
       case 'toggle:tvGrid': return toggle('tvGrid');

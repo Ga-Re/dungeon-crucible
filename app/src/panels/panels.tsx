@@ -25,7 +25,7 @@ import { SceneSound, SoundProperties, useSoundName } from './SoundPanels';
 import { TRANSITION_KINDS, type TransitionKind } from '../core/transition';
 import {
   addCreatureToken, changeHp, discoverZone, emit, initiativeOrder, markDirty, openMapSettings, removeLight, startAreaCommand, removeToken, toggleLight, updateLight, nextTurn, revealZone, roll, rotateTable, selectToken, selectZone,
-  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, setRoomActive, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
+  openCreatureTab, setPlacementInteriorTrigger, setPlacementOverride, assetVariants, setAssetVariant, deleteArea, setRoomActive, setTestToken, updateTestToken, changeChosenAssets, deleteChosenAssets, deletePlacedAsset, flipPlacedAsset, rotatePlacedAsset, scalePlacedAsset, cleanUpOrphans, currentChanges, resetToMap, toggleHidden, deleteSelectedWalls, flipSelectedCliffs, setWallKind, resetSceneFogEffect, setBiome, setBiomeStrength, setFogMode, setFogOption, toggleDmFog, setTableRotation, state, toggle, toggleBlackout, setNextTransition, toggleCondition, openSettings, useStore,
 } from '../app/store';
 import { openTable, moveTableTo } from '../app/tableOutput';
 import { switchScene } from '../app/campaign';
@@ -275,8 +275,11 @@ function MapProperties() {
   const walls = allWalls.filter((w) => selWalls.includes(w.id));
   // Something chosen: only it (E-110); nothing: the map. Several kinds (DC-150): what they are.
   const mixed = useStore((s) => s.chosenMixed.length > 0);
+  // The test figure chosen (DC-196): its sight and light, before anything else.
+  const test = useStore((s) => (s.layer === 'map' && s.testToken && s.selectedTokenId === s.testToken.id ? s.testToken : null));
   const chosen = !!light || !!selSound || shapeChosen || !!placedAsset || walls.length > 0 || !!zone;
   if (mixed) return <div className="panel-body"><MixedProperties /></div>;
+  if (test) return <div className="panel-body"><TestFigureProperties /></div>;
   return (
     <div className="panel-body">
       {!chosen && (
@@ -594,6 +597,43 @@ export function FogPanel() {
       {/* How the fog looks and spreads is a device setting (E-101). */}
       <button className="btn sm settings-link" onClick={() => { window.focus(); openSettings('fog'); }}><Icon name="gear" />{t('settings.fogLink')}</button>
     </div>
+  );
+}
+
+/** The test figure of the Map Forge (DC-196): how far it sees in the dark, the light it carries, its size. */
+function TestFigureProperties() {
+  const { t } = useI18n();
+  // Read again with every change: the figure is changed in place.
+  const vision = useStore((s) => s.testToken?.visionFt ?? 0);
+  const lightFt = useStore((s) => s.testToken?.lightFt ?? 0);
+  const size = useStore((s) => s.testToken?.size ?? 1);
+  return (
+    <>
+      <div className="sec">{t('test.title')}</div>
+      <p className="hint">{t('test.hint')}</p>
+      <div className="row">
+        <label htmlFor="tf-vision">{t('test.darkvision')}</label>
+        <span className="range-value">
+          <input id="tf-vision" type="range" min={0} max={120} step={5} value={vision} onChange={(e) => updateTestToken({ visionFt: Number(e.target.value) })} />
+          <output htmlFor="tf-vision">{t('walls.feet', { n: vision })}</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="tf-light">{t('test.light')}</label>
+        <span className="range-value">
+          <input id="tf-light" type="range" min={0} max={60} step={5} value={lightFt} onChange={(e) => updateTestToken({ lightFt: Number(e.target.value) })} />
+          <output htmlFor="tf-light">{t('walls.feet', { n: lightFt })}</output>
+        </span>
+      </div>
+      <div className="row">
+        <label htmlFor="tf-size">{t('test.size')}</label>
+        <span className="range-value">
+          <input id="tf-size" type="range" min={1} max={4} step={1} value={size} onChange={(e) => updateTestToken({ size: Number(e.target.value) })} />
+          <output htmlFor="tf-size">{t('ground.cells', { n: size })}</output>
+        </span>
+      </div>
+      <button className="btn sm danger" onClick={() => setTestToken(false)}><Icon name="trash" />{t('test.remove')}</button>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@
  * undo step.
  */
 import type { MessageKey } from '../i18n/en';
+import { makeHeightStep } from '../app/storeys';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { CaveLook } from './CaveToolPanel';
@@ -329,6 +330,13 @@ function PathProperties() {
       </div>
       {!cliff && <label className="cmd-check"><input type="checkbox" checked={!!p.blockLight} onChange={(e) => updateSelectedPath({ blockLight: e.target.checked })} />{t('paths.blockLight')}</label>}
       <label className="cmd-check"><input type="checkbox" checked={!!p.closed} onChange={(e) => updateSelectedPath({ closed: e.target.checked })} />{t('props.closed')}</label>
+      {/* A cliff as a height step (DC-200): its upper side becomes a level of its own, a ceiling here. */}
+      {cliff && (
+        <>
+          <button type="button" className="btn sm" onClick={() => void makeHeightStep(p, t('storeys.plateau'))}><Icon name="up" />{t('paths.heightStep')}</button>
+          <p className="hint">{t('paths.heightStepHint')}</p>
+        </>
+      )}
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('paths.delete')}</button>
     </div>
   );

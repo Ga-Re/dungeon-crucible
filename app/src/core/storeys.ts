@@ -6,6 +6,8 @@
  * the painted ground) rides along in `aside` and goes back to the file unchanged. Pure.
  */
 import { readDocument, type ReadResult } from './documents';
+import { withHeightStep } from './heightStep';
+import type { Polygon } from './poly/types';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
 import type { Building, Cave, Cutout, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
@@ -409,6 +411,14 @@ function withStoreys(map: MapSidecar, change: (storeys: Storey[]) => Storey[]): 
 /** A new empty storey `id` named `name`, on top. */
 export function withStoreyAdded(map: MapSidecar, id: string, name: string): MapSidecar {
   return withStoreys(map, (list) => [...list, { ...emptyStorey(), id, name }]);
+}
+
+/**
+ * A flat map with a height step over `area` (DC-200): a ceiling on the storey shown, `ground` on the
+ * one above – a new storey `added` when the shown one is the top.
+ */
+export function withMapHeightStep(map: MapSidecar, area: readonly Polygon[], ceilingId: string, ground: Material | null, added: { id: string; name: string }): MapSidecar {
+  return withStoreys(map, (list) => withHeightStep(list, shownStoreyOf(map), area, ceilingId, ground, { ...emptyStorey(), ...added }));
 }
 
 export function withStoreyRenamed(map: MapSidecar, id: string, name: string): MapSidecar {

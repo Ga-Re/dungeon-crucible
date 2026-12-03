@@ -2006,9 +2006,17 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     sonst das Gebaute, wie zuletzt gespeichert; ohne Bild grauer Fels). Auf dem TV zu, bis eine Spielerfigur
     darunter steht, oder von Hand (`roofsOpen`); in der DM-Sicht wie Dächer aus / durchscheinend / voll; wählbar,
     Punkte bearbeitbar, im Browser unter „Dächer“. Frame-Version 22 unverändert (neues Feld `level` mit Vorgabe).
-  - offen: Klippe „als Höhenstufe“ (Fläche aus einer geschlossenen Klippe, Boden des Plateaus automatisch auf der
-    Ebene darüber); Felsfüllung unter der Decke; Figuren und Assets der Ebene darüber auf einer geschlossenen Decke;
-    Ebene mit eigenem Bild **und** Gebautem zeigt als Decke nur das Bild; „Ebene darüber anlegen“ im Werkzeug.
+  - ✓ **Klippe als Höhenstufe**: „Als Höhenstufe anlegen“ in den Eigenschaften einer gewählten Klippe. Die höhere
+    Seite (links der Zeichenrichtung; geschlossene Klippe: innen oder alles außen herum; offene Klippe: bis zum
+    Kartenrand, beide Enden höchstens eine Zelle davor) wird hier zur Decke und auf der Ebene darüber zu Boden
+    (Material mit der ersten Bodentextur dieser Ebene, sonst der des Material-Werkzeugs). Fehlt die Ebene darüber,
+    wird sie als „Plateau“ angelegt; sie wird danach gezeigt. Ein Rückgängig-Schritt.
+  - offen: Felsfüllung unter der Decke; Figuren und Assets der Ebene darüber auf einer geschlossenen Decke; Ebene
+    mit eigenem Bild **und** Gebautem zeigt als Decke nur das Bild; die Höhenstufe ist eine einmalige Aktion (die
+    Klippe später verschoben: Decke und Plateau von Hand nachziehen); eine schlichte Klippe aus zwei Punkten ohne
+    Textur ist in der Ansicht ein Segment und bietet den Knopf nicht; ist die Karte gerade auf dem TV und wartet
+    auf „Auf den TV“ (E-30), wird das Bild der Ebene darüber erst danach neu gemalt – die Decke zeigt so lange den
+    alten Stand.
 - **DC-201 Gebäudegeschosse** (E-112, Konzept §6): Geschossliste am Gebäude, Geschoss darüber / darunter übernimmt
   den Umriss, Gebäude-Fokus, Treppen als Bauteil mit Übergang.
 - ✓ **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene

@@ -88,3 +88,36 @@ describe('ceilings on the TV (DC-200)', () => {
     expect(produceFrame(Date.now()).roofs).toEqual([]);
   });
 });
+
+describe('a cliff as a height step (DC-200)', () => {
+  it('its upper side becomes a new level with ground, shown at once, and a ceiling below; an open cliff makes none', async () => {
+    const { makeHeightStep, shownStorey, shownStoreys } = await import('./storeys');
+    const { openMapTab, saveCampaign } = await import('./campaign');
+    const { shownMaterials } = await import('./materials');
+    const { shownPathLines } = await import('./paths');
+    const cliff = (id: string, points: { x: number; y: number }[]) => ({ id, kind: 'cliff', texture: null, points });
+    files = new Map([[MAP, JSON.stringify({
+      kind: 'map', schemaVersion: 29, name: 'Klippe', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+      storeys: [{
+        id: 'eg', name: 'Boden', ground: { slots: ['builtin:textures/terrain/temperate-grass'], blend: 'organic' },
+        // (Three points each: a plain cliff of two is a segment in the view.)
+        paths: [cliff('k1', [{ x: 350, y: 0 }, { x: 350, y: 350 }, { x: 350, y: 700 }]), cliff('k2', [{ x: 100, y: 300 }, { x: 150, y: 320 }, { x: 200, y: 300 }])],
+      }],
+    })]]);
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    const [edge, open] = shownPathLines();
+    expect(await makeHeightStep(open!, 'Plateau')).toBe(false);
+    expect(shownStoreys()).toHaveLength(1);
+    expect(await makeHeightStep(edge!, 'Plateau')).toBe(true);
+    expect(shownStoreys().map((s) => s.name)).toEqual(['Boden', 'Plateau']);
+    expect(shownStorey()).not.toBe('eg');
+    expect(shownMaterials()).toMatchObject([{ fill: 'builtin:textures/terrain/temperate-grass' }]);
+    await showStorey('eg');
+    expect(shownRoofs()).toMatchObject([{ ceiling: true }]);
+    await saveCampaign(true);
+    const saved = JSON.parse(files.get(MAP)!);
+    expect(saved.storeys[0].roofs).toHaveLength(1);
+    expect(saved.storeys[1].materials).toHaveLength(1);
+  });
+});

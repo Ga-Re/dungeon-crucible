@@ -28,7 +28,8 @@ Use `/next-task` to start a task and `/finish-task` to finish it.
 - **One feature branch per topic** (e.g. `feature/start-screen-map-forge`): several related tasks are committed on
   it, one commit or more per task. Never commit to `main` directly (docs-only changes only when the DM says so).
 - At the end of a topic: open **one PR**; the **DM approves the merge** ("merge"). Do not merge without it.
-- Per task: understand (task, PLAN/TASKS, Dungeon-Manager references, existing code) → short plan → tests first for
+- Per task: understand (task, PLAN/TASKS, Dungeon-Manager references, existing code) → short plan (incl. the performance
+  question, see "Performance") → tests first for
   logic → implement → verify (tests, typecheck, build, the real app for anything visible) → update `docs/TASKS.md`
   (✓ / ◐ with what is left) → commit.
 - Report to the DM after each task (German, short): what works, how it was checked, what is left, the next step.
@@ -67,7 +68,17 @@ If several related decisions are open, work them out with `/topic-interviewer`. 
 - **i18n:** no hard-coded UI strings (`app/src/i18n/en.ts`, `de.ts`; the UI follows the system language).
 - **UI:** follow `.claude/skills/ui-design/SKILL.md` for any UI, layout or CSS change.
 - **Performance:** the TV must keep 60 FPS with a 4K video map and living fog (`npm run bench`); renderer changes
-  must not regress it.
+  must not regress it. Performance is part of every task (DM 2026-12-03) – question it in the plan, not afterwards:
+  - **Where does the work belong?** Heavy computation that does not need the DOM (geometry, clipping, room
+    detection, encoding, parsing large files) goes to a **worker**, not the main thread; anything per pixel or per
+    frame (blending, masks, fog, light, shadows, effects) goes to the **GPU** – prefer a **shader** over CPU loops
+    or canvas drawing when it solves the problem better.
+  - **Do only what changed:** no whole-map recomputation or repaint for a local change; cache per element, keep
+    object identity for what is unchanged.
+  - **Measure** on a large map in the real app before and after when a task touches rendering, saving, undo or
+    anything that runs on every change; put the numbers in `docs/TASKS.md`.
+  - Say in the report what was considered (worker / GPU / shader) and why it was or was not done. A new worker,
+    shader or dependency that changes the architecture is still a question for the DM first.
 - Small, readable code over clever code; comments explain why; no dead or commented-out code.
 
 ## Checks

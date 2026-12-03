@@ -80,3 +80,31 @@ describe("a cave's rough edge (DC-188)", () => {
     expect(largest(rough) / largest(plain)).toBeLessThan(1.5);
   });
 });
+
+describe("a cave's edge at the map's border and at buildings (DC-195)", () => {
+  it('is calm at the border: a cave dug across it ends there as it was dug', async () => {
+    const { paintCaveShape } = await import('./cave');
+    const m = emptyCave(160, 120);
+    // Across the left border, straight edges.
+    paintCaveShape(m, [[{ x: -10, y: 40 }, { x: 60, y: 40 }, { x: 60, y: 80 }, { x: -10, y: 80 }]], true);
+    const rough = roughCaveEdges(m, 1, 2, 0);
+    // Where the edge meets the border it lies where the mask has it (rows 40 and 80), not bent by the noise.
+    const atBorder = rough.flatMap((e) => e.points).filter((p) => p.x < 1.5);
+    expect(atBorder.length).toBeGreaterThan(0);
+    for (const p of atBorder) expect(Math.min(Math.abs(p.y - 40), Math.abs(p.y - 80))).toBeLessThan(1.5);
+    // Further in it is rough.
+    const inside = rough.flatMap((e) => e.points).filter((p) => p.x > 20 && p.x < 50);
+    expect(inside.some((p) => Math.min(Math.abs(p.y - 40), Math.abs(p.y - 80)) > 1.5)).toBe(true);
+  });
+
+  it('is calm where the mask marks it (round what is built): the edge is the plain one there', async () => {
+    const { markCalm, paintCaveShape } = await import('./cave');
+    const m = emptyCave(160, 120);
+    paintCaveShape(m, [[{ x: 40, y: 40 }, { x: 120, y: 40 }, { x: 120, y: 80 }, { x: 40, y: 80 }]], true);
+    markCalm(m, [[{ x: 20, y: 20 }, { x: 140, y: 20 }, { x: 140, y: 100 }, { x: 20, y: 100 }]]);
+    expect(m.data[(60 * 160 + 80) * 4 + 2]).toBe(255);
+    expect(m.data[(10 * 160 + 10) * 4 + 2]).toBe(0);
+    const rough = roughCaveEdges(m, 1, 2, 0).flatMap((e) => e.points);
+    for (const p of rough) expect(Math.min(Math.abs(p.x - 40), Math.abs(p.x - 120), Math.abs(p.y - 40), Math.abs(p.y - 80))).toBeLessThan(1.5);
+  });
+});

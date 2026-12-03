@@ -248,3 +248,37 @@ describe("a piece of the cave chosen as a shape (DC-192)", () => {
     expect(dugAtPx(250, 350)).toBe(0);
   });
 });
+
+describe('what is built into the rock (DC-195)', () => {
+  it('a room in the rock reads as dug where the cave is drawn and seen – the stored mask stays as it is', async () => {
+    const { addWallPoint, finishWallCommand, setAutoRooms, startWallCommand } = await import('./store');
+    await openMap();
+    // A cave on the left, so the storey has rock everywhere else.
+    digCaveShape({ outer: [[70, 70], [210, 70], [210, 210], [70, 210]], holes: [] }, false);
+    setAutoRooms(true);
+    state.snap = false;
+    startWallCommand();
+    for (const [x, y] of [[350, 350], [560, 350], [560, 560], [350, 560]] as const) addWallPoint({ x, y });
+    finishWallCommand(true);
+    expect(state.scene.zones.some((z) => z.room)).toBe(true);
+    // Stored: rock in the room. Drawn: dug there, and calm round it; rock still between cave and room.
+    expect(dugAtPx(455, 455)).toBe(0);
+    const look = shownCaveLook()!;
+    const at = (x: number, y: number, channel: number) => look.mask.data[(Math.floor((y * 8) / 70) * look.mask.width + Math.floor((x * 8) / 70)) * 4 + channel]!;
+    expect(look.mask).not.toBe(mask());
+    expect(at(455, 455, 0)).toBe(255);
+    expect(at(455, 455, 2)).toBe(255);
+    expect(at(280, 280, 0)).toBe(0);
+    expect(at(140, 140, 0)).toBe(255);
+    expect(at(140, 140, 2)).toBe(0);
+    // Sight: the room's inside is no rock – the cave's walls run round the cave and round the room, none across it.
+    const walls = caveWallsFor(MAP, state.scene)!;
+    expect(walls.length).toBeGreaterThan(0);
+    expect(walls.every((w) => !(w.x1 > 380 && w.x1 < 530 && w.y1 > 380 && w.y1 < 530))).toBe(true);
+    // Nothing of it is written: the file's mask is the stored one.
+    await saveCampaign();
+    const png = await decodePng(data.get(CAVE)!, inflate);
+    expect(png.data[(Math.floor((455 * 8) / 70) * png.width + Math.floor((455 * 8) / 70)) * 4]).toBe(0);
+  });
+});
+

@@ -106,7 +106,12 @@ export function roughCaveEdges(m: CaveMask, roughness: number, fine = 2, tol = 0
         field[fy * fw + fx] = data[(ty * w + tx) * 4]!;
         continue;
       }
-      caveRoughSpot((fx + 0.5) / fine, (fy + 0.5) / fine, roughness, spot);
+      // As the shader: calm toward the map's border and where the mask says so (B).
+      const px = (fx + 0.5) / fine;
+      const py = (fy + 0.5) / fine;
+      const border = Math.min(px, py, w - px, h - py);
+      const local = roughness * Math.min(1, Math.max(0, border / 8)) * (1 - data[(ty * w + tx) * 4 + 2]! / 255);
+      caveRoughSpot(px, py, local, spot);
       // The mask between its texel centres, as the graphics card reads it.
       const u = spot[0]! - 0.5;
       const v = spot[1]! - 0.5;

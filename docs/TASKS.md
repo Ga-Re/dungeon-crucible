@@ -1968,6 +1968,14 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   bleibt über Schritte und Rückgängig hinweg stehen. In Szenen (Orchestrator) gibt es sie nicht. Geprüft: Tests
   (`testToken.test.ts`), Typprüfung, Build; in der App eingeschaltet, gezogen, Eigenschaften gesehen. Offen:
   Abnahme durch den DM.
+- ◐ **DC-197 Wandschatten nicht auf den Fels; Höhlenrand läuft an Mauern aus** (DM 2026-12-03): (1) Wo kein Fels
+  ist, steht jetzt im Alpha-Kanal der Höhlenmaske (`markOpen`); die Wandebene schneidet jeden Wandschatten damit:
+  ein Gebäude oder Raum im Fels beschattet sein Inneres, nicht den Fels ringsum – auch im Stockwerksbild für den
+  TV. (2) Der Randstreifen der Höhle wurde an einer Mauer am Fels hart abgeschnitten. Der Rand wird dort
+  getrennt, wo die Maske ruhig ist (um Gebautes, DC-195), und die übrigen Stücke blenden an den Schnittstellen aus
+  (`withoutCalm`). Geprüft: Tests, Typprüfung; Vergleichsbild (Wand auf freiem Boden / im Fels). Offen: Abnahme
+  durch den DM. **Konzept** für Ebenen, Durchblicke, Decken und Gebäudegeschosse: `docs/EBENEN-KONZEPT.md`
+  (Entwurf, sechs Entscheidungen offen; darin auch „Stockwerke mit eigenen Eigenschaften“).
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

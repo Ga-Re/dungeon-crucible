@@ -667,6 +667,8 @@ export const en = {
   'cave.bandWidth': 'Band width',
   'cave.rockColor': 'Rock colour',
   'cave.remove': 'Remove cave',
+  'cave.pieceHint': "This piece of the cave: drag its points, Ctrl moves it whole. The look below is the whole cave's.",
+  'cave.removePiece': 'Fill this piece back',
   'cave.unreadable': 'The cave mask of this storey could not be read; the cave stays as it is.',
   'storeys.showHint': 'Show · double click or F2 renames · drag to reorder · right click for more',
   'storeys.rename': 'Rename storey',

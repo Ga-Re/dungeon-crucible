@@ -6,6 +6,7 @@
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
+import { CaveLook } from './CaveToolPanel';
 import { state, useStore } from '../app/store';
 import { deleteSelectedShape, selectedWater, updateSelectedWater, selectedBuilding, selectedOpening, selectedPathLine, selectedPattern, selectedWallLine, updateSelectedBuilding, updateSelectedOpening, updateSelectedPath, updateSelectedPattern, updateSelectedWall } from '../app/shapeSelection';
 import { pathWidth } from '../core/pathLines';
@@ -438,10 +439,23 @@ function ChosenSummary() {
   );
 }
 
+/** The cave's wall chosen (DC-192): the cave's look, as in the cave tool, and the piece removed. */
+function CaveProperties() {
+  const { t } = useI18n();
+  return (
+    <div className="shape-props">
+      <div className="sec">{t('tool.cave')}</div>
+      <p className="hint">{t('cave.pieceHint')}</p>
+      <CaveLook />
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('cave.removePiece')}</button>
+    </div>
+  );
+}
+
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : null;
+  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
   return view && (
     <>
       <ChosenSummary />

@@ -77,7 +77,8 @@ export function BrowserPanel() {
   return (
     <div className="panel-body">
       <ul className="tree">
-        {campaign && (
+        {/* The Map Forge's browser holds what lies on the map being edited, nothing else (DM 2026-12-03): no scenes there. */}
+        {campaign && ws !== 'forge' && (
           <li>
             <div className="tn"><Icon name="folder" /><span className="nm">{campaign.name}</span><span className="meta">{t('campaign.scenes')}</span></div>
             <ul>

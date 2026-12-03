@@ -667,6 +667,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'cave.bandWidth': 'Bandbreite',
   'cave.rockColor': 'Felsfarbe',
   'cave.remove': 'Höhle entfernen',
+  'cave.pieceHint': 'Dieses Stück der Höhle: Punkte ziehen, Strg verschiebt es ganz. Das Aussehen darunter gilt für die ganze Höhle.',
+  'cave.removePiece': 'Dieses Stück wieder auffüllen',
   'cave.unreadable': 'Die Höhlenmaske dieses Stockwerks ließ sich nicht lesen; die Höhle bleibt unverändert.',
   'storeys.showHint': 'Zeigen · Doppelklick oder F2 benennt um · Ziehen ordnet · Rechtsklick für mehr',
   'storeys.rename': 'Stockwerk umbenennen',

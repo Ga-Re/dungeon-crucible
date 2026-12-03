@@ -1930,8 +1930,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Loch wurde gegen alle Wände geschnitten; jetzt nur gegen Wände, deren Rahmen im Loch liegt (meist keine): 11 ms
   nach einer geänderten Wand. Dazu: beim Ziehen eines Höhlenstücks (DC-192) folgen Band und Rand wie beim Graben so
   oft, wie es die Karte erlaubt, statt mit jeder Bewegung. Geprüft: Tests unverändert grün, Typprüfung, Build.
-  Offen: Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten (brauchen die App, nicht Node);
-  Abnahme durch den DM.
+  Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten: DC-203. Offen: Abnahme durch den DM.
 - ◐ **DC-194 Lücken von Höhlenwand, Wandhöhe und Räumen geschlossen** (DM 2026-12-02): (1) **Höhlenstücke am
   Kartenrand** sind wählbar (DC-192): ihr Rand läuft dort am Kartenrand entlang, als läge Fels um die Karte
   (`closedCaveEdges`); weggeschoben ist die Seite, die am Rand lag, eine Kante des Stücks. (2) **Gebäude** haben
@@ -2039,6 +2038,24 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Spielerfigur: die erste) – das ersetzt die Vorgabe „erste Ebene“ vom 2026-12-02; der Bildschirm-Knopf an einer
   Ebene legt sie von Hand fest, „TV folgt der Gruppe“ (Ebenen-Optionen in der Szene) gibt sie wieder frei. Kein
   neues Feld in der Szenendatei.
+- ◐ **DC-203 Stockwerksbild und Rückgängig auf großen Karten gemessen** (DM 2026-12-03; offener Punkt aus DC-193):
+  in der echten App gemessen, große Karte (140 × 100 Felder, 127 Gebäude, 760 Wände, 63 Muster, 60 Materialien;
+  Bild 68 Megapixel in 60 Kacheln), hier ohne Grafikkarte – die Verhältnisse zählen, nicht die Sekunden. Befund:
+  nach **jeder** Änderung speichert die App von selbst und malte dabei das **ganze** Stockwerksbild neu; das
+  kostete je Änderung rund 3,4 s Rechenzeit im Hauptfenster, und jede weitere Änderung stellte ein weiteres ganzes
+  Bild an. Jetzt: (1) der Maler behält das zuletzt gemalte Bild des gezeigten Stockwerks, und eine Änderung malt
+  nur die **Kacheln, die sie berührt** – verglichen wird, was das Bild zeigt (`core/pictureDirty.ts`): Elemente
+  nach Kennung, ihr Rahmen plus was über ihn hinausreichen kann (zwei Felder, Schatten, Breite von Wegen und
+  Rändern), Boden- und Höhlenraster Texel für Texel; ändert sich etwas, das überall wirkt (Größe, Bodentexturen,
+  Aussehen der Höhle, Reihenfolge), wird ganz gemalt. (2) Von mehreren wartenden Zuständen eines Stockwerks wird
+  nur der **neueste** gemalt. (3) Nach einem Fehler wird das nächste Bild ganz gemalt. Gemessen: zehn Muster
+  nacheinander 45 ms je Schritt statt 3 350 ms; das Bild nach einer einzelnen Änderung 6 s Rechenzeit statt rund
+  85 s für das ganze (auf einer Grafikkarte jeweils ein Bruchteil). **Rückgängig / Wiederholen:** rund 90 ms je
+  Schritt, ohne einzelne Engstelle (Merken des Zustands 5–8 ms, Zurücklesen 6 ms, der Rest ist das Neuzeichnen
+  der Karte) – nicht geändert. Offen: das erste Bild nach dem Öffnen einer Karte wird weiter ganz gemalt (das
+  gespeicherte WebP wird nicht zurückgelesen, damit es nicht mit jedem Speichern unschärfer wird); das Packen als
+  WebP betrifft weiter das ganze Bild (läuft neben dem Hauptfenster); Rückgängig merkt sich weiter je Schritt die
+  ganze Karte (bis 100 Schritte, hier je rund 1 MB); Messung auf dem Gerät des DM.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

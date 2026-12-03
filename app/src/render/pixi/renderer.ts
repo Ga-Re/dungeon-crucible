@@ -37,7 +37,7 @@ import { createPathLayer, type PathShape } from "./path-layer";
 import { createRoofLayer, type RoofShape } from "./roof-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
 import { lightAt, mixColor, type LightAnimation } from "../../core/lightAnimation";
-import { paintMapPicture, type PictureInput } from "./map-picture";
+import { paintMapPicture, type PictureInput, type PictureOptions } from "./map-picture";
 import {
   coarseOrder,
   DURATION_SHARES,
@@ -341,7 +341,7 @@ export interface Renderer {
    */
   setAnimations(on: boolean): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
-  paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
+  paintPicture(input: PictureInput, options?: PictureOptions): Promise<HTMLCanvasElement>;
   /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
@@ -1642,8 +1642,8 @@ export async function createRenderer(
       }
       requestDraw();
     },
-    paintPicture(input) {
-      return paintMapPicture(app.renderer, input);
+    paintPicture(input, options) {
+      return paintMapPicture(app.renderer, input, options);
     },
     setAssets(next) {
       drawAssets(next);

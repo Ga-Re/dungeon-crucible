@@ -7,7 +7,8 @@ import { mapToFile } from '../core/storeys';
 import { ringArea } from '../core/poly/shapes';
 import type { PictureInput } from '../render/pixi/map-picture';
 import { closeCampaign, newCampaign, newSceneOnMap, openMapTab, saveCampaign } from './campaign';
-import { forgetPictures, pictureIdle, pictureVersion, saveMapPicture, setPicturePainter } from './mapPicture';
+import type { DirtyRect } from '../core/pictureDirty';
+import { forgetPictures, pictureIdle, pictureVersion, saveMapPicture, setPicturePainter, type PicturePart } from './mapPicture';
 import { drawPatternPart } from './patterns';
 import { addWallPoint, applyMapToTv, finishWallCommand, produceFrame, setTool, setTvScene, setWorkspace, shownTerrainKey, startWallCommand, state, undo } from './store';
 import { fillGround } from './terrain';
@@ -108,6 +109,54 @@ describe('the storey picture', () => {
     await save();
     expect(painted).toHaveLength(2);
     expect(painted[1]!.patterns).toHaveLength(1);
+  });
+
+  it('a change paints only where it lies; states a newer one waits behind are not painted', async () => {
+    const parts: PicturePart[] = [];
+    dropPainter();
+    dropPainter = setPicturePainter(async (input, part) => {
+      painted.push(input);
+      parts.push(part);
+      return new Uint8Array([painted.length]);
+    });
+    await openMap();
+    drawPatternPart(rectPolygon(0, 0, 140, 140), false);
+    await save();
+    expect(parts[0]!.dirty).toBe('all');
+    drawPatternPart(rectPolygon(560, 210, 630, 280), false);
+    await save();
+    const dirty = parts[1]!.dirty as DirtyRect[];
+    expect(dirty).toHaveLength(1);
+    // Its box and what it may reach beyond (two cells): not the pattern at the other end.
+    expect(dirty[0]).toEqual({ x: 420, y: 70, width: 350, height: 350 });
+    // Three changes asked for before the first is painted: only the newest is.
+    for (const x of [0, 140, 280]) {
+      drawPatternPart(rectPolygon(x, 210, x + 70, 280), false);
+      void saveMapPicture(state.mapFile);
+    }
+    await saveMapPicture(state.mapFile);
+    expect(painted).toHaveLength(3);
+    expect(painted[2]!.patterns).toHaveLength(5);
+    expect(parts[2]!.dirty).toHaveLength(3);
+    expect(data.get(PICTURE)).toEqual(new Uint8Array([3]));
+  });
+
+  it('after a picture that failed, the next one is painted whole', async () => {
+    const dirty: PicturePart['dirty'][] = [];
+    dropPainter();
+    dropPainter = setPicturePainter(async (_input, part) => {
+      dirty.push(part.dirty);
+      if (dirty.length === 2) throw new Error('lost');
+      return new Uint8Array([1]);
+    });
+    await openMap();
+    for (const x of [0, 140, 280]) {
+      drawPatternPart(rectPolygon(x, 0, x + 70, 70), false);
+      await save();
+    }
+    expect(dirty[0]).toBe('all');
+    expect(dirty[1]).not.toBe('all');
+    expect(dirty[2]).toBe('all');
   });
 
   it('built away again: painted empty, so the old picture never shows what is gone', async () => {

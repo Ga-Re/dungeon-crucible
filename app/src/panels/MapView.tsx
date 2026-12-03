@@ -258,8 +258,14 @@ function DmMap() {
       renderer = r;
       map = bindMap(r, wrap, (e) => console.error(e));
       // The storey picture made on saving (DC-152) is painted on this window's GPU.
-      dropPainter = setPicturePainter(async (input) => {
-        const canvas = await r.paintPicture(input);
+      // The picture painted last is kept (one, of the storey shown): a change paints only its tiles onto it.
+      let kept: { key: string; canvas: HTMLCanvasElement } | null = null;
+      dropPainter = setPicturePainter(async (input, part) => {
+        const before = kept && kept.key === part.key && part.dirty !== 'all' ? { canvas: kept.canvas, dirty: part.dirty } : undefined;
+        // Half painted, it must not be painted on: kept again only once it is whole.
+        kept = null;
+        const canvas = await r.paintPicture(input, { onto: before });
+        kept = { key: part.key, canvas };
         // Encoded beside the page, not in it.
         const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9));
         if (!blob) throw new Error('WebP');

@@ -2028,7 +2028,9 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     zwischen den Geschossen. Von einem unteren Geschoss aus deckt das Dach des obersten Geschosses das Gebäude zu
     – ohne Dach das Geschoss darüber als Decke –, in der DM-Sicht nach dem Dächer-Schalter, am TV bis eine
     Spielerfigur im Gebäude steht. Diese Abdeckung steht nicht in der Datei, sie ergibt sich aus den Geschossen.
-  - offen: Treppe (Übergangspaar an gleicher Stelle); Gebäude-Fokus; die Abdeckung von Hand öffnen / schließen
+  - zurückgestellt (DM 2026-12-03): Treppe (Übergangspaar an gleicher Stelle) – bis dahin verbindet man Geschosse
+    mit dem Übergangs-Werkzeug von Hand.
+  - offen: Gebäude-Fokus; die Abdeckung von Hand öffnen / schließen
     (heute nur nach den Figuren); Räume nach dem Geschoss benennen; Öffnungen (Türen, Fenster) werden nicht
     mitkopiert; ein geänderter Umriss wird nicht auf die anderen Geschosse übertragen; Gebäude gleichen Aussehens,
     die sich berühren, verschmelzen weiterhin – auch über verschiedene Kennzeichen hinweg.

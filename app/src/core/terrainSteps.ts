@@ -55,6 +55,16 @@ export function massRoofs(storeys: readonly Level[], index: number, width: numbe
   return above.land.map((l) => ceiling(`mass-${l.id}`, l.shape));
 }
 
+/**
+ * Where rock stands on storey `index` when its cave's rock is `under` (DC-205): under the ground of the
+ * storey above – everywhere under a storey with ground everywhere, nowhere without a storey above.
+ */
+export function rockUnder(storeys: readonly Level[], index: number, width: number, height: number): Polygon[] {
+  const above = storeys[index + 1];
+  if (!storeys[index] || !above) return [];
+  return above.land ? above.land.flatMap((l) => l.shape) : [mapArea(width, height)];
+}
+
 /** What a step needs that the core cannot make: fresh ids, and the storey to add when there is none yet. */
 export interface StepIds {
   /** A fresh id for a piece of ground, every time. */

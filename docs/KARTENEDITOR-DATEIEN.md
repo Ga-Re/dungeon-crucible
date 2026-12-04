@@ -118,7 +118,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **cave** (Version 26, DC-155, E-108): je Stockwerk optional die Einstellungen der Höhle; die Fläche selbst ist eine
   gemalte Maske `<stockwerk>.cave.png` im Kartenordner (Graustufen, 8 Punkte je Feld, hell = gegraben), wie die
   Untergrund-Gewichte. Felder: `rock` (`"all"`: das Stockwerk ist Fels, gegraben wird hinein; `"band"`: Fels nur
-  `bandCells` Felder breit um die Höhle), `rockColor` (`#rrggbb`), `rockTexture` (optional, mit `rockColor` getönt),
+  `bandCells` Felder breit um die Höhle; `"under"`: Fels, wo die Ebene darüber Boden hat – unter einer Erhebung
+  oder einem vollen Stockwerk, ein Gang endet am Rand des Felsens offen), `rockColor` (`#rrggbb`), `rockTexture` (optional, mit `rockColor` getönt),
   `floorTexture` (optional, fehlt: der Untergrund der Karte), `edgeTexture` (optional, Streifen entlang der Kante),
   `edgeWidth` (px), `roughness` (0–1: geglättet bis rau), `shadow` (0–1: Schatten des Felsens nach innen), `rim` (0–1:
   Fels zur Kante hin dunkler). Die Höhle liegt über dem Untergrund und unter Mustern, Wasser, Pfaden, Gebäuden, Wänden

@@ -313,12 +313,12 @@ export const groundSchema = z.object({
 
 /**
  * A storey's cave (version 26, DC-155, E-108): the dug area is a painted mask beside the map file
- * (`<storey>.cave.png`); here how it looks. `rock`: the whole storey is rock (`all`) or a band of
- * `bandCells` round the cave; textures are references (a pack's or the DM's own); `edgeWidth` in px;
+ * (`<storey>.cave.png`); here how it looks. `rock`: the whole storey is rock (`all`), a band of
+ * `bandCells` round the cave, or rock under the ground of the storey above (`under`, version 30, DC-205); textures are references (a pack's or the DM's own); `edgeWidth` in px;
  * `roughness`, `shadow` (into the cave) and `rim` (rock darker at the edge) 0–1.
  */
 export const caveSchema = z.object({
-  rock: z.enum(['all', 'band']).default('all'),
+  rock: z.enum(['all', 'band', 'under']).default('all'),
   bandCells: z.number().min(0.5).max(20).default(3),
   rockColor: color.default('#2b2723'),
   rockTexture: z.string().min(1).optional(),

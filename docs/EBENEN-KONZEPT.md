@@ -191,7 +191,7 @@ wurde) und **wo unter ihrem Boden ausgehöhlt ist**. Alles andere ergibt sich:
 |---|---|
 | **Erhebung** | Die gezeichnete Fläche liegt eine Stufe höher als die Stelle, an der man ansetzt. Fehlt die Ebene, wird sie angelegt. |
 | **Vertiefung** | Die Fläche liegt eine Stufe tiefer als die Stelle, an der man ansetzt: auf einem Plateau nimmt sie es weg, auf der untersten Ebene entsteht eine Ebene darunter. |
-| **Aushöhlen** | Macht auf der gezeigten Ebene in der Masse unter dem Boden der Ebene darüber einen begehbaren Hohlraum. |
+| **Aushöhlen** (= Höhlenwerkzeug, DM 2026-12-04) | Macht auf der gezeigten Ebene in der Masse unter dem Boden der Ebene darüber einen begehbaren Hohlraum. |
 
 Regeln:
 
@@ -212,6 +212,8 @@ Regeln:
   („Hebt auf: Ebene 1 · 10 ft“), Stufenhöhe für eine neue Ebene; Rand (Klippe, Mauer, Böschung, ohne; Textur);
   Oberfläche (wie der Boden darunter, oder Textur).
 - **Aushöhlen:** Form wie oben, Alt schüttet zu; Boden-Textur, Wand-Aussehen.
+  Umgesetzt mit dem vorhandenen Höhlenwerkzeug (DC-205): Schalter „Graben / Auffüllen“, Fels „Unter der Ebene
+  darüber“; Mauern in der Höhle zeichnet man mit dem Wand- oder Gebäudewerkzeug, der Fels schließt ruhig an.
 - **Eigenschaften** einer gewählten Erhebung: Punkte, Rand, Oberfläche, „Darunter: massiv / frei“ (Brücke, Steg,
   Balkon). Vorgabe: massiv.
 - **Browser:** je Ebene „Erhebungen“ und „Hohlräume“ mit Auge und Schloss.

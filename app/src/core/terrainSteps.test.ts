@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
 import { rectPolygon } from './fogModel';
 import type { Storey } from './sidecar';
-import { groundAt, levelAt, lowered, massRoofs, openAreas, raised } from './terrainSteps';
+import { groundAt, levelAt, lowered, massRoofs, openAreas, raised, rockUnder } from './terrainSteps';
 
 const storey = (id: string, more: Partial<Storey> = {}): Storey => ({
   id, name: id, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [], transitions: [], roofs: [], materials: [], ...more,
@@ -96,5 +96,14 @@ describe('terrain in steps (E-113)', () => {
     expect(massRoofs(one, 1, W, H)).toEqual([]);
     // A storey with ground everywhere lies over all of the one below.
     expect(areaContains(massRoofs([storey('keller'), storey('eg')], 0, W, H)[0]!.shape!, at(999, 799))).toBe(true);
+  });
+
+  it('rock stands under the ground of the storey above: under a rise, everywhere under a full storey, nowhere on top', () => {
+    const one = raised([storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('p1'))!.storeys;
+    const under = rockUnder(one, 0, W, H);
+    expect(areaContains(under, at(150, 150))).toBe(true);
+    expect(areaContains(under, at(600, 600))).toBe(false);
+    expect(rockUnder(one, 1, W, H)).toEqual([]);
+    expect(areaContains(rockUnder([storey('keller'), storey('eg')], 0, W, H), at(999, 799))).toBe(true);
   });
 });

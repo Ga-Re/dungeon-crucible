@@ -185,7 +185,7 @@ export interface AppState {
   /** The ground brush (E-102, DC-146): the slot painted with, the brush's diameter in cells, how fast it paints (0…1). */
   groundOptions: { slot: number; size: number; intensity: number };
   /** The cave tool (DC-155): how it digs – a brush of `size` cells, or a shape. */
-  caveOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'polygon'; size: number };
+  caveOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'polygon'; size: number; /** Fills rock back instead of digging (Alt: the other way round). */ fill: boolean };
   /** The storey below shown dimmed under the one shown (DC-160, the DM's window only). */
   showBelow: boolean;
   /** A figure stepped onto a transition (DC-160): take it to the other storey? */
@@ -421,7 +421,7 @@ function initial(): AppState {
     areaOptions: { tool: 'rect' },
     wallOptions: { style: null, thickness: 0.25, align: 'center', color: null, shadow: true, height: 10, rounded: false, order: 'over', sight: true },
     groundOptions: { slot: 0, size: 3, intensity: 0.5 },
-    caveOptions: { shape: 'brush', size: 3 },
+    caveOptions: { shape: 'brush', size: 3, fill: false },
     showBelow: false,
     transitionAsk: null,
     transitionDraft: null,

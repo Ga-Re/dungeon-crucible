@@ -2079,9 +2079,30 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   mit dem Dächer-Schalter „Aus“ / „Durchscheinend“); Rand-Aussehen (DC-206); die Erhebung von unten wählen und
   bearbeiten (heute: auf ihrer Ebene); mehrere Ebenen tief sehen; von der Decke aus zeigt eine Ebene das zuletzt
   gespeicherte Bild der Ebene darüber.
-- **DC-205 Aushöhlen** (E-113): Hohlräume in der Masse unter dem Boden der Ebene darüber – Boden, Wand, Decke
-  (am TV zu, bis eine Spielerfigur darin steht); Untergeschoss als von Hand angelegte Ebene; gestrichelte Linie
-  auf der Ebene darüber.
+- ◐ **DC-205 Aushöhlen** (E-113, DM 2026-12-04): Ausgehöhlt wird mit dem **Höhlenwerkzeug** – kein eigenes
+  Werkzeug. (1) **Graben / Auffüllen** als sichtbarer Schalter im Werkzeug („Modus“); Alt kehrt ihn für den Moment
+  um (Auffüllen ging bisher nur mit Alt). (2) **Fels unter der Ebene darüber** (`rock: "under"`, dritte Wahl neben
+  „Überall“ und „Als Band“): Fels steht, wo die Ebene darüber Boden hat – unter einer Erhebung, unter dem
+  Erdgeschoss für ein Untergeschoss. Wer auf einer solchen Ebene zum ersten Mal gräbt, bekommt das als Vorgabe
+  (sonst wie bisher „Überall“). Außerhalb des Felsens gilt nichts als gegraben; ein Gang, der den Fels verlässt,
+  endet dort **offen**: kein Randstreifen und keine Sichtwand quer über die Mündung, keine Sichtwand um die
+  Erhebung herum. Abgeleitet beim Zeichnen und für die Sicht (`withBuilt`, `markCover`); die gespeicherte Maske
+  bleibt, wie sie gegraben wurde. Kein neues Dateiformat: der Wert kommt in Version 30 dazu (noch nicht
+  ausgeliefert). (3) **Mauern in der Höhle** zeichnet man mit dem Wand- oder Gebäudewerkzeug: entlang jeder
+  gezeichneten Wand ist der Felsrand jetzt ruhig statt rau, und der Randstreifen der Höhle blendet an ihr aus
+  (bisher nur um Gebäude und Räume, DC-195/DC-197); Wandschatten fallen weiter nicht auf den Fels. Gebogene Wände
+  zählen als gerade Stücke zwischen ihren Punkten. **Leistung:** die abgeleitete Maske wird nur neu geschrieben,
+  wenn sich Maske, Boden der Ebene darüber, Gebautes oder Wände ändern, beim Graben höchstens so oft, wie es sich
+  leisten lässt (wie Band und Rand). Gemessen auf 1600 × 1200 Texeln (Karte 200 × 150 Felder): Fels eintragen
+  25 ms, „wo kein Fels ist“ 14 ms, Kopie 0,6 ms, Mündungen prüfen < 0,1 ms. Worker erwogen und nicht nötig (zwei
+  Durchläufe über die Maske, gedrosselt); das Zeichnen bleibt im vorhandenen Höhlen-Shader, der dafür nicht
+  geändert werden musste (Fels im Kanal G wie beim Band). Geprüft: Tests (Kern: `markCover`, `rockUnder`;
+  Kampagne: Gang aus der Erhebung, Untergeschoss, Schalter, Wand), Typprüfung, Build mit TV-Bündel-Prüfung, in der
+  App (Erhebung, Gang bis zum Rand gegraben, mit dem Schalter aufgefüllt, Dächer „Aus“). **Offen:** Abnahme durch
+  den DM (Aussehen nur in Software-Grafik gesehen); unter einer Erhebung sieht man die Höhle nur mit Dächern „Aus“
+  oder „Durchscheinend“; gestrichelte Linie der Höhle auf der Ebene darüber; ohne Höhle steht unter einer Erhebung
+  noch kein Fels (er kommt mit dem ersten Graben); Graben außerhalb des Felsens bleibt ohne Wirkung, erzeugt aber
+  einen Rückgängig-Schritt; TV-Fenster nicht in der App geprüft.
 - **DC-206 Rand und Aufgänge** (E-113): Rand-Aussehen einer Erhebung (Klippe, Mauer, Böschung), „Darunter frei“,
   Aufgänge an einer Kante (Rampe, Treppe, Leiter) – nimmt die zurückgestellten Treppen aus DC-201 auf.
 - **DC-207 Gebäudegeschosse auf dem Stufenmodell** (E-113): Geschosse als Boden der Ebene darüber mit freiem Raum

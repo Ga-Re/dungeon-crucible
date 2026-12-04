@@ -105,6 +105,9 @@ const HINTS: Partial<Record<string, MessageKey>> = {
   selection: 'hint.selection', paste: 'hint.paste',
 };
 
+/** Whether the cave tool fills rock back: the panel's switch, Alt the other way round (DC-205). */
+const caveFills = (alt: boolean): boolean => alt !== state.caveOptions.fill;
+
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; vx: number; vy: number }
   /** The TV's view held by its border (DC-055): the pointer's offset from its centre. */
@@ -722,7 +725,7 @@ function DmMap() {
       brush: state.tool === 'fog-brush' ? { p: mouse.current, r: state.brushCells * cell } : state.tool === 'ground' && state.layer === 'map' ? { p: mouse.current, r: (state.groundOptions.size * cell) / 2, cut: altHeld.current } : state.tool === 'patterns' && state.patternOptions.shape === 'brush' ? { p: mouse.current, r: (state.patternOptions.brushSize * cell) / 2, cut: altHeld.current }
         : paintsMask() && maskToolOptions().shape === 'brush' ? { p: mouse.current, r: (maskToolOptions().brushSize * cell) / 2, cut: altHeld.current }
         // The cave brush (DC-155): red while Alt fills back.
-        : state.tool === 'cave' && state.layer === 'map' && state.caveOptions.shape === 'brush' ? { p: mouse.current, r: (state.caveOptions.size * cell) / 2, cut: altHeld.current }
+        : state.tool === 'cave' && state.layer === 'map' && state.caveOptions.shape === 'brush' ? { p: mouse.current, r: (state.caveOptions.size * cell) / 2, cut: caveFills(altHeld.current) }
         // Scattering (DC-151): the brush it fills, or erases with (Alt).
         : state.tool === 'scatter' && (state.scatterOptions.mode === 'area' || altHeld.current) ? { p: mouse.current, r: (state.scatterOptions.sizeCells * cell) / 2, cut: altHeld.current } : null,
       selection: state.ws === 'forge' ? { shape: selectionNow() ?? [], ghost: pasteGhost(mouse.current), draft: d?.kind === 'select-area' ? (state.selectionCommand?.shape === 'lasso' ? d.path : [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }]) : d?.kind === 'select-frame' ? [d.a, { x: d.b.x, y: d.a.y }, d.b, { x: d.a.x, y: d.b.y }] : null } : null,
@@ -845,7 +848,7 @@ function DmMap() {
     const part = freeformPart(freeDraft.current);
     freeDraft.current = [];
     if (!part || !start) return;
-    if (state.tool === 'cave') digCaveShape(part, cut);
+    if (state.tool === 'cave') digCaveShape(part, caveFills(cut));
     else if (state.tool === 'buildings') drawBuildingPart(part, cut);
     else if (paintsMask()) drawMaskPart(part, cut, start, stepNames());
     else drawPatternPart(part, cut);
@@ -866,7 +869,7 @@ function DmMap() {
   const patternDraftOf = (d: Drag | null): OverlayState['areaDraft'] => {
     const part = d?.kind === 'pattern-drag' ? partFromDrag(d.tool, d.a, d.b, areaGrid(false)) : null;
     const free = freeDraft.current;
-    const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' || d?.kind === 'water-brush' ? d.cut : altHeld.current;
+    const cut = d?.kind === 'pattern-drag' || d?.kind === 'pattern-brush' || d?.kind === 'water-brush' ? d.cut : state.tool === 'cave' ? caveFills(altHeld.current) : altHeld.current;
     // A brush stroke that paints shows as its texture (see the tick); one that cuts out as the band it erases.
     if (d?.kind === 'pattern-brush') return cut ? { shape: [], part: null, path: d.path, color: MAP_ACCENT, subtract: true, editing: null, band: patternBrushPx() } : null;
     const path = free.length ? [...freeformOutline(free), mouse.current] : [];
@@ -1025,12 +1028,12 @@ function DmMap() {
     if (state.tool === 'cave' && state.layer === 'map' && e.button === 0) {
       const o = state.caveOptions;
       if (o.shape === 'brush') {
-        const stroke = beginCaveStroke(e.altKey);
+        const stroke = beginCaveStroke(caveFills(e.altKey));
         if (stroke) {
           digCave(stroke, p, p);
           drag.current = { kind: 'cave', stroke, last: p };
         }
-      } else if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: e.altKey, target: 'cave' };
+      } else if (o.shape === 'rect' || o.shape === 'ellipse') drag.current = { kind: 'pattern-drag', tool: o.shape, a: p, b: p, cut: caveFills(e.altKey), target: 'cave' };
       else {
         const pts = freeDraft.current;
         const q = state.snap ? snapToCorner(state.scene.map.grid, p) : p;
@@ -1460,8 +1463,8 @@ function DmMap() {
       if (!stroke) return;
       endGroundStroke(d.stroke);
       drag.current = { ...d, stroke, time: performance.now() };
-    } else if (d?.kind === 'cave' && d.stroke.fill !== alt) {
-      const stroke = beginCaveStroke(alt);
+    } else if (d?.kind === 'cave' && d.stroke.fill !== caveFills(alt)) {
+      const stroke = beginCaveStroke(caveFills(alt));
       endCaveStroke(d.stroke);
       drag.current = stroke ? { ...d, stroke } : null;
     } else if (d?.kind === 'scatter') {

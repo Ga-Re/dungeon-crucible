@@ -146,6 +146,22 @@ export function withLand(aside: MapAside | undefined, land: readonly Land[]): Ma
   return withShownStorey(aside, (s) => ({ ...s, land: [...land] }));
 }
 
+/**
+ * The rises that stand on the storey shown (DM 2026-12-04): the pieces of ground of the storey above it.
+ * A rise is worked on where it stands, not on the storey it makes. None on the top storey.
+ */
+export function risesOf(aside: MapAside | undefined): readonly Land[] {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  return (at >= 0 ? aside!.storeys[at + 1]?.land : undefined) ?? NO_LAND;
+}
+
+/** `aside` with the rises standing on the shown storey replaced – the ground of the storey above (it keeps saying where its ground is, even with none left). Unchanged on the top storey. */
+export function withRises(aside: MapAside | undefined, land: readonly Land[]): MapAside | undefined {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  if (!aside || at < 0 || !aside.storeys[at + 1]) return aside;
+  return { ...aside, storeys: aside.storeys.map((s, i) => (i === at + 1 ? { ...s, land: [...land] } : s)) };
+}
+
 /** The materials of the storey shown (DC-161). */
 export function materialsOf(aside: MapAside | undefined): readonly Material[] {
   return aside?.storeys.find((s) => s.id === aside.storey)?.materials ?? [];

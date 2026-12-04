@@ -9,7 +9,7 @@ import type { Point } from '../core/geometry';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
 import type { Land } from '../core/sidecar';
-import { landOf, withLand } from '../core/storeys';
+import { risesOf, withRises } from '../core/storeys';
 import { emit, setTool, state } from './store';
 import { makeStep } from './storeys';
 
@@ -18,14 +18,15 @@ export type StepOptions = typeof state.stepOptions;
 /** The brush's diameter in cells. */
 export const STEP_BRUSH = { min: 0.5, max: 20 } as const;
 
-/** The pieces of ground of the storey shown (one with ground everywhere has none). */
+/** The rises standing on the storey shown – worked on here, where they stand (DM 2026-12-04); they are the ground of the storey above. */
 export function shownLand(): readonly Land[] {
-  return landOf(state.scene.mapAside);
+  return risesOf(state.scene.mapAside);
 }
 
-/** The pieces of ground of the storey shown replaced. */
+/** The rises standing on the storey shown replaced. */
 export function setLand(land: readonly Land[]): void {
-  state.scene = { ...state.scene, mapAside: withLand(state.scene.mapAside, land) };
+  const aside = withRises(state.scene.mapAside, land);
+  if (aside) state.scene = { ...state.scene, mapAside: aside };
 }
 
 /** Changes an option of the two tools (they share them); any change makes one of them the tool in use (E-102). */

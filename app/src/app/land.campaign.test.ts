@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, switchScene } from './campaign';
+import { landOf } from '../core/storeys';
 import { drawStepPart, shownLand } from './land';
 import { produceFrame, redo, setAssetInfo, setTool, setWorkspace, state, undo } from './store';
 import { addStorey, setTvStorey, showStorey, shownStorey, shownStoreys } from './storeys';
@@ -128,10 +129,10 @@ describe('raising and lowering from the ground floor (E-113)', () => {
     drawStepPart(rect(0, 0, 100, 100), { x: 50, y: 50 }, false, NAMES);
     expect(shownStoreys().map((s) => s.name)).toEqual(['Senke', 'EG', 'OG']);
     expect(shownStorey()).toBe('eg');
-    expect(shownLand()).toHaveLength(1);
+    expect(landOf(state.scene.mapAside)).toHaveLength(1);
     undo();
     expect(shownStoreys().map((s) => s.name)).toEqual(['EG', 'OG']);
-    expect(shownLand()).toEqual([]);
+    expect(landOf(state.scene.mapAside)).toEqual([]);
     await addStorey('Keller', true);
     expect(shownStoreys().map((s) => s.name)).toEqual(['Keller', 'EG', 'OG']);
     // Under the ground floor everything is covered by it.
@@ -139,12 +140,15 @@ describe('raising and lowering from the ground floor (E-113)', () => {
   });
 });
 
-describe('a piece of ground chosen (E-113)', () => {
+describe('a rise chosen on the storey it stands on (E-113)', () => {
   it('a click on it chooses it; moved, the shaft moves with it; deleted, the level is open everywhere (each one undo step)', async () => {
     const { pickLand, selectedLand, moveSelectedShape, deleteSelectedShape } = await import('./shapeSelection');
     const { browserTree } = await import('./mapBrowser');
     await onTv();
+    // A rise is worked on where it stands (DM 2026-12-04): on the storey under the one it makes.
     await showStorey('og');
+    expect(pickLand({ x: 20, y: 20 })).toBe(false);
+    await showStorey('eg');
     expect(pickLand({ x: 350, y: 350 })).toBe(false);
     expect(pickLand({ x: 20, y: 20 })).toBe(true);
     const chosen = selectedLand()!;

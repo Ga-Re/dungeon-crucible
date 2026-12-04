@@ -14,7 +14,7 @@ import { pathMiddle } from '../core/pathLines';
 import { wallMiddle, wallThickness } from '../core/wallLines';
 import { checkpoint, chooseNothing, editableAssets, emit, selectLight, selectPlacedAsset, selectShape, selectSound, selectWallChain, selectZone, setEditableAssets, setTool, state } from './store';
 import type { EditorFlags } from '../core/scene';
-import { buildingsOf, landOf, withLand, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
+import { buildingsOf, risesOf, withRises, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
 
 export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'material' | 'land' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
 
@@ -45,7 +45,7 @@ const tail = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1).replace(/\.[a-
 export function browserTree(): BrowserStorey[] {
   const aside = state.scene.mapAside;
   const storeys = aside?.storeys ?? [{ id: aside?.storey ?? 'eg', name: state.scene.map.name } as Storey];
-  return storeys.map((s) => {
+  return storeys.map((s, at) => {
     const shown = !aside || s.id === aside.storey;
     const el = shown ? shownElements() : otherElements(s as Storey);
     const textureName = (ref: string) => state.textures.entries.find((e) => e.ref === ref)?.name ?? tail(ref);
@@ -59,7 +59,8 @@ export function browserTree(): BrowserStorey[] {
       { kind: 'path', items: el.paths.map((p, i) => ({ kind: 'path', id: p.id, label: p.texture ? { text: textureName(p.texture) } : { key: 'browser.path', n: i + 1 } })) },
       { kind: 'water', items: el.waters.map((w, i) => ({ kind: 'water', id: w.id, label: { key: w.kind === 'lava' ? 'browser.lava' : 'browser.water', n: i + 1 } })) },
       { kind: 'material', items: el.materials.map((m) => ({ kind: 'material', id: m.id, label: { text: textureName(m.fill) } })) },
-      { kind: 'land', items: el.land.map(numbered('land', 'browser.land')) },
+      // A rise is listed where it stands: the ground of the storey above.
+      { kind: 'land', items: (storeys[at + 1]?.land ?? []).map(numbered('land', 'browser.land')) },
       { kind: 'asset', items: el.assets.map((a) => ({ kind: 'asset', id: a.id, label: { text: state.assetInfo[a.assetPath]?.name ?? tail(a.assetPath) } })) },
       { kind: 'light', items: el.lights.map(numbered('light', 'browser.light')) },
       { kind: 'sound', items: el.sounds.map((x) => ({ kind: 'sound', id: x.id, label: { text: tail(x.sound) } })) },
@@ -99,7 +100,8 @@ function shownElements() {
     paths: aside?.paths ?? [],
     waters: storey?.waters ?? [],
     materials: storey?.materials ?? [],
-    land: storey?.land ?? [],
+    // The rises standing on it (DM 2026-12-04): the ground of the storey above.
+    land: risesOf(aside),
     assets: sc.map.assets,
     lights: sc.lights,
     sounds: sc.sounds,
@@ -237,7 +239,7 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
     case 'water': state.scene = { ...sc, mapAside: withWaters(aside, (aside?.storeys.find((s) => s.id === aside.storey)?.waters ?? []).map(apply)) }; break;
     case 'roof': state.scene = { ...sc, mapAside: withRoofs(aside, roofsOf(aside).map(apply)) }; break;
     case 'material': state.scene = { ...sc, mapAside: withMaterials(aside, materialsOf(aside).map(apply)) }; break;
-    case 'land': state.scene = { ...sc, mapAside: withLand(aside, landOf(aside).map(apply)) }; break;
+    case 'land': state.scene = { ...sc, mapAside: withRises(aside, risesOf(aside).map(apply)) }; break;
     case 'transition': state.scene = { ...sc, mapAside: withTransitions(aside, transitionsOf(aside).map(apply)) }; break;
     case 'wall': state.scene = { ...sc, mapAside: withLineWalls(aside, (aside?.walls ?? []).map(apply)) }; break;
     case 'opening': state.scene = { ...sc, mapAside: withOpenings(aside, (aside?.openings ?? []).map(apply)) }; break;

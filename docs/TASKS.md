@@ -2147,6 +2147,14 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   behalten dessen Farbe. Leistung: keine neue Arbeit (vorhandener Höhlen-Shader). Geprüft: Tests, in der App
   (Erdgeschoss mit Erhebungen: schwarz, kein Rahmen, Auswahl im Panel). Offen: Gestein je Erhebung, falls
   gewünscht.
+  **Nachtrag 3 (DM 2026-12-04):** Eine Erhebung wird **auf der Ebene bearbeitet, auf der sie steht** (im
+  Erdgeschoss gezeichnet → im Erdgeschoss auswählen, Punkte ziehen, verschieben, löschen, Eigenschaften), nicht
+  mehr auf der Ebene, deren Boden sie ist (`risesOf` / `withRises`: Auswahl, Browser „Erhebungen“,
+  Mehrfachauswahl und Name/versteckt/gesperrt greifen auf den Boden der Ebene darüber). Der Browser listet sie
+  unter der Ebene, auf der sie steht. Die Einstellung „nach dem Zeichnen zur Ebene der Erhebung wechseln“ ist
+  jetzt in der Vorgabe **aus** (man bleibt, wo man zeichnet). Kein neues Dateiformat. Folge: von einer Senke
+  aus gesehen ist der Boden der Ebene darüber die „Erhebung“ ringsum und dort wählbar. Geprüft: Tests, in der
+  App (Erhebung im Erdgeschoss angeklickt: Griffe und Eigenschaften).
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
   mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**

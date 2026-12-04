@@ -396,7 +396,7 @@ function initial(): AppState {
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
     drawGuide: readDrawGuide(),
-    stepFollows: readSwitch(STEP_FOLLOWS_KEY, true),
+    stepFollows: readSwitch(STEP_FOLLOWS_KEY, false),
     testToken: null,
     autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
     roomAsk: readSwitch(ROOM_ASK_KEY, false),

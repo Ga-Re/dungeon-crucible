@@ -8,6 +8,7 @@
 import { readDocument, type ReadResult } from './documents';
 import { withFloor } from './buildingFloors';
 import { lowered, raised } from './terrainSteps';
+import { subtractAreas, uniteAreas } from './poly/fast-clip';
 import type { Point } from './geometry';
 import type { Polygon } from './poly/types';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
@@ -146,20 +147,97 @@ export function withLand(aside: MapAside | undefined, land: readonly Land[]): Ma
   return withShownStorey(aside, (s) => ({ ...s, land: [...land] }));
 }
 
-/**
- * The rises that stand on the storey shown (DM 2026-12-04): the pieces of ground of the storey above it.
- * A rise is worked on where it stands, not on the storey it makes. None on the top storey.
- */
-export function risesOf(aside: MapAside | undefined): readonly Land[] {
-  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
-  return (at >= 0 ? aside!.storeys[at + 1]?.land : undefined) ?? NO_LAND;
+/** The id a pit is chosen by (it is not stored): hole `hole` of polygon `polygon` of the piece of ground `land`. */
+const PIT = 'pit~';
+export const isPit = (id: string): boolean => id.startsWith(PIT);
+
+type MapSize = { readonly widthPx: number; readonly heightPx: number };
+
+/** Whether `l` is a storey's ground all over the map (what lowering makes of a storey with ground everywhere): no rise. */
+function wholeGround(l: Land, size: MapSize): boolean {
+  return l.shape.some((p) => {
+    const xs = p.outer.map((q) => q[0]);
+    const ys = p.outer.map((q) => q[1]);
+    return Math.min(...xs) <= 0 && Math.min(...ys) <= 0 && Math.max(...xs) >= size.widthPx && Math.max(...ys) >= size.heightPx;
+  });
 }
 
-/** `aside` with the rises standing on the shown storey replaced – the ground of the storey above (it keeps saying where its ground is, even with none left). Unchanged on the top storey. */
-export function withRises(aside: MapAside | undefined, land: readonly Land[]): MapAside | undefined {
+/**
+ * The pits in the piece of ground `l`: in a storey's ground all over the map everything missing from it
+ * (a pit at the map's border is a notch in its outline, no hole), in a rise its holes.
+ */
+function pitsOf(l: Land, size: MapSize): Land[] {
+  if (!wholeGround(l, size)) return l.shape.flatMap((p, pi) => p.holes.map((hole, hi): Land => ({ id: `${PIT}${l.id}~${String(pi)}~${String(hi)}`, shape: [{ outer: hole, holes: [] }] })));
+  try {
+    return subtractAreas([{ outer: [[0, 0], [size.widthPx, 0], [size.widthPx, size.heightPx], [0, size.heightPx]], holes: [] }], l.shape).map((p, i): Land => ({ id: `${PIT}${l.id}~all~${String(i)}`, shape: [p] }));
+  } catch {
+    // The clipping library failed: no pit to choose.
+    return [];
+  }
+}
+
+const stepsDone = new WeakMap<readonly Land[], { own: readonly Land[] | undefined; size: string; steps: readonly Land[] }>();
+
+/**
+ * What of the terrain's steps is worked on on the storey shown (DM 2026-12-04), each where it was drawn:
+ * the **rises** standing on it – the pieces of ground of the storey above, but not that storey's ground
+ * all over the map – and its **pits**: the holes in its own ground, each as a piece of its own (id
+ * `pit~…`, not stored). The same list while neither ground changed.
+ */
+export function risesOf(aside: MapAside | undefined, size: MapSize): readonly Land[] {
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
-  if (!aside || at < 0 || !aside.storeys[at + 1]) return aside;
-  return { ...aside, storeys: aside.storeys.map((s, i) => (i === at + 1 ? { ...s, land: [...land] } : s)) };
+  if (!aside || at < 0) return NO_LAND;
+  const above = aside.storeys[at + 1]?.land ?? NO_LAND;
+  const own = aside.storeys[at]!.land;
+  const key = `${size.widthPx}x${size.heightPx}`;
+  const had = stepsDone.get(above);
+  if (had && had.own === own && had.size === key) return had.steps;
+  const pits = (own ?? []).flatMap((l) => pitsOf(l, size));
+  const steps = [...above.filter((l) => !wholeGround(l, size)), ...pits];
+  stepsDone.set(above, { own, size: key, steps });
+  return steps;
+}
+
+/**
+ * `aside` with what `risesOf` gives replaced by `steps`: a rise changed or gone on the storey above, a
+ * pit moved, reshaped or – gone from the list – filled in the ground of the storey shown.
+ */
+export function withRises(aside: MapAside | undefined, steps: readonly Land[], size: MapSize): MapAside | undefined {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  if (!aside || at < 0) return aside;
+  const before = risesOf(aside, size);
+  const pits = new Map(steps.filter((l) => isPit(l.id)).map((l) => [l.id, l]));
+  const rises = steps.filter((l) => !isPit(l.id));
+  const storeys = aside.storeys.map((s, i) => {
+    if (i === at && s.land) {
+      const land = s.land.map((l) => {
+        if (!wholeGround(l, size)) {
+          if (!l.shape.some((p) => p.holes.length)) return l;
+          // Gone: filled. Changed: its outline (a pit is one ring).
+          return { ...l, shape: l.shape.map((p, pi) => ({ ...p, holes: p.holes.flatMap((hole, hi) => { const pit = pits.get(`${PIT}${l.id}~${String(pi)}~${String(hi)}`); return pit ? [pit.shape[0]?.outer ?? hole] : []; }) })) };
+        }
+        // In the ground all over the map: a pit gone is ground again, one changed is ground where it was and open where it is.
+        let shape: Polygon[] | null = null;
+        for (const old of before) {
+          if (!old.id.startsWith(`${PIT}${l.id}~all~`)) continue;
+          const now = pits.get(old.id);
+          if (now === old) continue;
+          try {
+            shape = uniteAreas(shape ?? l.shape, old.shape);
+            if (now) shape = subtractAreas(shape, now.shape);
+          } catch {
+            // The clipping library failed: this pit stays as it was.
+          }
+        }
+        return shape ? { ...l, shape } : l;
+      });
+      return land.every((l, k) => l === s.land![k]) ? s : { ...s, land };
+    }
+    // The ground of the storey above all over the map is no rise: it stays as it is, in its place.
+    if (i === at + 1 && s.land) return { ...s, land: [...s.land.filter((l) => wholeGround(l, size)), ...rises] };
+    return s;
+  });
+  return { ...aside, storeys };
 }
 
 /** The materials of the storey shown (DC-161). */

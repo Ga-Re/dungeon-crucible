@@ -14,7 +14,7 @@ import { pathMiddle } from '../core/pathLines';
 import { wallMiddle, wallThickness } from '../core/wallLines';
 import { checkpoint, chooseNothing, editableAssets, emit, selectLight, selectPlacedAsset, selectShape, selectSound, selectWallChain, selectZone, setEditableAssets, setTool, state } from './store';
 import type { EditorFlags } from '../core/scene';
-import { buildingsOf, risesOf, withRises, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
+import { buildingsOf, isPit, risesOf, withRises, materialsOf, patternsOf, roofsOf, transitionsOf, withMaterials, withBuildings, withLineWalls, withOpenings, withPaths, withPatterns, withRoofs, withTransitions, withWaters } from '../core/storeys';
 
 export type BrowserKind = 'building' | 'wall' | 'opening' | 'roof' | 'pattern' | 'path' | 'water' | 'material' | 'land' | 'asset' | 'light' | 'sound' | 'zone' | 'transition';
 
@@ -60,7 +60,7 @@ export function browserTree(): BrowserStorey[] {
       { kind: 'water', items: el.waters.map((w, i) => ({ kind: 'water', id: w.id, label: { key: w.kind === 'lava' ? 'browser.lava' : 'browser.water', n: i + 1 } })) },
       { kind: 'material', items: el.materials.map((m) => ({ kind: 'material', id: m.id, label: { text: textureName(m.fill) } })) },
       // A rise is listed where it stands: the ground of the storey above.
-      { kind: 'land', items: (storeys[at + 1]?.land ?? []).map(numbered('land', 'browser.land')) },
+      { kind: 'land', items: (shown ? el.land : (storeys[at + 1]?.land ?? [])).map((l, i) => ({ kind: 'land' as const, id: l.id, label: { key: isPit(l.id) ? 'browser.pit' : 'browser.land', n: i + 1 } })) },
       { kind: 'asset', items: el.assets.map((a) => ({ kind: 'asset', id: a.id, label: { text: state.assetInfo[a.assetPath]?.name ?? tail(a.assetPath) } })) },
       { kind: 'light', items: el.lights.map(numbered('light', 'browser.light')) },
       { kind: 'sound', items: el.sounds.map((x) => ({ kind: 'sound', id: x.id, label: { text: tail(x.sound) } })) },
@@ -101,7 +101,7 @@ function shownElements() {
     waters: storey?.waters ?? [],
     materials: storey?.materials ?? [],
     // The rises standing on it (DM 2026-12-04): the ground of the storey above.
-    land: risesOf(aside),
+    land: risesOf(aside, sc.map),
     assets: sc.map.assets,
     lights: sc.lights,
     sounds: sc.sounds,
@@ -239,7 +239,7 @@ export function setElementFlags(kind: BrowserKind, ids: readonly string[], patch
     case 'water': state.scene = { ...sc, mapAside: withWaters(aside, (aside?.storeys.find((s) => s.id === aside.storey)?.waters ?? []).map(apply)) }; break;
     case 'roof': state.scene = { ...sc, mapAside: withRoofs(aside, roofsOf(aside).map(apply)) }; break;
     case 'material': state.scene = { ...sc, mapAside: withMaterials(aside, materialsOf(aside).map(apply)) }; break;
-    case 'land': state.scene = { ...sc, mapAside: withRises(aside, risesOf(aside).map(apply)) }; break;
+    case 'land': state.scene = { ...sc, mapAside: withRises(aside, risesOf(aside, sc.map).map((l) => (isPit(l.id) ? l : apply(l))), sc.map) }; break;
     case 'transition': state.scene = { ...sc, mapAside: withTransitions(aside, transitionsOf(aside).map(apply)) }; break;
     case 'wall': state.scene = { ...sc, mapAside: withLineWalls(aside, (aside?.walls ?? []).map(apply)) }; break;
     case 'opening': state.scene = { ...sc, mapAside: withOpenings(aside, (aside?.openings ?? []).map(apply)) }; break;

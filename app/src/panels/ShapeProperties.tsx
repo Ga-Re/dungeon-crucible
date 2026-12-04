@@ -3,6 +3,7 @@
  * swapped, its look changed – the same options its tool has – and delete. A slider dragged is one
  * undo step.
  */
+import { isPit } from '../core/storeys';
 import type { MessageKey } from '../i18n/en';
 import { addBuildingFloor, showBuildingFloor, shownStoreys } from '../app/storeys';
 import { floorsOf } from '../core/buildingFloors';
@@ -372,6 +373,16 @@ function LandProperties() {
   const land = useStore(() => selectedLand());
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!land) return null;
+  // A pit (a hole in the ground of this level) has its outline only: moved, reshaped, or filled again.
+  if (isPit(land.id)) {
+    return (
+      <div className="shape-props">
+        <div className="row"><label>{t('props.selection')}</label><span>{t('land.pitKind')}</span></div>
+        <p className="hint">{t('land.pitHint')}</p>
+        <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('land.pitFill')}</button>
+      </div>
+    );
+  }
   const rim = land.rim ?? 'cliff';
   const width = Math.round(((land.rimWidth ?? cell / 2) / cell) * 100) / 100;
   return (

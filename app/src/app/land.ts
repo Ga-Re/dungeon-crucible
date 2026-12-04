@@ -18,14 +18,14 @@ export type StepOptions = typeof state.stepOptions;
 /** The brush's diameter in cells. */
 export const STEP_BRUSH = { min: 0.5, max: 20 } as const;
 
-/** The rises standing on the storey shown – worked on here, where they stand (DM 2026-12-04); they are the ground of the storey above. */
+/** The rises standing on the storey shown and its pits – worked on here, where they were drawn (DM 2026-12-04; `risesOf`). */
 export function shownLand(): readonly Land[] {
-  return risesOf(state.scene.mapAside);
+  return risesOf(state.scene.mapAside, state.scene.map);
 }
 
-/** The rises standing on the storey shown replaced. */
+/** The rises standing on the storey shown and its pits replaced. */
 export function setLand(land: readonly Land[]): void {
-  const aside = withRises(state.scene.mapAside, land);
+  const aside = withRises(state.scene.mapAside, land, state.scene.map);
   if (aside) state.scene = { ...state.scene, mapAside: aside };
 }
 

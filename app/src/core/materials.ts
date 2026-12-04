@@ -61,13 +61,23 @@ export function materialFill(m: Material): Pattern {
 
 /**
  * The middle lines of a material's edge strip (map px): each ring of its outline, moved half the
- * strip's width out (`outside`), in (`inside`) or not (`center`) – a hole's ring the other way. None
- * without an edge texture or width.
+ * strip's width out (`outside`), in (`inside`) or not (`center`) – a hole's ring the other way. Every
+ * ring runs with the material on its left, however the shape was drawn. None without an edge texture
+ * or width.
  */
 export function materialEdgeRings(m: Material): Ring[] {
   if (!m.edge || m.edgeWidth <= 0) return [];
   const d = m.edgeSide === 'outside' ? m.edgeWidth / 2 : m.edgeSide === 'inside' ? -m.edgeWidth / 2 : 0;
-  return m.shape.flatMap((p) => [movedRing(p.outer, d), ...p.holes.map((h) => movedRing(h, -d))]).filter((r): r is Ring => r !== null && r.length >= 3);
+  // Always run the same way round (DM 2026-12-04: a cliff's strip was upside down on shapes drawn the
+  // other way): the material lies left of the line, so the top of the strip's picture points into it.
+  return m.shape
+    .flatMap((p) => [turned(movedRing(p.outer, d), -1), ...p.holes.map((h) => turned(movedRing(h, -d), 1))])
+    .filter((r): r is Ring => r !== null && r.length >= 3);
+}
+
+/** `ring` running the way round whose signed area has the sign `way`. */
+function turned(ring: Ring | null, way: 1 | -1): Ring | null {
+  return ring && Math.sign(signedArea(ring)) === -way ? [...ring].reverse() : ring;
 }
 
 /**

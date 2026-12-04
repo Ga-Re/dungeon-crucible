@@ -190,7 +190,7 @@ export function transformChosen(base: TransformBase, m: Affine, final = false): 
     aside = withPatterns(aside, patternsOf(aside).map((p) => (ids('pattern').has(p.id) ? { ...shape<typeof p>(ids('pattern'))(p), rotation: mappedAngle(m, p.rotation) } : p)));
     aside = withMaterials(aside, materialsOf(aside).map((x) => (ids('material').has(x.id) ? { ...shape<typeof x>(ids('material'))(x), rotation: mappedAngle(m, x.rotation) } : x)));
     aside = withWaters(aside, (aside.storeys.find((s) => s.id === aside!.storey)?.waters ?? []).map(shape(ids('water'))));
-    aside = withRises(aside, risesOf(aside).map(shape(ids('land'))));
+    aside = withRises(aside, risesOf(aside, state.scene.map).map(shape(ids('land'))), state.scene.map);
     aside = withBuildings(aside, buildingsOf(aside).map((b) => (buildings.has(b.id) ? transformBuilding(b, m) : b)));
     aside = withRoofs(aside, roofsOf(aside).map((r) => {
       const own = roofs.has(r.id) && r.shape;
@@ -251,7 +251,7 @@ export function deleteChosen(refs: readonly ChosenRef[] = chosenRefs(), label: '
     aside = withPatterns(aside, patternsOf(aside).filter(keep(ids('pattern'))));
     aside = withMaterials(aside, materialsOf(aside).filter(keep(ids('material'))));
     aside = withWaters(aside, (aside.storeys.find((s) => s.id === aside!.storey)?.waters ?? []).filter(keep(ids('water'))));
-    aside = withRises(aside, risesOf(aside).filter(keep(ids('land'))));
+    aside = withRises(aside, risesOf(aside, state.scene.map).filter(keep(ids('land'))), state.scene.map);
     aside = withBuildings(aside, buildings);
     aside = withRoofs(aside, withoutOrphanRoofs(roofsOf(aside).filter(keep(ids('roof'))), buildings));
     aside = withLineWalls(aside, aside.walls.filter(keep(walls)));

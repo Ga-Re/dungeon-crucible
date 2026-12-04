@@ -2155,6 +2155,20 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   jetzt in der Vorgabe **aus** (man bleibt, wo man zeichnet). Kein neues Dateiformat. Folge: von einer Senke
   aus gesehen ist der Boden der Ebene darüber die „Erhebung“ ringsum und dort wählbar. Geprüft: Tests, in der
   App (Erhebung im Erdgeschoss angeklickt: Griffe und Eigenschaften).
+  **Nachtrag 4 (DM 2026-12-04):** (1) **Vertiefung einzeln wählbar:** Auf der Ebene, auf der sie gezeichnet
+  wurde, ist jede Vertiefung ein eigenes Objekt (verschieben, Punkte ziehen, „Vertiefung füllen“; Browser
+  „Vertiefung n“). Sie wird nicht gespeichert, sondern aus dem Boden der Ebene abgeleitet (`risesOf`: im Boden
+  „über die ganze Karte“ alles, was fehlt – auch eine Kerbe am Kartenrand –, in einer Erhebung ihre Löcher; Id
+  `pit~…`). Der Boden einer Ebene über die ganze Karte gilt nicht mehr als Erhebung und ist von unten nicht
+  mehr wählbar. Name / versteckt / gesperrt gibt es für Vertiefungen nicht. (2) **Klippenband vertauscht:** Der
+  Randstreifen lief mit der Zeichenrichtung des Umrisses; jetzt läuft er immer gleich herum (das Material links,
+  die Oberkante des Streifenbilds zeigt in die Erhebung) – gilt für alle Material-Randstreifen
+  (`materialEdgeRings`). Geprüft: Tests, Vertiefung in der App gewählt. Das Klippenband selbst nicht in der App
+  angesehen (das Grundset hat keinen Klippenstreifen).
+  **Offen (DM 2026-12-04, braucht Entscheidungen):** Erhebung und Vertiefung mit eigenem Aussehen wie eine Höhle
+  (Felstextur, Rand, Randbreite, Rauheit, Schatten …), schon beim Zeichnen wählbar und unabhängig vom Aussehen
+  der Höhle darin – braucht neue Felder in der Kartendatei und einen Umbau der Höhlen-Ebene im Renderer (ein
+  Aussehen je Ebene → je Erhebung).
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
   mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**

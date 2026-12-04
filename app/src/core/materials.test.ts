@@ -15,6 +15,18 @@ describe('materials (DC-161)', () => {
     expect(addMaterial([], { outer: [[0, 0], [0.2, 0], [0.4, 0]], holes: [] }, look, 'm1')).toEqual([]);
   });
 
+  it('the strip runs the same way round however the shape was drawn: the material on its left (a cliff\u2019s top points into the rise)', () => {
+    const square = rectPolygon(0, 0, 200, 200).outer;
+    const signed = (r: readonly (readonly [number, number])[]) => r.reduce((a, p, i) => a + p[0] * r[(i + 1) % r.length]![1] - r[(i + 1) % r.length]![0] * p[1], 0);
+    for (const outer of [square, [...square].reverse()]) {
+      for (const hole of [rectPolygon(50, 50, 150, 150).outer, [...rectPolygon(50, 50, 150, 150).outer].reverse()]) {
+        const [o, h] = materialEdgeRings({ id: 'm1', shape: [{ outer, holes: [hole] }], ...look, edgeWidth: 20, edgeSide: 'inside' });
+        expect(signed(o!)).toBeLessThan(0);
+        expect(signed(h!)).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('a hole\u2019s edge runs the other way; a part narrower than the strip has none inside', () => {
     const ring: Material = { id: 'm1', shape: [{ outer: rectPolygon(0, 0, 200, 200).outer, holes: [rectPolygon(50, 50, 150, 150).outer] }], ...look, edgeWidth: 20, edgeSide: 'outside' };
     const [outer, hole] = materialEdgeRings(ring);

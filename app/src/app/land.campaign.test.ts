@@ -140,27 +140,52 @@ describe('raising and lowering from the ground floor (E-113)', () => {
   });
 });
 
-describe('a rise chosen on the storey it stands on (E-113)', () => {
-  it('a click on it chooses it; moved, the shaft moves with it; deleted, the level is open everywhere (each one undo step)', async () => {
+describe('a shaft in a storey\u2019s ground chosen (E-113)', () => {
+  it('the storey\u2019s ground all over the map is no rise; its shaft is chosen as a pit; moved, it lies elsewhere; deleted, it is filled (each one undo step)', async () => {
     const { pickLand, selectedLand, moveSelectedShape, deleteSelectedShape } = await import('./shapeSelection');
     const { browserTree } = await import('./mapBrowser');
     await onTv();
-    // A rise is worked on where it stands (DM 2026-12-04): on the storey under the one it makes.
+    // From below, the ground of the storey above all over the map is nothing to choose.
+    await showStorey('eg');
+    expect(pickLand({ x: 20, y: 20 })).toBe(false);
     await showStorey('og');
     expect(pickLand({ x: 20, y: 20 })).toBe(false);
-    await showStorey('eg');
-    expect(pickLand({ x: 350, y: 350 })).toBe(false);
-    expect(pickLand({ x: 20, y: 20 })).toBe(true);
+    expect(pickLand({ x: 350, y: 350 })).toBe(true);
     const chosen = selectedLand()!;
-    expect(chosen.id).toBe('l1');
-    expect(JSON.stringify(browserTree())).toContain('"kind":"land","id":"l1"');
+    expect(chosen.id).toBe('pit~l1~all~0');
+    expect(JSON.stringify(browserTree())).toContain('"kind":"land","id":"pit~l1~all~0"');
     // Moved: the shaft lies over the figure at 600, the other is covered.
     moveSelectedShape(chosen, 250, 0, true);
     expect(ids(produceFrame(Date.now()))).toEqual(['m2']);
     deleteSelectedShape();
     expect(shownLand()).toEqual([]);
-    expect(ids(produceFrame(Date.now()))).toEqual(['m1', 'm2']);
+    expect(ids(produceFrame(Date.now()))).toEqual([]);
     undo();
-    expect(shownLand().map((c) => c.id)).toEqual(['l1']);
+    expect(shownLand().map((c) => c.id)).toEqual(['pit~l1~all~0']);
+  });
+});
+
+describe('a pit chosen by itself (DM 2026-12-04)', () => {
+  it('lowered on the ground floor: the pit is chosen where it was drawn, not the ground round it; moved and filled again', async () => {
+    const { pickLand, selectedLand, moveSelectedShape, deleteSelectedShape } = await import('./shapeSelection');
+    await onTv();
+    await showStorey('eg');
+    setTool('lower');
+    drawStepPart(rect(40, 500, 100, 100), { x: 50, y: 510 }, false, NAMES);
+    // The ground floor's ground all over the map with the pit in it.
+    expect(landOf(state.scene.mapAside)).toHaveLength(1);
+    expect(shownLand().map((l) => l.id.slice(0, 4))).toEqual(['pit~']);
+    expect(pickLand({ x: 90, y: 550 })).toBe(true);
+    const pit = selectedLand()!;
+    expect(pit.id.startsWith('pit~')).toBe(true);
+    moveSelectedShape(pit, 0, -200, true);
+    const hole = landOf(state.scene.mapAside)[0]!.shape[0]!.holes[0]!;
+    expect(Math.min(...hole.map((q) => q[1]))).toBeCloseTo(300);
+    deleteSelectedShape();
+    expect(landOf(state.scene.mapAside)[0]!.shape[0]!.holes).toEqual([]);
+    // From the pit's own level the ground above all over the map is no rise to choose.
+    undo();
+    await showStorey(shownStoreys()[0]!.id);
+    expect(shownLand()).toEqual([]);
   });
 });

@@ -168,3 +168,65 @@ der Dachlogik aufbauen.
 5. **TV-Ebene:** folgt der Gruppe als Vorgabe, oder weiter nur von Hand? *Empfehlung: folgt der Gruppe,
    von Hand überschreibbar.*
 6. **Womit anfangen?** *Empfehlung: Ebenen-Eigenschaften und Leiste, dann der Durchblick.*
+
+## 10. Neufassung: Gelände in Stufen (DM 2026-12-04, E-113)
+
+Durchblick, Decke und „Als Höhenstufe“ (§4, §5) haben sich als nicht eingängig erwiesen: man musste auf zwei
+Ebenen von Hand Passendes zeichnen. Sie werden durch **ein** Modell ersetzt.
+
+### 10.1 Leitidee
+
+Jede Stelle der Karte hat eine Höhe in Stufen; jede Stufe ist eine Ebene. Gespeichert wird je Ebene nur,
+**wo sie Boden hat** (das Erdgeschoss: überall, außer wo vertieft wurde; jede andere Ebene: nur wo erhoben
+wurde) und **wo unter ihrem Boden ausgehöhlt ist**. Alles andere ergibt sich:
+
+- Wo die gezeigte Ebene keinen Boden hat, scheint abgedunkelt die Ebene darunter durch (früher: Durchblick).
+- Wo die Ebene darüber Boden hat, liegt sie als Masse auf der gezeigten Ebene: ihre Oberfläche, mit Kante und
+  Schatten (früher: Decke). Unter ihr ist **Masse** – keine Figur, keine Sicht –, außer wo ausgehöhlt wurde.
+- Die Kante gehört zum Boden der oberen Ebene und folgt ihm, wenn er sich ändert.
+
+### 10.2 Werkzeuge (Ribbon GELÄNDE, Gruppe „Höhe“)
+
+| Werkzeug | Wirkung |
+|---|---|
+| **Erhebung** | Die gezeichnete Fläche liegt eine Stufe höher als die Stelle, an der man ansetzt. Fehlt die Ebene, wird sie angelegt. |
+| **Vertiefung** | Die Fläche liegt eine Stufe tiefer als die Stelle, an der man ansetzt: auf einem Plateau nimmt sie es weg, auf der untersten Ebene entsteht eine Ebene darunter. |
+| **Aushöhlen** | Macht auf der gezeigten Ebene in der Masse unter dem Boden der Ebene darüber einen begehbaren Hohlraum. |
+
+Regeln:
+
+- **Es zählt der Startpunkt** (dort, wo man ansetzt, die oberste Ebene mit Boden, höchstens die gezeigte): die
+  ganze Form kommt auf diese Stufe plus bzw. minus eins; was schon dort liegt, verschmilzt.
+- Man **bleibt auf der gezeigten Ebene**; wechselt man, ist die Erhebung dort schon da und bearbeitbar.
+- **Aushöhlen** wirkt nur, wo Masse ist. Ein Hohlraum hat Boden, ringsum Wand (sperrt die Sicht) und die Ebene
+  darüber als Decke; wo er den Rand der Erhebung erreicht, ist er offen. Am TV ist er zu, bis eine Spielerfigur
+  darin steht (Dachlogik).
+- **Ebenen von Hand** bleiben: eine Ebene, die in der Ebenen-Leiste **unter** der untersten angelegt wird, liegt
+  ganz unter dem Boden der Ebene darüber – sie ist Masse und wird ausgehöhlt (Untergeschoss, Dungeon). Eine von
+  Hand **darüber** angelegte Ebene ist leer (Luft), bis man auf sie erhebt.
+- Auf der oberen Ebene zeigt eine gestrichelte Linie, wo darunter Hohlräume liegen.
+
+### 10.3 Werkzeug-Panel und Eigenschaften
+
+- **Erhebung / Vertiefung:** Form (Rechteck, Kreis, Freiform, Pinsel mit Größe), Alt kehrt um; Anzeige des Ziels
+  („Hebt auf: Ebene 1 · 10 ft“), Stufenhöhe für eine neue Ebene; Rand (Klippe, Mauer, Böschung, ohne; Textur);
+  Oberfläche (wie der Boden darunter, oder Textur).
+- **Aushöhlen:** Form wie oben, Alt schüttet zu; Boden-Textur, Wand-Aussehen.
+- **Eigenschaften** einer gewählten Erhebung: Punkte, Rand, Oberfläche, „Darunter: massiv / frei“ (Brücke, Steg,
+  Balkon). Vorgabe: massiv.
+- **Browser:** je Ebene „Erhebungen“ und „Hohlräume“ mit Auge und Schloss.
+
+### 10.4 Datei und TV
+
+Kartendatei Version 30: je Ebene `ground` (Flächen mit Boden; fehlt bei der untersten Ebene = überall) und
+`hollows`; `cutouts` und Dächer mit `ceiling` entfallen. Vor der ersten Veröffentlichung gibt es keine
+Migration (E-103). Der TV bekommt weiterhin nur die Projektion; statt `map.cutouts` trägt der Rahmen die
+Boden-Flächen der gezeigten Ebene und die Abdeckung der Hohlräume (neue Rahmenversion).
+
+### 10.5 Reihenfolge
+
+1. Modell, Erhebung und Vertiefung, Sicht nach unten und oben daraus.
+2. Aushöhlen: Masse, Wand, Decke, Untergeschoss von Hand.
+3. Rand-Aussehen und Aufgänge (Rampe, Treppe, Leiter an einer Kante).
+4. Gebäudegeschosse auf dasselbe Modell.
+

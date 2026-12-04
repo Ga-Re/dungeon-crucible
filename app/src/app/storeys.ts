@@ -79,7 +79,7 @@ export async function addStorey(name: string, below = false): Promise<void> {
 /**
  * `part` raised (`dir` 1) or lowered (-1) one step from the place `start` (E-113): ground of the storey
  * above that place, or taken out of the ground there – a storey named by `names` is made when there is
- * none. The storey shown stays shown. One undo step; false: nothing to change there (said in the log).
+ * none. The storey shown stays shown, or – a setting (E-114) – the rise's storey is shown. One undo step; false: nothing to change there (said in the log).
  */
 export function makeStep(dir: 1 | -1, start: Point, part: Polygon, names: { above: string; below: string }): boolean {
   if (!state.mapDoc) return false;
@@ -105,6 +105,8 @@ export function makeStep(dir: 1 | -1, start: Point, part: Polygon, names: { abov
   refreshView();
   markDirty();
   emit();
+  // The rise is worked on where it lies (E-114, a setting): its storey is shown.
+  if (state.stepFollows && made.target && made.target !== shownStorey()) void showStorey(made.target);
   return true;
 }
 

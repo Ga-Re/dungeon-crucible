@@ -134,6 +134,8 @@ export interface AppState {
   fogLook: FogLook;
   /** The dashed guide from the last point to the pointer while walls or paths are drawn (this device; DM 2026-12-01). */
   drawGuide: boolean;
+  /** After raising, the storey the rise lies on is shown (E-114; kept on this device). */
+  stepFollows: boolean;
   /**
    * The test figure of the Map Forge (DC-196): a character put on the map being edited to try sight,
    * light and fog – it stands among the scene's figures while the map is shown, is never saved and is
@@ -374,6 +376,7 @@ export interface AppState {
 // Switches kept on this device. Up here: `initial` reads them while this module is still loading –
 // declared further down they were not there yet, and the guide's switch always read as on.
 const DRAW_GUIDE_KEY = 'dc.drawGuide';
+const STEP_FOLLOWS_KEY = 'dc.stepFollows';
 const AUTO_ROOMS_KEY = 'dc.autoRooms';
 const ROOM_ASK_KEY = 'dc.roomAsk';
 
@@ -393,6 +396,7 @@ function initial(): AppState {
     roofsSeeThrough: true,
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
     drawGuide: readDrawGuide(),
+    stepFollows: readSwitch(STEP_FOLLOWS_KEY, true),
     testToken: null,
     autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
     roomAsk: readSwitch(ROOM_ASK_KEY, false),
@@ -1576,6 +1580,17 @@ export function setRoomActive(id: string, on: boolean): void {
   emit();
 }
 
+
+/** Whether the view goes to the storey a rise was drawn onto (E-114; kept on this device). */
+export function setStepFollows(on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(STEP_FOLLOWS_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+  state.stepFollows = on;
+  emit();
+}
 
 function readDrawGuide(): boolean {
   try {

@@ -85,3 +85,19 @@ export function rimStart(kind: NonNullable<Land['rim']>): string | null {
   if (kind === 'cliff') return first('paths', 'cliffs') ?? first('walls', 'natural');
   return kind === 'wall' ? first('walls') : null;
 }
+
+let aboveDone: { storeys: unknown; storey: unknown; shapes: readonly Polygon[] } = { storeys: null, storey: null, shapes: [] };
+
+/**
+ * The outlines of the ground of the storey above the one shown, for the DM's dashed guide (E-114): while
+ * the map is edited the storeys above are not drawn, only where the next one lies. None on a play scene,
+ * under a storey with ground everywhere, or on the top storey.
+ */
+export function landAboveOutlines(): readonly Polygon[] {
+  const aside = state.scene.mapAside;
+  if (aboveDone.storeys === aside?.storeys && aboveDone.storey === aside?.storey) return state.layer === 'map' ? aboveDone.shapes : NO_OUTLINES;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  aboveDone = { storeys: aside?.storeys, storey: aside?.storey, shapes: aside?.storeys[at + 1]?.land?.flatMap((l) => l.shape) ?? [] };
+  return state.layer === 'map' ? aboveDone.shapes : NO_OUTLINES;
+}
+const NO_OUTLINES: readonly Polygon[] = Object.freeze([]);

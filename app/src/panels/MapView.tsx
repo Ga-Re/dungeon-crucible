@@ -56,7 +56,7 @@ import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
-import { drawStepPart, paintStepStroke, shownOpenLook, stepBrushMask, type StepNames } from '../app/land';
+import { drawStepPart, landAboveOutlines, paintStepStroke, shownOpenLook, stepBrushMask, type StepNames } from '../app/land';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -743,7 +743,7 @@ function DmMap() {
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),
       ],
-      covers: state.ws === 'forge' ? [...(assetExtras(state.scene).covers ?? []), ...caveBelowOutlines()] : [],
+      covers: state.ws === 'forge' ? [...(assetExtras(state.scene).covers ?? []), ...caveBelowOutlines(), ...landAboveOutlines()] : [],
       changed: new Set(currentChanges().filter((c) => c.status === 'changed').map((c) => c.id)),
     };
   };

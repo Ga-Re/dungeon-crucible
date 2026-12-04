@@ -151,6 +151,14 @@ export function shownCovers(): readonly Roof[] {
   return covers.roofs;
 }
 
+let unmassed: { from: readonly Roof[]; out: readonly Roof[] } = { from: [], out: [] };
+
+/** `covers` without the ground of the storey above (`massRoofs`): what a building's floors cover stays. The same list while `covers` is. */
+function withoutMass(covers: readonly Roof[]): readonly Roof[] {
+  if (unmassed.from !== covers) unmassed = { from: covers, out: covers.filter((r) => !r.id.startsWith('mass-')) };
+  return unmassed.out;
+}
+
 /** The same empty list every time: the view compares by identity. */
 const NO_ROOFS: readonly RoofShape[] = [];
 
@@ -165,7 +173,8 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
   if (view === 'off') return { shapes: NO_ROOFS, alpha: 1 };
   // Hidden in the editor (E-110): not drawn while the map is edited.
   const own = shownInEditor(shownRoofs());
-  const over = shownCovers();
+  // While the map is edited, the ground above does not lie over the storey worked on (E-114): only its outline shows.
+  const over = state.layer === 'map' ? withoutMass(shownCovers()) : shownCovers();
   const buildings = shownBuildings();
   const cell = state.scene.map.grid.cellWidth;
   const sun = state.scene.map.sun ?? DEFAULT_SUN;
@@ -198,6 +207,5 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
       }),
     };
   }
-  // With the cave tool, what lies over the storey is seen through: the cave under a rise is dug in sight (DC-205).
-  return { shapes: drawn.shapes, alpha: view === 'translucent' || (state.tool === 'cave' && state.layer === 'map') ? 0.45 : 1 };
+  return { shapes: drawn.shapes, alpha: view === 'translucent' ? 0.45 : 1 };
 }

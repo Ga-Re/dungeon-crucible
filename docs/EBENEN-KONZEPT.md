@@ -237,3 +237,19 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
    Erhebung Art, Streifen, Breite; Sicht wie eine Klippe. Aufgänge und „Darunter frei“ folgen als eigene Schritte.
 4. Gebäudegeschosse auf dasselbe Modell.
 
+## 11. Draufsicht über alle Ebenen (DM 2026-12-04, E-114)
+
+- **Editor:** Die gewählte Ebene ist die Arbeitsebene. Darunter liegende Ebenen scheinen durch, wo sie offen ist;
+  was darüber liegt, wird nicht gezeichnet, nur gestrichelt umrissen – so lässt sich unter einer Erhebung
+  aushöhlen. Nach dem Zeichnen einer Erhebung wechselt die Ansicht zu ihrer Ebene (in den Einstellungen
+  abschaltbar).
+- **Spiel:** Der TV zeigt die Welt von oben über alle Ebenen. Steht eine Spielerfigur unter Boden, öffnet sich
+  örtlich das Stück darüber – wie ein Dach –, über so viele Ebenen, wie über ihr liegen; tritt sie ins Freie,
+  schließt es sich. Beispiel (UG, EG, 1. OG, 2. OG): Figur im EG im Freien → alles sichtbar; sie betritt eine
+  Höhle im EG → über der Höhle öffnen sich 1. und 2. OG; sie steigt ins UG → dort öffnet sich auch das EG; sie
+  steigt in der Höhle ins 1. OG → das 1. OG ist an der Stelle wieder da, das 2. bleibt offen; sie tritt auf das
+  Plateau hinaus → alles ist wieder geschlossen.
+- **Erkunden:** Um eine geöffnete Höhle bleibt die Oberwelt abgedunkelt sichtbar, soweit sie schon erkundet ist.
+  Höhlen müssen erkundet werden. Höheres Gelände zeigt sich nur, wenn die Karte ganz aufgedeckt ist oder es
+  gesehen wurde.
+- **Reihenfolge:** DC-208 Editor-Ansicht, DC-209 Draufsicht am TV, DC-210 örtliches Öffnen.

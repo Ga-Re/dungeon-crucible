@@ -170,6 +170,7 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-111 | Materialien (DC-161) | DM 2026-12-02 (Interview): Ein **Material** ist eine gemalte Fläche (Fülltextur) mit einem **Randstreifen** (Randtextur der Art „Materialien“, z. B. Uferrand); Füll- und Randtextur **frei kombiniert**, Kombinationen als **Voreinstellungen** in `library/library.json` (Version 2). **Malen** mit Pinsel, Formen (Rechteck, Kreis, frei) und **Füllen** eines von Wänden umschlossenen Raums; Alt radiert/schneidet; gleiches Material verschmilzt. **Rand:** Breite in Feldern, organisch ausgefranst, außen/mittig/innen, auch ohne Rand. **Optik:** Farbe (Tönung), Drehung der Füllung, Deckkraft, weicher Übergang innen. **Ebene:** über dem Untergrund, unter Mustern, Gebäuden und allem anderen; auf dem TV im Stockwerk-Bild. **Datei:** Liste `materials` je Stockwerk (Umrisse und Aussehen), Kartendatei Version 29; wählbar und bearbeitbar wie Wasser (Ecken, Eigenschaften, Mehrfachauswahl), im Browser (Auge, Schloss, Name), Werkzeuge schonen Gesperrtes. Werkzeug „Material“ im Reiter TERRAIN. | konkretisiert E-102 (Materialien) |
 | E-112 | Ebenen, Durchblicke, Decken, Geschosse (DC-198 ff.) | DM 2026-12-03 („wie empfohlen“ zu `docs/EBENEN-KONZEPT.md` §9): (1) Nach unten sieht man durch **gezeichnete Durchblicke**; (2) jede Ebene hat eine **Höhe in Fuß** (Vorgabe 10 ft je Ebene); (3) **Gebäudegeschosse** sind an die Kartenebenen gebunden; (4) eine **Klippe als Höhenstufe** ist eine echte Ebene, die als **Decke** über der unteren liegt; (5) der **TV folgt der Gruppe**, von Hand überschreibbar; (6) Reihenfolge: Ebenen-Eigenschaften und Durchblick, dann Decke, zuletzt Gebäudegeschosse. In der Oberfläche heißen Stockwerke **Ebenen**. Neue Felder der Kartendatei sind optional, die Version bleibt 29 (bestehende Karten bleiben lesbar). | ersetzt in E-109 „Stockwerke haben nur eine Reihenfolge, keine Höhe“; ergänzt die Löcher-Regel |
 | E-113 | Gelände in Stufen (DC-204 ff.) | DM 2026-12-04 (zu `docs/EBENEN-KONZEPT.md` §10): Durchblick, Decke und „Als Höhenstufe“ sind nicht eingängig genug und werden **ersetzt**: je Ebene steht in der Datei, **wo sie Boden hat** und **wo unter ihr ausgehöhlt ist**; Sicht nach unten und die Masse von unten ergeben sich daraus. Werkzeuge **Erhebung**, **Vertiefung**, **Aushöhlen** (GELÄNDE, Gruppe „Höhe“). (1) Es zählt der **Startpunkt**: eine Stufe hoch bzw. runter von dort; (2) die alten Werkzeuge entfallen, Kartendatei **Version 30** (keine Migration, E-103); (3) unter einer Erhebung ist **Masse** (Vorgabe; „frei“ wählbar); (4) Ebenen lassen sich weiter **von Hand** anlegen – eine Ebene unter der untersten ist Masse zum Aushöhlen (Untergeschoss); (5) Gebäudegeschosse bleiben vorerst, wie sie sind (Umstellung als letzter Schritt – Empfehlung, vom DM nicht ausdrücklich beantwortet). | ersetzt in E-112 die Punkte (1) Durchblicke und (4) Klippe als Höhenstufe / Decke |
+| E-114 | Draufsicht über alle Ebenen (DC-208 ff.) | DM 2026-12-04 (zu `docs/EBENEN-KONZEPT.md` §11): **Editor:** die gewählte Ebene ist die Arbeitsebene – was darüber liegt, wird nicht gezeichnet (nur gestrichelter Umriss), damit man darunter aushöhlen kann; nach dem Zeichnen einer Erhebung wechselt die Ansicht zu ihrer Ebene, **abschaltbar in den Einstellungen** (dann bleibt man). **Spiel / TV:** gezeigt wird die Draufsicht über alle Ebenen; steht eine Spielerfigur unter Boden (Höhle), öffnet sich **örtlich** nur das Stück darüber (wie ein Dach), nicht ganze Ebenen – geteilte Gruppen bleiben darstellbar. Um eine geöffnete Höhle bleibt die Oberwelt **abgedunkelt** sichtbar, aber nur soweit **bereits erkundet**; Höhlen müssen weiterhin erkundet werden. Das Gelände höherer Ebenen (Plateau) zeigt sich nur, wenn die ganze Karte aufgedeckt ist; muss erkundet werden, bleibt es verdeckt, bis es gesehen wurde. Die „TV-Ebene je Szene“ bleibt als Übersteuerung für den DM. |
 
 ---
 
@@ -2129,6 +2130,22 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     am TV nicht in der App geprüft.
   - **Aufgänge** an einer Kante (Rampe, Treppe, Leiter): Bild plus Übergangspaar, Kante dort offen.
   - **„Darunter frei“** (Brücke, Steg, Balkon).
+- ◐ **DC-208 Arbeitsebene im Editor** (E-114): Solange die Karte bearbeitet wird, liegt der Boden der Ebene darüber
+  nicht mehr als Decke über der gezeigten Ebene – nur sein gestrichelter Umriss (`landAboveOutlines`); was ein
+  Gebäude mit seinen Geschossen zudeckt, folgt weiter dem Dächer-Schalter. In einer Spielszene bleibt die Decke
+  (DM-Sicht und TV). Damit entfällt „durchscheinend beim Höhlenwerkzeug“ (DC-205). Nach dem Zeichnen einer
+  Erhebung wechselt die Ansicht zu ihrer Ebene; Einstellungen → Kartenschmiede → „Nach dem Zeichnen einer Erhebung
+  zu ihrer Ebene wechseln“ (je Gerät, Vorgabe an). Leistung: keine neue Berechnung je Bild (Umrisse und gefilterte
+  Abdeckung werden nur neu gebildet, wenn sich die Ebenen ändern). Geprüft: Tests, Typprüfung, Build, in der App
+  (Erdgeschoss ohne Decke mit Umriss und Fels, Erhebung gezeichnet → Wechsel aufs Plateau). Offen: Abnahme durch
+  den DM; mehrere Ebenen darüber zeigen nur den Umriss der nächsten.
+- **DC-209 Draufsicht am TV** (E-114): der TV setzt alle Ebenen von oben zusammen (Bilder je Ebene gestapelt auf
+  der Grafikkarte) statt eine Ebene je Szene zu zeigen; Nebel und „erkundet“ je Ebene; höheres Gelände nur, wenn
+  aufgedeckt oder gesehen; die TV-Ebene je Szene bleibt als Übersteuerung. Der TV bekommt weiter nur die
+  Projektion.
+- **DC-210 Örtliches Öffnen über Höhlen** (E-114): steht eine Spielerfigur unter Boden, öffnet sich nur das Stück
+  darüber (zusammenhängender Hohlraum), auch über mehrere Ebenen; ringsum die Oberwelt abgedunkelt, soweit
+  erkundet; beim Heraustreten schließt es sich wieder.
 - **DC-207 Gebäudegeschosse auf dem Stufenmodell** (E-113): Geschosse als Boden der Ebene darüber mit freiem Raum
   darunter.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).

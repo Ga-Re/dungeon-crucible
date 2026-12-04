@@ -240,8 +240,8 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
 ## 11. Draufsicht über alle Ebenen (DM 2026-12-04, E-114)
 
 - **Editor:** Die gewählte Ebene ist die Arbeitsebene. Darunter liegende Ebenen scheinen durch, wo sie offen ist;
-  was darüber liegt, wird nicht gezeichnet, nur gestrichelt umrissen – so lässt sich unter einer Erhebung
-  aushöhlen. Nach dem Zeichnen einer Erhebung wechselt die Ansicht zu ihrer Ebene (in den Einstellungen
+  der Boden darüber wird nicht gezeichnet – eine Erhebung zeigt sich als Gestein (gewählte Textur, sonst
+  schwarz), aus dem das Höhlen-Werkzeug wegnimmt; die Decke bleibt. Nach dem Zeichnen einer Erhebung wechselt die Ansicht zu ihrer Ebene (in den Einstellungen
   abschaltbar).
 - **Spiel:** Der TV zeigt die Welt von oben über alle Ebenen. Steht eine Spielerfigur unter Boden, öffnet sich
   örtlich das Stück darüber – wie ein Dach –, über so viele Ebenen, wie über ihr liegen; tritt sie ins Freie,

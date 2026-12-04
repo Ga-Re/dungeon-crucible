@@ -290,6 +290,18 @@ describe('rock under the storey above (DC-205)', () => {
     return look.mask.data[(Math.floor((y * 8) / 70) * look.mask.width + Math.floor((x * 8) / 70)) * 4 + channel]!;
   };
 
+  it('the rock of a rise is black; a texture chosen for it shows untinted, taken away black again (DM 2026-12-04)', async () => {
+    const { setRiseRock } = await import('./cave');
+    files.set(MAP, JSON.stringify({ kind: 'map', schemaVersion: 30, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }, { id: 'p1', name: 'Plateau', land: [RISE] }] }));
+    await openMap();
+    expect(shownCave()).toMatchObject({ rock: 'under', rockColor: '#000000' });
+    setRiseRock('pack:p/rock.webp');
+    expect(shownCave()).toMatchObject({ rock: 'under', rockColor: '#808080', rockTexture: 'pack:p/rock.webp' });
+    setRiseRock(null);
+    expect(shownCave()).toMatchObject({ rockColor: '#000000' });
+    expect(shownCave()!.rockTexture).toBeUndefined();
+  });
+
   it('under a rise: the first dig makes the rise rock, a tunnel out of it ends open, nothing is dug beyond', async () => {
     files.set(MAP, JSON.stringify({ kind: 'map', schemaVersion: 30, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }, { id: 'p1', name: 'Plateau', land: [RISE] }] }));
     await openMap();

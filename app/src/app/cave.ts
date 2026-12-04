@@ -44,8 +44,22 @@ const storeyAt = (scene: Scene) => {
   return { storeys: aside?.storeys ?? [], at: aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1, width: scene.map.widthPx, height: scene.map.heightPx };
 };
 
+/** The rock's colour with no texture chosen (DM 2026-12-04): black. With one: neutral, the texture as it is. */
+const ROCK_PLAIN = '#000000';
+const ROCK_TEXTURED = '#808080';
+
 /** Rock as it stands by itself under the ground of a storey above, before anything is dug (DC-205). */
-const UNDER_CAVE: Cave = { ...DEFAULT_CAVE, rock: 'under' };
+const UNDER_CAVE: Cave = { ...DEFAULT_CAVE, rock: 'under', rockColor: ROCK_PLAIN };
+
+/**
+ * The texture of the rock under the rises of the storey shown (DM 2026-12-04), chosen with the tool
+ * "Erhebung": none is black; a rock still black gets the texture untinted.
+ */
+export function setRiseRock(texture: string | null): void {
+  const had = shownCave() ?? UNDER_CAVE;
+  const plain = had.rockColor === ROCK_PLAIN || had.rockColor === ROCK_TEXTURED;
+  setCaveLook({ rockTexture: texture ?? undefined, ...(plain ? { rockColor: texture ? ROCK_TEXTURED : ROCK_PLAIN } : {}) });
+}
 
 /**
  * The cave look that holds on `scene`'s storey: its own, or – nothing dug yet – rock under the ground of

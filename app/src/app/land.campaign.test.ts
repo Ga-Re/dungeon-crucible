@@ -97,7 +97,6 @@ describe('where a storey has no ground, on the TV (E-113)', () => {
 describe('raising and lowering from the ground floor (E-113)', () => {
   it('raised where the storey above has ground already: it melts in; the view goes to the rise or – a setting – stays (E-114)', async () => {
     const { setStepFollows } = await import('./store');
-    const { landAboveOutlines } = await import('./land');
     const { roofShapes } = await import('./roofs');
     await onTv();
     await showStorey('eg');
@@ -107,13 +106,11 @@ describe('raising and lowering from the ground floor (E-113)', () => {
     expect(shownStorey()).toBe('eg');
     expect(shownStoreys().map((s) => s.id)).toEqual(['eg', 'og']);
     expect(shownCovers().map((r) => r.id)).toEqual(['mass-l1']);
-    // While the map is edited, the ground above is not drawn over the storey worked on: only its outline.
+    // While the map is edited, the ground above is not drawn over the storey worked on: its rock stands there.
     expect(roofShapes().shapes.length).toBeGreaterThan(0);
-    expect(landAboveOutlines()).toEqual([]);
     const layer = state.layer;
     state.layer = 'map';
     expect(roofShapes().shapes).toEqual([]);
-    expect(landAboveOutlines().length).toBeGreaterThan(0);
     state.layer = layer;
     // For the TV the ground of the storey above covers this one as a ceiling.
     setTvStorey('eg');

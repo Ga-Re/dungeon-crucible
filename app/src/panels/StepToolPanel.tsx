@@ -8,6 +8,8 @@ import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
 import { STEP_BRUSH, setStepOption, type StepOptions } from '../app/land';
 import { storeyHeights } from '../core/storeys';
+import { setRiseRock, shownCave } from '../app/cave';
+import { TextureSelect } from './ShapeProperties';
 
 const SHAPES: { id: StepOptions['shape']; icon: IconName; label: MessageKey }[] = [
   { id: 'rect', icon: 'rect', label: 'patterns.rect' },
@@ -29,6 +31,10 @@ export function StepToolPanel() {
     const to = list[at + (s.tool === 'lower' ? -1 : 1)];
     return to && at >= 0 ? `${to.name} · ${storeyHeights(list)[list.indexOf(to)]} ft` : '';
   });
+
+  // The rock under the rises of the storey shown: its look lives in the storey.
+  useStore((s) => s.scene.mapAside);
+  const rock = shownCave()?.rockTexture ?? null;
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('steps.noMap')}</p></div>;
   return (
@@ -54,6 +60,12 @@ export function StepToolPanel() {
         </div>
       )}
       <div className="row"><label>{t(lowers ? 'steps.lowersTo' : 'steps.raisesTo')}</label><span>{next || t(lowers ? 'steps.newBelow' : 'steps.newAbove')}</span></div>
+      {!lowers && (
+        <>
+          <div className="row"><label htmlFor="st-rock">{t('steps.rock')}</label><TextureSelect id="st-rock" label="steps.rock" art="patterns" none="steps.rockNone" value={rock} onChange={setRiseRock} /></div>
+          <p className="hint">{t('steps.rockHint')}</p>
+        </>
+      )}
       <p className="hint">{t(lowers ? 'toolHint.lower' : 'toolHint.raise')}</p>
       <p className="hint">{t('steps.startHint')}</p>
     </div>

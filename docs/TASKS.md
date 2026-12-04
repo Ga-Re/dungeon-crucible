@@ -2107,8 +2107,28 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Wände zählen für den ruhigen Rand mit ihrem Bogen (`flattenWall`). Geprüft: Tests (1152), Typprüfung, Build, in
   der App (Decke durchscheinend, Graben daneben ohne Schritt, Gang, Linie von oben endet am Rand der Erhebung).
   **Offen:** Abnahme durch den DM (Aussehen nur in Software-Grafik gesehen); TV-Fenster nicht in der App geprüft.
-- **DC-206 Rand und Aufgänge** (E-113): Rand-Aussehen einer Erhebung (Klippe, Mauer, Böschung), „Darunter frei“,
-  Aufgänge an einer Kante (Rampe, Treppe, Leiter) – nimmt die zurückgestellten Treppen aus DC-201 auf.
+- ◐ **DC-206 Rand und Aufgänge** (E-113). Entscheidungen des DM (2026-12-04): Randstreifen **je Erhebung**; die
+  Kante regelt die Sicht **wie eine Klippe** (je Erhebung abschaltbar); **Aufgänge** (Rampe, Treppe, Leiter – nimmt
+  die zurückgestellten Treppen aus DC-201 auf) und **„Darunter frei“** kommen später als eigene Schritte.
+  - ✓ **Rand** (Abnahme durch den DM offen): Eine Erhebung hat in den Eigenschaften den Abschnitt „Rand“: Art
+    (Klippe / Mauer / Böschung / Ohne), Textur des Streifens, Breite, „Sperrt die Sicht von unten“. Felder an
+    `land` in Kartenversion 30 (noch nicht ausgeliefert): `rim`, `rimTexture`, `rimWidth`, `rimSight`. Der Streifen
+    läuft innen am Umriss entlang (so liegt er auf der Erhebung, auch von der Ebene darunter aus gesehen) und folgt
+    ihm, wenn sie sich ändert; gezeichnet mit der vorhandenen Materialrand-Technik (Streifen-Mesh auf der
+    Grafikkarte, je Erhebung zwischengespeichert). Eine neue Erhebung beginnt als Klippe mit dem ersten
+    Klippen-Streifen der Bibliothek (`paths/cliffs`), sonst mit einer Naturwand (`walls/natural` – das Grundset hat
+    keine Klippen-Streifen). **Sicht:** auf der Ebene darunter sind die Kanten von Klippe und Mauer Klippen-Segmente
+    (`riseCliffs`): von der Erhebung sieht man hinunter, von unten nicht hinauf; wo eine Höhle aus dem Fels unter
+    der Erhebung kommt, bleibt die Kante offen. Böschung und Ohne sperren nicht. Leistung: die Segmente werden nur
+    neu berechnet, wenn sich die Ebenen oder die Höhlenmaske ändern (mit Höhle in Stücken von einem halben Feld);
+    kein Worker, kein neuer Shader nötig. Geprüft: Tests (Kern: `riseCliffs`, `landSurfaces`, `rimBlocks`;
+    Kampagne: Kante offen an der Tunnelmündung), Typprüfung, Build mit TV-Bündel-Prüfung, in der App (neue
+    Erhebung mit Streifen, gewählt, auf Mauer gestellt). Offen: von unten zeigt die Decke das zuletzt gespeicherte
+    Bild der Ebene darüber (der Rand erscheint dort erst nach dem Speichern); die Böschung hat kein eigenes
+    Aussehen außer der gewählten Textur; Rand-Vorgabe im Werkzeug „Erhebung“ (heute: in den Eigenschaften); Sicht
+    am TV nicht in der App geprüft.
+  - **Aufgänge** an einer Kante (Rampe, Treppe, Leiter): Bild plus Übergangspaar, Kante dort offen.
+  - **„Darunter frei“** (Brücke, Steg, Balkon).
 - **DC-207 Gebäudegeschosse auf dem Stufenmodell** (E-113): Geschosse als Boden der Ebene darüber mit freiem Raum
   darunter.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).

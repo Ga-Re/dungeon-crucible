@@ -27,7 +27,7 @@ export function shownMaterials(): readonly Material[] {
   return materialsOf(state.scene.mapAside);
 }
 
-type Drawn = { land: readonly Land[]; materials: readonly Material[]; all: readonly Material[] };
+type Drawn = { land: readonly Land[]; materials: readonly Material[]; cell: number; all: readonly Material[] };
 const drawn: { editor: Drawn | null; picture: Drawn | null } = { editor: null, picture: null };
 
 /**
@@ -40,10 +40,11 @@ export function drawnMaterials(editor: boolean): readonly Material[] {
   const materials = editor ? shownInEditor(shownMaterials()) : shownMaterials();
   const slot = editor ? 'editor' : 'picture';
   const had = drawn[slot];
-  if (had && had.land === land && had.materials === materials) return had.all;
-  const under = landSurfaces(land);
+  const cell = state.scene.map.grid.cellWidth;
+  if (had && had.land === land && had.materials === materials && had.cell === cell) return had.all;
+  const under = landSurfaces(land, cell);
   const all = under.length ? [...under, ...materials] : materials;
-  drawn[slot] = { land, materials, all };
+  drawn[slot] = { land, materials, cell, all };
   return all;
 }
 
@@ -213,7 +214,8 @@ function fillOf(m: Material): Pattern {
 
 /** How materials are drawn (the map view, the storey picture): their fills as patterns, their edges as strips. */
 export function materialShapes(materials: readonly Material[], cell = state.scene.map.grid.cellWidth): { fills: PatternShape[]; edges: PathShape[] } {
-  const fills = shapesOfPatterns(materials.map(fillOf), cell);
+  // A rise with an edge strip only has no fill (`landSurfaces`).
+  const fills = shapesOfPatterns(materials.filter((m) => m.fill).map(fillOf), cell);
   const edges = materials.flatMap((m) => {
     if (!m.edge) return [];
     const image = textureImage(m.edge);

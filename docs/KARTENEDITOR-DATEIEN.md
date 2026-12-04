@@ -147,7 +147,9 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **height**, **sunShadows** (DC-198, E-112; optional, Version bleibt 29): Höhe der Ebene in Fuß (fehlt: 10 ft über
   der Ebene darunter, die erste Ebene der Karte bei 0) und ob Wände den Schatten der Sonne werfen (fehlt: ja).
 - **land** (Version 30, DC-204, E-113; optional): wo die Ebene Boden hat – Stücke mit `shape` (Polygone mit Löchern),
-  optional `fill` (Textur der Oberfläche), dazu die Editor-Merkmale. **Fehlt das Feld, hat die Ebene überall Boden**;
+  optional `fill` (Textur der Oberfläche) und der Rand (DC-206): `rim` (`"cliff"` – auch ohne Angabe –, `"wall"`,
+  `"slope"`, `"none"`), `rimTexture` (Streifen innen am Umriss), `rimWidth` (px; ohne Angabe ein halbes Feld),
+  `rimSight` (ob die Kante von unten die Sicht sperrt; ohne Angabe: Klippe und Mauer ja), dazu die Editor-Merkmale. **Fehlt das Feld, hat die Ebene überall Boden**;
   eine leere Liste heißt: nirgends (Luft). Gebäude der Ebene zählen als Boden. Wo kein Boden ist, wird nichts von der
   Ebene gezeichnet und die Ebene darunter zeigt sich; unter dem Boden liegt die Ebene darunter verdeckt (als Decke,
   nicht in der Datei). Ersetzt `cutouts` (DC-199).

@@ -5,6 +5,7 @@
  * with none chosen, the whole element; dragging the element itself moves it. The simple walls of
  * earlier maps are edited the same way as a chain. Every change is one undo step.
  */
+import type { LandLook } from '../core/land';
 import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } from '../core/areas';
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
@@ -143,13 +144,28 @@ function setLandPiece(next: Land | null, id: string): void {
   setLand(next ? shownLand().map((c) => (c.id === id ? next : c)) : shownLand().filter((c) => c.id !== id));
 }
 
-/** The chosen piece of ground gets another surface (null: none) – one undo step. */
-export function updateSelectedLand(patch: { fill: string | null }): void {
+/** The last look change of a piece of ground: a slider dragged on the same field is one step. */
+let lastLandLook: { key: string; at: number } | null = null;
+
+/**
+ * The chosen piece of ground gets another surface or edge (DC-206; null: the field goes, back to what
+ * holds without it) – one undo step, a slider dragged is one too.
+ */
+export function updateSelectedLand(patch: { [K in keyof LandLook]?: LandLook[K] | null }): void {
   const land = selectedLand();
-  if (!land || (land.fill ?? null) === patch.fill) return;
-  checkpoint('history.look');
-  const { fill: _was, ...rest } = land;
-  setLandPiece(patch.fill ? { ...rest, fill: patch.fill } : rest, land.id);
+  if (!land) return;
+  const keys = (Object.keys(patch) as (keyof LandLook)[]).filter((k) => (land[k] ?? null) !== (patch[k] ?? null));
+  if (!keys.length) return;
+  const key = `${land.id}|${keys.join(',')}`;
+  const now = Date.now();
+  if (!lastLandLook || lastLandLook.key !== key || now - lastLandLook.at > 800) checkpoint('history.look');
+  lastLandLook = { key, at: now };
+  const next: Record<string, unknown> = { ...land };
+  for (const k of keys) {
+    if (patch[k] === null || patch[k] === undefined) delete next[k];
+    else next[k] = patch[k];
+  }
+  setLandPiece(next as Land, land.id);
   emit();
 }
 

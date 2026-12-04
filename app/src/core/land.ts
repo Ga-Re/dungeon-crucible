@@ -11,10 +11,18 @@ import { simplifyShape } from './waters';
 import type { Polygon } from './poly/types';
 import type { Land, Material } from './sidecar';
 
-/** A drawn shape: one piece with every piece it overlaps (the topmost keeps its id, surface and flags), else a new one `id` with surface `fill`. */
-export function addLand(land: readonly Land[], part: Polygon, id: string, fill?: string): Land[] {
+/** How a piece of ground looks: its surface and its edge. */
+export type LandLook = Pick<Land, 'fill' | 'rim' | 'rimTexture' | 'rimWidth' | 'rimSight'>;
+
+/** Whether the edge of `l` blocks sight from below (DC-206): a cliff and a wall do, unless set otherwise. */
+export function rimBlocks(l: LandLook): boolean {
+  return l.rimSight ?? ((l.rim ?? 'cliff') === 'cliff' || l.rim === 'wall');
+}
+
+/** A drawn shape: one piece with every piece it overlaps (the topmost keeps its id, look and flags), else a new one `id` with `look`. */
+export function addLand(land: readonly Land[], part: Polygon, id: string, look: LandLook = {}): Land[] {
   const touched = land.filter((c) => !sparedByTools(c) && intersectAreas(c.shape, [part]).length > 0);
-  if (!touched.length) return [...land, { id, shape: simplifyShape([part]), ...(fill ? { fill } : {}) }];
+  if (!touched.length) return [...land, { id, shape: simplifyShape([part]), ...look }];
   const top = touched.at(-1)!;
   const shape = simplifyShape(touched.reduce((all, c) => uniteAreas(all, c.shape), [part]));
   const gone = new Set(touched.map((c) => c.id));
@@ -32,9 +40,18 @@ export function cutLand(land: readonly Land[], part: Polygon): readonly Land[] {
   });
 }
 
-/** The surfaces of `land` as materials (drawn under everything else on the storey); a piece without a surface has none. */
-export function landSurfaces(land: readonly Land[]): Material[] {
-  return land.flatMap((l) => (l.fill ? [{ id: `land-${l.id}`, shape: l.shape, fill: l.fill, rotation: 0, opacity: 1, softEdge: 0, edge: null, edgeWidth: 0, edgeSide: 'center' as const }] : []));
+/**
+ * The surfaces and edge strips of `land` as materials (drawn under everything else on the storey): the
+ * strip runs along the inside of the outline, so it lies on the piece – also when the storey below
+ * shows the piece from under it. A piece with neither has none; one with a strip only has an empty
+ * `fill` (nothing is filled).
+ */
+export function landSurfaces(land: readonly Land[], cellPx: number): Material[] {
+  return land.flatMap((l) => {
+    const edge = l.rim !== 'none' && l.rimTexture ? l.rimTexture : null;
+    if (!l.fill && !edge) return [];
+    return [{ id: `land-${l.id}`, shape: l.shape, fill: l.fill ?? '', rotation: 0, opacity: 1, softEdge: 0, edge, edgeWidth: edge ? (l.rimWidth ?? cellPx / 2) : 0, edgeSide: 'inside' as const }];
+  });
 }
 
 /**

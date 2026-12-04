@@ -233,6 +233,7 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
 
 1. Modell, Erhebung und Vertiefung, Sicht nach unten und oben daraus.
 2. Aushöhlen: Masse, Wand, Decke, Untergeschoss von Hand.
-3. Rand-Aussehen und Aufgänge (Rampe, Treppe, Leiter an einer Kante).
+3. Rand-Aussehen und Aufgänge (Rampe, Treppe, Leiter an einer Kante). Rand umgesetzt (DC-206, DM 2026-12-04): je
+   Erhebung Art, Streifen, Breite; Sicht wie eine Klippe. Aufgänge und „Darunter frei“ folgen als eigene Schritte.
 4. Gebäudegeschosse auf dasselbe Modell.
 

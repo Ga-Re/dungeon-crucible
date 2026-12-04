@@ -5,7 +5,9 @@
  * storey above lies over it. Raising and lowering go one step from where the drawing starts. Pure.
  */
 import { areaContains } from './areas';
-import { addLand, cutLand } from './land';
+import { addLand, cutLand, rimBlocks, type LandLook } from './land';
+import type { Wall } from './scene';
+import { belowCliff } from './scene';
 import { subtractAreas, uniteAreas } from './poly/fast-clip';
 import type { Point } from './geometry';
 import type { Polygon } from './poly/types';
@@ -65,6 +67,45 @@ export function rockUnder(storeys: readonly Level[], index: number, width: numbe
   return above.land ? above.land.flatMap((l) => l.shape) : [mapArea(width, height)];
 }
 
+/**
+ * The edges of the rises above storey `index` as cliffs for sight on it (DC-206): who stands below a
+ * rise does not see up onto it, who stands on it sees down. Only rises whose edge blocks (`rimBlocks`).
+ * With `open` (map px → whether the rock under the rise is dug there), an edge is cut into pieces of
+ * `step` px and those where a cave comes out stay open – its mouth is seen and walked through.
+ */
+export function riseCliffs(storeys: readonly Level[], index: number, step: number, open?: (p: Point) => boolean): Wall[] {
+  const above = storeys[index + 1];
+  if (!storeys[index] || !above?.land) return [];
+  const out: Wall[] = [];
+  for (const l of above.land) {
+    if (!rimBlocks(l)) continue;
+    l.shape.forEach((poly, pi) => [poly.outer, ...poly.holes].forEach((ring, ri) => {
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, ay] = ring[i]!;
+        const [bx, by] = ring[(i + 1) % ring.length]!;
+        const len = Math.hypot(bx - ax, by - ay);
+        if (!len) continue;
+        const n = open ? Math.max(1, Math.ceil(len / step)) : 1;
+        // The side of the rise: one of the two normals points into it.
+        const nx = -(by - ay) / len;
+        const ny = (bx - ax) / len;
+        const mid = { x: (ax + bx) / 2, y: (ay + by) / 2 };
+        const side = areaContains(l.shape, { x: mid.x + nx, y: mid.y + ny }) ? 1 : -1;
+        for (let k = 0; k < n; k++) {
+          const p = { x: ax + ((bx - ax) * k) / n, y: ay + ((by - ay) * k) / n };
+          const q = { x: ax + ((bx - ax) * (k + 1)) / n, y: ay + ((by - ay) * (k + 1)) / n };
+          const inside = (d: number) => ({ x: (p.x + q.x) / 2 + nx * side * d, y: (p.y + q.y) / 2 + ny * side * d });
+          if (open?.(inside(step / 2))) continue;
+          const w: Wall = { id: `rise~${l.id}~${String(pi)}~${String(ri)}~${String(i)}~${String(k)}`, kind: 'cliff', x1: p.x, y1: p.y, x2: q.x, y2: q.y };
+          // Its upper side is the rise: who stands in it is not below.
+          out.push(belowCliff(w, inside(1)) ? { ...w, x1: q.x, y1: q.y, x2: p.x, y2: p.y } : w);
+        }
+      }
+    }));
+  }
+  return out;
+}
+
 /** What a step needs that the core cannot make: fresh ids, and the storey to add when there is none yet. */
 export interface StepIds {
   /** A fresh id for a piece of ground, every time. */
@@ -79,12 +120,12 @@ export interface StepIds {
  * it is a new piece. A storey is added on top when there is none. Null: nothing to raise (the storey
  * above has ground everywhere).
  */
-export function raised(storeys: readonly Storey[], shown: number, start: Point, part: Polygon, ids: StepIds, fill?: string): { storeys: Storey[]; target: string } | null {
+export function raised(storeys: readonly Storey[], shown: number, start: Point, part: Polygon, ids: StepIds, look?: LandLook): { storeys: Storey[]; target: string } | null {
   const to = levelAt(storeys, start, shown) + 1;
   const list = to < storeys.length ? [...storeys] : [...storeys, { ...ids.storey, land: [] }];
   const target = list[to]!;
   if (!target.land) return null;
-  list[to] = { ...target, land: addLand(target.land, part, ids.land(), fill) };
+  list[to] = { ...target, land: addLand(target.land, part, ids.land(), look) };
   return { storeys: list, target: target.id };
 }
 

@@ -389,9 +389,21 @@ export type Roof = z.infer<typeof roofSchema>;
 /**
  * A piece of a storey's ground (E-113, version 30): where the storey has ground to stand on – a rise
  * drawn from the storey below. Pieces that meet melt into one. `fill` is the texture of its surface
- * (none: only what is built on it shows).
+ * (none: only what is built on it shows). Its edge (DC-206): `rim` says what it is – a cliff or a wall
+ * (seen from the storey below they block sight like a cliff: down from above, not up from below), a
+ * slope or none (they do not); none set: a cliff. `rimSight` overrides whether it blocks. `rimTexture`
+ * is a strip drawn along the inside of its outline, `rimWidth` px wide (none: half a cell).
  */
-export const landSchema = z.object({ id, shape: z.array(polygonSchema).min(1), fill: z.string().min(1).optional(), ...editorFlags });
+export const landSchema = z.object({
+  id,
+  shape: z.array(polygonSchema).min(1),
+  fill: z.string().min(1).optional(),
+  rim: z.enum(['cliff', 'wall', 'slope', 'none']).optional(),
+  rimTexture: z.string().min(1).optional(),
+  rimWidth: z.number().positive().optional(),
+  rimSight: z.boolean().optional(),
+  ...editorFlags,
+});
 export type Land = z.infer<typeof landSchema>;
 
 export const storeySchema = z.object({

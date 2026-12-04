@@ -1,3 +1,4 @@
+import { landSurfaces, rimBlocks } from './land';
 import { describe, expect, it } from 'vitest';
 import { addLand, cutLand, depthShade, rimBands, rimShadow } from './land';
 import type { Land } from './sidecar';
@@ -10,11 +11,11 @@ const areasOf = (land: readonly Land[]) => land.flatMap((l) => l.shape);
 
 describe('the ground of a storey in pieces (E-113)', () => {
   it('a shape drawn is a piece with its surface; one drawn over it melts into it and keeps its id, name and surface', () => {
-    const one = addLand([], rect(0, 0, 100, 100), 'a', 'grass');
+    const one = addLand([], rect(0, 0, 100, 100), 'a', { fill: 'grass' });
     expect(one.map((c) => c.id)).toEqual(['a']);
     expect(one[0]!.fill).toBe('grass');
     const named = [{ ...one[0]!, name: 'Schacht' }];
-    const two = addLand(named, rect(50, 50, 100, 100), 'b', 'stone');
+    const two = addLand(named, rect(50, 50, 100, 100), 'b', { fill: 'stone' });
     expect(two).toHaveLength(1);
     expect(two[0]).toMatchObject({ id: 'a', name: 'Schacht', fill: 'grass' });
     expect(inside(areasOf(two), 140, 140)).toBe(true);
@@ -54,5 +55,14 @@ describe('the ground of a storey in pieces (E-113)', () => {
     expect(inside(bands[3]!, 50, 50)).toBe(false);
     expect(inside(bands[3]!, -5, 50)).toBe(false);
     expect(rimBands([rect(0, 0, 100, 100)], 0, 4)).toEqual([]);
+  });
+
+  it('a piece draws its surface and its edge strip along the inside; a cliff and a wall block sight from below', () => {
+    const shape = [{ outer: [[0, 0], [100, 0], [100, 100], [0, 100]] as [number, number][], holes: [] }];
+    expect(landSurfaces([{ id: 'a', shape }], 70)).toEqual([]);
+    expect(landSurfaces([{ id: 'a', shape, rimTexture: 'cliff' }], 70)).toMatchObject([{ id: 'land-a', fill: '', edge: 'cliff', edgeWidth: 35, edgeSide: 'inside' }]);
+    expect(landSurfaces([{ id: 'a', shape, fill: 'grass', rimTexture: 'cliff', rimWidth: 20 }], 70)).toMatchObject([{ fill: 'grass', edge: 'cliff', edgeWidth: 20 }]);
+    expect(landSurfaces([{ id: 'a', shape, rim: 'none', rimTexture: 'cliff' }], 70)).toEqual([]);
+    expect([rimBlocks({}), rimBlocks({ rim: 'wall' }), rimBlocks({ rim: 'slope' }), rimBlocks({ rim: 'none' }), rimBlocks({ rim: 'slope', rimSight: true }), rimBlocks({ rimSight: false })]).toEqual([true, true, false, false, true, false]);
   });
 });

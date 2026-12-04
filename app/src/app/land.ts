@@ -75,3 +75,13 @@ export function stepBrushMask(path: readonly Point[]): Polygon | null {
 export function shownOpenLook(): OpenLook {
   return openLook(state.scene.mapAside, state.scene.map.grid, state.scene.map);
 }
+
+/**
+ * The strip a kind of edge starts with (DC-206): a cliff the library's first cliff strip – else a
+ * natural wall, as the starter set has no cliff strips –, a wall its first wall; a slope and none: none.
+ */
+export function rimStart(kind: NonNullable<Land['rim']>): string | null {
+  const first = (art: string, subkind?: string) => state.textures.entries.find((e) => e.art === art && (!subkind || e.subkind === subkind))?.ref ?? null;
+  if (kind === 'cliff') return first('paths', 'cliffs') ?? first('walls', 'natural');
+  return kind === 'wall' ? first('walls') : null;
+}

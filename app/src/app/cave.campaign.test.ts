@@ -308,10 +308,16 @@ describe('rock under the storey above (DC-205)', () => {
     expect(dugAtPx(500, 350)).toBe(0);
     expect(dugAtPx(300, 350)).toBe(255);
     // Sight: walls along the tunnel, none across its mouth and none round the rise.
-    const walls = state.scene.caveWalls ?? [];
+    const all = state.scene.caveWalls ?? [];
+    const walls = all.filter((w) => w.kind === 'wall');
     expect(walls.some((w) => Math.abs(w.y1 - 300) < 8 && Math.abs(w.y2 - 300) < 8)).toBe(true);
     expect(walls.some((w) => Math.min(w.x1, w.x2) > 400)).toBe(false);
     expect(walls.some((w) => Math.abs(w.y1 - 140) < 8 && Math.abs(w.y2 - 140) < 8)).toBe(false);
+    // The rise's own edge is a cliff from below (DC-206) – open where the tunnel comes out.
+    const edge = all.filter((w) => w.kind === 'cliff' && w.x1 === 420 && w.x2 === 420);
+    expect(edge.length).toBeGreaterThan(2);
+    expect(edge.some((w) => (w.y1 + w.y2) / 2 > 320 && (w.y1 + w.y2) / 2 < 380)).toBe(false);
+    expect(sightWalls(state.scene).filter((w) => w.kind === 'cliff')).toHaveLength(all.filter((w) => w.kind === 'cliff').length);
     // The edge strip's rings end at the mouth instead of closing across it.
     expect(shownCaveRings().every((r) => !r.closed)).toBe(true);
   });

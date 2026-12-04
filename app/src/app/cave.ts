@@ -23,7 +23,7 @@ import { isInside } from '../core/poly/fog';
 import { ringArea } from '../core/caveEdge';
 import { caveSchema, type Cave, type WallLine } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
-import { rockUnder } from '../core/terrainSteps';
+import { riseCliffs, rockUnder } from '../core/terrainSteps';
 import { flattenWall } from '../core/wallLines';
 import { caveEntry, isCaveUnreadable, nextCaveRevision, touchCave } from './caveState';
 import { checkpoint, emit, recomputeVision, setTool, shownTerrainKey, state } from './store';
@@ -473,19 +473,31 @@ export function applyCaveBiome(biome: TerrainBiome): void {
 }
 
 /** The walls made per storey (`mapFile#storey`), kept while its mask is the same (sight compares them by identity). */
-const wallsMade = new Map<string, { mask: CaveMask; revision: number; cell: number; built: string; list: readonly Wall[] }>();
+const wallsMade = new Map<string, { mask: CaveMask; revision: number; cell: number; built: string; storeys: unknown; list: readonly Wall[] }>();
+/** The cliffs of the rises above a storey without a cave, kept while its map's storeys are the same. */
+const risesMade = new Map<string, { storeys: unknown; cell: number; list: readonly Wall[] }>();
 const NONE: readonly Wall[] = Object.freeze([]);
 
 /**
- * The cave's edge as walls (DC-155) for `scene` on `mapFile` – the shown one, the TV's or another
+ * The rock's walls for sight: the edges of the rises above the storey as cliffs (DC-206), and
+ * the cave's edge as walls (DC-155) for `scene` on `mapFile` – the shown one, the TV's or another
  * tab's: every piece of the edge (rings, and runs ending at the map's border) blocks sight and light
  * as a wall does. None without a cave; null while the mask is not read (its reading starts) or cannot
  * be – sight then fails closed.
  */
 export function caveWallsOf(mapFile: string, scene: Scene): readonly Wall[] | null {
-  if (!caveOf(scene.mapAside)) return NONE;
   const storey = scene.mapAside?.storey ?? 'eg';
   const key = terrainKey(mapFile, storey);
+  const { storeys, at } = storeyAt(scene);
+  if (!caveOf(scene.mapAside)) {
+    // No cave: only the edges of the rises above (DC-206).
+    const had = risesMade.get(key);
+    if (had && had.storeys === storeys && had.cell === scene.map.grid.cellWidth) return had.list;
+    const made = riseCliffs(storeys, at, scene.map.grid.cellWidth / 2);
+    const list = made.length ? made : NONE;
+    risesMade.set(key, { storeys, cell: scene.map.grid.cellWidth, list });
+    return list;
+  }
   const e = caveEntry(key);
   if (!e) {
     const m = scene.map;
@@ -499,7 +511,7 @@ export function caveWallsOf(mapFile: string, scene: Scene): readonly Wall[] | nu
   const under = underOf(scene);
   const built = shapes.length || under ? `${areasKey(shapes)}|${under ? areasKey(under) : '-'}|${cave.rock}|${String(scene.map.widthPx)}x${String(scene.map.heightPx)}` : '';
   const hit = wallsMade.get(key);
-  if (hit && hit.mask === e.mask && hit.revision === e.revision && hit.cell === cell && hit.built === built) return hit.list;
+  if (hit && hit.mask === e.mask && hit.revision === e.revision && hit.cell === cell && hit.built === built && hit.storeys === storeys) return hit.list;
   // Coarser than the drawn edge: fewer walls for sight, still within a texel or two.
   const k = maskScale(e.mask, scene.map.widthPx, scene.map.heightPx);
   let mask = e.mask;
@@ -516,7 +528,10 @@ export function caveWallsOf(mapFile: string, scene: Scene): readonly Wall[] | nu
       list.push({ id: `cave~${String(i)}~${String(j)}`, kind: 'wall', x1: pts[j - 1]!.x * k.x, y1: pts[j - 1]!.y * k.y, x2: pts[j]!.x * k.x, y2: pts[j]!.y * k.y });
     }
   });
-  wallsMade.set(key, { mask: e.mask, revision: e.revision, cell, built, list });
+  // The edges of the rises above (DC-206), open where a cave comes out of the rock under them.
+  const dug = (p: Point) => mask.data[(Math.min(mask.height - 1, Math.max(0, Math.floor(p.y / k.y))) * mask.width + Math.min(mask.width - 1, Math.max(0, Math.floor(p.x / k.x)))) * 4]! > 127;
+  list.push(...riseCliffs(storeys, at, cell / 2, dug));
+  wallsMade.set(key, { mask: e.mask, revision: e.revision, cell, built, storeys, list });
   return list;
 }
 

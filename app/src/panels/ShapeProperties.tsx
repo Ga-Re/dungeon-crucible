@@ -6,6 +6,8 @@
 import type { MessageKey } from '../i18n/en';
 import { addBuildingFloor, showBuildingFloor, shownStoreys } from '../app/storeys';
 import { floorsOf } from '../core/buildingFloors';
+import { rimBlocks } from '../core/land';
+import { rimStart } from '../app/land';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { CaveLook } from './CaveToolPanel';
@@ -362,15 +364,42 @@ function PathProperties() {
   );
 }
 
-/** A piece of ground chosen (E-113): its surface and how it is edited. */
+const RIMS = ['cliff', 'wall', 'slope', 'none'] as const;
+
+/** A rise chosen (E-113): its surface and its edge (DC-206) – what it is, its strip, whether it blocks sight from below. */
 function LandProperties() {
   const { t } = useI18n();
   const land = useStore(() => selectedLand());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!land) return null;
+  const rim = land.rim ?? 'cliff';
+  const width = Math.round(((land.rimWidth ?? cell / 2) / cell) * 100) / 100;
   return (
     <div className="shape-props">
       <div className="row"><label>{t('props.selection')}</label><span>{t('land.kind')}</span></div>
       <div className="row"><label htmlFor="sl-fill">{t('land.surface')}</label><TextureSelect id="sl-fill" label="land.surface" art="patterns" none="land.noSurface" value={land.fill ?? null} onChange={(fill) => updateSelectedLand({ fill })} /></div>
+      <div className="sec">{t('land.rim')}</div>
+      <div className="seg" role="radiogroup" aria-label={t('land.rim')}>
+        {RIMS.map((kind) => (
+          <button key={kind} type="button" role="radio" aria-checked={rim === kind} className={rim === kind ? 'on' : ''} onClick={() => updateSelectedLand({ rim: kind === 'cliff' ? null : kind, rimTexture: rimStart(kind), rimSight: null })}>{t(`land.rim.${kind}` as MessageKey)}</button>
+        ))}
+      </div>
+      {rim !== 'none' && (
+        <>
+          <div className="row"><label htmlFor="sl-rim">{t('patterns.texture')}</label><TextureSelect id="sl-rim" label="land.rim" art={rim === 'wall' || state.textures.entries.find((e) => e.ref === land.rimTexture)?.art === 'walls' ? 'walls' : 'paths'} none="land.noRim" value={land.rimTexture ?? null} onChange={(rimTexture) => updateSelectedLand({ rimTexture })} /></div>
+          {land.rimTexture && (
+            <div className="row">
+              <label htmlFor="sl-rimw">{t('material.edgeWidth')}</label>
+              <span className="range-value">
+                <input id="sl-rimw" type="range" min={0.1} max={3} step={0.05} value={width} onChange={(e) => updateSelectedLand({ rimWidth: Number(e.target.value) * cell })} />
+                <output htmlFor="sl-rimw">{t('ground.cells', { n: width })}</output>
+              </span>
+            </div>
+          )}
+        </>
+      )}
+      <label className="cmd-check"><input type="checkbox" checked={rimBlocks(land)} onChange={(e) => updateSelectedLand({ rimSight: e.target.checked === rimBlocks({ rim: land.rim }) ? null : e.target.checked })} />{t('land.rimSight')}</label>
+      <p className="hint">{t('land.rimHint')}</p>
       <p className="hint">{t('land.editHint')}</p>
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('land.delete')}</button>
     </div>

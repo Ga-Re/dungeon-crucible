@@ -1,8 +1,9 @@
+import { belowCliff, sightBlockers } from './scene';
 import { describe, expect, it } from 'vitest';
 import { areaContains } from './areas';
 import { rectPolygon } from './fogModel';
 import type { Storey } from './sidecar';
-import { groundAt, levelAt, lowered, massRoofs, openAreas, raised, rockUnder } from './terrainSteps';
+import { groundAt, levelAt, lowered, massRoofs, openAreas, raised, riseCliffs, rockUnder } from './terrainSteps';
 
 const storey = (id: string, more: Partial<Storey> = {}): Storey => ({
   id, name: id, ground: { slots: [], blend: 'organic' }, patterns: [], buildings: [], waters: [], walls: [], openings: [], paths: [], zones: [], pois: [], lights: [], sounds: [], assets: [], transitions: [], roofs: [], materials: [], ...more,
@@ -26,12 +27,12 @@ describe('terrain in steps (E-113)', () => {
   });
 
   it('raised from the ground floor: a storey is added, the area is its ground; raised again beside it, it melts', () => {
-    const one = raised([storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('plateau'), 'grass')!;
+    const one = raised([storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('plateau'), { fill: 'grass' })!;
     expect(one.storeys.map((s) => s.id)).toEqual(['eg', 'plateau']);
     expect(one.target).toBe('plateau');
     expect(one.storeys[1]!.land).toHaveLength(1);
     expect(one.storeys[1]!.land![0]!.fill).toBe('grass');
-    const two = raised(one.storeys, 0, at(400, 150), rectPolygon(250, 100, 500, 300), ids(), 'stone')!;
+    const two = raised(one.storeys, 0, at(400, 150), rectPolygon(250, 100, 500, 300), ids(), { fill: 'stone' })!;
     expect(two.storeys).toHaveLength(2);
     expect(two.storeys[1]!.land).toHaveLength(1);
     expect(two.storeys[1]!.land![0]!.fill).toBe('grass');
@@ -105,5 +106,29 @@ describe('terrain in steps (E-113)', () => {
     expect(areaContains(under, at(600, 600))).toBe(false);
     expect(rockUnder(one, 1, W, H)).toEqual([]);
     expect(areaContains(rockUnder([storey('keller'), storey('eg')], 0, W, H), at(999, 799))).toBe(true);
+  });
+
+  it('the edge of a rise is a cliff for the storey below: seen down from it, not up onto it; open where a cave comes out', () => {
+    const one = raised([storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('p1'))!.storeys;
+    const cliffs = riseCliffs(one, 0, 35);
+    expect(cliffs).toHaveLength(4);
+    expect(cliffs.every((w) => w.kind === 'cliff')).toBe(true);
+    // From outside every edge may block (those facing away are cut by sight itself); from inside none.
+    expect(sightBlockers(cliffs, at(50, 200)).length).toBeGreaterThan(0);
+    expect(sightBlockers(cliffs, at(200, 200))).toEqual([]);
+    expect(cliffs.every((w) => !belowCliff(w, at(200, 200)))).toBe(true);
+    // Nothing on the rise's own storey, nothing under a storey with ground everywhere.
+    expect(riseCliffs(one, 1, 35)).toEqual([]);
+    expect(riseCliffs([storey('keller'), storey('eg')], 0, 35)).toEqual([]);
+    // A slope does not block; set by hand it does.
+    const slope = one.map((s2, i2) => (i2 === 1 ? { ...s2, land: s2.land!.map((l) => ({ ...l, rim: 'slope' as const })) } : s2));
+    expect(riseCliffs(slope, 0, 35)).toEqual([]);
+    expect(riseCliffs(slope.map((s2, i2) => (i2 === 1 ? { ...s2, land: s2.land!.map((l) => ({ ...l, rimSight: true })) } : s2)), 0, 35)).toHaveLength(4);
+    // A cave coming out on the right side between y 180 and 220: that stretch of the edge is open.
+    const open = riseCliffs(one, 0, 20, (p) => p.x > 270 && p.y > 180 && p.y < 220);
+    const right = open.filter((w) => w.x1 === 300 && w.x2 === 300);
+    expect(right.length).toBeGreaterThan(4);
+    expect(right.some((w) => (w.y1 + w.y2) / 2 > 180 && (w.y1 + w.y2) / 2 < 220)).toBe(false);
+    expect(right.some((w) => (w.y1 + w.y2) / 2 < 170)).toBe(true);
   });
 });

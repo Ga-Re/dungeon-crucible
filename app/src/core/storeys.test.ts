@@ -337,7 +337,7 @@ describe('storey values and ground (DC-198, E-113)', () => {
     const part = { outer: [[10, 10], [60, 10], [60, 60], [10, 60]] as [number, number][], holes: [] };
     let n = 0;
     const ids = { land: () => `l${++n}`, storey: { id: 'p', name: 'Plateau' } };
-    const up = withMapStep(map, 1, { x: 20, y: 20 }, part, ids, 'grass')!;
+    const up = withMapStep(map, 1, { x: 20, y: 20 }, part, ids, { fill: 'grass' })!;
     expect(up.target).toBe('p');
     expect(shownStoreyOf(up.map)).toBe('eg');
     expect(mapToFile(up.map).storeys.map((x) => x.id)).toEqual(['eg', 'p']);

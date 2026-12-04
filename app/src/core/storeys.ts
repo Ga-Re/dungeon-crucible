@@ -11,6 +11,7 @@ import { lowered, raised } from './terrainSteps';
 import type { Point } from './geometry';
 import type { Polygon } from './poly/types';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
+import type { LandLook } from './land';
 import type { Building, Cave, Land, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
@@ -420,7 +421,7 @@ export function withStoreyAdded(map: MapSidecar, id: string, name: string, below
  * the storey shown (E-113); a storey `added` is put on top or below when there is none. Null: nothing
  * to change there.
  */
-export function withMapStep(map: MapSidecar, dir: 1 | -1, start: Point, part: Polygon, ids: { land: () => string; storey: { id: string; name: string } }, fill?: string): { map: MapSidecar; target: string | null } | null {
+export function withMapStep(map: MapSidecar, dir: 1 | -1, start: Point, part: Polygon, ids: { land: () => string; storey: { id: string; name: string } }, look?: LandLook): { map: MapSidecar; target: string | null } | null {
   let target: string | null = null;
   let done = false;
   const next = withStoreys(map, (list) => {
@@ -428,7 +429,7 @@ export function withMapStep(map: MapSidecar, dir: 1 | -1, start: Point, part: Po
     // A storey made by the step is painted with the textures of the one shown: the same ground, a step away.
     const from = list[shown]?.ground;
     const step = { land: ids.land, storey: { ...emptyStorey(), ...ids.storey, ground: { slots: [...(from?.slots ?? [])], blend: from?.blend ?? 'organic' } } };
-    const up = dir === 1 ? raised(list, shown, start, part, step, fill) : null;
+    const up = dir === 1 ? raised(list, shown, start, part, step, look) : null;
     const made = up ?? (dir === -1 ? lowered(list, shown, start, part, step, map.widthPx, map.heightPx) : null);
     if (!made) return list;
     done = true;

@@ -24,7 +24,8 @@ import { ringArea } from '../core/caveEdge';
 import { caveSchema, type Cave, type WallLine } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
 import { rockUnder } from '../core/terrainSteps';
-import { caveEntry, nextCaveRevision, touchCave } from './caveState';
+import { flattenWall } from '../core/wallLines';
+import { caveEntry, isCaveUnreadable, nextCaveRevision, touchCave } from './caveState';
 import { checkpoint, emit, recomputeVision, setTool, shownTerrainKey, state } from './store';
 import { setCaveWallsSource } from './caveWallsSource';
 import type { Scene, Wall } from '../core/scene';
@@ -37,10 +38,33 @@ export const CAVE_SIZE = { min: 0.5, max: 30 } as const;
 /** A cave's look as it starts. */
 export const DEFAULT_CAVE: Cave = caveSchema.parse({});
 
-/** The cave of the storey shown: its look; none: no cave yet. */
-export function shownCave(): Cave | undefined {
-  return caveOf(state.scene.mapAside);
+/** Where the storey shown on `scene` lies in its map's storeys, and the map's size. */
+const storeyAt = (scene: Scene) => {
+  const aside = scene.mapAside;
+  return { storeys: aside?.storeys ?? [], at: aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1, width: scene.map.widthPx, height: scene.map.heightPx };
+};
+
+/** Rock as it stands by itself under the ground of a storey above, before anything is dug (DC-205). */
+const UNDER_CAVE: Cave = { ...DEFAULT_CAVE, rock: 'under' };
+
+/**
+ * The cave look that holds on `scene`'s storey: its own, or – nothing dug yet – rock under the ground of
+ * the storey above (a rise, or the storey over a basement); none: no cave and nothing above.
+ */
+function caveShownOf(scene: Scene): Cave | undefined {
+  const own = caveOf(scene.mapAside);
+  if (own) return own;
+  const { storeys, at, width, height } = storeyAt(scene);
+  return rockUnder(storeys, at, width, height).length ? UNDER_CAVE : undefined;
 }
+
+/** The cave of the storey shown: its look (see `caveShownOf`); none: no cave yet. */
+export function shownCave(): Cave | undefined {
+  return caveShownOf(state.scene);
+}
+
+/** The look stored in the storey shown; none: nothing dug or set there yet. */
+const ownCave = (): Cave | undefined => caveOf(state.scene.mapAside);
 
 export function setCaveOption(patch: Partial<typeof state.caveOptions>): void {
   const o = state.caveOptions;
@@ -74,7 +98,7 @@ export function setCaveLook(patch: Partial<Cave>): void {
 /** The cave removed from the storey shown: its look and everything dug (one step). */
 export function removeCave(): void {
   const e = caveEntry(shownTerrainKey());
-  if (!shownCave() || !e) return;
+  if (!ownCave() || !e) return;
   checkpoint('tool.cave');
   state.scene = { ...state.scene, mapAside: withCave(state.scene.mapAside, undefined) };
   e.mask = { width: e.mask.width, height: e.mask.height, data: new Uint8ClampedArray(e.mask.data.length).map((_, i) => (i % 4 === 3 ? 255 : 0)) };
@@ -92,25 +116,13 @@ export function removeCave(): void {
 function prepareStep(fill: boolean): { key: string; base: CaveMask; mask: CaveMask } | null {
   const key = shownTerrainKey();
   const e = caveEntry(key);
-  if (!e || state.layer !== 'map' || (fill && !shownCave())) return null;
+  if (!e || state.layer !== 'map' || (fill && !ownCave())) return null;
   return { key, base: e.mask, mask: copyCave(e.mask) };
-}
-
-/** Where the storey shown on `scene` lies in its map's storeys, and the map's size. */
-const storeyAt = (scene: Scene) => {
-  const aside = scene.mapAside;
-  return { storeys: aside?.storeys ?? [], at: aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1, width: scene.map.widthPx, height: scene.map.heightPx };
-};
-
-/** A cave's look as it starts on `scene`'s storey: under the ground of a storey above, the rock is that ground's (DC-205). */
-function startCave(scene: Scene): Cave {
-  const { storeys, at, width, height } = storeyAt(scene);
-  return rockUnder(storeys, at, width, height).length ? { ...DEFAULT_CAVE, rock: 'under' } : DEFAULT_CAVE;
 }
 
 /** Where rock stands on `scene`'s storey when its cave's rock is `under` (map px); null: the cave itself says (all, band). */
 function underOf(scene: Scene): Polygon[] | null {
-  if (caveOf(scene.mapAside)?.rock !== 'under') return null;
+  if (caveShownOf(scene)?.rock !== 'under') return null;
   const { storeys, at, width, height } = storeyAt(scene);
   return rockUnder(storeys, at, width, height);
 }
@@ -119,7 +131,7 @@ function underOf(scene: Scene): Polygon[] | null {
 function commitStep(key: string, mask: CaveMask): void {
   const e = caveEntry(key)!;
   checkpoint('tool.cave');
-  if (!shownCave()) state.scene = { ...state.scene, mapAside: withCave(state.scene.mapAside, startCave(state.scene)) };
+  if (!ownCave()) state.scene = { ...state.scene, mapAside: withCave(state.scene.mapAside, shownCave() ?? DEFAULT_CAVE) };
   e.mask = mask;
   e.revision = nextCaveRevision();
 }
@@ -151,6 +163,28 @@ export interface CaveStroke {
   ended: boolean;
 }
 
+/**
+ * Whether `mask` differs from `base` where rock stands: with rock under the storey above, digging beside
+ * it changes nothing that shows and is no step.
+ */
+function changesRock(base: CaveMask, mask: CaveMask): boolean {
+  const cave = shownCave();
+  const e = caveEntry(shownTerrainKey());
+  if (!cave || !e || !underOf(state.scene)) return true;
+  const cover = drawnMask(e, cave).mask.data;
+  for (let i = 0; i < cover.length; i += 4) if (cover[i + 1]! > 0 && base.data[i] !== mask.data[i]) return true;
+  return false;
+}
+
+/** With rock under the storey above: `mask` beside the rock as `base` was – nothing is dug where no rock stands. */
+function keepToRock(base: CaveMask, mask: CaveMask): void {
+  const cave = shownCave();
+  const e = caveEntry(shownTerrainKey());
+  if (!cave || !e || !underOf(state.scene)) return;
+  const cover = drawnMask(e, cave).mask.data;
+  for (let i = 0; i < cover.length; i += 4) if (cover[i + 1] === 0) mask.data[i] = base.data[i]!;
+}
+
 /** A stroke begins (one undo step once it digs anything); `fill`: Alt fills the rock back. Null: nothing to dig on. */
 export function beginCaveStroke(fill: boolean): CaveStroke | null {
   const s = prepareStep(fill);
@@ -174,6 +208,8 @@ export function digCave(stroke: CaveStroke, from: Point, at: Point): boolean {
     if (paintCave(stroke.mask, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, radius }, !stroke.fill)) changed = true;
   }
   if (changed) {
+    // Nothing of it in the rock yet: no step.
+    if (!stroke.begun && !changesRock(stroke.base, stroke.mask)) return true;
     if (!stroke.begun) {
       commitStep(stroke.key, stroke.mask);
       stroke.begun = true;
@@ -185,6 +221,11 @@ export function digCave(stroke: CaveStroke, from: Point, at: Point): boolean {
 
 /** The stroke ends: sight follows the new edge, the rock band and the edge too. */
 export function endCaveStroke(stroke: CaveStroke): void {
+  const e = caveEntry(stroke.key);
+  if (stroke.begun && !stroke.ended && e?.mask === stroke.mask && stroke.key === shownTerrainKey()) {
+    keepToRock(stroke.base, stroke.mask);
+    e.revision = nextCaveRevision();
+  }
   stroke.ended = true;
   bandDone = null;
   ringsDone = null;
@@ -199,7 +240,8 @@ export function digCaveShape(part: Polygon, fill: boolean): void {
   if (!s) return;
   const rings = [part.outer, ...part.holes].map((ring) => ring.map(([x, y]) => toTexels({ x, y })));
   // Nothing changed (already dug, or off the map): no step.
-  if (!paintCaveShape(s.mask, rings, !fill)) return;
+  if (!paintCaveShape(s.mask, rings, !fill) || !changesRock(s.base, s.mask)) return;
+  keepToRock(s.base, s.mask);
   commitStep(s.key, s.mask);
   bandDone = null;
   ringsDone = null;
@@ -256,7 +298,7 @@ function withBuilt(mask: CaveMask, into: CaveMask, cave: Cave, built: Built, map
   }
   // Along a wall: a strip as wide on either side.
   for (const w of built.walls) {
-    const pts = w.closed ? [...w.points, w.points[0]!] : w.points;
+    const pts = flattenWall(w);
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1]!;
       const b = pts[i]!;
@@ -608,4 +650,37 @@ export function liftedCave(final = true): { shape: readonly Polygon[]; set: (sha
       if (final) recomputeVision();
     },
   };
+}
+
+/* ---------- the cave of the storey below, seen from above (DC-205) ---------- */
+
+let belowDone: { mask: CaveMask; revision: number; storeys: unknown; shapes: readonly Polygon[] } | null = null;
+const NO_SHAPES: readonly Polygon[] = Object.freeze([]);
+
+/**
+ * The outlines (map px) of what is dug on the storey below the one shown, for the DM's dashed guide:
+ * where a cave runs under the ground stood on. None without a storey below or a cave there; its mask is
+ * read when first asked for.
+ */
+export function caveBelowOutlines(): readonly Polygon[] {
+  const { storeys, at, width, height } = storeyAt(state.scene);
+  const below = at > 0 ? storeys[at - 1] : undefined;
+  if (!below?.cave || state.layer !== 'map' || !state.mapFile) return NO_SHAPES;
+  const key = terrainKey(state.mapFile, below.id);
+  const e = caveEntry(key);
+  if (!e) {
+    if (!isCaveUnreadable(key)) void loadCave(state.mapFile, below.id, terrainSize(width, height, state.scene.map.grid.cellWidth)).then(() => emit());
+    return NO_SHAPES;
+  }
+  if (belowDone?.mask === e.mask && belowDone.revision === e.revision && belowDone.storeys === storeys) return belowDone.shapes;
+  const k = maskScale(e.mask, width, height);
+  // Only what is dug in the rock counts (the ground above may have shrunk since).
+  let mask = e.mask;
+  if (below.cave.rock === 'under') {
+    mask = copyCave(e.mask);
+    markCover(mask, rockUnder(storeys, at - 1, width, height).map((p) => [p.outer, ...p.holes].map((ring) => ring.map(([x, y]) => ({ x: x / k.x, y: y / k.y })))));
+  }
+  const shapes = closedCaveEdges(mask, 1, 16).map((r) => ({ outer: r.points.map((p) => [p.x * k.x, p.y * k.y] as [number, number]), holes: [] }));
+  belowDone = { mask: e.mask, revision: e.revision, storeys, shapes };
+  return shapes;
 }

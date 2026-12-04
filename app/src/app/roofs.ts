@@ -198,5 +198,6 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
       }),
     };
   }
-  return { shapes: drawn.shapes, alpha: view === 'translucent' ? 0.45 : 1 };
+  // With the cave tool, what lies over the storey is seen through: the cave under a rise is dug in sight (DC-205).
+  return { shapes: drawn.shapes, alpha: view === 'translucent' || (state.tool === 'cave' && state.layer === 'map') ? 0.45 : 1 };
 }

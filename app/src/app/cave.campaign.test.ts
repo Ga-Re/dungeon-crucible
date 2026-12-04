@@ -304,8 +304,9 @@ describe('rock under the storey above (DC-205)', () => {
     expect(at(500, 350, 0)).toBe(0);
     expect(at(600, 175, 3)).toBe(255);
     expect(at(175, 175, 3)).toBe(0);
-    // The stored mask keeps what was dug.
-    expect(dugAtPx(500, 350)).toBe(255);
+    // Stored too: nothing dug where no rock stands.
+    expect(dugAtPx(500, 350)).toBe(0);
+    expect(dugAtPx(300, 350)).toBe(255);
     // Sight: walls along the tunnel, none across its mouth and none round the rise.
     const walls = state.scene.caveWalls ?? [];
     expect(walls.some((w) => Math.abs(w.y1 - 300) < 8 && Math.abs(w.y2 - 300) < 8)).toBe(true);
@@ -349,5 +350,42 @@ describe('rock under the storey above (DC-205)', () => {
     expect(at(600, 525, 2)).toBe(0);
     // Neither dug nor open there: a wall is no room.
     expect(at(350, 525, 0)).toBe(0);
+  });
+
+  it('rock stands under a rise before anything is dug; digging beside it is no step', async () => {
+    files.set(MAP, JSON.stringify({ kind: 'map', schemaVersion: 30, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }, { id: 'p1', name: 'Plateau', land: [RISE] }] }));
+    await openMap();
+    expect(shownCave()).toMatchObject({ rock: 'under' });
+    expect(state.scene.mapAside?.storeys[0]?.cave).toBeUndefined();
+    expect(at(175, 175, 1)).toBe(255);
+    expect(at(600, 175, 1)).toBe(0);
+    // Beside the rise: nothing shows, nothing to undo, no look stored.
+    digCaveShape({ outer: [[490, 70], [630, 70], [630, 130], [490, 130]], holes: [] }, false);
+    state.caveOptions = { shape: 'brush', size: 1, fill: false };
+    const s = beginCaveStroke(false)!;
+    digCave(s, { x: 600, y: 600 }, { x: 640, y: 640 });
+    endCaveStroke(s);
+    expect(state.canUndo).toBe(false);
+    expect(state.scene.mapAside?.storeys[0]?.cave).toBeUndefined();
+    // Into the rise: a step, and the look is the storey's own from then on.
+    digCaveShape({ outer: [[210, 300], [350, 300], [350, 400], [210, 400]], holes: [] }, false);
+    expect(state.canUndo).toBe(true);
+    expect(state.scene.mapAside?.storeys[0]?.cave).toMatchObject({ rock: 'under' });
+  });
+
+  it('from the storey above, what is dug below shows as outlines', async () => {
+    const { caveBelowOutlines } = await import('./cave');
+    const { showStorey } = await import('./storeys');
+    files.set(MAP, JSON.stringify({ kind: 'map', schemaVersion: 30, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }, { id: 'p1', name: 'Plateau', land: [RISE] }] }));
+    await openMap();
+    expect(caveBelowOutlines()).toEqual([]);
+    digCaveShape({ outer: [[210, 300], [350, 300], [350, 400], [210, 400]], holes: [] }, false);
+    await showStorey('p1');
+    const shapes = caveBelowOutlines();
+    expect(shapes).toHaveLength(1);
+    const xs = shapes[0]!.outer.map(([x]) => x);
+    expect(Math.min(...xs)).toBeGreaterThan(195);
+    expect(Math.max(...xs)).toBeLessThan(365);
+    expect(caveBelowOutlines()).toBe(shapes);
   });
 });

@@ -2086,8 +2086,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Erdgeschoss für ein Untergeschoss. Wer auf einer solchen Ebene zum ersten Mal gräbt, bekommt das als Vorgabe
   (sonst wie bisher „Überall“). Außerhalb des Felsens gilt nichts als gegraben; ein Gang, der den Fels verlässt,
   endet dort **offen**: kein Randstreifen und keine Sichtwand quer über die Mündung, keine Sichtwand um die
-  Erhebung herum. Abgeleitet beim Zeichnen und für die Sicht (`withBuilt`, `markCover`); die gespeicherte Maske
-  bleibt, wie sie gegraben wurde. Kein neues Dateiformat: der Wert kommt in Version 30 dazu (noch nicht
+  Erhebung herum. Abgeleitet beim Zeichnen und für die Sicht (`withBuilt`, `markCover`). Kein neues Dateiformat: der Wert kommt in Version 30 dazu (noch nicht
   ausgeliefert). (3) **Mauern in der Höhle** zeichnet man mit dem Wand- oder Gebäudewerkzeug: entlang jeder
   gezeichneten Wand ist der Felsrand jetzt ruhig statt rau, und der Randstreifen der Höhle blendet an ihr aus
   (bisher nur um Gebäude und Räume, DC-195/DC-197); Wandschatten fallen weiter nicht auf den Fels. Gebogene Wände
@@ -2098,11 +2097,16 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Durchläufe über die Maske, gedrosselt); das Zeichnen bleibt im vorhandenen Höhlen-Shader, der dafür nicht
   geändert werden musste (Fels im Kanal G wie beim Band). Geprüft: Tests (Kern: `markCover`, `rockUnder`;
   Kampagne: Gang aus der Erhebung, Untergeschoss, Schalter, Wand), Typprüfung, Build mit TV-Bündel-Prüfung, in der
-  App (Erhebung, Gang bis zum Rand gegraben, mit dem Schalter aufgefüllt, Dächer „Aus“). **Offen:** Abnahme durch
-  den DM (Aussehen nur in Software-Grafik gesehen); unter einer Erhebung sieht man die Höhle nur mit Dächern „Aus“
-  oder „Durchscheinend“; gestrichelte Linie der Höhle auf der Ebene darüber; ohne Höhle steht unter einer Erhebung
-  noch kein Fels (er kommt mit dem ersten Graben); Graben außerhalb des Felsens bleibt ohne Wirkung, erzeugt aber
-  einen Rückgängig-Schritt; TV-Fenster nicht in der App geprüft.
+  App (Erhebung, Gang bis zum Rand gegraben, mit dem Schalter aufgefüllt, Dächer „Aus“). **Nachtrag (DM 2026-12-04, offene Punkte):** (a) Mit dem Höhlenwerkzeug ist, was über der Ebene liegt
+  (Decke der Erhebung, Dächer), durchscheinend – man gräbt unter einer Erhebung mit Sicht; „Aus“ bleibt aus.
+  (b) Unter dem Boden der Ebene darüber steht der Fels schon, bevor gegraben wurde (das Aussehen wird erst mit dem
+  ersten Graben oder einer Änderung im Panel in der Ebene gespeichert): ein von Hand angelegtes Untergeschoss ist
+  von Anfang an Fels. (c) Graben neben dem Fels ist kein Rückgängig-Schritt, und auch in der gespeicherten Maske
+  gilt dort nichts als gegraben. (d) Von der Ebene darüber aus zeigt eine gestrichelte Linie, wo darunter gegraben
+  ist (nur Kartenschmiede, nicht am TV; die Maske der Ebene darunter wird dafür einmal gelesen). (e) Gebogene
+  Wände zählen für den ruhigen Rand mit ihrem Bogen (`flattenWall`). Geprüft: Tests (1152), Typprüfung, Build, in
+  der App (Decke durchscheinend, Graben daneben ohne Schritt, Gang, Linie von oben endet am Rand der Erhebung).
+  **Offen:** Abnahme durch den DM (Aussehen nur in Software-Grafik gesehen); TV-Fenster nicht in der App geprüft.
 - **DC-206 Rand und Aufgänge** (E-113): Rand-Aussehen einer Erhebung (Klippe, Mauer, Böschung), „Darunter frei“,
   Aufgänge an einer Kante (Rampe, Treppe, Leiter) – nimmt die zurückgestellten Treppen aus DC-201 auf.
 - **DC-207 Gebäudegeschosse auf dem Stufenmodell** (E-113): Geschosse als Boden der Ebene darüber mit freiem Raum

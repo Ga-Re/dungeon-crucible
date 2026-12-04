@@ -44,7 +44,7 @@ import { loadShownTerrain } from '../app/terrainFiles';
 import { loadShownCave } from '../app/caveFiles';
 import { cancelTransition, transitionClick } from '../app/transitions';
 import { transitionsOf } from '../core/storeys';
-import { beginCaveStroke, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
+import { beginCaveStroke, caveBelowOutlines, caveEdgeShapes, digCave, digCaveShape, endCaveStroke, shownCave, shownCaveLook, stepCaveSize, type CaveStroke } from '../app/cave';
 import { caveVersion } from '../app/caveState';
 import { terrainVersion } from '../app/terrainState';
 import { textureImagesVersion } from '../app/textureImages';
@@ -743,7 +743,7 @@ function DmMap() {
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),
       ],
-      covers: state.ws === 'forge' ? (assetExtras(state.scene).covers ?? []) : [],
+      covers: state.ws === 'forge' ? [...(assetExtras(state.scene).covers ?? []), ...caveBelowOutlines()] : [],
       changed: new Set(currentChanges().filter((c) => c.status === 'changed').map((c) => c.id)),
     };
   };

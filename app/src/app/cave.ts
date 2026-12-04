@@ -21,7 +21,7 @@ import type { Polygon } from '../core/poly/types';
 import { growAreas } from '../core/poly/fast-clip';
 import { isInside } from '../core/poly/fog';
 import { ringArea } from '../core/caveEdge';
-import { caveSchema, type Cave, type WallLine } from '../core/sidecar';
+import { caveSchema, type Cave, type Land, type WallLine } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
 import { riseCliffs, rockUnder } from '../core/terrainSteps';
 import { flattenWall } from '../core/wallLines';
@@ -50,16 +50,6 @@ const ROCK_TEXTURED = '#808080';
 
 /** Rock as it stands by itself under the ground of a storey above, before anything is dug (DC-205). */
 const UNDER_CAVE: Cave = { ...DEFAULT_CAVE, rock: 'under', rockColor: ROCK_PLAIN };
-
-/**
- * The texture of the rock under the rises of the storey shown (DM 2026-12-04), chosen with the tool
- * "Erhebung": none is black; a rock still black gets the texture untinted.
- */
-export function setRiseRock(texture: string | null): void {
-  const had = shownCave() ?? UNDER_CAVE;
-  const plain = had.rockColor === ROCK_PLAIN || had.rockColor === ROCK_TEXTURED;
-  setCaveLook({ rockTexture: texture ?? undefined, ...(plain ? { rockColor: texture ? ROCK_TEXTURED : ROCK_PLAIN } : {}) });
-}
 
 /**
  * The cave look that holds on `scene`'s storey: its own, or – nothing dug yet – rock under the ground of
@@ -408,11 +398,60 @@ export function shownCaveLook(): CaveLook | null {
   const lowest = !state.scene.mapAside || state.scene.mapAside.storeys[0]?.id === state.scene.mapAside.storey;
   const over = ground && cave.floorTexture ? { weights: ground.weights, revision: ground.revision, base: !state.mapResource && lowest } : null;
   const cell = m.grid.cellWidth;
-  return {
-    width: m.widthPx, height: m.heightPx, mask, revision: `${String(revision)}:${String(bands)}:${String(opens)}`, over, rockAll: cave.rock === 'all', rock: rgb(cave.rockColor),
-    rockImage: cave.rockTexture ? textureImage(cave.rockTexture) : null, floorImage: cave.floorTexture ? textureImage(cave.floorTexture) : null,
+  const common = {
+    width: m.widthPx, height: m.heightPx, over, rockAll: cave.rock === 'all', floorImage: cave.floorTexture ? textureImage(cave.floorTexture) : null,
     tilePx: cell * TERRAIN_TILE_CELLS, texelPx: maskScale(mask, m.widthPx, m.heightPx).x, roughness: cave.roughness, shadow: cave.shadow, rim: cave.rim,
   };
+  const whole = { ...common, mask, revision: `${String(revision)}:${String(bands)}:${String(opens)}`, rock: rgb(cave.rockColor), rockImage: cave.rockTexture ? textureImage(cave.rockTexture) : null };
+  // Rock under rises (DM 2026-12-04): each rise in its own look, apart from the cave's – one part of the rock per look.
+  const groups = shown.under ? riseGroups(state.scene) : [];
+  if (!groups.length) return whole;
+  const parts = groups.map((g, i): CaveLook => {
+    const part = groups.length === 1 ? { mask, count: 0 } : groupMask(i, mask, whole.revision, g.shapes, m);
+    const l = g.land;
+    return {
+      ...common, mask: part.mask, revision: `${whole.revision}:${String(part.count)}`,
+      // A texture without a colour shows as it is; neither: the storey's cave look.
+      rock: rgb(l.rockColor ?? (l.rockTexture ? ROCK_TEXTURED : cave.rockColor)),
+      rockImage: l.rockTexture ? textureImage(l.rockTexture) : l.rockColor ? null : whole.rockImage,
+      outline: { roughness: l.roughness ?? cave.roughness, shadow: l.shadow ?? 0, rim: l.darken ?? 0 },
+    };
+  });
+  groupMasks.length = groups.length === 1 ? 0 : groups.length;
+  return { ...parts[0]!, more: parts.slice(1) };
+}
+
+/** The rises over `scene`'s storey by the look of their rock: those that look alike are drawn as one. None: no rise there (ground everywhere above, or none). */
+function riseGroups(scene: Scene): { land: Land; shapes: Polygon[] }[] {
+  const { storeys, at } = storeyAt(scene);
+  const groups = new Map<string, { land: Land; shapes: Polygon[] }>();
+  for (const l of storeys[at + 1]?.land ?? []) {
+    const key = JSON.stringify([l.rockTexture ?? null, l.rockColor ?? null, l.roughness ?? null, l.shadow ?? null, l.darken ?? null]);
+    const g = groups.get(key);
+    if (g) g.shapes.push(...l.shape);
+    else groups.set(key, { land: l, shapes: [...l.shape] });
+  }
+  return [...groups.values()];
+}
+
+/** The mask of each look's part of the rock: the mask drawn, its rock (G) only inside that look's rises – written anew when the mask or the rises changed. */
+const groupMasks: { src: CaveMask; revision: string; key: string; out: CaveMask; count: number; at: number; cost: number }[] = [];
+
+function groupMask(i: number, src: CaveMask, revision: string, shapes: readonly Polygon[], map: { widthPx: number; heightPx: number }): { mask: CaveMask; count: number } {
+  const key = areasKey(shapes);
+  const had = groupMasks[i];
+  const fits = had && had.out.width === src.width && had.out.height === src.height;
+  if (had && fits && had.src === src && had.key === key) {
+    // While digging it follows as often as it can be afforded (as the drawn mask does): 32 ms a look on a map of 200 × 200 cells.
+    if (had.revision === revision || Date.now() - had.at < had.cost * REST) return { mask: had.out, count: had.count };
+  }
+  const started = performance.now();
+  const out = fits ? had.out : copyCave(src);
+  out.data.set(src.data);
+  const k = maskScale(src, map.widthPx, map.heightPx);
+  markCover(out, shapes.map((p) => [p.outer, ...p.holes].map((ring) => ring.map(([x, y]) => ({ x: x / k.x, y: y / k.y })))));
+  groupMasks[i] = { src, revision, key, out, count: (had?.count ?? 0) + 1, at: Date.now(), cost: performance.now() - started };
+  return { mask: out, count: groupMasks[i].count };
 }
 
 /** The edge was last worked out for this mask and revision (a stroke works it out at most every few frames). */
@@ -603,10 +642,12 @@ export function caveForPicture(): CavePicture | null {
   const look = shownCaveLook();
   if (!cave || !look) return null;
   ringsDone = null;
-  const { rockImage: _r, floorImage: _f, ...rest } = look;
+  const { rockImage: _r, floorImage: _f, more, ...rest } = look;
+  // The other looks' parts of the rock: black too, each with its own outline.
+  const others = (more ?? []).map(({ rockImage: _ri, floorImage: _fi, more: _m, ...part }) => ({ ...part, mask: { ...part.mask, data: part.mask.data.slice() }, over: null, rock: [0, 0, 0] as [number, number, number], rim: 0, rockImage: null, floorImage: null }));
   return {
     // On the TV the rock is black (unexplored, E-108); the inside as painted.
-    look: { ...rest, mask: { ...look.mask, data: look.mask.data.slice() }, over: look.over ? { ...look.over, weights: { ...look.over.weights, a: look.over.weights.a.slice(), b: look.over.weights.b.slice() } } : null, rock: [0, 0, 0], rim: 0 },
+    look: { ...rest, mask: { ...look.mask, data: look.mask.data.slice() }, over: look.over ? { ...look.over, weights: { ...look.over.weights, a: look.over.weights.a.slice(), b: look.over.weights.b.slice() } } : null, rock: [0, 0, 0], rim: 0, ...(others.length ? { more: others } : {}) },
     floorTexture: cave.floorTexture ?? null,
     edges: shownCaveRings(),
     edgeTexture: cave.edgeTexture && cave.edgeWidth > 0 ? cave.edgeTexture : null,
@@ -619,7 +660,9 @@ export function caveContentKey(): unknown {
   const e = caveEntry(shownTerrainKey());
   // What is built into the rock and the ground painted over the floor are part of the cave's picture (DC-195).
   const under = underOf(state.scene);
-  return [shownCave() ?? null, e?.revision ?? null, areasKey(builtInto(state.scene)), under ? areasKey(under) : null, terrainEntry(shownTerrainKey())?.revision ?? null];
+  // The rises' own rock (their outline's roughness and shadow show in the picture).
+  const rises = under ? riseGroups(state.scene).map((g) => [g.land.roughness ?? null, g.land.shadow ?? null, areasKey(g.shapes)]) : null;
+  return [shownCave() ?? null, e?.revision ?? null, areasKey(builtInto(state.scene)), under ? areasKey(under) : null, rises, terrainEntry(shownTerrainKey())?.revision ?? null];
 }
 
 /* ---------- a piece of the cave chosen as a shape (DC-192) ---------- */

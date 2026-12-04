@@ -33,6 +33,7 @@ import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
 import { crustShapes, shownWaters, waterShapes } from './waters';
 import { materialShapes, drawnMaterials } from './materials';
+import type { CaveLook } from '../render/pixi/cave-layer';
 import { caveContentKey, caveForPicture, edgeStrips, shownCave, type CavePicture } from './cave';
 
 /** What of a picture is to be painted. */
@@ -297,7 +298,7 @@ async function paint(job: Job): Promise<void> {
     const input: PictureInput = {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
-      cave: job.cave ? { ...job.cave.look, rockImage: null, floorImage: job.cave.floorTexture ? textureImage(job.cave.floorTexture) : null } : null,
+      cave: job.cave ? withFloor(job.cave.look, job.cave.floorTexture ? textureImage(job.cave.floorTexture) : null) : null,
       materials: materialShapes(job.materials, job.cell),
       patterns: shapesOfPatterns(job.patterns, job.cell),
       waters: waterShapes(job.waters),
@@ -324,4 +325,9 @@ async function paint(job: Job): Promise<void> {
     if (newest.get(job.key) === job) newest.delete(job.key);
     emit();
   }
+}
+
+/** The cave's look for the picture with its floor's image – in every part of its rock. */
+function withFloor(look: CavePicture['look'], floorImage: CaveLook['floorImage']): CaveLook {
+  return { ...look, rockImage: null, floorImage, ...(look.more ? { more: look.more.map((m) => ({ ...m, rockImage: null, floorImage })) } : {}) };
 }

@@ -31,6 +31,17 @@ export interface CaveLook {
   readonly shadow: number;
   readonly rim: number;
   /**
+   * The rock's own outline (G of the mask – a rise seen from the storey it stands on), apart from the
+   * dug edge: how rough it is (none: as the dug edge), how much shadow the rock casts outward onto the
+   * ground round it, and how much darker the rock gets toward that outline (0–1 each; none: 0).
+   */
+  readonly outline?: { readonly roughness: number; readonly shadow: number; readonly rim: number };
+  /**
+   * Rock of other looks on the same storey (rises that look differently): each drawn by itself over
+   * its own part of the rock (its mask's G), in this order.
+   */
+  readonly more?: readonly CaveLook[];
+  /**
    * The ground painted on the storey (DC-195): where the DM painted it inside the cave, the cave's
    * floor texture gives way to it. `base`: slot 1 is the storey's ground everywhere (a map built with
    * the tools) and does not count as painted. None: the floor covers the ground wherever it is dug.
@@ -73,6 +84,9 @@ uniform float uHasFloor;
 uniform float uTile;
 uniform float uTexel;
 uniform float uRough;
+uniform float uRoughOut;
+uniform float uShadowOut;
+uniform float uRimOut;
 uniform float uShadow;
 uniform float uRim;
 uniform sampler2D uW1;
@@ -98,12 +112,30 @@ void main() {
   // Calm toward the map's border (beyond it there is no mask to look up: the edge would streak) and
   // where the mask says so (B: round buildings and rooms, whose walls the rock meets straight).
   float border = min(min(vPos.x, vPos.y), min(uSize.x - vPos.x, uSize.y - vPos.y));
-  float rough = uRough * clamp(border / (uTexel * 8.0), 0.0, 1.0) * (1.0 - texture(uMask, vPos / uSize).b);
-  vec2 sp = vPos + n * rough * uTexel * 8.0;
+  float calm = clamp(border / (uTexel * 8.0), 0.0, 1.0) * (1.0 - texture(uMask, vPos / uSize).b);
+  vec2 sp = vPos + n * uRough * calm * uTexel * 8.0;
+  // The rock's own outline has its own roughness (a rise and the cave in it are set apart).
+  vec2 so = vPos + n * uRoughOut * calm * uTexel * 8.0;
   float dug = dugAt(sp);
-  float cover = uAll > 0.5 ? 1.0 : texture(uMask, sp / uSize).g;
-  // Beyond the band, nothing dug: nothing to draw (most of a band cave's map).
-  if (cover < 0.002 && dug < 0.002) discard;
+  float cover = uAll > 0.5 ? 1.0 : texture(uMask, so / uSize).g;
+  // How much rock stands nearby (about two thirds of a cell round): its shadow outward and its darker outline.
+  float rockNear = 1.0;
+  if (uAll < 0.5 && (uShadowOut > 0.0 || uRimOut > 0.0)) {
+    float ro = uTexel * 5.0;
+    rockNear = 0.0;
+    rockNear += texture(uMask, (so + vec2(ro, 0.0)) / uSize).g;
+    rockNear += texture(uMask, (so - vec2(ro, 0.0)) / uSize).g;
+    rockNear += texture(uMask, (so + vec2(0.0, ro)) / uSize).g;
+    rockNear += texture(uMask, (so - vec2(0.0, ro)) / uSize).g;
+    rockNear += texture(uMask, (so + vec2(ro, ro) * 0.7071) / uSize).g;
+    rockNear += texture(uMask, (so - vec2(ro, ro) * 0.7071) / uSize).g;
+    rockNear += texture(uMask, (so + vec2(ro, -ro) * 0.7071) / uSize).g;
+    rockNear += texture(uMask, (so - vec2(ro, -ro) * 0.7071) / uSize).g;
+    rockNear /= 8.0;
+  }
+  float outShade = uAll < 0.5 ? uShadowOut * 0.75 * rockNear * (1.0 - cover) : 0.0;
+  // Beyond the band, nothing dug, no shadow of the rock: nothing to draw (most of a band cave's map).
+  if (cover < 0.002 && dug < 0.002 && outShade < 0.002) discard;
   // How much of the nearby (about two thirds of a cell round) is dug: the rim and the shadow.
   float r = uTexel * 5.0;
   float near = 0.0;
@@ -119,6 +151,7 @@ void main() {
   vec2 tuv = vPos / uTile;
   vec3 rock = uHasRock > 0.5 ? texture(uRockTex, tuv).rgb * uRock * 2.0 : uRock;
   rock *= 1.0 - uRim * 0.65 * near;
+  rock *= 1.0 - uRimOut * 0.65 * (1.0 - rockNear);
   float rockA = (1.0 - dug) * cover;
   // The floor: its texture, or the ground below; the rock's shadow on it.
   float shade = uShadow * 0.75 * (1.0 - near);
@@ -132,6 +165,8 @@ void main() {
   vec4 shadowOnly = vec4(0.0, 0.0, 0.0, shade) * dug;
   vec4 under = uHasFloor > 0.5 ? mix(vec4(texture(uFloorTex, tuv).rgb * (1.0 - shade), 1.0) * dug, shadowOnly, painted) : shadowOnly;
   vec4 colour = vec4(rock * rockA, rockA) + under * (1.0 - rockA);
+  // The rock's shadow on the ground round it (not where it is dug: there the cave's own shadow falls).
+  colour += vec4(0.0, 0.0, 0.0, outShade * (1.0 - dug)) * (1.0 - colour.a);
   if (colour.a < 0.002) discard;
   finalColor = colour;
 }`;
@@ -159,7 +194,8 @@ function maskSource(mask: CaveMask): BufferImageSource {
   });
 }
 
-export function createCaveLayer(): CaveLayer {
+/** One look of rock drawn from one mask. */
+function createPart(): CaveLayer {
   const container = new Container();
   // The noise table as a texture, made when a cave is first drawn.
   let noise: BufferImageSource | null = null;
@@ -243,6 +279,9 @@ export function createCaveLayer(): CaveLayer {
           uTile: { value: Math.max(1, look.tilePx), type: "f32" },
           uTexel: { value: look.texelPx, type: "f32" },
           uRough: { value: look.roughness, type: "f32" },
+          uRoughOut: { value: look.outline?.roughness ?? look.roughness, type: "f32" },
+          uShadowOut: { value: look.outline?.shadow ?? 0, type: "f32" },
+          uRimOut: { value: look.outline?.rim ?? 0, type: "f32" },
           uShadow: { value: look.shadow, type: "f32" },
           uRim: { value: look.rim, type: "f32" },
           uOver: { value: 0, type: "f32" },
@@ -280,6 +319,9 @@ export function createCaveLayer(): CaveLayer {
       u.uTile = Math.max(1, look.tilePx);
       u.uTexel = look.texelPx;
       u.uRough = look.roughness;
+      u.uRoughOut = look.outline?.roughness ?? look.roughness;
+      u.uShadowOut = look.outline?.shadow ?? 0;
+      u.uRimOut = look.outline?.rim ?? 0;
       u.uShadow = look.shadow;
       u.uRim = look.rim;
     },
@@ -291,6 +333,41 @@ export function createCaveLayer(): CaveLayer {
       noise?.destroy();
       noise = null;
       forgetTiles([]);
+      container.destroy();
+    },
+  };
+}
+
+/** The cave of a storey: its rock in one look, and – rises that look differently – a part each for the others. */
+export function createCaveLayer(): CaveLayer {
+  const container = new Container();
+  container.label = "cave";
+  const first = createPart();
+  container.addChild(first.container);
+  const others: CaveLayer[] = [];
+  return {
+    container,
+    set(look) {
+      first.set(look);
+      const more = look?.more ?? [];
+      while (others.length > more.length) {
+        const gone = others.pop()!;
+        container.removeChild(gone.container);
+        gone.destroy();
+      }
+      more.forEach((part, i) => {
+        if (!others[i]) {
+          others[i] = createPart();
+          container.addChild(others[i].container);
+        }
+        others[i].set(part);
+      });
+    },
+    // The first part's mask says where no rock is at all (A): the others only split the rock among them.
+    mask: () => first.mask(),
+    destroy() {
+      first.destroy();
+      for (const o of others) o.destroy();
       container.destroy();
     },
   };

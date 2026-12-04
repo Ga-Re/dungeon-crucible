@@ -2165,10 +2165,28 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   die Oberkante des Streifenbilds zeigt in die Erhebung) – gilt für alle Material-Randstreifen
   (`materialEdgeRings`). Geprüft: Tests, Vertiefung in der App gewählt. Das Klippenband selbst nicht in der App
   angesehen (das Grundset hat keinen Klippenstreifen).
-  **Offen (DM 2026-12-04, braucht Entscheidungen):** Erhebung und Vertiefung mit eigenem Aussehen wie eine Höhle
-  (Felstextur, Rand, Randbreite, Rauheit, Schatten …), schon beim Zeichnen wählbar und unabhängig vom Aussehen
-  der Höhle darin – braucht neue Felder in der Kartendatei und einen Umbau der Höhlen-Ebene im Renderer (ein
-  Aussehen je Ebene → je Erhebung).
+  **Nachtrag 5 (DM 2026-12-04, freigegeben: neue Dateifelder, Umbau der Höhlen-Ebene):**
+  (1) **Eigenes Aussehen je Erhebung**, unabhängig von der Höhle darin: Felstextur, Felsfarbe, Rand (Streifen,
+  Breite), Rauheit des Umrisses, Schatten nach außen, Saum (dunkler zum Umriss) – im Panel „Erhebung“ schon
+  beim Zeichnen (gilt für die nächste Erhebung) und in den Eigenschaften einer gewählten. Neue optionale Felder
+  je Erhebung in Kartendatei Version 30 (`rockTexture`, `rockColor`, `roughness`, `shadow`, `darken`). Eine
+  Erhebung ohne diese Felder nimmt das Höhlen-Aussehen der Ebene (wie bisher). Die Höhle behält Boden, Rand,
+  Rauheit und Schatten ihrer gegrabenen Kante. Eine **Vertiefung** übernimmt das Aussehen des Bodens, in den sie
+  geschnitten ist (DM). Das frühere Feld „Gestein“ für die ganze Ebene im Erhebungs-Panel entfällt.
+  **Renderer:** die Höhlen-Ebene zeichnet den Fels je Aussehen als eigenen Teil (`CaveLook.more`, je Teil eine
+  Maske mit dem Fels nur dieser Erhebungen); der Shader trennt die Rauheit des Fels-Umrisses von der der
+  gegrabenen Kante und kennt Schatten nach außen und Saum (8 zusätzliche Abtastungen je Pixel nur, wenn einer
+  davon gesetzt ist). Erhebungen gleichen Aussehens teilen sich einen Teil; bei nur einem Aussehen bleibt alles
+  wie vorher (keine zweite Maske). Im Kartenbild ist der Fels weiter schwarz, Umriss und Schatten je Erhebung
+  gehen ein. **Leistung:** eine Teil-Maske kostet auf einer Karte mit 200 × 200 Feldern 32 ms (gemessen, CPU),
+  auf üblichen Karten unter 1 ms; sie wird nur neu geschrieben, wenn Maske oder Erhebungen sich ändern, beim
+  Graben so oft es sich leisten lässt (wie die gezeichnete Maske). Worker erwogen: nicht nötig, solange nur bei
+  mehreren Aussehen und großen Karten spürbar; `npm run bench` nicht neu gemessen (der TV zeichnet das
+  Kartenbild, nicht die Höhlen-Ebene). Geprüft: Tests, in der App (neue Erhebung neben alten: zwei Teile, ohne
+  Naht; Eigenschaften). Nicht geprüft: Texturen und Regler von Hand, echte Grafikkarte.
+  (2) **Ebenen darunter werden nicht mehr abgedunkelt** (DM): `shade` ist 0; der Schatten der Kante bleibt.
+  Offen: eigenes Aussehen je Vertiefung (bräuchte gespeicherte Vertiefungen); Randstreifen der Erhebung auf der
+  Ebene, auf der sie steht (liegt weiter auf ihrer Oberseite).
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
   mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**

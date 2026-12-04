@@ -290,16 +290,27 @@ describe('rock under the storey above (DC-205)', () => {
     return look.mask.data[(Math.floor((y * 8) / 70) * look.mask.width + Math.floor((x * 8) / 70)) * 4 + channel]!;
   };
 
-  it('the rock of a rise is black; a texture chosen for it shows untinted, taken away black again (DM 2026-12-04)', async () => {
-    const { setRiseRock } = await import('./cave');
-    files.set(MAP, JSON.stringify({ kind: 'map', schemaVersion: 30, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }, { id: 'p1', name: 'Plateau', land: [RISE] }] }));
+  it('the rock of a rise is black; rises with their own rock are drawn apart, each with its outline\u2019s look – the cave keeps its own (DM 2026-12-04)', async () => {
+    const OTHER = { id: 'l2', shape: [{ outer: [[490, 140], [630, 140], [630, 280], [490, 280]], holes: [] }], rockColor: '#ff0000', roughness: 0.9, shadow: 0.5, darken: 0.2 };
+    files.set(MAP, JSON.stringify({ kind: 'map', schemaVersion: 30, name: 'Höhle', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID, storeys: [{ id: 'eg', name: 'Erdgeschoss' }, { id: 'p1', name: 'Plateau', land: [RISE, OTHER] }] }));
     await openMap();
     expect(shownCave()).toMatchObject({ rock: 'under', rockColor: '#000000' });
-    setRiseRock('pack:p/rock.webp');
-    expect(shownCave()).toMatchObject({ rock: 'under', rockColor: '#808080', rockTexture: 'pack:p/rock.webp' });
-    setRiseRock(null);
-    expect(shownCave()).toMatchObject({ rockColor: '#000000' });
-    expect(shownCave()!.rockTexture).toBeUndefined();
+    const look = shownCaveLook()!;
+    // The first rise: the storey's rock (black), its outline as rough as the cave's, no shadow outward.
+    expect(look.rock).toEqual([0, 0, 0]);
+    expect(look.outline).toEqual({ roughness: shownCave()!.roughness, shadow: 0, rim: 0 });
+    // The other one by itself: its colour, its own roughness – the dug edge stays the cave's.
+    expect(look.more).toHaveLength(1);
+    const other = look.more![0]!;
+    expect(other.rock).toEqual([1, 0, 0]);
+    expect(other.outline).toEqual({ roughness: 0.9, shadow: 0.5, rim: 0.2 });
+    expect(other.roughness).toBe(shownCave()!.roughness);
+    // Each part's mask holds its own rises' rock only (G).
+    const g = (m: { width: number; data: Uint8ClampedArray }, x: number, y: number) => m.data[(Math.floor((y * 8) / 70) * m.width + Math.floor((x * 8) / 70)) * 4 + 1]!;
+    expect(g(look.mask, 175, 175)).toBe(255);
+    expect(g(look.mask, 560, 210)).toBe(0);
+    expect(g(other.mask, 560, 210)).toBe(255);
+    expect(g(other.mask, 175, 175)).toBe(0);
   });
 
   it('under a rise: the first dig makes the rise rock, a tunnel out of it ends open, nothing is dug beyond', async () => {

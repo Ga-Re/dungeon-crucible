@@ -3,6 +3,7 @@
  * ordering them (from the bottom up), which storey the TV shows in a scene (moving a figure to another
  * storey is the store's: a transition does it too). The map and the scene are documents with all storeys; the view shows one of them.
  */
+import type { LandLook } from '../core/land';
 import { rimStart } from './land';
 import { atStorey, withMapFloor, withMapStep, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
 import { newId } from '../core/documents';
@@ -87,9 +88,16 @@ export function makeStep(dir: 1 | -1, start: Point, part: Polygon, names: { abov
   commitView();
   let made: ReturnType<typeof withMapStep> = null;
   try {
-    // A new rise starts as a cliff, with the strip the library has for one (DC-206).
-    const cliff = rimStart('cliff');
-    made = withMapStep(state.mapDoc, dir, start, part, { land: () => freshId('land'), storey: { id: newId('st', (x) => taken.has(x)), name: dir === 1 ? names.above : names.below } }, cliff ? { rimTexture: cliff } : undefined);
+    // A new rise starts as a cliff, with the look set in the tool (DM 2026-12-04; the strip: the library's for a cliff, DC-206).
+    const o = state.stepOptions;
+    const strip = o.rimTexture === 'auto' ? rimStart('cliff') : o.rimTexture;
+    const look: LandLook = {
+      ...(strip ? { rimTexture: strip, rimWidth: o.rimWidth * state.scene.map.grid.cellWidth } : {}),
+      ...(o.rockTexture ? { rockTexture: o.rockTexture } : {}),
+      ...(o.rockColor ? { rockColor: o.rockColor } : {}),
+      roughness: o.roughness, shadow: o.shadow, darken: o.darken,
+    };
+    made = withMapStep(state.mapDoc, dir, start, part, { land: () => freshId('land'), storey: { id: newId('st', (x) => taken.has(x)), name: dir === 1 ? names.above : names.below } }, look);
   } catch (e) {
     log('log.stepFailed', { error: String(e) });
     emit();

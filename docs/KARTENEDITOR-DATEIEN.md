@@ -149,7 +149,10 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **land** (Version 30, DC-204, E-113; optional): wo die Ebene Boden hat – Stücke mit `shape` (Polygone mit Löchern),
   optional `fill` (Textur der Oberfläche) und der Rand (DC-206): `rim` (`"cliff"` – auch ohne Angabe –, `"wall"`,
   `"slope"`, `"none"`), `rimTexture` (Streifen innen am Umriss), `rimWidth` (px; ohne Angabe ein halbes Feld),
-  `rimSight` (ob die Kante von unten die Sicht sperrt; ohne Angabe: Klippe und Mauer ja), dazu die Editor-Merkmale. **Fehlt das Feld, hat die Ebene überall Boden**;
+  `rimSight` (ob die Kante von unten die Sicht sperrt; ohne Angabe: Klippe und Mauer ja), das Gestein der Erhebung,
+  wie die Ebene darunter sie zeigt (DM 2026-12-04, alle optional): `rockTexture`, `rockColor` (ohne beides: das
+  Höhlen-Aussehen der Ebene darunter), `roughness` (Rauheit des Umrisses), `shadow` (Schatten nach außen auf den
+  Boden), `darken` (dunkler zum Umriss hin), je 0–1 – dazu die Editor-Merkmale. **Fehlt das Feld, hat die Ebene überall Boden**;
   eine leere Liste heißt: nirgends (Luft). Gebäude der Ebene zählen als Boden. Wo kein Boden ist, wird nichts von der
   Ebene gezeichnet und die Ebene darunter zeigt sich; unter dem Boden liegt die Ebene darunter verdeckt (als Decke,
   nicht in der Datei). Ersetzt `cutouts` (DC-199).

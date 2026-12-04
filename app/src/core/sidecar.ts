@@ -392,7 +392,11 @@ export type Roof = z.infer<typeof roofSchema>;
  * (none: only what is built on it shows). Its edge (DC-206): `rim` says what it is – a cliff or a wall
  * (seen from the storey below they block sight like a cliff: down from above, not up from below), a
  * slope or none (they do not); none set: a cliff. `rimSight` overrides whether it blocks. `rimTexture`
- * is a strip drawn along the inside of its outline, `rimWidth` px wide (none: half a cell).
+ * is a strip drawn along the inside of its outline, `rimWidth` px wide (none: half a cell). Its rock
+ * (DM 2026-12-04), as the storey it stands on shows it – apart from the look of a cave dug into it:
+ * `rockTexture` and `rockColor` (none: the storey's cave look), how rough its outline is (`roughness`),
+ * the shadow it casts onto the ground round it (`shadow`) and how much darker it gets toward its
+ * outline (`darken`), 0–1 each.
  */
 export const landSchema = z.object({
   id,
@@ -402,6 +406,11 @@ export const landSchema = z.object({
   rimTexture: z.string().min(1).optional(),
   rimWidth: z.number().positive().optional(),
   rimSight: z.boolean().optional(),
+  rockTexture: z.string().min(1).optional(),
+  rockColor: color.optional(),
+  roughness: z.number().min(0).max(1).optional(),
+  shadow: z.number().min(0).max(1).optional(),
+  darken: z.number().min(0).max(1).optional(),
   ...editorFlags,
 });
 export type Land = z.infer<typeof landSchema>;

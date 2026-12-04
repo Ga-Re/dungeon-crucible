@@ -12,7 +12,7 @@ import type { Polygon } from './poly/types';
 import type { Land, Material } from './sidecar';
 
 /** How a piece of ground looks: its surface and its edge. */
-export type LandLook = Pick<Land, 'fill' | 'rim' | 'rimTexture' | 'rimWidth' | 'rimSight'>;
+export type LandLook = Pick<Land, 'fill' | 'rim' | 'rimTexture' | 'rimWidth' | 'rimSight' | 'rockTexture' | 'rockColor' | 'roughness' | 'shadow' | 'darken'>;
 
 /** Whether the edge of `l` blocks sight from below (DC-206): a cliff and a wall do, unless set otherwise. */
 export function rimBlocks(l: LandLook): boolean {

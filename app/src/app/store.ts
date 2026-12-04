@@ -227,7 +227,13 @@ export interface AppState {
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
   /** The tools "Erhebung" and "Vertiefung" (E-113): their shape and brush (cells). */
-  stepOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
+  /**
+   * The tools "Erhebung" and "Vertiefung": the shape, and what a new rise looks like (DM 2026-12-04) – its
+   * rock (texture, colour; none: black), its edge strip (`auto`: the library's first cliff strip; null: none)
+   * and its width in cells, how rough its outline is, its shadow onto the ground and how much darker it gets
+   * toward its outline.
+   */
+  stepOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number; rockTexture: string | null; rockColor: string | null; rimTexture: string | 'auto' | null; rimWidth: number; roughness: number; shadow: number; darken: number };
   /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'land' | 'cave'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
@@ -437,7 +443,7 @@ function initial(): AppState {
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
-    stepOptions: { shape: 'free', brushSize: 2 },
+    stepOptions: { shape: 'free', brushSize: 2, rockTexture: null, rockColor: null, rimTexture: 'auto', rimWidth: 0.5, roughness: 0.3, shadow: 0.4, darken: 0.3 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },

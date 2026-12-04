@@ -3,6 +3,7 @@
  * swapped, its look changed – the same options its tool has – and delete. A slider dragged is one
  * undo step.
  */
+import { RiseLook } from './StepToolPanel';
 import { isPit } from '../core/storeys';
 import type { MessageKey } from '../i18n/en';
 import { addBuildingFloor, showBuildingFloor, shownStoreys } from '../app/storeys';
@@ -411,6 +412,13 @@ function LandProperties() {
       )}
       <label className="cmd-check"><input type="checkbox" checked={rimBlocks(land)} onChange={(e) => updateSelectedLand({ rimSight: e.target.checked === rimBlocks({ rim: land.rim }) ? null : e.target.checked })} />{t('land.rimSight')}</label>
       <p className="hint">{t('land.rimHint')}</p>
+      <div className="sec">{t('land.rock')}</div>
+      <RiseLook
+        idPrefix="sl"
+        edge={false}
+        look={{ rockTexture: land.rockTexture ?? null, rockColor: land.rockColor ?? null, rimTexture: null, rimWidth: width, roughness: land.roughness ?? 0.3, shadow: land.shadow ?? 0, darken: land.darken ?? 0 }}
+        onChange={({ rimTexture: _t, rimWidth: _w, ...patch }) => updateSelectedLand(patch)}
+      />
       <p className="hint">{t('land.editHint')}</p>
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('land.delete')}</button>
     </div>

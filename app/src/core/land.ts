@@ -54,14 +54,6 @@ export function landSurfaces(land: readonly Land[], cellPx: number): Material[] 
   });
 }
 
-/**
- * How dark the storey below shows through a cutout `depthFt` feet deep (0 … 1 of black): a little
- * at once, so "below" reads, then more with every foot, never black.
- */
-export function depthShade(depthFt: number): number {
-  return Math.min(0.65, 0.12 + Math.max(0, depthFt) * 0.012);
-}
-
 /** How wide the shadow of a cutout's edge falls on the storey below, in map px: with the depth, a cell and a half at most. */
 export function rimShadow(depthFt: number, cellPx: number, feetPerCell: number): number {
   const cells = Math.max(0, depthFt) / Math.max(1, feetPerCell);

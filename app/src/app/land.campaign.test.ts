@@ -70,8 +70,9 @@ describe('where a storey has no ground, on the TV (E-113)', () => {
     await onTv();
     const f = produceFrame(Date.now());
     expect(f.map.cutouts?.areas).toHaveLength(1);
-    // 20 ft deep: darker than the 10 ft a storey has without a height.
-    expect(f.map.cutouts!.shade).toBeCloseTo(0.12 + 20 * 0.012);
+    // The storey below is not darkened (DM 2026-12-04); the edge's shadow still falls on it.
+    expect(f.map.cutouts!.shade).toBe(0);
+    expect(f.map.cutouts!.rimPx).toBeGreaterThan(0);
     expect(f.map.below!.assets.map((a) => a.x)).toEqual([350]);
     expect(ids(f)).toEqual(['m1']);
   });

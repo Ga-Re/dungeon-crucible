@@ -1,6 +1,6 @@
 import { landSurfaces, rimBlocks } from './land';
 import { describe, expect, it } from 'vitest';
-import { addLand, cutLand, depthShade, rimBands, rimShadow } from './land';
+import { addLand, cutLand, rimBands, rimShadow } from './land';
 import type { Land } from './sidecar';
 import type { Polygon } from './poly/types';
 import { isInside } from './poly/fog';
@@ -38,10 +38,7 @@ describe('the ground of a storey in pieces (E-113)', () => {
     expect(cutLand(list, rect(500, 500, 10, 10))).toBe(list);
   });
 
-  it('deeper is darker, never black; the edge shadow grows with the depth up to a cell and a half', () => {
-    expect(depthShade(10)).toBeGreaterThan(depthShade(0));
-    expect(depthShade(20)).toBeGreaterThan(depthShade(10));
-    expect(depthShade(1000)).toBeLessThan(0.7);
+  it('the edge shadow grows with the depth up to a cell and a half', () => {
     expect(rimShadow(20, 70, 5)).toBeGreaterThan(rimShadow(5, 70, 5));
     expect(rimShadow(1000, 70, 5)).toBe(105);
   });

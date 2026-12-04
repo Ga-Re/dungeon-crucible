@@ -1,9 +1,10 @@
 /**
  * How the open part of a storey is drawn (E-113): where it has no ground, and from the heights of the
- * storeys how dark the one below shows there and how wide the edge's shadow falls. The DM's side only
+ * storeys how wide the edge's shadow falls on the one below. The storey below itself is not darkened
+ * (DM 2026-12-04; `shade` stays in the look for the views, at 0). The DM's side only
  * (it reads the storeys); the table gets the result in its frame. Pure.
  */
-import { depthShade, rimShadow } from './land';
+import { rimShadow } from './land';
 import type { Polygon } from './poly/types';
 import type { MapAside } from './sidecar';
 import { depthBelow } from './storeys';
@@ -38,7 +39,7 @@ export function openLook(aside: MapAside | undefined, grid: { cellWidth: number;
   } catch {
     // Fail closed: nothing of the storey below shows.
   }
-  const look = areas.length ? { areas, shade: depthShade(depth), rimPx: rimShadow(depth, grid.cellWidth, grid.feetPerCell) } : NO_LOOK;
+  const look = areas.length ? { areas, shade: 0, rimPx: rimShadow(depth, grid.cellWidth, grid.feetPerCell) } : NO_LOOK;
   looks.set(storey.land, { key, buildings: storey.buildings, look });
   return look;
 }

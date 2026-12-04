@@ -4,7 +4,7 @@
  * undo step.
  */
 import type { MessageKey } from '../i18n/en';
-import { addBuildingFloor, makeHeightStep, showBuildingFloor, shownStoreys } from '../app/storeys';
+import { addBuildingFloor, showBuildingFloor, shownStoreys } from '../app/storeys';
 import { floorsOf } from '../core/buildingFloors';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
@@ -20,7 +20,7 @@ import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
 import { TextureField } from './TextureField';
 import { MaterialLookRows, EdgeRows } from './MaterialToolPanel';
-import { chosenSummary, selectedMaterial, updateSelectedMaterial, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
+import { chosenSummary, selectedLand, updateSelectedLand, selectedMaterial, updateSelectedMaterial, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
 import { showStorey } from '../app/storeys';
 import { emit, selectShape } from '../app/store';
 import { RoofFormButtons, SunRow } from './RoofToolPanel';
@@ -357,27 +357,23 @@ function PathProperties() {
       </div>
       {!cliff && <label className="cmd-check"><input type="checkbox" checked={!!p.blockLight} onChange={(e) => updateSelectedPath({ blockLight: e.target.checked })} />{t('paths.blockLight')}</label>}
       <label className="cmd-check"><input type="checkbox" checked={!!p.closed} onChange={(e) => updateSelectedPath({ closed: e.target.checked })} />{t('props.closed')}</label>
-      {/* A cliff as a height step (DC-200): its upper side becomes a level of its own, a ceiling here. */}
-      {cliff && (
-        <>
-          <button type="button" className="btn sm" onClick={() => void makeHeightStep(p, t('storeys.plateau'))}><Icon name="up" />{t('paths.heightStep')}</button>
-          <p className="hint">{t('paths.heightStepHint')}</p>
-        </>
-      )}
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('paths.delete')}</button>
     </div>
   );
 }
 
-/** A cutout chosen (DC-199): what it is and how it is edited – it has no look of its own. */
-function CutoutProperties() {
+/** A piece of ground chosen (E-113): its surface and how it is edited. */
+function LandProperties() {
   const { t } = useI18n();
+  const land = useStore(() => selectedLand());
+  if (!land) return null;
   return (
-    <>
-      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.cutouts')}</span></div>
-      <p className="hint">{t('cutouts.editHint')}</p>
-      <p className="hint">{t('toolHint.cutouts')}</p>
-    </>
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('land.kind')}</span></div>
+      <div className="row"><label htmlFor="sl-fill">{t('land.surface')}</label><TextureSelect id="sl-fill" label="land.surface" art="patterns" none="land.noSurface" value={land.fill ?? null} onChange={(fill) => updateSelectedLand({ fill })} /></div>
+      <p className="hint">{t('land.editHint')}</p>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('land.delete')}</button>
+    </div>
   );
 }
 
@@ -433,16 +429,6 @@ function RoofProperties() {
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!r) return null;
   const overhang = Math.round((r.overhang / cell) * 100) / 100;
-  // A ceiling (DC-200) has no look of its own: it shows the level above.
-  if (r.ceiling) {
-    return (
-      <div className="shape-props">
-        <div className="row"><label>{t('props.selection')}</label><span>{t('ceilings.kind')}</span></div>
-        <p className="hint">{t('ceilings.editHint')}</p>
-        <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('ceilings.delete')}</button>
-      </div>
-    );
-  }
   return (
     <div className="shape-props">
       <div className="row"><label>{t('props.selection')}</label><span>{t(r.building ? 'roofs.onBuilding' : 'roofs.own')}</span></div>
@@ -512,7 +498,7 @@ function CaveProperties() {
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'cutout' ? <CutoutProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
+  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'land' ? <LandProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
   return view && (
     <>
       <ChosenSummary />

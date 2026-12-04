@@ -17,10 +17,13 @@ import { roofClosedNow, setRoofOpen, setRoofView, shownRoofs, type RoofView } fr
 /** What a storey dragged carries (only within the browser). */
 const STOREY_DRAG = 'application/x-dc-storey';
 
-/** "Neues Stockwerk": on top, named by its number (renamed with a double click or F2). */
-export function useNewStorey(): () => void {
+/**
+ * A new level, named by its number (renamed with a double click or F2): on top, or with `below` under
+ * the lowest one – that one lies under the map and is hollowed out (E-113).
+ */
+export function useNewStorey(): (below?: boolean) => void {
   const { t } = useI18n();
-  return () => void addStorey(t('storeys.defaultName', { n: shownStoreys().length + 1 }));
+  return (below = false) => void addStorey(t(below ? 'storeys.defaultBelow' : 'storeys.defaultName', { n: below ? shownStoreys().filter((s) => s.height < 0).length + 1 : shownStoreys().length + 1 }), below);
 }
 
 export function StoreyRow({ id, name, index, shown, inScene, tv, expand, children }: {
@@ -123,6 +126,7 @@ export function StoreyRow({ id, name, index, shown, inScene, tv, expand, childre
           <button role="menuitem" disabled={index >= count - 1} onClick={() => { setMenu(null); moveStoreyTo(id, index + 1); }}><Icon name="up" /><span>{t('storeys.up')}</span></button>
           <button role="menuitem" disabled={index === 0} onClick={() => { setMenu(null); moveStoreyTo(id, index - 1); }}><Icon name="down" /><span>{t('storeys.down')}</span></button>
           <button role="menuitem" onClick={() => { setMenu(null); newStorey(); }}><Icon name="plus" /><span>{t('storeys.add')}</span></button>
+          <button role="menuitem" onClick={() => { setMenu(null); newStorey(true); }}><Icon name="down" /><span>{t('storeys.addBelow')}</span></button>
           <button role="menuitem" className="danger" disabled={count < 2} onClick={() => { setMenu(null); setAsking(true); }}><Icon name="trash" /><span>{t('storeys.remove')}</span></button>
         </PopupMenu>
       )}
@@ -167,7 +171,7 @@ export function StoreyViewOptions({ inScene }: { inScene: boolean }) {
             const by = byHand[r.id] === undefined ? 'auto' : byHand[r.id] ? 'open' : 'closed';
             return (
               <div className="row" key={r.id}>
-                <label htmlFor={`roof-tv-${r.id}`}>{t(r.ceiling ? 'ceilings.numbered' : 'roofs.numbered', { n: i + 1 })}</label>
+                <label htmlFor={`roof-tv-${r.id}`}>{t('roofs.numbered', { n: i + 1 })}</label>
                 <select id={`roof-tv-${r.id}`} value={by} onChange={(e) => setRoofOpen(r.id, e.target.value === 'auto' ? undefined : e.target.value === 'open')}>
                   <option value="auto">{t('roofs.auto', { now: t(roofClosedNow(r) ? 'roofs.closed' : 'roofs.open') })}</option>
                   <option value="open">{t('roofs.open')}</option>

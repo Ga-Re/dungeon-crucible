@@ -52,12 +52,11 @@ import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
 import { beginTransform, chooseInFrame, chosenRefs, deleteChosen, shiftChoose, type ChosenRef, inChosenFrame, mixedMarks, transformChosen, transformHandles, type TransformBase } from '../app/chosen';
 import { cornerScale, moveBy, turnFromDrag, type Affine } from '../core/transform';
-import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, shownMaterials } from '../app/materials';
+import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, drawnMaterials } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
-import { cutoutBrushMask, drawCutoutPart, paintCutoutStroke, shownCutoutLook } from '../app/cutouts';
-import { ceilingBrushMask, drawCeilingPart, paintCeilingStroke } from '../app/ceilings';
+import { drawStepPart, paintStepStroke, shownOpenLook, stepBrushMask, type StepNames } from '../app/land';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -65,10 +64,10 @@ import {
 import {
   addShapePoint, beginShapeEdit, clearShapeSelection, deleteSelectedShape, moveSelectedShape, moveShapePoint, pickPattern, pickWallLine, removeShapePoint, rotateSelectedOpening,
   selectedPattern, selectedShape, selectedWallLine, selectShapePoint, shapeEdgeAt, shapePointAt, shapePointPosition, moveOpening, pickOpening,
-  chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickCutout, selectedCutout, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine, pickCaveEdge, selectedCavePiece, type CavePiece,
+  chooseWallJoint, moveSelectedWalls, pickBuilding, selectedBuilding, pickLand, selectedLand, pickWater, selectedWater, pickZone, removeSelectedWallJoint, selectedZone, splitSelectedWall, pickPathLine, selectedPathLine, pickCaveEdge, selectedCavePiece, type CavePiece,
   selectedOpening, frameOf, pickRoof, pickTransition, selectedTransition, chosenMoreMarks, pickMaterial,
 } from '../app/shapeSelection';
-import type { Building, Cutout, Material, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
+import type { Building, Land, Material, Opening, PathLine, Pattern, Roof, StoreyTransition, WallLine, Water } from '../core/sidecar';
 import { openingSegments, shownOpeningPictures, shownOpenings, shownWallGroups, shownWallLines, sightOnlyWallSegments, wallLineSegments } from '../app/walls';
 import { openingSpot, placeFreeOpening, placeOpening } from '../app/openings';
 import { openingFrame } from '../core/openings';
@@ -99,7 +98,7 @@ export const mapCommands: { fit: () => void; centre: () => Point | null; show: (
 
 const HINTS: Partial<Record<string, MessageKey>> = {
   select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
-  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', cutouts: 'hint.cutouts', ceilings: 'hint.ceilings', lava: 'hint.lava', openings: 'hint.openings',
+  area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', raise: 'hint.raise', lower: 'hint.lower', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
   cone: 'hint.template', sphere: 'hint.template', line: 'hint.template', cube: 'hint.template',
@@ -149,7 +148,7 @@ type Drag =
   /** A corner dragged: grabbed `ox`/`oy` beside it; `moved`: its undo step is taken; `to`: where it is now. */
   | { kind: 'shape-point'; at: VertexRef; ox: number; oy: number; moved: boolean; to: Point }
   /** The pattern or wall chosen (DC-150) dragged whole: from how it was (`base`), by (dx, dy) so far; `moved`: its undo step is taken. */
-  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | Material | Cutout | WallLine | PathLine | Opening | Zone | CavePiece; start: Point; moved: boolean; dx: number; dy: number; at: Point }
+  | { kind: 'shape-move'; base: Pattern | Building | Water | Roof | StoreyTransition | Material | Land | WallLine | PathLine | Opening | Zone | CavePiece; start: Point; moved: boolean; dx: number; dy: number; at: Point }
   /** The simple walls selected, moved whole with Ctrl (DC-150): as they were when the drag began. */
   | { kind: 'walls-move'; base: Wall[]; start: Point; moved: boolean; dx: number; dy: number }
 
@@ -164,6 +163,8 @@ export function MapView() {
 
 function DmMap() {
   const { t } = useI18n();
+  /** What a storey made by raising or lowering the ground is called (E-113). */
+  const stepNames = (): StepNames => ({ above: t('storeys.plateau'), below: t('storeys.pit') });
   /** For the overlay, drawn outside React's renders. */
   const tvLabel = useRef('');
   tvLabel.current = t('overlay.tvFrame');
@@ -213,7 +214,7 @@ function DmMap() {
     let pushedTerrain = '';
     let pushedCave = '';
     let pushedBelow: string | null = null;
-    let pushedCutouts: ReturnType<typeof shownCutoutLook> | null = null;
+    let pushedCutouts: ReturnType<typeof shownOpenLook> | null = null;
     let belowToken = 0;
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
     let pushedStroke = '';
@@ -376,8 +377,8 @@ function DmMap() {
           pushedTerrain = terrainKey;
           r.setTerrain(shownTerrainLook());
         }
-        // The cutouts of the storey shown (DC-199): open, the storey below showing.
-        const cutouts = shownCutoutLook();
+        // Where the storey shown has no ground (E-113): open, the storey below showing.
+        const cutouts = shownOpenLook();
         if (cutouts !== pushedCutouts) {
           pushedCutouts = cutouts;
           r.setCutouts(cutouts.areas.length ? cutouts : null);
@@ -443,7 +444,7 @@ function DmMap() {
           r.setWaters(waterShapes(waters));
         }
         // Materials (DC-161): changed, their pictures loaded, the grid changed (hidden in the editor: not drawn).
-        const materials = shownInEditor(shownMaterials());
+        const materials = drawnMaterials(true);
         if (materials !== pushedMaterials.list || patternKey !== pushedMaterials.key) {
           pushedMaterials = { list: materials, key: patternKey };
           const m = materialShapes(materials, cellPx);
@@ -781,8 +782,8 @@ function DmMap() {
       case 'roofs':
       case 'water':
       case 'lava':
-      case 'cutouts':
-      case 'ceilings':
+      case 'raise':
+      case 'lower':
       case 'materials': {
         const shape = state.tool === 'patterns' ? state.patternOptions.shape : paintsMask() ? maskToolOptions().shape : state.tool === 'roofs' ? 'rect' : state.buildingOptions.shape;
         // The brush shows its circle instead.
@@ -840,12 +841,13 @@ function DmMap() {
   /** "Create area": the shape so far and the part being drawn (snapped as it will be). */
   /** The freeform shape clicked so far becomes a pattern or a building – or, with Alt, holes or cut outs. */
   const finishFree = (cut: boolean) => {
+    const start = freeDraft.current[0];
     const part = freeformPart(freeDraft.current);
     freeDraft.current = [];
-    if (!part) return;
+    if (!part || !start) return;
     if (state.tool === 'cave') digCaveShape(part, cut);
     else if (state.tool === 'buildings') drawBuildingPart(part, cut);
-    else if (paintsMask()) drawMaskPart(part, cut);
+    else if (paintsMask()) drawMaskPart(part, cut, start, stepNames());
     else drawPatternPart(part, cut);
   };
 
@@ -902,7 +904,7 @@ function DmMap() {
   /** The pattern, building or area chosen with "Auswählen" (DC-150): its outline and corners, the corner chosen marked. */
   const selectedPatternDraft = (): OverlayState['areaDraft'] => {
     const on = state.tool === 'select' && state.layer === 'map';
-    const pattern = on ? (selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedCutout()) : null;
+    const pattern = on ? (selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedLand()) : null;
     const zone = on && !pattern ? selectedZone() : null;
     // A piece of the cave chosen (DC-192) shows like them: its edge and points.
     const cave = on ? selectedCavePiece() : null;
@@ -1153,7 +1155,7 @@ function DmMap() {
               drag.current = { kind: 'walls-move', base: state.scene.walls, start: p, moved: false, dx: 0, dy: 0 };
               return;
             }
-            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('paths') && pickCaveEdge(p, tol)) || (selectable('cutouts') && pickCutout(p)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
+            if ((roofsPickable() && pickRoof(p)) || selectedWallLine() || (selectable('buildings') && pickBuilding(p, tol, true)) || (selectable('paths') && pickPathLine(p, tol)) || (selectable('paths') && pickCaveEdge(p, tol)) || (selectable('land') && pickLand(p)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p)) || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))) {
               selectWall(null);
               selectPlacedAsset(null);
               drag.current = { kind: 'shape-move', base: selectedShape()!, start: p, moved: false, dx: 0, dy: 0, at: p };
@@ -1260,11 +1262,6 @@ function DmMap() {
             selectZone(null);
             return;
           }
-          // A cutout (DC-199): what lies in it is not drawn, so it is chosen first; it moves whole only with Ctrl.
-          if (selectable('cutouts') && pickCutout(p)) {
-            selectZone(null);
-            return;
-          }
           // Water (DC-157): over the patterns, under the paths – chosen; it moves whole only with Ctrl.
           if (selectable('water') && pickWater(p)) {
             selectZone(null);
@@ -1286,6 +1283,11 @@ function DmMap() {
           // A building's floor (DC-154), where no area is: chosen – it moves whole only with Ctrl. Inside an
           // area the area wins (rooms lie in buildings); the building is chosen on its walls then.
           if (selectable('buildings') && pickBuilding(p, tol, false)) return;
+          // A piece of ground (E-113) lies under everything built on it: chosen last; it moves whole only with Ctrl.
+          if (selectable('land') && pickLand(p)) {
+            selectZone(null);
+            return;
+          }
           // Nothing there (DC-150): a frame chooses what lies in it – Shift adds, Alt takes away.
           if (state.ws === 'forge') {
             const how = e.shiftKey ? 'add' : e.altKey ? 'remove' : 'set';
@@ -1392,9 +1394,9 @@ function DmMap() {
       // Lava is drawn as water is (E-105).
       case 'water':
       case 'lava':
-      // Cutouts (DC-199) and ceilings (DC-200) too.
-      case 'cutouts':
-      case 'ceilings':
+      // Raising and lowering the ground (E-113) too.
+      case 'raise':
+      case 'lower':
       // Materials too (DC-161).
       case 'materials': {
         const o = maskToolOptions();
@@ -1690,13 +1692,13 @@ function DmMap() {
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
       if (part && d.target === 'cave') digCaveShape(part, d.cut);
       else if (part && d.target === 'building') drawBuildingPart(part, d.cut);
-      else if (part && d.target === 'water') drawMaskPart(part, d.cut);
+      else if (part && d.target === 'water') drawMaskPart(part, d.cut, d.a, stepNames());
       else if (part && d.target === 'roof') drawRoofPart(part);
       else if (part) drawPatternPart(part, d.cut);
     } else if (d.kind === 'pattern-brush') {
       paintPatternStroke(d.path, d.cut);
     } else if (d.kind === 'water-brush') {
-      paintMaskStroke(d.path, d.cut);
+      paintMaskStroke(d.path, d.cut, stepNames());
     } else if (d.kind === 'shape-point') {
       if (d.moved) moveShapePoint(d.at, d.to, true);
     } else if (d.kind === 'walls-move') {
@@ -2061,41 +2063,44 @@ function roofsPickable(): boolean {
   return state.roofView === 'full' && selectable('roofs');
 }
 
-/** The water, lava (E-105), material (DC-161), cutout (DC-199) and ceiling (DC-200) tools draw the same way: a mask until let go. */
+/** Whether the tool in use raises or lowers the ground (E-113). */
+function stepsGround(): boolean {
+  return state.tool === 'raise' || state.tool === 'lower';
+}
+
+/** The water, lava (E-105), material (DC-161) and ground-step (E-113) tools draw the same way: a mask until let go. */
 function paintsMask(): boolean {
-  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials' || state.tool === 'cutouts' || state.tool === 'ceilings';
+  return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials' || stepsGround();
 }
 
 /** The options of the mask tool in use: its shape and brush. */
 function maskToolOptions(): { shape: 'brush' | 'rect' | 'ellipse' | 'free' | 'fill'; brushSize: number } {
-  return state.tool === 'cutouts' ? state.cutoutOptions : state.tool === 'ceilings' ? state.ceilingOptions : state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
+  return stepsGround() ? state.stepOptions : state.tool === 'materials' ? state.materialOptions : state.tool === 'lava' ? state.lavaOptions : state.waterOptions;
 }
 
-/** A shape drawn with a mask tool: made, or cut out (Alt). */
-function drawMaskPart(part: Polygon, cut: boolean): void {
-  if (state.tool === 'cutouts') drawCutoutPart(part, cut);
-  else if (state.tool === 'ceilings') drawCeilingPart(part, cut);
+/** A shape drawn with a mask tool from `start`: made, or cut out (Alt). */
+function drawMaskPart(part: Polygon, cut: boolean, start: Point, names: StepNames): void {
+  if (stepsGround()) drawStepPart(part, start, cut, names);
   else if (state.tool === 'materials') drawMaterialPart(part, cut);
   else drawWaterPart(part, cut);
 }
 
 /** A brush stroke with a mask tool. */
-function paintMaskStroke(path: Point[], cut: boolean): void {
-  if (state.tool === 'cutouts') paintCutoutStroke(path, cut);
-  else if (state.tool === 'ceilings') paintCeilingStroke(path, cut);
+function paintMaskStroke(path: Point[], cut: boolean, names: StepNames): void {
+  if (stepsGround()) paintStepStroke(path, cut, names);
   else if (state.tool === 'materials') paintMaterialStroke(path, cut);
   else paintWaterStroke(path, cut);
 }
 
 /** The mask a brush stroke shows while it is painted. */
 function maskOfStroke(path: Point[]): Polygon | null {
-  return state.tool === 'cutouts' ? cutoutBrushMask(path) : state.tool === 'ceilings' ? ceilingBrushMask(path) : state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
+  return stepsGround() ? stepBrushMask(path) : state.tool === 'materials' ? materialBrushMask(path) : waterBrushMask(path);
 }
 
 /** A drawn shape frayed as the tool's will be. */
 function frayMask(part: Polygon): Polygon {
-  // A cutout and a ceiling are cut as drawn.
-  return state.tool === 'cutouts' || state.tool === 'ceilings' ? part : state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
+  // The ground is cut as drawn.
+  return stepsGround() ? part : state.tool === 'materials' ? frayMaterialPart(part) : frayShape(part);
 }
 
 /** A wall or path being drawn point by point. */

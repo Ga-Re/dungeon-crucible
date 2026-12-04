@@ -48,7 +48,7 @@ import {
 } from "./fog-spread";
 import { createMaskMaker, type GpuMask, type MaskMaker } from "./gpu-mask";
 import { areasKey, drawAreas, polygonKey } from "./areas";
-import { rimBands } from "../../core/cutouts";
+import { rimBands } from "../../core/land";
 import {
   drawLivingFog,
   livingReach,

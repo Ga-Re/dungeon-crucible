@@ -16,7 +16,7 @@ const SHORE = 'pack:Grundset/materials/shore.webp';
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 29, name: 'Hof', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 30, name: 'Hof', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
     storeys: [{ id: 'eg', name: 'EG', walls: [
       { id: 'w1', style: 'pack:Grundset/walls/brick.webp', sight: 'block', closed: true, points: [{ x: 700, y: 700 }, { x: 1050, y: 700 }, { x: 1050, y: 1050 }, { x: 700, y: 1050 }] },
     ] }],

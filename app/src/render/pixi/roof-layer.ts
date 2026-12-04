@@ -181,6 +181,9 @@ interface Built {
 
 /** A ceiling without a picture of the storey above: rock. */
 const CEILING_PLAIN = 0x4a4a4e;
+/** The shadow a ceiling casts on the ground around it: how far (cells), in how many bands. */
+const CEILING_SHADOW_CELLS = 0.45;
+const CEILING_SHADOW_STEPS = 4;
 const flat = (ring: readonly (readonly [number, number])[]) => ring.flatMap(([x, y]) => [x, y]);
 
 export function createRoofLayer(): RoofLayer {
@@ -205,9 +208,19 @@ export function createRoofLayer(): RoofLayer {
       for (const h of r.part.holes) g.poly(flat(h)).cut();
       return g;
     };
+    // It lies a step higher: its shadow falls on the ground around it (the inner half of each line is
+    // under the ceiling), and a dark line with a lit one inside marks its edge.
+    const rings = [r.part.outer, ...r.part.holes];
+    const shadow = new Graphics();
+    for (let i = CEILING_SHADOW_STEPS; i >= 1; i--) {
+      for (const ring of rings) shadow.poly(flat(ring)).stroke({ width: (r.cellPx * CEILING_SHADOW_CELLS * 2 * i) / CEILING_SHADOW_STEPS, color: 0x000000, alpha: 0.11, join: "round" });
+    }
+    node.addChild(shadow);
     const plain = outline();
     plain.tint = CEILING_PLAIN;
     node.addChild(plain);
+    const edge = new Graphics();
+    for (const ring of rings) edge.poly(flat(ring)).stroke({ width: Math.max(2, r.cellPx * 0.06), color: 0x000000, alpha: 0.55, join: "round" });
     let sprite: Sprite | null = null;
     let texture: Texture | null = null;
     if (r.image) {
@@ -219,6 +232,7 @@ export function createRoofLayer(): RoofLayer {
       node.addChild(sprite, mask);
       sprite.mask = mask;
     }
+    node.addChild(edge);
     const brighten = (b: number) => {
       const v = Math.round(255 * Math.max(0, Math.min(1, b)));
       const tint = (v << 16) | (v << 8) | v;

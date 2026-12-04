@@ -7,6 +7,7 @@
  */
 import type { Polygon } from '../core/poly/types';
 import { coverRoofs } from '../core/buildingFloors';
+import { massRoofs } from '../core/terrainSteps';
 import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from '../core/roofs';
 import type { Building, Roof } from '../core/sidecar';
 import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
@@ -132,14 +133,21 @@ export function setRoofOpen(id: string, open: boolean | undefined): void {
 
 /* ---------- the DM's view ---------- */
 
-let covers: { key: string; roofs: readonly Roof[] } = { key: '[]', roofs: [] };
+let covers: { inputs: readonly unknown[]; key: string; roofs: readonly Roof[] } = { inputs: [], key: '[]', roofs: [] };
 
-/** What covers the buildings of the storey shown that go on above (DC-201); the same list while nothing of it changed. */
+/**
+ * What lies over the storey shown without being a roof drawn on it: the ground of the storey above
+ * (E-113) and what covers buildings that go on above (DC-201). The same list while nothing of it changed.
+ */
 export function shownCovers(): readonly Roof[] {
   const aside = state.scene.mapAside;
-  const now = aside ? coverRoofs(aside.storeys, aside.storeys.findIndex((s) => s.id === aside.storey)) : [];
+  const { widthPx, heightPx } = state.scene.map;
+  const inputs = [aside?.storeys, aside?.storey, widthPx, heightPx];
+  if (inputs.every((x, i) => x === covers.inputs[i])) return covers.roofs;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const now = aside ? [...massRoofs(aside.storeys, at, widthPx, heightPx), ...coverRoofs(aside.storeys, at)] : [];
   const key = JSON.stringify(now);
-  if (key !== covers.key) covers = { key, roofs: now };
+  covers = { inputs, key, roofs: key === covers.key ? covers.roofs : now };
   return covers.roofs;
 }
 

@@ -132,8 +132,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   (Grad, Satteldach). Kartenweit `sun` (Grad: woher das Licht für die Schattierung kommt).
   Gebäude: `group` (DC-201, E-112; optional, Version bleibt 29) – Einträge auf benachbarten Ebenen mit demselben
   Kennzeichen sind die Geschosse eines Gebäudes.
-  `ceiling` (DC-200, E-112; optional, Version bleibt 29): eine Decke – eigener `shape`, zeigt statt Ziegeln die
-  Ebene darüber und öffnet sich wie ein Dach.
+  Decken stehen nicht in der Datei (seit Version 30, E-113): sie ergeben sich aus dem Boden der Ebene darüber
+  (`land`) und aus den Geschossen eines Gebäudes.
 - **Editor-Merkmale** (Version 28, DC-177, E-110): jedes Element (Muster, Gebäude, Wasser, Wände als Linien, Öffnungen,
   Pfade, Dächer, Übergänge, Bereiche, Licht, Klänge, Assets) kann `name` (eigener Name; nicht bei Bereichen, die haben
   ihren), `editorHidden` (in der Kartenschmiede ausgeblendet) und `locked` (dort nicht anklickbar) tragen; fehlt: kein
@@ -145,8 +145,11 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Mustern.
 - **height**, **sunShadows** (DC-198, E-112; optional, Version bleibt 29): Höhe der Ebene in Fuß (fehlt: 10 ft über
   der Ebene darunter, die erste Ebene der Karte bei 0) und ob Wände den Schatten der Sonne werfen (fehlt: ja).
-- **cutouts** (DC-199, E-112; optional): Durchblicke – `shape` (Polygone mit Löchern), dazu die Editor-Merkmale. Im
-  Durchblick wird nichts von der Ebene gezeichnet; die Ebene darunter zeigt sich dort.
+- **land** (Version 30, DC-204, E-113; optional): wo die Ebene Boden hat – Stücke mit `shape` (Polygone mit Löchern),
+  optional `fill` (Textur der Oberfläche), dazu die Editor-Merkmale. **Fehlt das Feld, hat die Ebene überall Boden**;
+  eine leere Liste heißt: nirgends (Luft). Gebäude der Ebene zählen als Boden. Wo kein Boden ist, wird nichts von der
+  Ebene gezeichnet und die Ebene darunter zeigt sich; unter dem Boden liegt die Ebene darunter verdeckt (als Decke,
+  nicht in der Datei). Ersetzt `cutouts` (DC-199).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

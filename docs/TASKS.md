@@ -2057,10 +2057,28 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   gespeicherte WebP wird nicht zurückgelesen, damit es nicht mit jedem Speichern unschärfer wird); das Packen als
   WebP betrifft weiter das ganze Bild (läuft neben dem Hauptfenster); Rückgängig merkt sich weiter je Schritt die
   ganze Karte (bis 100 Schritte, hier je rund 1 MB); Messung auf dem Gerät des DM.
-- **DC-204 Gelände in Stufen: Erhebung und Vertiefung** (E-113, Konzept §10): Boden je Ebene in der Kartendatei
-  (Version 30), Werkzeuge Erhebung und Vertiefung nach der Startpunkt-Regel, neue Ebene bei Bedarf; die Ebene
-  darunter scheint durch, wo kein Boden ist, die Ebene darüber liegt als Masse auf; TV-Rahmen. Durchblick, Decke
-  und „Als Höhenstufe“ entfallen.
+- ◐ **DC-204 Gelände in Stufen: Erhebung und Vertiefung** (E-113, Konzept §10): Werkzeuge **Erhebung** und
+  **Vertiefung** (GELÄNDE; Rechteck, Kreis, Freiform, Pinsel; Alt kehrt um; ein Rückgängig-Schritt je Form). Es
+  zählt der Startpunkt: die Form liegt eine Stufe über bzw. unter der obersten Ebene mit Boden dort (höchstens der
+  gezeigten); fehlt die Ebene, wird sie angelegt („Plateau“ darüber, „Senke“ darunter) und übernimmt die
+  Bodentexturen der gezeigten. Die gezeigte Ebene bleibt gezeigt. Kartendatei **Version 30**: `land` je Ebene (fehlt:
+  überall Boden; Gebäude zählen als Boden), `cutouts` entfällt, Decken stehen nicht mehr in der Datei. Daraus
+  berechnet: wo die Ebene offen ist (die Ebene darunter scheint abgedunkelt durch, wie bisher im Durchblick) und was
+  von der Ebene darüber aufliegt (als Decke mit dem Bild der Ebene darüber, jetzt mit Schlagschatten und Kante; am
+  TV zu, bis eine Spielerfigur darunter steht). Der TV-Rahmen ist unverändert (Version 22). Eine Erhebung ist
+  wählbar (zuletzt, unter allem Gebauten), Punkte ziehbar, im Browser unter „Erhebungen“; Eigenschaft
+  „Oberfläche“ (Textur oder ohne). In der Ebenen-Leiste: **„Ebene darunter anlegen“** – sie liegt ganz unter der
+  Karte. Jede gebaute Ebene zeigt ihre erste Bodentextur überall, wo sie Boden hat (bisher nur die unterste).
+  Entfernt: Werkzeuge Durchblick und Decke, „Als Höhenstufe anlegen“ an der Klippe. Leistung: die offenen Flächen
+  und die Abdeckung werden nur neu berechnet, wenn sich Boden, Gebäude oder Ebenen ändern; Schatten und Kante sind
+  Grafikobjekte auf der Grafikkarte (kein Worker nötig – die Flächenberechnung läuft je Form einmal wie bei Wasser
+  und Material). Geprüft: Tests (Kern, Kampagne mit TV-Rahmen, Auswahl), Typprüfung, Build mit TV-Bündel-Prüfung,
+  in der App (Plateau erhoben, Loch darin, Senke auf dem Erdgeschoss, Rückgängig, Ebenenwechsel). Nicht in der App
+  geprüft: das TV-Fenster, Pinsel und Freiform, „Ebene darunter anlegen“ über das Menü. **Offen:** unter einer
+  Erhebung ist noch keine Masse – sie deckt nur zu (Aushöhlen: DC-205; bis dahin sieht man in ein Untergeschoss
+  mit dem Dächer-Schalter „Aus“ / „Durchscheinend“); Rand-Aussehen (DC-206); die Erhebung von unten wählen und
+  bearbeiten (heute: auf ihrer Ebene); mehrere Ebenen tief sehen; von der Decke aus zeigt eine Ebene das zuletzt
+  gespeicherte Bild der Ebene darüber.
 - **DC-205 Aushöhlen** (E-113): Hohlräume in der Masse unter dem Boden der Ebene darüber – Boden, Wand, Decke
   (am TV zu, bis eine Spielerfigur darin steht); Untergeschoss als von Hand angelegte Ebene; gestrichelte Linie
   auf der Ebene darüber.

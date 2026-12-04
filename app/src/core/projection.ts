@@ -6,6 +6,7 @@
  * stale or missing fog results in black.
  */
 import { coverRoofs } from './buildingFloors';
+import { massRoofs } from './terrainSteps';
 import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
@@ -273,7 +274,7 @@ export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readon
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
   const storey = aside?.storeys[at];
   // Its own roofs, and what covers its buildings that go on above (DC-201).
-  const roofs = storey ? [...(storey.roofs ?? []), ...coverRoofs(aside!.storeys, at)] : [];
+  const roofs = storey ? [...(storey.roofs ?? []), ...massRoofs(aside!.storeys, at, scene.map.widthPx, scene.map.heightPx), ...coverRoofs(aside!.storeys, at)] : [];
   if (!storey || !roofs.length) return [];
   const pcs = scene.tokens.filter((t) => t.kind === 'pc');
   return roofs.flatMap((roof): PlayerFrame['roofs'] => {

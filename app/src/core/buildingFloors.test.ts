@@ -6,7 +6,7 @@ import { MapFileSchema, type Storey } from './sidecar';
 const shape = [{ outer: [[0, 0], [300, 0], [300, 300], [0, 300]] as [number, number][], holes: [] }];
 const house = (id: string, more: object = {}) => ({ id, shape, floor: 'builtin:textures/patterns/wood', wall: null, ...more });
 const roof = (id: string, building: string) => ({ id, building, form: 'hip', texture: null, overhang: 20, ridge: 0 });
-const file = (storeys: unknown[]): Storey[] => MapFileSchema.parse({ kind: 'map', schemaVersion: 29, name: 'H', widthPx: 1000, heightPx: 1000, grid: DEFAULT_GRID, storeys }).storeys;
+const file = (storeys: unknown[]): Storey[] => MapFileSchema.parse({ kind: 'map', schemaVersion: 30, name: 'H', widthPx: 1000, heightPx: 1000, grid: DEFAULT_GRID, storeys }).storeys;
 const ids = { group: 'g1', building: 'b2' };
 const added = file([{ id: 'neu', name: 'Neu' }])[0]!;
 

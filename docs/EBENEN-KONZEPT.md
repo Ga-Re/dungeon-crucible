@@ -218,10 +218,14 @@ Regeln:
 
 ### 10.4 Datei und TV
 
-Kartendatei Version 30: je Ebene `ground` (Flächen mit Boden; fehlt bei der untersten Ebene = überall) und
-`hollows`; `cutouts` und Dächer mit `ceiling` entfallen. Vor der ersten Veröffentlichung gibt es keine
-Migration (E-103). Der TV bekommt weiterhin nur die Projektion; statt `map.cutouts` trägt der Rahmen die
-Boden-Flächen der gezeigten Ebene und die Abdeckung der Hohlräume (neue Rahmenversion).
+Kartendatei Version 30: je Ebene `land` (Stücke mit Boden; fehlt das Feld = überall, leere Liste = nirgends;
+Gebäude zählen als Boden) und später `hollows`; `cutouts` und Dächer mit `ceiling` in der Datei entfallen. Vor
+der ersten Veröffentlichung gibt es keine Migration (E-103). Der TV bekommt weiterhin nur die Projektion: der
+Rahmen bleibt, wie er ist – `map.cutouts` trägt, wo die gezeigte Ebene keinen Boden hat, und die Decken kommen
+als Dächer; beides wird jetzt aus `land` berechnet statt gezeichnet.
+
+Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute Ebene zeigt ihre erste Textur
+überall, wo sie Boden hat. Eine eigene Oberfläche (`fill`) lässt sich je Erhebung in den Eigenschaften wählen.
 
 ### 10.5 Reihenfolge
 

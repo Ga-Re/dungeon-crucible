@@ -71,7 +71,7 @@ describe('roofs on the TV (DC-160)', () => {
   const hidden: Roof = { id: 'r2', shape: [square(1000, 1000, 100, 100)], form: 'flat', texture: null, overhang: 0, ridge: 0 };
   const storey = { id: 'eg', name: 'EG', buildings: [house], roofs: [roof, hidden] } as unknown as Storey;
   const aside: MapAside = { storey: 'eg', storeys: [storey], walls: [], openings: [], paths: [] };
-  const scene = (tokens: { x: number; y: number; kind: 'pc' | 'npc' }[], roofsOpen: Record<string, boolean> = {}) => ({ mapAside: aside, tokens, roofsOpen }) as unknown as Scene;
+  const scene = (tokens: { x: number; y: number; kind: 'pc' | 'npc' }[], roofsOpen: Record<string, boolean> = {}) => ({ mapAside: aside, map: { widthPx: 1000, heightPx: 1000 }, tokens, roofsOpen }) as unknown as Scene;
   const seen = [square(0, 0, 150, 400)];
   const url = (ref: string) => `dc-asset://file/${ref}`;
 

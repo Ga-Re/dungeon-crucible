@@ -9,8 +9,10 @@ import { addMaterial, cutMaterials, materialEdgeRings, materialFill, MAX_SOFT_ED
 import { pathStrip } from '../core/pathLines';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
-import type { Material, Pattern } from '../core/sidecar';
-import { materialsOf, withMaterials } from '../core/storeys';
+import { landSurfaces } from '../core/land';
+import type { Land, Material, Pattern } from '../core/sidecar';
+import { landOf, materialsOf, withMaterials } from '../core/storeys';
+import { shownInEditor } from './editorFlags';
 import { frayed } from '../core/waters';
 import type { PathShape } from '../render/pixi/path-layer';
 import type { PatternShape } from '../render/pixi/pattern-layer';
@@ -23,6 +25,26 @@ export type MaterialOptions = typeof state.materialOptions;
 
 export function shownMaterials(): readonly Material[] {
   return materialsOf(state.scene.mapAside);
+}
+
+type Drawn = { land: readonly Land[]; materials: readonly Material[]; all: readonly Material[] };
+const drawn: { editor: Drawn | null; picture: Drawn | null } = { editor: null, picture: null };
+
+/**
+ * The materials as they are drawn: the surfaces of the storey's ground (E-113) under those of the
+ * material tool – for the map view (`editor`: without what is hidden in the editor) or for the storey
+ * picture (all of them). The same list while neither changed.
+ */
+export function drawnMaterials(editor: boolean): readonly Material[] {
+  const land = editor ? shownInEditor(landOf(state.scene.mapAside)) : landOf(state.scene.mapAside);
+  const materials = editor ? shownInEditor(shownMaterials()) : shownMaterials();
+  const slot = editor ? 'editor' : 'picture';
+  const had = drawn[slot];
+  if (had && had.land === land && had.materials === materials) return had.all;
+  const under = landSurfaces(land);
+  const all = under.length ? [...under, ...materials] : materials;
+  drawn[slot] = { land, materials, all };
+  return all;
 }
 
 /** The materials of the storey shown replaced (only a look: sight stays as it is). */

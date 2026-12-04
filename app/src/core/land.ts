@@ -1,40 +1,40 @@
 /**
- * Cutouts (DC-199): areas of a storey that are open, drawn as water is – a rectangle, circle, freeform
- * shape or brush strokes. Nothing of the storey is drawn in a cutout: the storey below shows there,
- * darker the deeper it lies, and what stands there is seen from above. A shape meeting a cutout
- * melts into it; Alt takes away from every cutout it touches. Pure; the table window may import it
- * (no file code – what needs the storeys is in `cutoutLook.ts`).
+ * The ground of a storey in pieces (E-113): a rise drawn from the storey below – a rectangle, circle,
+ * freeform shape or brush strokes. A shape meeting a piece melts into it; lowering takes away from
+ * every piece it touches. Where a storey has no ground it is open: the storey below shows there,
+ * darker the deeper it lies. Pure; the table window may import it (no file code – what needs the
+ * storeys is in `terrainSteps.ts` and `openLook.ts`).
  */
 import { sparedByTools } from './scene';
 import { growAreas, intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
 import { simplifyShape } from './waters';
 import type { Polygon } from './poly/types';
-import type { Cutout } from './sidecar';
+import type { Land, Material } from './sidecar';
 
-/** A drawn shape: one cutout with every cutout it overlaps (the topmost keeps its id and flags), else a new one `id`. */
-export function addCutout(cutouts: readonly Cutout[], part: Polygon, id: string): Cutout[] {
-  const touched = cutouts.filter((c) => !sparedByTools(c) && intersectAreas(c.shape, [part]).length > 0);
-  if (!touched.length) return [...cutouts, { id, shape: simplifyShape([part]) }];
+/** A drawn shape: one piece with every piece it overlaps (the topmost keeps its id, surface and flags), else a new one `id` with surface `fill`. */
+export function addLand(land: readonly Land[], part: Polygon, id: string, fill?: string): Land[] {
+  const touched = land.filter((c) => !sparedByTools(c) && intersectAreas(c.shape, [part]).length > 0);
+  if (!touched.length) return [...land, { id, shape: simplifyShape([part]), ...(fill ? { fill } : {}) }];
   const top = touched.at(-1)!;
   const shape = simplifyShape(touched.reduce((all, c) => uniteAreas(all, c.shape), [part]));
   const gone = new Set(touched.map((c) => c.id));
-  return cutouts.flatMap((c) => (c === top ? [{ ...c, shape }] : gone.has(c.id) ? [] : [c]));
+  return land.flatMap((c) => (c === top ? [{ ...c, shape }] : gone.has(c.id) ? [] : [c]));
 }
 
-/** Alt: `part` closed again in every cutout it touches; one with nothing left goes. Nothing touched: the same list. */
-export function closeCutouts(cutouts: readonly Cutout[], part: Polygon): readonly Cutout[] {
-  const hit = (c: Cutout) => !sparedByTools(c) && intersectAreas(c.shape, [part]).length > 0;
-  if (!cutouts.some(hit)) return cutouts;
-  return cutouts.flatMap((c) => {
+/** `part` taken away from every piece it touches; one with nothing left goes. Nothing touched: the same list. */
+export function cutLand(land: readonly Land[], part: Polygon): readonly Land[] {
+  const hit = (c: Land) => !sparedByTools(c) && intersectAreas(c.shape, [part]).length > 0;
+  if (!land.some(hit)) return land;
+  return land.flatMap((c) => {
     if (!hit(c)) return [c];
     const shape = simplifyShape(subtractAreas(c.shape, [part]));
     return shape.length ? [{ ...c, shape }] : [];
   });
 }
 
-/** Everything open on a storey: its cutouts as areas. */
-export function cutoutAreas(cutouts: readonly Cutout[]): Polygon[] {
-  return cutouts.flatMap((c) => c.shape);
+/** The surfaces of `land` as materials (drawn under everything else on the storey); a piece without a surface has none. */
+export function landSurfaces(land: readonly Land[]): Material[] {
+  return land.flatMap((l) => (l.fill ? [{ id: `land-${l.id}`, shape: l.shape, fill: l.fill, rotation: 0, opacity: 1, softEdge: 0, edge: null, edgeWidth: 0, edgeSide: 'center' as const }] : []));
 }
 
 /**

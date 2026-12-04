@@ -32,7 +32,7 @@ import { terrainEntry } from './terrainState';
 import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
 import { crustShapes, shownWaters, waterShapes } from './waters';
-import { materialShapes, shownMaterials } from './materials';
+import { materialShapes, drawnMaterials } from './materials';
 import { caveContentKey, caveForPicture, edgeStrips, shownCave, type CavePicture } from './cave';
 
 /** What of a picture is to be painted. */
@@ -136,7 +136,7 @@ function contentKey(): string {
     shownFloors(),
     shownPatterns(),
     shownWaters(),
-    shownMaterials(),
+    drawnMaterials(false),
     shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
@@ -151,7 +151,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownMaterials().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || drawnMaterials(false).length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -235,7 +235,7 @@ function jobNow(mapFile: string): Job | null {
     // Floors under the pattern areas, as the map view draws them.
     patterns: [...shownFloors(), ...shownPatterns()],
     waters: shownWaters(),
-    materials: shownMaterials(),
+    materials: drawnMaterials(false),
     paths: shownPathLines(),
     lines: shownWallLines(),
     openings: shownOpenings(),

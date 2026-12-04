@@ -23,7 +23,7 @@ import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type Transiti
 import { clampToMap, tvViewCorners } from '../core/tvView';
 import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
 import { subtractAreas, uniteAreas } from '../core/poly/fast-clip';
-import { shownCutoutLookOf } from '../core/cutoutLook';
+import { openLook } from '../core/openLook';
 import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
@@ -85,7 +85,7 @@ import { caveVersion } from './caveState';
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
 
 /** The kinds of things the select tool chooses in the Map Forge (DC-150). */
-export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'cutouts', 'areas', 'lights', 'sounds', 'transitions'] as const;
+export const SELECT_KINDS = ['assets', 'walls', 'openings', 'buildings', 'roofs', 'paths', 'water', 'patterns', 'materials', 'land', 'areas', 'lights', 'sounds', 'transitions'] as const;
 export type SelectKind = (typeof SELECT_KINDS)[number];
 
 export type ToolId =
@@ -93,7 +93,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'cutouts' | 'ceilings';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'raise' | 'lower';
 
 export interface LogEntry {
   at: number;
@@ -224,12 +224,10 @@ export interface AppState {
   roofView: 'off' | 'translucent' | 'full';
   /** The lava tool (E-105): the same options, its kind lava. */
   lavaOptions: WaterToolOptions;
-  /** The cutout tool (DC-199): its shape and brush (cells). */
-  cutoutOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
-  /** The ceiling tool (DC-200): its shape and brush (cells). */
-  ceilingOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
+  /** The tools "Erhebung" and "Vertiefung" (E-113): their shape and brush (cells). */
+  stepOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number };
   /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
-  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'cutout' | 'cave'; id: string } | null;
+  shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'land' | 'cave'; id: string } | null;
   /** Others of the chosen shape's kind chosen with it (E-110: Shift + click); the Properties change them all. */
   shapeMore: string[];
   /** Elements of several kinds chosen at once (DC-150: a frame drawn with "Auswählen"); empty: none. */
@@ -435,8 +433,7 @@ function initial(): AppState {
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
-    cutoutOptions: { shape: 'rect', brushSize: 2 },
-    ceilingOptions: { shape: 'free', brushSize: 2 },
+    stepOptions: { shape: 'free', brushSize: 2 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
     openingOptions: { kind: 'door', look: 'pack:Grundset/textures/openings/doors/door-wood.webp', width: 1, flipped: false, open: false, freestanding: false },
@@ -669,7 +666,7 @@ export function shownTerrainKey(): string {
 
 /** What a step does, by the tool it is made with (Verlauf, E-96). */
 const STEP_LABELS: Partial<Record<ToolId, MessageKey>> = {
-  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material', cutouts: 'tool.cutouts', ceilings: 'tool.ceilings',
+  area: 'tool.createArea', wall: 'tool.drawWalls', light: 'tool.light', paste: 'tool.paste', calibrate: 'tool.calibrate', ground: 'tool.ground', cave: 'tool.cave', transitions: 'tool.transitions', patterns: 'tool.patterns', openings: 'tool.openings', roofs: 'tool.roof', materials: 'tool.material', raise: 'tool.raise', lower: 'tool.lower',
 };
 function stepLabel(): MessageKey {
   return STEP_LABELS[state.tool] ?? 'history.change';
@@ -1851,7 +1848,7 @@ function elementThere(kind: BrowserKind, id: string): boolean {
   const sc = state.scene;
   const lists: Record<BrowserKind, readonly { id: string }[] | undefined> = {
     pattern: shown?.patterns, wall: aside?.walls, zone: sc.zones, path: aside?.paths, building: shown?.buildings, water: shown?.waters,
-    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, cutout: shown?.cutouts, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
+    roof: shown?.roofs, transition: shown?.transitions, material: shown?.materials, land: shown?.land, opening: aside?.openings, asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
   };
   return !!lists[kind]?.some((x) => x.id === id);
 }
@@ -4230,7 +4227,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
-    cutouts: shownCutoutLookOf(tv.scene.mapAside, tv.scene.map.grid),
+    cutouts: openLook(tv.scene.mapAside, tv.scene.map.grid, tv.scene.map),
     ceilingUrl: ceilingPictureUrl(tv.mapFile, tv.scene.mapAside),
   });
   if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
@@ -4265,7 +4262,7 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
   if (!aside || !tv.mapFile || at <= 0) return undefined;
   // A storey with its own picture or video is covered everywhere: open in its cutouts only (DC-199).
   const covered = !!tv.scene.map.imageUrl || tv.scene.map.isVideo;
-  const cut = shownCutoutLookOf(aside, tv.scene.map.grid).areas;
+  const cut = openLook(aside, tv.scene.map.grid, tv.scene.map).areas;
   if (covered && !cut.length) return undefined;
   const lower = aside.storeys[at - 1]!;
   const lowerKey = terrainKey(tv.mapFile, lower.id);

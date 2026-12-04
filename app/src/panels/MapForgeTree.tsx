@@ -17,7 +17,7 @@ import { mapCommands } from './MapView';
 import { GROUPS } from './browserKinds';
 
 
-const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', cutout: 'cutout', transition: 'transition', zone: 'zone' };
+const SHAPE_KINDS: Partial<Record<BrowserKind, string>> = { building: 'building', wall: 'wall', opening: 'opening', roof: 'roof', pattern: 'pattern', path: 'path', water: 'water', material: 'material', land: 'land', transition: 'transition', zone: 'zone' };
 
 /** Whether `item` is among what is chosen now. */
 function isChosen(s: AppState, item: BrowserItem): boolean {
@@ -82,6 +82,7 @@ export function MapForgeTree() {
       {menu && (
         <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <button role="menuitem" onClick={() => { setMenu(null); newStorey(); }}><Icon name="plus" /><span>{t('storeys.add')}</span></button>
+          <button role="menuitem" onClick={() => { setMenu(null); newStorey(true); }}><Icon name="down" /><span>{t('storeys.addBelow')}</span></button>
         </PopupMenu>
       )}
       <ul>

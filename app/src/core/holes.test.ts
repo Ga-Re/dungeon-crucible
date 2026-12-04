@@ -35,7 +35,7 @@ describe('holes in a storey (DC-160)', () => {
       look: { softEdges: true, fadeSeconds: 0.65, quality: 'medium', edge: 1.2, motion: 1, speed: 5, coverFrom: 'middle' },
       below,
     });
-    expect(frame.map.below).toEqual({ imageUrl: 'dc-asset://file/eg.webp', pictureUrl: 'dc-asset://file/eg-built.webp?v=2', assets: [], openings: [] });
+    expect(frame.map.below).toEqual({ imageUrl: 'dc-asset://file/eg.webp', pictureUrl: 'dc-asset://file/eg-built.webp?v=2', assets: [], openings: [], cutouts: null, under: [] });
     expect(frame.tokens.map((t) => t.id)).toEqual(['inhole']);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
     const lowest = buildPlayerFrame(scene, { seq: 2, now: 0, showGrid: false, memoryOpacity: 0.6, movementLocked: false, zoom: 1, visible: [], quick: false, activeTokenId: null, seedKey: 'k', lights: [], look: { softEdges: true, fadeSeconds: 0.65, quality: 'medium', edge: 1.2, motion: 1, speed: 5, coverFrom: 'middle' } });
@@ -92,5 +92,55 @@ describe('more of the storey below through the holes (DC-179)', () => {
     expect(Math.max(...pts.map(([x]) => x))).toBeLessThanOrEqual(200 + 1e-6);
     expect(Math.max(...pts.map(([, y]) => y))).toBeLessThanOrEqual(1000 + 1e-6);
     expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+});
+
+describe('down through several storeys (E-114)', () => {
+  const look = { softEdges: true, fadeSeconds: 0.65, quality: 'medium' as const, edge: 1.2, motion: 1, speed: 5, coverFrom: 'middle' as const };
+  const figure = (id: string, x: number, y: number): Token => ({ id, name: id, label: id.slice(0, 2), kind: 'monster', x, y, size: 1, ringColor: '#ffffff', visionFt: 0, hp: 5, maxHp: 5, ac: 10, initiative: 0, conditions: [], hidden: false });
+  const asset = (url: string, x: number, y: number) => ({ id: url, url, video: false, x, y, width: 20, height: 20, rotation: 0 });
+  const shaft = [{ outer: [[0, 0], [100, 0], [100, 100], [0, 100]] as [number, number][], holes: [] }];
+
+  it('the storeys further down go along, the nearest first: their pictures, where each is open, and of their assets and figures those seen through every storey above', () => {
+    const scene = createSampleScene();
+    scene.tokens = [];
+    scene.fog = { revealed: [{ outer: [[0, 0], [2000, 0], [2000, 1000], [0, 1000]], holes: [] }], remembered: [] };
+    const frame = buildPlayerFrame(scene, {
+      seq: 1, now: 0, showGrid: false, memoryOpacity: 0.6, movementLocked: false, zoom: 1, visible: [], quick: false, activeTokenId: null, seedKey: 'k', lights: [], look,
+      below: {
+        imageUrl: null,
+        pictureUrl: 'dc-asset://file/l1.webp',
+        tokens: [figure('one', 150, 50)],
+        inHole: (p) => p.x < 200,
+        assets: [asset('dc-asset://file/a1.webp', 150, 50)],
+        cutouts: { areas: shaft, shade: 0.3, rimPx: 12 },
+        under: [
+          { imageUrl: null, pictureUrl: 'dc-asset://file/l2.webp', tokens: [figure('two', 50, 50), figure('twoshut', 150, 60)], inHole: (p) => p.x < 100, assets: [asset('dc-asset://file/a2.webp', 50, 50), asset('dc-asset://file/a2shut.webp', 150, 50)], cutouts: { areas: shaft, shade: 0.2, rimPx: 8 } },
+          { imageUrl: 'dc-asset://file/l3-own.webp', pictureUrl: null, tokens: [figure('three', 60, 60)], inHole: (p) => p.x < 100, cutouts: null },
+        ],
+      },
+    });
+    const below = frame.map.below!;
+    expect(below.cutouts).toEqual({ areas: shaft, shade: 0.3, rimPx: 12 });
+    expect(below.under).toEqual([
+      { imageUrl: null, pictureUrl: 'dc-asset://file/l2.webp', cutouts: { areas: shaft, shade: 0.2, rimPx: 8 } },
+      { imageUrl: 'dc-asset://file/l3-own.webp', pictureUrl: null, cutouts: null },
+    ]);
+    // The deepest first: what lies higher is drawn over it.
+    expect(below.assets.map((a) => a.url)).toEqual(['dc-asset://file/a2.webp', 'dc-asset://file/a1.webp']);
+    expect(frame.tokens.map((t) => t.id).sort()).toEqual(['one', 'three', 'two']);
+    expect(parsePlayerFrame(frame, 0, 0).ok).toBe(true);
+  });
+
+  it('nothing of a storey further down where the fog of the storey shown is closed', () => {
+    const scene = createSampleScene();
+    scene.tokens = [];
+    scene.fog = { revealed: [], remembered: [] };
+    const frame = buildPlayerFrame(scene, {
+      seq: 1, now: 0, showGrid: false, memoryOpacity: 0.6, movementLocked: false, zoom: 1, visible: [], quick: false, activeTokenId: null, seedKey: 'k', lights: [], look,
+      below: { imageUrl: null, pictureUrl: null, tokens: [], inHole: () => true, under: [{ imageUrl: null, pictureUrl: 'dc-asset://file/l2.webp', tokens: [figure('two', 50, 50)], inHole: () => true, assets: [asset('dc-asset://file/a2.webp', 50, 50)], cutouts: null }] },
+    });
+    expect(frame.map.below!.assets).toEqual([]);
+    expect(frame.tokens).toEqual([]);
   });
 });

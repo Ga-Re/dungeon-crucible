@@ -7,8 +7,8 @@ import { loadImageOnce } from '../render/mapImages';
 
 /** The mask's longer side in pixels: about a quarter cell on a large map is fine enough for figures. */
 const MASK_SIDE = 512;
-/** Masks kept: the TV's storey, a few changes back. */
-const KEEP = 4;
+/** Masks kept: the TV's storey and those seen down through it (E-114), a few changes back. */
+const KEEP = 8;
 
 const masks = new Map<string, HoleMask | 'loading' | 'failed'>();
 

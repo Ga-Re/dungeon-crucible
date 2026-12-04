@@ -241,6 +241,19 @@ export function gridLinePositions(
  * fog follow in later tasks. It draws on demand – once per change, in the next animation
  * frame – instead of every frame, so an idle DM window costs no GPU time.
  */
+/** Where a storey is open: how dark what lies below shows there, how wide the edge's shadow falls on it. */
+export interface Cutouts {
+  readonly areas: readonly Polygon[];
+  readonly shade: number;
+  readonly rimPx: number;
+}
+
+/** Further down than the storey below (E-114): where that one is open itself, and the storeys under it, the nearest first. */
+export interface BelowDeeper {
+  readonly own: Cutouts | null;
+  readonly under: readonly { readonly images: readonly MapImage[]; readonly cutouts: Cutouts | null }[];
+}
+
 export interface Renderer {
   /** Replaces the map image (`null` removes it). The renderer owns the texture from now on. */
   setMap(image: MapImage | null): void;
@@ -263,13 +276,13 @@ export interface Renderer {
    * it shows inside the cutouts only (DC-199: the storey shown has a picture of its own, or the DM's
    * view without "Darunter zeigen").
    */
-  setBelow(images: readonly MapImage[], alpha?: number, onlyInCutouts?: boolean): void;
+  setBelow(images: readonly MapImage[], alpha?: number, onlyInCutouts?: boolean, deeper?: BelowDeeper): void;
   /**
    * The cutouts of the storey shown (DC-199): inside `areas` (map px) nothing of the storey is drawn –
    * its picture, ground, cave, materials, patterns, water, paths and walls –, the storey below shows,
    * darkened by `shade` (0 … 1), with the edge's shadow `rimPx` wide on it. `null` or none: closed.
    */
-  setCutouts(cutouts: { areas: readonly Polygon[]; shade: number; rimPx: number } | null): void;
+  setCutouts(cutouts: Cutouts | null): void;
   /**
    * The storey below's placed assets and door pictures (DC-179, the TV): over its pictures, under the
    * storey shown – they show where it has holes. Pictures only (a video shows still).
@@ -903,7 +916,7 @@ export async function createRenderer(
     cutMask = g;
   };
   // Cutouts (DC-199): the storey shown is open there.
-  let cutouts: { areas: readonly Polygon[]; shade: number; rimPx: number } | null = null;
+  let cutouts: Cutouts | null = null;
   let cutoutsKey = "";
   let belowOnlyInCutouts = false;
   /** The darkening and the edge's shadow: over the storey below, under the one shown. */
@@ -924,6 +937,22 @@ export async function createRenderer(
     target.setMask({ mask, inverse });
     cutoutMasks.push({ target, mask });
   };
+  /** The darkening of what shows in a storey's open part, with the edge's shadow. */
+  const shadeOf = (c: Cutouts): Graphics => {
+    const g = new Graphics();
+    for (const p of c.areas) {
+      g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: c.shade });
+      for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
+    }
+    // The edge's shadow: bands in from the edge, one over the other – darkest at the edge.
+    for (const band of rimBands(c.areas, c.rimPx, RIM_STEPS)) {
+      for (const p of band) {
+        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: 0.07 });
+        for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
+      }
+    }
+    return g;
+  };
   const applyCutouts = () => {
     for (const { target, mask } of cutoutMasks) {
       if (!target.destroyed) target.mask = null;
@@ -939,19 +968,7 @@ export async function createRenderer(
       const closed = [map, terrainLayer.container, caveLayer.container, materialFillLayer.container, materialEdgeLayer.container, patternLayer.container, waterLayer.container, pathLayer.container, wallLayer.container];
       for (const target of closed) if (target) maskWith(target, areas, true);
       if (below && belowOnlyInCutouts) maskWith(below.node, areas, false);
-      const g = new Graphics();
-      for (const p of areas) {
-        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: cutouts.shade });
-        for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
-      }
-      // The edge's shadow: bands in from the edge, one over the other – darkest at the edge.
-      for (const band of rimBands(areas, cutouts.rimPx, RIM_STEPS)) {
-        for (const p of band) {
-          g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: 0.07 });
-          for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
-        }
-      }
-      cutoutShade.addChild(g);
+      cutoutShade.addChild(shadeOf(cutouts));
       maskWith(cutoutShade, areas, false);
     }
     applyCuts();
@@ -1505,7 +1522,7 @@ export async function createRenderer(
       applyCutouts();
       requestDraw();
     },
-    setBelow(images, alpha = 0.4, onlyInCutouts = false) {
+    setBelow(images, alpha = 0.4, onlyInCutouts = false, deeper) {
       belowOnlyInCutouts = onlyInCutouts;
       if (below) {
         world.removeChild(below.node);
@@ -1514,11 +1531,26 @@ export async function createRenderer(
       }
       if (images.length) {
         const node = new Container();
-        const parts = images.map((image) => {
-          const part = mapSprites(image, maxTextureSize);
-          node.addChild(part);
-          return { node: part, width: image.width, height: image.height };
-        });
+        const parts: { node: Container; width: number; height: number }[] = [];
+        // A storey with, under it, the darkening of what shows where it is open – it is not drawn there itself.
+        const addStorey = (pictures: readonly MapImage[], open: Cutouts | null) => {
+          const storey = new Container();
+          for (const image of pictures) {
+            const part = mapSprites(image, maxTextureSize);
+            storey.addChild(part);
+            parts.push({ node: part, width: image.width, height: image.height });
+          }
+          if (open?.areas.length) {
+            node.addChild(shadeOf(open));
+            const mask = drawAreas(open.areas);
+            node.addChild(mask);
+            storey.setMask({ mask, inverse: true });
+          }
+          node.addChild(storey);
+        };
+        // The deepest first (E-114): each storey over what shows through it.
+        for (const u of [...(deeper?.under ?? [])].reverse()) addStorey(u.images, u.cutouts);
+        addStorey(images, deeper?.under.length ? deeper.own : null);
         node.alpha = alpha;
         // Over the map, under the storey picture, the painted ground and all else.
         world.addChildAt(node, world.getChildIndex(picture ? picture.node : terrainLayer.container));

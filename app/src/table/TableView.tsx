@@ -145,7 +145,7 @@ export function TableView({ source }: { source: FrameSource }) {
     let belowToken = 0;
     const showBelow = (r: Renderer, below: PlayerFrame['map']['below'], covered: boolean) => {
       // A storey with its own picture or video is open in its cutouts only (DC-199).
-      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}|${covered}` : '';
+      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}|${covered}|${below.under.length ? JSON.stringify([below.cutouts, below.under]) : ''}` : '';
       if (key === belowKey) return;
       belowKey = key;
       const mine = ++belowToken;
@@ -155,11 +155,12 @@ export function TableView({ source }: { source: FrameSource }) {
         return;
       }
       const settle = (p: Promise<MapImage>) => p.then((img): MapImage | null => img, () => null);
-      void Promise.all([
-        below.imageUrl ? settle(loadMapImage(below.imageUrl)) : null,
-        below.pictureUrl ? settle(loadImageOnce(below.pictureUrl)) : null,
-      ]).then((images) => {
-        if (mine === belowToken) r.setBelow(images.filter((x): x is MapImage => !!x), 1, covered);
+      const pictures = (s: { imageUrl: string | null; pictureUrl: string | null }) =>
+        Promise.all([s.imageUrl ? settle(loadMapImage(s.imageUrl)) : null, s.pictureUrl ? settle(loadImageOnce(s.pictureUrl)) : null]).then((images) => images.filter((x): x is MapImage => !!x));
+      // The storeys further down with it (E-114): all set at once.
+      void Promise.all([pictures(below), ...below.under.map(pictures)]).then(([images, ...under]) => {
+        if (mine !== belowToken) return;
+        r.setBelow(images!, 1, covered, { own: below.cutouts, under: under.map((u, i) => ({ images: u, cutouts: below.under[i]!.cutouts })) });
       });
     };
 

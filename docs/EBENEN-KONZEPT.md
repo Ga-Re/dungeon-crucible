@@ -252,4 +252,9 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
 - **Erkunden:** Um eine geöffnete Höhle bleibt die Oberwelt abgedunkelt sichtbar, soweit sie schon erkundet ist.
   Höhlen müssen erkundet werden. Höheres Gelände zeigt sich nur, wenn die Karte ganz aufgedeckt ist oder es
   gesehen wurde.
+- **Nach unten:** Geht eine Öffnung über mehrere Ebenen (offene Mine), sieht man durch sie alles, was in der
+  Draufsicht zu sehen wäre und bereits erkundet ist – jede Ebene tiefer etwas dunkler.
+- **Wer entscheidet:** Der DM entscheidet, welche Ebene der TV zeigt; in seiner eigenen Ansicht blendet er jede
+  andere Ebene ein, ohne dass sich der TV ändert. Eine geteilte Gruppe über Ebenen bekommt keine eigene
+  Darstellung.
 - **Reihenfolge:** DC-208 Editor-Ansicht, DC-209 Draufsicht am TV, DC-210 örtliches Öffnen.

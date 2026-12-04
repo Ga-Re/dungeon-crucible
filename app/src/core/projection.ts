@@ -24,7 +24,7 @@ import { allWallLines } from './buildings';
 import { DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
-export const FRAME_VERSION = 22;
+export const FRAME_VERSION = 23;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -48,6 +48,9 @@ export type FogLookWire = z.infer<typeof fogLookSchema>;
 
 /** A placed asset as the TV draws it: a picture or video by URL, where and how. */
 const frameAssetSchema = z.object({ url: z.string(), video: z.boolean(), x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), rotation: z.number(), tint: z.object({ hue: z.number().min(-180).max(180), value: z.number().min(-0.5).max(0.5) }).optional(), flip: z.boolean().optional() });
+
+/** Where a storey is open (map px): how dark what lies below shows there, and how wide the edge's shadow falls on it. */
+const cutoutsSchema = z.object({ areas: z.array(polygonSchema), shade: z.number().min(0).max(1), rimPx: z.number().min(0) });
 
 /** What the TV shows. */
 export const PlayerFrameSchema = z.object({
@@ -84,12 +87,19 @@ export const PlayerFrameSchema = z.object({
       /** Its placed assets and door pictures in a hole that players have seen (DC-179), drawn under the storey above. */
       assets: z.array(frameAssetSchema).default([]),
       openings: z.array(z.object({ url: z.string(), x: z.number(), y: z.number(), angle: z.number(), length: z.number().positive() })).default([]),
+      /** Where the storey below is open itself (E-114): not drawn there, the next one down showing. */
+      cutouts: cutoutsSchema.nullable().default(null),
+      /**
+       * The storeys further down that show through all above them (E-114), the nearest first: their
+       * pictures and where each is open. Their assets and doors are among `assets` and `openings`.
+       */
+      under: z.array(z.object({ imageUrl: z.string().nullable(), pictureUrl: z.string().nullable(), cutouts: cutoutsSchema.nullable() })).default([]),
     }).nullable().default(null),
     /**
      * The cutouts of the storey shown (DC-199): where it is open (map px) – nothing of it is drawn
      * there, the storey below shows, darkened by `shade`, the edge's shadow `rimPx` wide on it.
      */
-    cutouts: z.object({ areas: z.array(polygonSchema), shade: z.number().min(0).max(1), rimPx: z.number().min(0) }).nullable().default(null),
+    cutouts: cutoutsSchema.nullable().default(null),
     widthPx: z.number().positive(),
     heightPx: z.number().positive(),
     /** Seeds the ragged spread front, so DM window and TV spread alike. */
@@ -221,11 +231,18 @@ export interface ProjectionOptions {
     lights?: readonly LitSource[];
     /** Its holes as areas: what of its light may show. */
     areas?: readonly Polygon[];
+    /** Where the storey below is open itself (E-114). */
+    cutouts?: FrameCutouts | null;
+    /**
+     * The storeys further down seen through all above them (E-114), the nearest first; `inHole` of
+     * each: open in every storey above it.
+     */
+    under?: readonly BelowStorey[];
   };
   /** What lies over the TV's storey (DC-200, E-114): the pictures its ceilings show and where it is hollow. */
   ceilings?: CeilingInput;
   /** The cutouts of the storey the TV shows (DC-199); none: closed everywhere. */
-  cutouts?: { areas: readonly Polygon[]; shade: number; rimPx: number } | null;
+  cutouts?: FrameCutouts | null;
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
   textureUrl?: (ref: string) => string | null;
 }
@@ -418,13 +435,34 @@ function boxOf(areas: readonly Polygon[]): { x0: number; y0: number; x1: number;
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
+/** Where a storey is open, as a view draws it. */
+export interface FrameCutouts {
+  readonly areas: readonly Polygon[];
+  readonly shade: number;
+  readonly rimPx: number;
+}
+
+/** A storey further down (E-114): its pictures, its figures and assets, and where one sees down to it. */
+export interface BelowStorey {
+  imageUrl: string | null;
+  pictureUrl: string | null;
+  tokens: readonly Token[];
+  inHole: (p: { x: number; y: number }) => boolean;
+  scene?: Scene;
+  assets?: readonly AssetDraw[];
+  cutouts?: FrameCutouts | null;
+}
+
+const wireCutouts = (c: FrameCutouts | null | undefined) => (c?.areas.length ? { areas: c.areas.map((p) => ({ outer: p.outer, holes: p.holes })), shade: c.shade, rimPx: c.rimPx } : null);
+
 /** What of the storey below shows through the holes (DC-179): its assets and doors in a hole and seen, its light in the holes seen now. */
 function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon[], clear: readonly Polygon[]): { assets: NonNullable<PlayerFrame['map']['below']>['assets']; openings: PlayerFrame['openings']; lighting: PlayerFrame['lighting'] | null } {
   const b = o.below;
   if (!b) return { assets: [], openings: [], lighting: null };
-  const shows = (p: { x: number; y: number }) => b.inHole(p) && isInside(open, [p.x, p.y]);
-  const assets = (b.assets ?? []).filter(shows).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) }));
-  const openings = b.scene ? frameOpenings(b.scene, o).filter(shows) : [];
+  // The deepest first (E-114): what lies higher is drawn over it. Each only where one sees down to it, in the fog's open part.
+  const levels = [...(b.under ?? [])].reverse().concat([b]);
+  const assets = levels.flatMap((l) => (l.assets ?? []).filter((p) => l.inHole(p) && isInside(open, [p.x, p.y])).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })));
+  const openings = levels.flatMap((l) => (l.scene ? frameOpenings(l.scene, o).filter((p) => l.inHole(p) && isInside(open, [p.x, p.y])) : []));
   // Its light only within the holes seen now; a failure of the clipping library: none.
   let lighting: PlayerFrame['lighting'] | null = null;
   // A lit map needs no light; a light whose reach misses every hole gives none.
@@ -449,7 +487,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   const lighting = below.lighting ? { ...above, lit: [...above.lit, ...below.lighting.lit], glows: [...above.glows, ...below.lighting.glows] } : above;
   // Figures below (DC-160) only in a hole, seen from above.
   // Seen counts for them all – the players' own characters below too.
-  const belowTokens = o.below ? tokensVisibleToPlayers(o.below.tokens, scene.fog, o.visible, o.covers).filter((t) => o.below!.inHole(t) && seenNow(scene.fog, o.visible, t)) : [];
+  const belowTokens = (o.below ? [o.below, ...(o.below.under ?? [])] : []).flatMap((l) => tokensVisibleToPlayers(l.tokens, scene.fog, o.visible, o.covers).filter((t) => l.inHole(t) && seenNow(scene.fog, o.visible, t)));
   const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
@@ -467,8 +505,17 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       imageUrl: scene.map.imageUrl,
       isVideo: scene.map.isVideo,
       pictureUrl: o.pictureUrl ?? null,
-      below: o.below ? { imageUrl: o.below.imageUrl, pictureUrl: o.below.pictureUrl, assets: below.assets, openings: below.openings } : null,
-      cutouts: o.cutouts?.areas.length ? { areas: o.cutouts.areas.map((p) => ({ outer: p.outer, holes: p.holes })), shade: o.cutouts.shade, rimPx: o.cutouts.rimPx } : null,
+      below: o.below
+        ? {
+            imageUrl: o.below.imageUrl,
+            pictureUrl: o.below.pictureUrl,
+            assets: below.assets,
+            openings: below.openings,
+            cutouts: wireCutouts(o.below.cutouts),
+            under: (o.below.under ?? []).map((u) => ({ imageUrl: u.imageUrl, pictureUrl: u.pictureUrl, cutouts: wireCutouts(u.cutouts) })),
+          }
+        : null,
+      cutouts: wireCutouts(o.cutouts),
       widthPx: scene.map.widthPx,
       heightPx: scene.map.heightPx,
       seedKey: o.seedKey,

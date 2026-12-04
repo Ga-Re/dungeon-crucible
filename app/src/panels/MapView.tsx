@@ -56,6 +56,7 @@ import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
+import { openLook, type OpenLook } from '../core/openLook';
 import { drawStepPart, landAboveOutlines, paintStepStroke, shownOpenLook, stepBrushMask, type StepNames } from '../app/land';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
@@ -217,6 +218,7 @@ function DmMap() {
     let pushedTerrain = '';
     let pushedCave = '';
     let pushedBelow: string | null = null;
+    let pushedBelowOpen: OpenLook[] = [];
     let pushedCutouts: ReturnType<typeof shownOpenLook> | null = null;
     let belowToken = 0;
     let pushedPatterns: { list: unknown; floors: unknown; key: string } = { list: null, floors: null, key: '' };
@@ -389,23 +391,36 @@ function DmMap() {
         // The storey below (DC-160): dimmed everywhere while "Darunter zeigen" is on; else whole inside the cutouts.
         const viewMap = state.mapDoc ? { ...state.mapDoc, aside: state.scene.mapAside ?? state.mapDoc.aside } : null;
         const lower = (state.showBelow || cutouts.areas.length > 0) && viewMap ? storeyBelow(viewMap, shownStoreyOf(viewMap)) : null;
-        const lowerKey = lower ? storeyKey(state.mapFile, lower.id) : '';
-        const lowerUrl = lowerKey ? pictureUrl(lowerKey, pictureVersion(lowerKey)) : null;
-        // Its own picture under what is built on it (a video shows nothing here).
-        const lowerMedia = lower ? viewMap?.aside?.storeys.find((x) => x.id === lower.id)?.ground.media : undefined;
-        // (A map that comes with the app has no file to load.)
-        const lowerFile = lowerMedia && !lowerMedia.isVideo && !lowerMedia.resource.startsWith('builtin:') ? lowerMedia.resource : '';
-        const lowerImage = lowerFile ? storeyPictureUrl(lowerFile) : '';
-        const belowKey = lowerUrl || lowerImage ? `${lowerImage}|${lowerUrl ?? ''}|${state.showBelow}` : null;
-        if (belowKey !== pushedBelow) {
+        // With it the storeys further down (E-114), as long as each one above is open somewhere.
+        const chain: { image: string; url: string | null; open: OpenLook }[] = [];
+        const all = viewMap?.aside?.storeys ?? [];
+        for (let i = lower ? all.findIndex((x) => x.id === lower.id) : -1; i >= 0; i--) {
+          const storey = all[i]!;
+          const key = storeyKey(state.mapFile, storey.id);
+          // Its own picture under what is built on it (a video shows nothing here; a map that comes with the app has no file to load).
+          const media = storey.ground.media;
+          const file = media && !media.isVideo && !media.resource.startsWith('builtin:') ? media.resource : '';
+          const open = openLook({ ...viewMap!.aside!, storey: storey.id }, state.scene.map.grid, state.scene.map);
+          chain.push({ image: file ? storeyPictureUrl(file) : '', url: key ? pictureUrl(key, pictureVersion(key)) : null, open });
+          if (!open.areas.length) break;
+        }
+        const shownBelow = chain.filter((c) => c.url || c.image);
+        const belowKey = shownBelow.length ? `${shownBelow.map((c) => `${c.image}|${c.url ?? ''}`).join('>')}|${state.showBelow}` : null;
+        // (Where each is open: the same object while nothing changed.)
+        const sameOpen = shownBelow.length === pushedBelowOpen.length && shownBelow.every((c, i) => c.open === pushedBelowOpen[i]);
+        if (belowKey !== pushedBelow || !sameOpen) {
+          pushedBelowOpen = shownBelow.map((c) => c.open);
           pushedBelow = belowKey;
           const mine = ++belowToken;
           const dim = state.showBelow;
           if (!belowKey) r.setBelow([]);
           else {
             const load = (url: string | null) => (url ? loadImageOnce(url).catch(() => null) : Promise.resolve(null));
-            void Promise.all([load(lowerImage), load(lowerUrl)]).then((images) => {
-              if (mine === belowToken) r.setBelow(images.filter((x) => x !== null), dim ? 0.4 : 1, !dim);
+            void Promise.all(shownBelow.map((c) => Promise.all([load(c.image), load(c.url)]).then((images) => images.filter((x) => x !== null)))).then(([images, ...under]) => {
+              if (mine !== belowToken) return;
+              // The deepest one is drawn whole: nothing under it would show where it is open.
+              const cut = (i: number) => (i < shownBelow.length - 1 ? shownBelow[i]!.open : null);
+              r.setBelow(images!, dim ? 0.4 : 1, !dim, { own: cut(0), under: under.map((u, i) => ({ images: u, cutouts: cut(i + 1) })) });
             });
           }
         }

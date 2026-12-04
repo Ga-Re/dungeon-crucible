@@ -11,7 +11,7 @@ import type { Point } from '../core/geometry';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
-import { buildPlayerFrame, sameFrame, type PlayerFrame, type ProjectionOptions } from '../core/projection';
+import { buildPlayerFrame, sameFrame, type BelowStorey, type PlayerFrame, type ProjectionOptions } from '../core/projection';
 import { holeAreas, inHole, onAsset, type HoleMask } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
@@ -22,7 +22,7 @@ import { pathSightWalls } from '../core/pathLines';
 import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type TransitionPlay } from '../core/transition';
 import { clampToMap, tvViewCorners } from '../core/tvView';
 import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
-import { subtractAreas, uniteAreas } from '../core/poly/fast-clip';
+import { intersectAreas, subtractAreas, uniteAreas } from '../core/poly/fast-clip';
 import { openLook } from '../core/openLook';
 import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
@@ -1134,7 +1134,7 @@ function snapshotTvMap(): void {
   state.tvMapPending = false;
   tvCache = null;
   backgroundTv = null;
-  lowerCache = null;
+  lowerCache.clear();
 }
 
 /** Counts the maps the TV took over: what is drawn from them is rebuilt then. */
@@ -4279,6 +4279,7 @@ function storeyTopUrl(mapFile: string | null, upper: NonNullable<Scene['mapAside
 /**
  * The storey below the TV's (DC-160): its pictures, its figures, and where the TV's storey has holes
  * – its picture see-through. Until that picture is read there are no holes (no figure from below).
+ * With it the storeys further down (E-114), as far as one sees down through every storey above.
  */
 function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['below'] {
   const aside = tv.scene.mapAside;
@@ -4289,35 +4290,90 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
   const cut = openLook(aside, tv.scene.map.grid, tv.scene.map).areas;
   if (covered && !cut.length) return undefined;
   const lower = aside.storeys[at - 1]!;
-  const lowerKey = terrainKey(tv.mapFile, lower.id);
   const upperKey = terrainKey(tv.mapFile, aside.storey);
   const upperUrl = pictureUrl(upperKey, pictureVersion(upperKey));
-  const media = lower.ground.media && !lower.ground.media.isVideo ? storeyPictureUrl(lower.ground.media.resource) || null : null;
   const mask = !covered && upperUrl ? holeMask(upperUrl, emit) : null;
   const { widthPx, heightPx } = tv.scene.map;
-  // The storey below as a scene (DC-179): its doors, its assets as switched, its lights with its walls.
-  const view = lowerView(tv, lower.id);
-  const areas = openAreasOf(mask, cut, widthPx, heightPx, above);
+  const areas = openAreasOf(aside.storey, mask, cut, widthPx, heightPx, above);
+  const first = belowStorey(tv, lower);
+  const under = storeysUnder(tv, at - 1, areas);
+  // The deepest storey sent is drawn whole: nothing under it would show where it is open.
+  const last = under.at(-1);
+  if (last) under[under.length - 1] = { ...last, cutouts: null };
   return {
-    imageUrl: media,
-    pictureUrl: pictureUrl(lowerKey, pictureVersion(lowerKey)),
-    // Its figures live (they move without a new undo step); a figure without a storey stands on the first.
-    tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === lower.id),
-    // A video below would play unseen on the TV: left out.
-    ...(view ? { scene: view.scene, assets: view.assets.filter((a) => !a.video), lights: view.lights } : {}),
+    ...first,
+    ...(under.length ? {} : { cutouts: null }),
     // Its light only where no asset above covers it either.
     ...(areas.length ? { areas } : {}),
     // An asset above (a bridge, a rug) counts as built (DC-179): no hole under it.
     inHole: (p) => ((!!mask && inHole(mask, widthPx, heightPx, p)) || (cut.length > 0 && areaContains(cut, p))) && !onAsset(above, p),
+    under,
   };
 }
 
-let openCache: { mask: HoleMask | null; cut: readonly Polygon[]; key: string; areas: Polygon[] } | null = null;
+type TvStorey = NonNullable<Scene['mapAside']>['storeys'][number];
 
-/** Where the TV's storey is open – its holes and its cutouts, without what assets above cover – once per mask, cutouts, map size and those assets. */
-function openAreasOf(mask: HoleMask | null, cut: readonly Polygon[], w: number, h: number, above: readonly AssetDraw[]): Polygon[] {
+/** A storey below the TV's as the frame takes it: its pictures, its figures live, itself as a scene (DC-179). */
+function belowStorey(tv: TvView, storey: TvStorey): Omit<BelowStorey, 'inHole'> & { lights?: readonly LitSource[] } {
+  const aside = tv.scene.mapAside!;
+  const key = terrainKey(tv.mapFile, storey.id);
+  // Its doors, its assets as switched, its lights with its walls.
+  const view = lowerView(tv, storey.id);
+  return {
+    imageUrl: storey.ground.media && !storey.ground.media.isVideo ? storeyPictureUrl(storey.ground.media.resource) || null : null,
+    pictureUrl: pictureUrl(key, pictureVersion(key)),
+    // Its figures live (they move without a new undo step); a figure without a storey stands on the first.
+    tokens: (tv.scene.sceneAside?.tokens ?? []).filter((t) => (t.storey ?? aside.storeys[0]!.id) === storey.id),
+    // A video below would play unseen on the TV: left out.
+    ...(view ? { scene: view.scene, assets: view.assets.filter((a) => !a.video), lights: view.lights } : {}),
+    cutouts: openLook({ ...aside, storey: storey.id }, tv.scene.map.grid, tv.scene.map),
+  };
+}
+
+const throughCache = new Map<string, { seen: readonly Polygon[]; open: readonly Polygon[]; through: Polygon[] }>();
+
+/**
+ * The storeys under the one at `from` that show through all above them (E-114), the nearest first:
+ * `seen` is where one sees down to the storey at `from`. Ends at the first storey closed there.
+ */
+function storeysUnder(tv: TvView, from: number, seen: readonly Polygon[]): BelowStorey[] {
+  const aside = tv.scene.mapAside!;
+  const { widthPx, heightPx } = tv.scene.map;
+  const under: BelowStorey[] = [];
+  for (let i = from; i > 0 && seen.length; i--) {
+    const storey = aside.storeys[i]!;
+    // Where this storey is open: its cutouts, and – with no picture of its own – the holes of what is built on it.
+    const cut = openLook({ ...aside, storey: storey.id }, tv.scene.map.grid, tv.scene.map).areas;
+    const key = terrainKey(tv.mapFile, storey.id);
+    const url = storey.ground.media ? null : pictureUrl(key, pictureVersion(key));
+    const mask = url ? holeMask(url, emit) : null;
+    const open = openAreasOf(storey.id, mask, cut, widthPx, heightPx, lowerView(tv, storey.id)?.assets ?? []);
+    const had = throughCache.get(storey.id);
+    let through: Polygon[] = [];
+    if (had && had.seen === seen && had.open === open) through = had.through;
+    else {
+      try {
+        through = open.length ? intersectAreas(seen, open) : [];
+      } catch {
+        // The clipping library failed: nothing further down is shown.
+      }
+      throughCache.set(storey.id, { seen, open, through });
+    }
+    if (!through.length) break;
+    const { lights: _lights, ...next } = belowStorey(tv, aside.storeys[i - 1]!);
+    under.push({ ...next, inHole: (p) => areaContains(through, p) });
+    seen = through;
+  }
+  return under;
+}
+
+const openCache = new Map<string, { mask: HoleMask | null; cut: readonly Polygon[]; key: string; areas: Polygon[] }>();
+
+/** Where a storey is open – its holes and its cutouts, without what assets on it cover – once per storey, mask, cutouts, map size and those assets. */
+function openAreasOf(storeyId: string, mask: HoleMask | null, cut: readonly Polygon[], w: number, h: number, above: readonly AssetDraw[]): Polygon[] {
   const key = `${w}x${h}|${above.map((a) => `${a.x},${a.y},${a.width},${a.height},${a.rotation}`).join(';')}`;
-  if (openCache && openCache.mask === mask && openCache.cut === cut && openCache.key === key) return openCache.areas;
+  const had = openCache.get(storeyId);
+  if (had && had.mask === mask && had.cut === cut && had.key === key) return had.areas;
   let areas: Polygon[] = mask ? holeAreasOf(mask, w, h, above) : [];
   if (cut.length) {
     try {
@@ -4327,11 +4383,12 @@ function openAreasOf(mask: HoleMask | null, cut: readonly Polygon[], w: number, 
       // The clipping library failed: the cutouts give no light from below (nothing more shown).
     }
   }
-  openCache = { mask, cut, key, areas };
+  openCache.set(storeyId, { mask, cut, key, areas });
   return areas;
 }
 
-let lowerCache: { key: string; view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null } | null = null;
+/** By storey: the view built last, with what it was built from. */
+const lowerCache = new Map<string, { key: string; view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null }>();
 
 /**
  * The storey `lowerId` below the TV's, built from the TV scene's documents (DC-179) – again only when
@@ -4340,7 +4397,8 @@ let lowerCache: { key: string; view: { scene: Scene; assets: AssetDraw[]; lights
 function lowerView(tv: TvView, lowerId: string): { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null {
   // Which scene, which of its map's snapshots on the TV, which edits: another one, built again.
   const key = `${state.tvScenePath ?? ''}|${tvMapVersion}|${tv.mapFile}|${tv.resource}|${tv.scene.mapAside?.storey}|${lowerId}|${viewVersion}|${caveVersion()}`;
-  if (lowerCache?.key === key) return lowerCache.view;
+  const had = lowerCache.get(lowerId);
+  if (had?.key === key) return had.view;
   const docs = tv.docs();
   let view: { scene: Scene; assets: AssetDraw[]; lights: LitSource[] } | null = null;
   if (docs) {
@@ -4352,7 +4410,7 @@ function lowerView(tv: TvView, lowerId: string): { scene: Scene; assets: AssetDr
       view = { scene: built, assets, lights: litSources(withAssetDoors(built), extras) };
     }
   }
-  lowerCache = { key, view };
+  lowerCache.set(lowerId, { key, view });
   return view;
 }
 

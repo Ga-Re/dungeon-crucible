@@ -58,6 +58,16 @@ export function massRoofs(storeys: readonly Level[], index: number, width: numbe
 }
 
 /**
+ * Everything that lies over storey `index` (E-114): the ground of every storey above it as ceilings, the
+ * nearest first – each with the storey whose ground it is (and whose picture it shows).
+ */
+export function massAbove(storeys: readonly Level[], index: number, width: number, height: number): { roof: Roof; storey: string }[] {
+  const out: { roof: Roof; storey: string }[] = [];
+  for (let j = index + 1; j < storeys.length; j++) for (const roof of massRoofs(storeys, j - 1, width, height)) out.push({ roof, storey: storeys[j]!.id });
+  return out;
+}
+
+/**
  * Where rock stands on storey `index` when its cave's rock is `under` (DC-205): under the ground of the
  * storey above – everywhere under a storey with ground everywhere, nowhere without a storey above.
  */

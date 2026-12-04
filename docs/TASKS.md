@@ -2139,13 +2139,27 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Abdeckung werden nur neu gebildet, wenn sich die Ebenen ändern). Geprüft: Tests, Typprüfung, Build, in der App
   (Erdgeschoss ohne Decke mit Umriss und Fels, Erhebung gezeichnet → Wechsel aufs Plateau). Offen: Abnahme durch
   den DM; mehrere Ebenen darüber zeigen nur den Umriss der nächsten.
-- **DC-209 Draufsicht am TV** (E-114): der TV setzt alle Ebenen von oben zusammen (Bilder je Ebene gestapelt auf
-  der Grafikkarte) statt eine Ebene je Szene zu zeigen; Nebel und „erkundet“ je Ebene; höheres Gelände nur, wenn
-  aufgedeckt oder gesehen; die TV-Ebene je Szene bleibt als Übersteuerung. Der TV bekommt weiter nur die
-  Projektion.
-- **DC-210 Örtliches Öffnen über Höhlen** (E-114): steht eine Spielerfigur unter Boden, öffnet sich nur das Stück
-  darüber (zusammenhängender Hohlraum), auch über mehrere Ebenen; ringsum die Oberwelt abgedunkelt, soweit
-  erkundet; beim Heraustreten schließt es sich wieder.
+- ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
+  offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
+  mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**
+  muss die Karte erkundet werden, zeigt eine Decke nur, was auf ihrer eigenen Ebene erkundet ist (aufgedeckt oder
+  gemerkt) – höheres Gelände bleibt verdeckt, bis jemand dort war; ist die TV-Ebene ganz aufgedeckt, zeigt es sich
+  ganz. (Bisher erschien ein Plateau ganz, sobald man seinen Rand gesehen hatte.) Der Rahmen für den TV bleibt
+  Version 22 (Decken sind weiter Dächer mit Bild). Leistung: die Flächenberechnung je Decke wird nur wiederholt,
+  wenn sich Boden, Nebel der Ebene, Hohlräume oder die Stellung der Spielerfiguren darunter ändern; das Stapeln
+  der Bilder macht die Grafikkarte (vorhandene Dachebene); kein Worker nötig. Geprüft: Tests (Kern), Typprüfung,
+  Build mit TV-Bündel-Prüfung. **Nicht in der App geprüft** (TV-Fenster). **Offen:** Figuren und Sicht von
+  Spielerfiguren, die auf einer anderen Ebene stehen als die Mehrheit (geteilte Gruppe über Ebenen: der TV zeigt
+  die Ebene der Mehrheit, Figuren auf Ebenen darüber erscheinen nicht, ihr Sehen deckt nichts auf); die DM-Sicht
+  der Spielszene zeigt weiter nur die nächste Ebene darüber; mehrere Ebenen tief nach unten.
+- ◐ **DC-210 Örtliches Öffnen über Höhlen** (E-114): Steht eine Spielerfigur unter dem Boden einer Ebene darüber
+  in einem Hohlraum der TV-Ebene (ein zusammenhängendes Stück ihrer Höhle, `caveHollowsOf`), öffnen sich die
+  Decken nur über diesem Stück (plus ein halbes Feld), über alle Ebenen, die über ihr liegen; der Rest der
+  Oberwelt bleibt abgedunkelt stehen – soweit erkundet, siehe DC-209. Tritt sie heraus, schließt es sich. Steht
+  sie unter einer Decke in keinem bekannten Hohlraum, öffnet sich die Decke ganz (wie ein Dach); „von Hand
+  offen / zu“ in der Szene gilt weiter. Schlägt die Flächenberechnung fehl, wird weniger gezeigt, nie mehr.
+  Geprüft: Tests (Kern). **Nicht in der App geprüft** (TV-Fenster). Offen: Abnahme durch den DM am TV; in der
+  DM-Sicht der Spielszene öffnet sich die Decke weiter ganz.
 - **DC-207 Gebäudegeschosse auf dem Stufenmodell** (E-113): Geschosse als Boden der Ebene darüber mit freiem Raum
   darunter.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).

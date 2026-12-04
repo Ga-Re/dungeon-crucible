@@ -79,7 +79,7 @@ import { readCalibration, saveCalibration, type TableCalibration } from './table
 import { deviceStorage } from './deviceStorage';
 import { clearTerrain, forgetTerrainExcept, restoreTerrain, snapTerrain, terrainKey, type TerrainSnap } from './terrainState';
 import { clearCaves, forgetCavesExcept, restoreCave, snapCave, type CaveSnap } from './caveState';
-import { caveWallsFor } from './caveWallsSource';
+import { caveHollowsFor, caveWallsFor } from './caveWallsSource';
 import { caveVersion } from './caveState';
 
 export type WorkspaceId = 'forge' | 'vault' | 'creatures' | 'atlas' | 'play';
@@ -4243,7 +4243,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
     cutouts: openLook(tv.scene.mapAside, tv.scene.map.grid, tv.scene.map),
-    ceilingUrl: ceilingPictureUrl(tv.mapFile, tv.scene.mapAside),
+    ceilings: { urls: ceilingPictureUrls(tv.mapFile, tv.scene.mapAside), hollows: tv.mapFile ? caveHollowsFor(tv.mapFile, tv.scene) : [] },
   });
   if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
   state.frameSeq++;
@@ -4258,7 +4258,16 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
  */
 export function ceilingPictureUrl(mapFile: string | null, aside: Scene['mapAside']): string | null {
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
-  const upper = at >= 0 ? aside!.storeys[at + 1] : undefined;
+  return storeyTopUrl(mapFile, at >= 0 ? aside!.storeys[at + 1] : undefined);
+}
+
+/** The pictures of every storey above the one shown (E-114), by storey id: what the ceilings of each show. */
+function ceilingPictureUrls(mapFile: string | null, aside: Scene['mapAside']): Record<string, string | null> {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  return Object.fromEntries((at >= 0 ? aside!.storeys.slice(at + 1) : []).map((s) => [s.id, storeyTopUrl(mapFile, s)]));
+}
+
+function storeyTopUrl(mapFile: string | null, upper: NonNullable<Scene['mapAside']>['storeys'][number] | undefined): string | null {
   if (!upper || !mapFile) return null;
   const media = upper.ground.media;
   // (A video would have to play unseen; a map that comes with the app has no file to load.)

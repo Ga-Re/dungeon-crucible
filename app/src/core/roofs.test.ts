@@ -97,3 +97,52 @@ describe('roofs on the TV (DC-160)', () => {
     expect(frameRoofs(scene([]), seen, seen, [square(250, 120, 20, 20)])[0]!.brightness).toBe(1);
   });
 });
+
+describe('the ground above as ceilings on the TV (E-114)', () => {
+  const land = (id: string, x: number, y: number, w: number, h: number) => ({ id, shape: [square(x, y, w, h)] });
+  const level = (id: string, lands?: ReturnType<typeof land>[]) => ({ id, name: id, buildings: [], ...(lands ? { land: lands } : {}) }) as unknown as Storey;
+  const storeys = [level('eg'), level('p1', [land('a', 100, 100, 300, 300)]), level('p2', [land('b', 200, 200, 100, 100)])];
+  const aside: MapAside = { storey: 'eg', storeys, walls: [], openings: [], paths: [] };
+  const whole = [square(0, 0, 1000, 1000)];
+  const scene = (o: { revealed?: Polygon[]; tokens?: { x: number; y: number; kind: 'pc' | 'npc' }[]; fogs?: Record<string, { revealed: Polygon[]; remembered: Polygon[] }>; roofsOpen?: Record<string, boolean> }) =>
+    ({ mapAside: aside, map: { widthPx: 1000, heightPx: 1000, grid: { cellWidth: 20 } }, tokens: o.tokens ?? [], roofsOpen: o.roofsOpen ?? {}, fog: { revealed: o.revealed ?? [], remembered: [] }, sceneAside: { fogs: o.fogs ?? {} } }) as unknown as Scene;
+  const urls = { p1: 'one.png', p2: 'two.png' };
+  const inside = (parts: { part: Polygon }[], x: number, y: number) => parts.some((r) => inShape([r.part], { x, y }));
+
+  it('on a map revealed everywhere every storey above shows whole, the higher over the lower, each its own picture', () => {
+    const out = frameRoofs(scene({ revealed: whole }), whole, whole, null, undefined, { urls });
+    expect(out.map((r) => r.texture)).toEqual(['one.png', 'two.png']);
+    expect(out.every((r) => r.level && r.brightness === 1)).toBe(true);
+    expect(inside(out, 150, 150)).toBe(true);
+  });
+
+  it('where the map has to be explored, higher ground shows only what was explored on its own storey', () => {
+    expect(frameRoofs(scene({}), [], [], null, undefined, { urls })).toEqual([]);
+    const out = frameRoofs(scene({ fogs: { p1: { revealed: [square(0, 0, 250, 1000)], remembered: [] } } }), [], [], null, undefined, { urls });
+    expect(out.map((r) => r.texture)).toEqual(['one.png']);
+    expect(inside(out, 150, 150)).toBe(true);
+    expect(inside(out, 350, 150)).toBe(false);
+  });
+
+  it('over the hollow a player character stands in the ceilings open – only there, the rest darker; a monster opens nothing', () => {
+    const hollows = [square(120, 120, 60, 60), square(300, 300, 50, 50)];
+    const out = frameRoofs(scene({ revealed: whole, tokens: [{ x: 150, y: 150, kind: 'pc' }] }), whole, whole, null, undefined, { urls, hollows });
+    const one = out.filter((r) => r.texture === 'one.png');
+    expect(inside(one, 150, 150)).toBe(false);
+    // Half a cell round the hollow is open too; the other hollow and the rest stay covered.
+    expect(inside(one, 115, 150)).toBe(false);
+    expect(inside(one, 105, 150)).toBe(true);
+    expect(inside(one, 320, 320)).toBe(true);
+    expect(one.every((r) => r.brightness < 1)).toBe(true);
+    // The storey above that does not lie over the character stays as it is.
+    expect(out.filter((r) => r.texture === 'two.png').every((r) => r.brightness === 1)).toBe(true);
+    expect(inside(frameRoofs(scene({ revealed: whole, tokens: [{ x: 150, y: 150, kind: 'npc' }] }), whole, whole, null, undefined, { urls, hollows }), 150, 150)).toBe(true);
+  });
+
+  it('a character under a ceiling in no known hollow opens it whole; by hand it is open or closed as the DM set it', () => {
+    const pc = [{ x: 150, y: 150, kind: 'pc' as const }];
+    expect(frameRoofs(scene({ revealed: whole, tokens: pc }), whole, whole, null, undefined, { urls }).map((r) => r.texture)).toEqual(['two.png']);
+    expect(frameRoofs(scene({ revealed: whole, roofsOpen: { 'mass-a': true } }), whole, whole, null, undefined, { urls }).map((r) => r.texture)).toEqual(['two.png']);
+    expect(inside(frameRoofs(scene({ revealed: whole, tokens: pc, roofsOpen: { 'mass-a': false } }), whole, whole, null, undefined, { urls }), 150, 150)).toBe(true);
+  });
+});

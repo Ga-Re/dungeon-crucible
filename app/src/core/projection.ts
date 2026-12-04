@@ -6,7 +6,7 @@
  * stale or missing fog results in black.
  */
 import { coverRoofs } from './buildingFloors';
-import { massRoofs } from './terrainSteps';
+import { massAbove } from './terrainSteps';
 import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
 import type { AssetDraw } from './placement';
@@ -16,12 +16,12 @@ import { polygonSchema, type Polygon } from './poly/types';
 import type { Scene, Token } from './scene';
 import type { TransitionPlay } from './transition';
 import { tokensVisibleToPlayers, type LitSource } from './vision';
-import { intersectAreas } from './poly/fast-clip';
+import { growAreas, intersectAreas, subtractAreas } from './poly/fast-clip';
 import { pictureCuts, tvOpenings } from './openings';
 import { wallThickness } from './wallLines';
 // From `buildings.ts`, not `storeys.ts`: that brings the file schemas, which the table must not have.
 import { allWallLines } from './buildings';
-import { DEFAULT_SUN, roofClosed, roofFootprint, roofOutline } from './roofs';
+import { DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
 export const FRAME_VERSION = 22;
@@ -222,8 +222,8 @@ export interface ProjectionOptions {
     /** Its holes as areas: what of its light may show. */
     areas?: readonly Polygon[];
   };
-  /** The picture of the storey above the TV's (DC-200): what its ceilings show; none: only their shape. */
-  ceilingUrl?: string | null;
+  /** What lies over the TV's storey (DC-200, E-114): the pictures its ceilings show and where it is hollow. */
+  ceilings?: CeilingInput;
   /** The cutouts of the storey the TV shows (DC-199); none: closed everywhere. */
   cutouts?: { areas: readonly Polygon[]; shade: number; rimPx: number } | null;
   /** The URL of a texture of the library (door and window pictures); none: not drawn. */
@@ -261,6 +261,14 @@ function overlap(a: readonly Polygon[], b: readonly Polygon[]): boolean {
   }
 }
 
+/** What the ceilings over the TV's storey need (E-114). */
+export interface CeilingInput {
+  /** The picture of each storey above, by its id; none: only the ceiling's shape. */
+  readonly urls?: Readonly<Record<string, string | null>>;
+  /** The hollows of the TV's storey (each piece of its cave, map px): over the one a player character stands in, the ceilings open. */
+  readonly hollows?: readonly Polygon[];
+}
+
 /** How much darker a roof is that players do not see now, or that no light reaches on a dark map. */
 const ROOF_UNSEEN = 0.55;
 
@@ -269,15 +277,16 @@ const ROOF_UNSEEN = 0.55;
  * else while no player character stands under one – that the players have seen part of (in the
  * open area: seen, remembered or revealed); a roof never seen is not sent.
  */
-export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readonly Polygon[], lit: readonly Polygon[] | null, textureUrl?: (ref: string) => string | null, ceilingUrl?: string | null): PlayerFrame['roofs'] {
+export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readonly Polygon[], lit: readonly Polygon[] | null, textureUrl?: (ref: string) => string | null, ceilings?: CeilingInput): PlayerFrame['roofs'] {
   const aside = scene.mapAside;
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
   const storey = aside?.storeys[at];
   // Its own roofs, and what covers its buildings that go on above (DC-201).
-  const roofs = storey ? [...(storey.roofs ?? []), ...massRoofs(aside!.storeys, at, scene.map.widthPx, scene.map.heightPx), ...coverRoofs(aside!.storeys, at)] : [];
-  if (!storey || !roofs.length) return [];
+  if (!storey) return [];
+  const roofs = [...(storey.roofs ?? []), ...coverRoofs(aside!.storeys, at)];
   const pcs = scene.tokens.filter((t) => t.kind === 'pc');
-  return roofs.flatMap((roof): PlayerFrame['roofs'] => {
+  const ceilingUrl = ceilings?.urls?.[aside!.storeys[at + 1]?.id ?? ''] ?? null;
+  const own = roofs.flatMap((roof): PlayerFrame['roofs'] => {
     const footprint = roofFootprint(roof, storey.buildings);
     if (!footprint.length || !roofClosed(footprint, pcs, scene.roofsOpen[roof.id])) return [];
     const parts = roofOutline(roof, storey.buildings);
@@ -288,6 +297,83 @@ export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readon
     const texture = roof.texture && textureUrl ? textureUrl(roof.texture) : null;
     return parts.map((part) => ({ part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, texture, brightness: bright, level: false }));
   });
+  return [...frameCeilings(scene, at, pcs, lit, ceilings), ...own];
+}
+
+/** Whether `revealed` covers the whole map: nothing has to be explored. Worked out once per list. */
+const wholeMaps = new WeakMap<readonly Polygon[], boolean>();
+function wholeRevealed(revealed: readonly Polygon[], width: number, height: number): boolean {
+  let whole = wholeMaps.get(revealed);
+  if (whole === undefined) {
+    try {
+      whole = subtractAreas([{ outer: [[0, 0], [width, 0], [width, height], [0, height]], holes: [] }], revealed).length === 0;
+    } catch {
+      whole = false;
+    }
+    wholeMaps.set(revealed, whole);
+  }
+  return whole;
+}
+
+/** The ceilings last made per piece of ground, kept while what they are made of is the same (clipping is not done per frame). */
+const ceilingsMade = new Map<string, { inputs: readonly unknown[]; parts: Polygon[]; dim: boolean }>();
+
+/**
+ * The ground of the storeys above the TV's as ceilings (E-114) – the world seen from above, each showing
+ * its own storey's picture, the higher over the lower:
+ * - over the hollow a player character stands in they open (only there: the world round it stays, darker);
+ *   a character under one but in no known hollow opens it whole;
+ * - where the map has to be explored, a ceiling shows only what was explored on its own storey – higher
+ *   ground stays hidden until someone has been there; on a map revealed everywhere it shows whole.
+ * A failure of the clipping library shows less, never more.
+ */
+function frameCeilings(scene: Scene, at: number, pcs: readonly Token[], lit: readonly Polygon[] | null, ceilings?: CeilingInput): PlayerFrame['roofs'] {
+  const aside = scene.mapAside!;
+  // The top storey: nothing lies over it.
+  if (at + 1 >= aside.storeys.length) return [];
+  const { widthPx, heightPx } = scene.map;
+  const hollows = ceilings?.hollows ?? NO_HOLLOWS;
+  const whole = wholeRevealed(scene.fog.revealed, widthPx, heightPx);
+  const out: PlayerFrame['roofs'] = [];
+  const live = new Set<string>();
+  for (const { roof, storey } of massAbove(aside.storeys, at, widthPx, heightPx)) {
+    const manual = scene.roofsOpen[roof.id];
+    if (manual === true || !roof.shape) continue;
+    const under = manual === undefined ? pcs.filter((p) => inShape(roof.shape!, p)) : [];
+    const fog = whole ? null : (scene.sceneAside?.fogs[storey] ?? null);
+    const inputs = [roof.shape, hollows, fog, whole, under.map((p) => `${String(p.x)},${String(p.y)}`).join(';'), scene.map.grid.cellWidth];
+    live.add(roof.id);
+    let made = ceilingsMade.get(roof.id);
+    if (!made || made.inputs.some((x, i) => x !== inputs[i])) {
+      made = { inputs, ...ceilingParts(roof.shape, under, hollows, whole ? null : fog ? [...fog.revealed, ...fog.remembered] : [], scene.map.grid.cellWidth) };
+      ceilingsMade.set(roof.id, made);
+    }
+    const brightness = made.dim || lit !== null ? ROOF_UNSEEN : 1;
+    for (const part of made.parts) out.push({ part, form: 'flat', ridge: 0, color: null, texture: ceilings?.urls?.[storey] ?? null, brightness, level: true });
+  }
+  for (const id of ceilingsMade.keys()) if (!live.has(id)) ceilingsMade.delete(id);
+  return out;
+}
+const NO_HOLLOWS: readonly Polygon[] = Object.freeze([]);
+
+/** One ceiling's parts: opened over the hollows `under` stand in, within `explored` (null: everywhere). */
+function ceilingParts(shape: readonly Polygon[], under: readonly { x: number; y: number }[], hollows: readonly Polygon[], explored: readonly Polygon[] | null, cellPx: number): { parts: Polygon[]; dim: boolean } {
+  const none = { parts: [], dim: false };
+  let parts: Polygon[] = [...shape];
+  let dim = false;
+  try {
+    if (under.length) {
+      const stoodIn = hollows.filter((h) => under.some((p) => isInside([h], [p.x, p.y])));
+      // Someone under it outside every known hollow: open as a roof is.
+      if (!stoodIn.length || !under.every((p) => stoodIn.some((h) => isInside([h], [p.x, p.y])))) return none;
+      parts = subtractAreas(parts, growAreas(stoodIn, cellPx / 2));
+      dim = true;
+    }
+    if (explored) parts = explored.length ? intersectAreas(parts, explored) : [];
+  } catch {
+    return none;
+  }
+  return { parts, dim };
 }
 
 /** A light's area within one area seen, by the two objects: worked out once for as long as both are what they are. */
@@ -419,7 +505,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
     // On a dark map, a roof no light reaches is darker.
-    roofs: frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl, o.ceilingUrl),
+    roofs: frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl, o.ceilings),
     sun: scene.map.sun ?? DEFAULT_SUN,
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };

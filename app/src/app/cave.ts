@@ -27,7 +27,7 @@ import { riseCliffs, rockUnder } from '../core/terrainSteps';
 import { flattenWall } from '../core/wallLines';
 import { caveEntry, isCaveUnreadable, nextCaveRevision, touchCave } from './caveState';
 import { checkpoint, emit, recomputeVision, setTool, shownTerrainKey, state } from './store';
-import { setCaveWallsSource } from './caveWallsSource';
+import { setCaveHollowsSource, setCaveWallsSource } from './caveWallsSource';
 import type { Scene, Wall } from '../core/scene';
 import { terrainKey } from './terrainState';
 import { loadCave } from './caveFiles';
@@ -536,6 +536,38 @@ export function caveWallsOf(mapFile: string, scene: Scene): readonly Wall[] | nu
 }
 
 setCaveWallsSource(caveWallsOf);
+
+const hollowsMade = new Map<string, { mask: CaveMask; revision: number; built: string; storeys: unknown; list: readonly Polygon[] }>();
+
+/**
+ * The hollows of `scene`'s storey on `mapFile` for the TV's ceilings (E-114): every piece of the cave as
+ * an area (the rock left standing in it as holes are not needed: a ceiling opens over the whole piece).
+ * As the cave is seen – with what is built into the rock, within the rock. None without a cave or while
+ * its mask is not read.
+ */
+export function caveHollowsOf(mapFile: string, scene: Scene): readonly Polygon[] {
+  const cave = caveOf(scene.mapAside);
+  const key = terrainKey(mapFile, scene.mapAside?.storey ?? 'eg');
+  const e = caveEntry(key);
+  if (!cave || !e) return NO_SHAPES;
+  const shapes = builtInto(scene);
+  const under = underOf(scene);
+  const built = `${areasKey(shapes)}|${under ? areasKey(under) : '-'}|${cave.rock}|${String(scene.map.widthPx)}x${String(scene.map.heightPx)}`;
+  const storeys = scene.mapAside?.storeys;
+  const hit = hollowsMade.get(key);
+  if (hit && hit.mask === e.mask && hit.revision === e.revision && hit.built === built && hit.storeys === storeys) return hit.list;
+  let mask = e.mask;
+  if (shapes.length || under) {
+    mask = copyCave(e.mask);
+    withBuilt(e.mask, mask, cave, { shapes, walls: [], under }, scene.map);
+  }
+  const k = maskScale(mask, scene.map.widthPx, scene.map.heightPx);
+  const list = closedCaveEdges(mask, 1, 16).map((r) => ({ outer: r.points.map((p) => [p.x * k.x, p.y * k.y] as [number, number]), holes: [] }));
+  hollowsMade.set(key, { mask: e.mask, revision: e.revision, built, storeys, list });
+  return list;
+}
+
+setCaveHollowsSource(caveHollowsOf);
 
 /** The edge strip along `rings`, `width` px wide, of `image` (its tiles as long as it is wide for its height). */
 export function edgeStrips(rings: readonly CaveEdge[], width: number, image: HTMLImageElement | null, key: string): PathShape[] {

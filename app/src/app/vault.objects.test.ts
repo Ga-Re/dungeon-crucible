@@ -3,7 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { fakeLibrary } from '../test/fakeLibrary';
 import { state } from './store';
 import { idOf } from './libraryIndex';
-import { addOwnSound, addVariant, adjustPackAsset, moveVaultItems, objectOf, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
+import { addOwnSound, addVariant, adjustPackAsset, moveVaultItems, objectOf, openAssetEditor, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
 import { ASSET_VERSION } from '../core/sidecar';
 
 /** Assets with variants in the Vault as packages (E-31, DC-112, DC-172), on a library kept in memory. */
@@ -199,6 +199,11 @@ describe('asset packages (DC-172)', () => {
     expect(await updateSelectedAssets((a) => ({ ...a, tags: ['x'] }))).toBe(false);
     expect(state.log[0]!.key).toBe('log.packReadOnly');
     expect(await moveVaultItems(['pack:Forest/assets/objects/oak.webp'], `${O}/x`)).toEqual([]);
+    // Opening one in the editor (a double click) says why nothing opens.
+    state.log.length = 0;
+    openAssetEditor('pack:Forest/assets/objects/oak.webp');
+    expect(state.vault.editor).toBeNull();
+    expect(state.log[0]!.key).toBe('log.packReadOnly');
     state.textures = { ...state.textures, content: [] };
   });
 

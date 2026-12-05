@@ -893,8 +893,14 @@ function putEditorAway(): void {
  */
 export function openAssetEditor(relPath: string): void {
   const item = state.vault.items.find((i) => i.relPath === relPath);
-  // A pack's asset is read only: "Anpassen …" makes one of the library to edit (L-12).
-  if (!item || isPackItem(relPath)) return;
+  if (!item) return;
+  // A pack's asset is read only: "Anpassen …" makes one of the library to edit (L-12) – said, so a
+  // double click on it does not look like nothing happened.
+  if (isPackItem(relPath)) {
+    log('log.packReadOnly');
+    emit();
+    return;
+  }
   const shown = state.vault.editor?.relPath === relPath;
   if (!shown) putEditorAway();
   const id = assetTabId(relPath);

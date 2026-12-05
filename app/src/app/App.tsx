@@ -443,13 +443,19 @@ function StatusBar() {
   const content = useStore(() => getContentVersion());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [content, map.widthPx, map.heightPx]);
+  // Grid and explored share belong to a map: not shown where none is worked on (assets, creatures).
+  const onMap = ws !== 'vault' && ws !== 'creatures';
   return (
     <footer className="statusbar">
       <span>{t(WORKSPACES[ws].name)}</span>
-      <span className="sep" />
-      <span>{t('props.grid')} {grid.feetPerCell} ft · <span className="mono">{grid.cellWidth.toFixed(1)} px</span></span>
-      <span className="sep" />
-      <span>{t('status.explored')} <span className="mono">{explored} %</span></span>
+      {onMap && (
+        <>
+          <span className="sep" />
+          <span>{t('props.grid')} {grid.feetPerCell} ft · <span className="mono">{grid.cellWidth.toFixed(1)} px</span></span>
+          <span className="sep" />
+          <span>{t('status.explored')} <span className="mono">{explored} %</span></span>
+        </>
+      )}
       {ws === 'play' && (<><span className="sep" /><span>{t('init.round', { n: round })}</span></>)}
       <span className="sep" />
       <span className={!tableOpen ? '' : blackout ? 'bad' : 'safe'}>● {!tableOpen ? t('status.tableOff') : blackout ? t('status.tableBlack') : t('status.tableSafe')}</span>

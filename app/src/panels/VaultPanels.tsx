@@ -10,6 +10,7 @@ import { ASSET_KINDS, type AssetKind, type AssetSidecar } from '../core/sidecar'
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon, type IconName } from '../ui/Icon';
+import { useGridWindow } from '../ui/useGridWindow';
 import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
 import { AssetEditorView } from './AssetEditor';
@@ -65,6 +66,8 @@ export function VaultPanel() {
   // Of what is looked at: the library's, or the pack's chosen (DC-173).
   const total = useMemo(() => catalogEntries(items.filter((i) => shownUnder(i.relPath) === (filter.pack ?? null)), objects).length, [items, objects, filter.pack]);
   const sel = new Set(selected);
+  // A library holds thousands: only the cards in view are drawn, and only their thumbnails made.
+  const grid = useGridWindow<HTMLDivElement>(shown.length, thumbPx);
   // One editor per asset: its local state (pictures, a polygon being drawn) never carries over.
   if (editing) return <AssetEditorView key={editing} />;
 
@@ -101,11 +104,13 @@ export function VaultPanel() {
       ) : shown.length === 0 ? (
         <p className="vault-empty hint">{t('vault.noMatch')}</p>
       ) : (
-        <ul className="vault-grid" role="listbox" aria-multiselectable="true" aria-label={t('ws.vault')} style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbPx}px, 1fr))` }}>
-          {shown.map((entry) => (
-            <AssetCard key={entry.key} entry={entry} selected={entry.variants.every((v) => sel.has(v.relPath))} selection={selected} />
-          ))}
-        </ul>
+        <div ref={grid.ref} className="vault-scroll">
+          <ul className="vault-grid windowed" role="listbox" aria-multiselectable="true" aria-label={t('ws.vault')} style={grid.style}>
+            {shown.slice(grid.first, grid.last).map((entry) => (
+              <AssetCard key={entry.key} entry={entry} selected={entry.variants.every((v) => sel.has(v.relPath))} selection={selected} />
+            ))}
+          </ul>
+        </div>
       )}
       {dropping && <div className="vault-drop" aria-hidden="true">{t('vault.drop')}</div>}
       {pack && <PackImportDialog />}

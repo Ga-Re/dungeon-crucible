@@ -1523,6 +1523,23 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   `light`, `effect` im Asset-Sidecar (Version 2, noch nicht in `main`, daher ohne Versionssprung); Masken und
   Licht in Feld-Koordinaten der Grundfläche. Ton am Effekt kommt mit DC-104; wirksam werden Maske und Licht mit
   DC-041/DC-108.
+- ◐ **DC-212 Asset-Vault: Bestandsaufnahme und große Bibliotheken** (DM 2026-12-05): Vault und Editor in der App
+  durchgesehen, mit 1500 erzeugten Assets und einem Pack mit 3000 Bildern gemessen.
+  (1) **Katalog zeichnet nur die sichtbaren Karten** (`core/gridWindow.ts`, `ui/useGridWindow.ts`, selbst
+  geschrieben, keine Abhängigkeit): bisher wurden alle Karten aufgebaut und für alle sofort Vorschaubilder
+  angefordert. Gemessen (Software-Grafik der Testumgebung): Elemente im Fenster 15 400 → 800 (Pack: 30 400 →
+  1100); alle sichtbaren Vorschaubilder da nach 0,8 s (vorher 4,8 s aus dem Zwischenspeicher, 15 s beim ersten
+  Mal); Pack mit 3000 gezeigt nach 0,4 s (vorher 42 s); Bereichsauswahl 0,15–0,2 s (vorher 0,34 s). Auswahl und
+  Suche kosten im Profil nur noch rund 20 ms eigene Rechenzeit, der Rest der gemessenen 0,2–0,35 s ist Zeichnen
+  in der Software-Grafik. Bereichsauswahl über nicht gezeichnete Karten hinweg geprüft (853 gewählt).
+  Worker/Shader: nicht nötig – die Arbeit entfällt.
+  (2) **Eigenschaften-Panel** läuft nicht mehr rechts über (Felder und lange Pack-Pfade nehmen die Breite, die da
+  ist). (3) **Statusleiste** zeigt Raster und „Erkundet“ nur, wo an einer Karte gearbeitet wird. (4) **Doppelklick
+  auf ein Pack-Asset** sagt im Log, dass es nur lesbar ist und „Anpassen …“ ein eigenes anlegt.
+  **Geprüft:** 5 neue Tests, alle 1203 grün, Build grün, in der App angesehen.
+  **Offen:** Größe steht im Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit
+  (leerer Vault ab Werk); der Kartenkatalog und die Asset-Auswahl in der Kartenschmiede zeichnen weiter alle
+  Karten; noch nicht durchgesehen: Import, Varianten, Licht/Tür/Innenraum im Editor, Klänge, Handouts, Platzieren.
 - ✓ **DC-041 Assets auf der Karte** (E-27; T-144): in der Kartenschmiede platzieren (auch direkt eine Datei wählen),
   drehen in 15°-Schritten, skalieren, Varianten durchschalten; auf dem TV unter dem Nebel, Effekte animiert;
   Szenen blenden platzierte Assets aus wie andere Kartenelemente (DC-103).

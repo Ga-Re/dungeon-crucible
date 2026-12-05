@@ -426,6 +426,12 @@ fieldset.plain:disabled { opacity: 0.55; }
 .vault-empty { padding: 24px; }
 .vault-grid { flex: 1; overflow: auto; display: grid; gap: 8px; align-content: start; margin: 0; padding: 10px; list-style: none; }
 .vault-card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); cursor: pointer; outline: none; }
+/* Only the cards in view are drawn (`useGridWindow`): the box scrolls, the list in it is as high as all its cards;
+   each row has its height, the picture takes what the name leaves. */
+.vault-scroll { flex: 1; min-height: 0; overflow: auto; }
+.vault-grid.windowed { overflow: visible; }
+.vault-grid.windowed .vault-card { min-height: 0; overflow: hidden; }
+.vault-grid.windowed .vault-thumb { aspect-ratio: auto; flex: 1; min-height: 0; }
 .vault-card:hover { border-color: var(--line); }
 .vault-card:focus-visible { border-color: var(--sel); box-shadow: 0 0 0 1px var(--sel); }
 .vault-card.sel { border-color: var(--sel); box-shadow: 0 0 0 1px var(--sel); background: var(--sel-soft); }
@@ -469,6 +475,12 @@ fieldset.plain:disabled { opacity: 0.55; }
 .vault-browser .chip.on { border-color: var(--sel); background: var(--sel-soft); }
 .vault-name-field { width: 100%; margin: 2px 0 6px; }
 .vault-props .vault-values { align-items: start; }
+/* The panel is narrow: fields and long file names take the width there is, never more. */
+.vault-props .row { grid-template-columns: 110px minmax(0, 1fr); }
+.vault-props .row > span { overflow-wrap: anywhere; }
+.vault-props .row > input, .vault-props .row > select { min-width: 0; width: 100%; }
+.vault-props .ms-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.vault-props .ms-tags > input { flex: 1 1 60px; min-width: 0; width: 0; }
 .vault-size-fields { display: inline-flex; align-items: center; gap: 6px; }
 .vault-size-fields input { width: 64px; }
 .vault-preview { position: relative; max-width: 100%; border: 1px solid var(--line); border-radius: 3px;

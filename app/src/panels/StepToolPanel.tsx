@@ -3,6 +3,8 @@
  * brush) and where a shape started on the storey shown lands.
  */
 import { useI18n } from '../i18n/i18n';
+import { WAY_KINDS, type WayKind } from '../core/ways';
+import { setWayOption, WAY_WIDTH } from '../app/ways';
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { useStore } from '../app/store';
@@ -17,10 +19,13 @@ const SHAPES: { id: StepOptions['shape']; icon: IconName; label: MessageKey }[] 
   { id: 'brush', icon: 'brush', label: 'patterns.brush' },
 ];
 
+
 export function StepToolPanel() {
   const { t } = useI18n();
   const o = useStore((s) => s.stepOptions);
   const lowers = useStore((s) => s.tool === 'lower');
+  const ways = useStore((s) => s.tool === 'ways');
+  const way = useStore((s) => s.wayOptions);
   const onMap = useStore((s) => s.layer === 'map' && !!s.mapFile && !s.forgeCatalog);
   // The storey next to the one shown in the tool's direction, with its height; none: one is made.
   const next = useStore((s) => {
@@ -32,6 +37,27 @@ export function StepToolPanel() {
   });
 
   if (!onMap) return <div className="panel-body tool-panel"><p className="hint">{t('steps.noMap')}</p></div>;
+  if (ways) {
+    return (
+      <div className="panel-body tool-panel">
+        <div className="row">
+          <label htmlFor="way-kind">{t('ways.kind')}</label>
+          <select id="way-kind" value={way.kind} onChange={(e) => setWayOption({ kind: e.target.value as WayKind })}>
+            {WAY_KINDS.map((k) => <option key={k} value={k}>{t(`ways.${k}`)}</option>)}
+          </select>
+        </div>
+        <div className="row">
+          <label htmlFor="way-width">{t('ways.width')}</label>
+          <span className="range-value">
+            <input id="way-width" type="range" min={WAY_WIDTH.min} max={WAY_WIDTH.max} step={0.5} value={way.width} onChange={(e) => setWayOption({ width: Number(e.target.value) })} />
+            <output htmlFor="way-width">{t('ground.cells', { n: way.width })}</output>
+          </span>
+        </div>
+        <p className="hint">{t('hint.ways')}</p>
+        <p className="hint">{t('ways.hint')}</p>
+      </div>
+    );
+  }
   return (
     <div className="panel-body tool-panel">
       <div className="cmd-row" role="radiogroup" aria-label={t('patterns.shape')}>

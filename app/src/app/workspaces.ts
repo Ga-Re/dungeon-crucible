@@ -194,6 +194,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
               { id: 'tool:materials', icon: 'eraser', label: 'tool.material', tool: 'materials', panel: 'toolMaterials' },
               { id: 'tool:raise', icon: 'up', label: 'tool.raise', tool: 'raise', panel: 'toolSteps' },
               { id: 'tool:lower', icon: 'down', label: 'tool.lower', tool: 'lower', panel: 'toolSteps' },
+              { id: 'tool:ways', icon: 'stairs', label: 'tool.ways', tool: 'ways', panel: 'toolSteps' },
             ],
           },
         ],

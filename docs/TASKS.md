@@ -2111,6 +2111,19 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - ◐ **DC-206 Rand und Aufgänge** (E-113). Entscheidungen des DM (2026-12-04): Randstreifen **je Erhebung**; die
   Kante regelt die Sicht **wie eine Klippe** (je Erhebung abschaltbar); **Aufgänge** (Rampe, Treppe, Leiter – nimmt
   die zurückgestellten Treppen aus DC-201 auf) und **„Darunter frei“** kommen später als eigene Schritte.
+  - ◐ **Aufgänge** (DM 2026-12-05: ein Aufgang ist ein Stück Kante, das zur Erhebung gehört): Werkzeug „Aufgang“
+    (GELÄNDE, Panel „Erhebung / Vertiefung“): Klick an die Kante einer Erhebung – oder des eigenen Bodens an einer
+    Vertiefung – setzt Rampe, Treppe oder Leiter (Art, Breite in Zellen); Alt+Klick nimmt ihn weg; je ein
+    Rückgängig-Schritt. Neues Feld `land.ways` (`id`, `kind`, `x`, `y`, `width`) in Kartenversion 30 (noch nicht
+    ausgeliefert, keine Migration). **Sicht:** Rampe und Treppe öffnen die Klippe auf ihrer Breite (`riseCliffs`);
+    was man von unten hinauf sieht, gilt als oben erkundet und zeigt dort stehende Figuren; eine Leiter öffnet
+    nicht. **Bewegung:** Eine Figur, die auf einem Aufgang abgesetzt wird, bekommt die Nachfrage und landet eine
+    Dreiviertelzelle hinter der Kante auf der anderen Ebene (hinauf wie hinunter). In der DM-Ansicht als Marke
+    („↑ Plateau“) wie Übergänge. Geprüft: 3 Tests (`lookDown.campaign.test.ts`), in der App gesetzt. **Offen:**
+    Aufgänge werden nicht ins Kartenbild gezeichnet (am TV unsichtbar – vorerst ein Asset an die Stelle legen);
+    nicht mit „Auswählen“ wählbar, keine Eigenschaften, im Browser nicht gelistet; wird die Erhebung umgeformt oder
+    mit einer anderen verschmolzen, kann der Aufgang verloren gehen (er gilt nur, solange eine Kante seiner
+    Erhebung höchstens eine Zelle entfernt ist); der Blick von oben die Rampe hinab folgt weiter der Kantenregel.
   - ✓ **Rand** (Abnahme durch den DM offen): Eine Erhebung hat in den Eigenschaften den Abschnitt „Rand“: Art
     (Klippe / Mauer / Böschung / Ohne), Textur des Streifens, Breite, „Sperrt die Sicht von unten“. Felder an
     `land` in Kartenversion 30 (noch nicht ausgeliefert): `rim`, `rimTexture`, `rimWidth`, `rimSight`. Der Streifen
@@ -2284,16 +2297,24 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   (10) **Figur über der Kante:** Wird eine Figur dort abgesetzt, wo die gezeigte Ebene keinen Boden hat, fragt die
   App einmal: „… steht über der Kante – hinunter nach … (n ft tiefer)?“ Ja setzt sie an derselben Stelle auf die
   Ebene, deren Boden dort liegt; Nein lässt sie stehen und fragt nicht erneut, bis sie wieder auf Boden stand.
+  (11) **Sturzschaden:** Geht eine Figur über die Kante hinunter, würfelt die App 1W6 je 10 ft (höchstens 20W6,
+  Regeln 2024) und schreibt das Ergebnis ins Log; abgezogen wird nichts – das macht der DM.
+  (12) **Figuren unter der TV-Ebene sehen live:** Was Spielerfiguren auf den Ebenen darunter sehen, gilt auf dem
+  TV dort, wo man zu ihnen hinuntersieht (`withSightBelow`).
+  (13) **Licht über Ebenen** (dunkle Karte): Ein Licht auf höherem Boden beleuchtet unten nur, was die Kante nicht
+  verdeckt (dieselbe Regel wie für die Sicht, `VisionExtras.shade`); von der Ebene darunter aus fällt das Licht
+  der Ebene direkt darüber dort ein, wo diese offen ist (`VisionExtras.more`) – für Sicht, DM-Ansicht und TV. Die
+  Lichter der oberen Ebene werden nur neu gerechnet, wenn sich Karte oder Szene ändern, nicht je Schritt.
   **Leistung:** Der Blick über die Kante ist Geometrie je Betrachter und Schritt (zwei Schnitte mit Clipper), kein
   Pixel-Problem → kein Shader; ein Worker lohnt bei der gemessenen Dauer nicht (Sicht läuft ohnehin gedrosselt).
   Gemessen: Plateau mit 355 Punkten auf 120 × 120 Zellen, Sicht über die ganze Karte: 6,4–6,9 ms je Schritt
   (Median); unbewegte Betrachter und der Nebel von unten werden nicht neu gerechnet (Zwischenspeicher nach
   Objekt-Identität).
-  **Geprüft:** 22 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1190 grün, Build und
+  **Geprüft:** 28 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1196 grün, Build und
   TV-Bundle-Prüfung grün; in der App mit der Testfigur auf dem Plateau (dunkler Streifen hinter der Kante).
   **Offen:** TV-Fenster in der echten App nicht angesehen (Figuren über Decken, Dächer unten, Nachfrage an der
-  Kante nur per Test); Spielerfiguren auf Ebenen **unter** der TV-Ebene sehen nicht live; Licht über Ebenen
-  (Fackel oben beleuchtet unten nichts, Feuer unten wird von oben im Dunkeln nicht gesehen); Kanten von
+  Kante nur per Test); ein Feuer unten wird von oben im Dunkeln noch nicht gesehen (Licht fällt nur von oben nach
+  unten, eine Ebene weit); Kanten von
   Zwischenebenen verdecken beim Blick über mehrere Ebenen nicht zusätzlich; bei dunkler Karte wird das Licht oben
   für Regel 3 nicht geprüft.
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV zeigt die vom DM gewählte Ebene (er folgt der Gruppe nicht mehr,

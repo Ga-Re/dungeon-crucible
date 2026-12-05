@@ -396,7 +396,8 @@ export type Roof = z.infer<typeof roofSchema>;
  * (DM 2026-12-04), as the storey it stands on shows it – apart from the look of a cave dug into it:
  * `rockTexture` and `rockColor` (none: the storey's cave look), how rough its outline is (`roughness`),
  * the shadow it casts onto the ground round it (`shadow`) and how much darker it gets toward its
- * outline (`darken`), 0–1 each.
+ * outline (`darken`), 0–1 each. `ways` (DC-206): the ramps, stairs and ladders at its edge – a point on its
+ * outline, a kind and a width in cells each (`ways.ts`).
  */
 export const landSchema = z.object({
   id,
@@ -411,6 +412,7 @@ export const landSchema = z.object({
   roughness: z.number().min(0).max(1).optional(),
   shadow: z.number().min(0).max(1).optional(),
   darken: z.number().min(0).max(1).optional(),
+  ways: z.array(z.object({ id, kind: z.enum(['ramp', 'stairs', 'ladder']), x: z.number().finite(), y: z.number().finite(), width: z.number().positive() })).optional(),
   ...editorFlags,
 });
 export type Land = z.infer<typeof landSchema>;

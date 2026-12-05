@@ -26,6 +26,7 @@ import { useI18n } from '../i18n/i18n';
 import { hasMap } from '../core/emptyScene';
 import { importMapIntoCampaign, putOnTv } from '../app/campaign';
 import { Icon } from '../ui/Icon';
+import { shownWays, wayClick } from '../app/ways';
 import type { MessageKey } from '../i18n/en';
 import { drawDmOverlay, MAP_ACCENT, rotateHandleAt, SOUND_HANDLE_PX, type OverlayState } from '../render/dmOverlay';
 import { isSoundRef } from '../core/sound';
@@ -98,7 +99,7 @@ export const CREATURE_DRAG = 'application/x-dc-creature';
 export const mapCommands: { fit: () => void; centre: () => Point | null; show: (p: Point) => void } = { fit: () => undefined, centre: () => null, show: () => undefined };
 
 const HINTS: Partial<Record<string, MessageKey>> = {
-  select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
+  ways: 'hint.ways', select: 'hint.select', pan: 'hint.pan', measure: 'hint.measure', ping: 'hint.ping', calibrate: 'hint.calibrate',
   area: 'hint.area', wall: 'hint.wall', paths: 'hint.paths', hide: 'hint.hide', ground: 'hint.ground', cave: 'hint.cave', transitions: 'hint.transitions', patterns: 'hint.patterns', buildings: 'hint.buildings', roofs: 'hint.roofs', water: 'hint.water', materials: 'hint.material', raise: 'hint.raise', lower: 'hint.lower', lava: 'hint.lava', openings: 'hint.openings',
   'fog-rect': 'hint.fogRect', 'fog-ellipse': 'hint.fogEllipse', 'fog-polygon': 'hint.fogPolygon', 'fog-lasso': 'hint.fogLasso',
   'fog-brush': 'hint.fogBrush', 'reveal-room': 'hint.revealRoom', light: 'hint.light',
@@ -1054,6 +1055,11 @@ function DmMap() {
     if (e.button === 1 || e.button === 2 || state.tool === 'pan' || space.current) {
       fitSettle.current = null;
       drag.current = { kind: 'pan', sx: e.clientX - r.left, sy: e.clientY - r.top, vx: view.current.x, vy: view.current.y };
+      return;
+    }
+    // A way at an edge (DC-206); Alt takes it away.
+    if (state.tool === 'ways' && e.button === 0) {
+      wayClick(p, e.altKey);
       return;
     }
     // A transition's end (DC-160); Alt takes a pair away.
@@ -2024,6 +2030,8 @@ function transitionMarks(): { x: number; y: number; label: string; draft?: boole
   const out: { x: number; y: number; label: string; draft?: boolean; selected?: boolean }[] = shownInEditor(transitionsOf(aside)).map((t) => ({ x: t.x, y: t.y, label: `→ ${name(t.to)}`, ...(t.id === chosen ? { selected: true } : {}) }));
   const d = state.transitionDraft;
   if (d && d.storey === aside?.storey) out.push({ x: d.x, y: d.y, label: '…', draft: true });
+  // The ways at the edges (DC-206), marked like transitions: where each leads.
+  for (const w of shownWays()) out.push({ x: w.way.x, y: w.way.y, label: `${w.up ? '↑' : '↓'} ${name(w.to)}` });
   return out;
 }
 
@@ -2036,7 +2044,7 @@ function TransitionAsk() {
   return (
     <div className="interior-asks" role="status">
       <div className="interior-ask">
-        <span>{ask.dropFt === undefined ? t('transitions.ask', { token, name: ask.name }) : t('transitions.askDrop', { token, name: ask.name, feet: String(ask.dropFt) })}</span>
+        <span>{ask.way ? t('ways.ask', { token, name: ask.name, way: t(`ways.${ask.way.kind}`) }) : ask.dropFt === undefined ? t('transitions.ask', { token, name: ask.name }) : t('transitions.askDrop', { token, name: ask.name, feet: String(ask.dropFt) })}</span>
         <div className="library-buttons">
           <button className="btn sm pri" onClick={() => answerTransitionAsk(true)}>{t('transitions.yes')}</button>
           <button className="btn sm" onClick={() => answerTransitionAsk(false)}>{t('transitions.no')}</button>

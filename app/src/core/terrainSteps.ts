@@ -8,6 +8,7 @@ import { areaContains } from './areas';
 import { addLand, cutLand, rimBlocks, type LandLook } from './land';
 import type { Wall } from './scene';
 import { belowCliff } from './scene';
+import { opensSight } from './ways';
 import { subtractAreas, uniteAreas } from './poly/fast-clip';
 import type { Point } from './geometry';
 import type { Polygon } from './poly/types';
@@ -81,7 +82,8 @@ export function rockUnder(storeys: readonly Level[], index: number, width: numbe
  * The edges of the rises above storey `index` as cliffs for sight on it (DC-206): who stands below a
  * rise does not see up onto it, who stands on it sees down. Only rises whose edge blocks (`rimBlocks`).
  * With `open` (map px → whether the rock under the rise is dug there), an edge is cut into pieces of
- * `step` px and those where a cave comes out stay open – its mouth is seen and walked through.
+ * `step` px (half a cell) and those where a cave comes out stay open – its mouth is seen and walked through –,
+ * as those at a ramp or stairs do.
  */
 export function riseCliffs(storeys: readonly Level[], index: number, step: number, open?: (p: Point) => boolean): Wall[] {
   const above = storeys[index + 1];
@@ -95,7 +97,9 @@ export function riseCliffs(storeys: readonly Level[], index: number, step: numbe
         const [bx, by] = ring[(i + 1) % ring.length]!;
         const len = Math.hypot(bx - ax, by - ay);
         if (!len) continue;
-        const n = open ? Math.max(1, Math.ceil(len / step)) : 1;
+        // In pieces where something may open the edge: a cave coming out, or a ramp or stairs (`ways.ts`).
+        const gaps = (l.ways ?? []).filter(opensSight);
+        const n = open || gaps.length ? Math.max(1, Math.ceil(len / step)) : 1;
         // The side of the rise: one of the two normals points into it.
         const nx = -(by - ay) / len;
         const ny = (bx - ax) / len;
@@ -106,6 +110,8 @@ export function riseCliffs(storeys: readonly Level[], index: number, step: numbe
           const q = { x: ax + ((bx - ax) * (k + 1)) / n, y: ay + ((by - ay) * (k + 1)) / n };
           const inside = (d: number) => ({ x: (p.x + q.x) / 2 + nx * side * d, y: (p.y + q.y) / 2 + ny * side * d });
           if (open?.(inside(step / 2))) continue;
+          // (`step` is half a cell: a way `width` cells wide opens `width` × `step` to each side.)
+          if (gaps.some((g) => Math.hypot((p.x + q.x) / 2 - g.x, (p.y + q.y) / 2 - g.y) <= g.width * step)) continue;
           const w: Wall = { id: `rise~${l.id}~${String(pi)}~${String(ri)}~${String(i)}~${String(k)}`, kind: 'cliff', x1: p.x, y1: p.y, x2: q.x, y2: q.y };
           // Its upper side is the rise: who stands in it is not below.
           out.push(belowCliff(w, inside(1)) ? { ...w, x1: q.x, y1: q.y, x2: p.x, y2: p.y } : w);

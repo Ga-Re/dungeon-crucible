@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { isInside } from '../core/poly/fog';
-import { closeCampaign, newCampaign, switchScene } from './campaign';
-import { answerTransitionAsk, fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
+import { closeCampaign, newCampaign, openMapTab, saveCampaign, switchScene } from './campaign';
+import { setWayOption, shownWays, wayClick } from './ways';
+import { answerTransitionAsk, undo, fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
 import { setTvStorey, showStorey } from './storeys';
 
 vi.mock('./mapPicture', async (original) => ({ ...(await original<typeof import('./mapPicture')>()), pictureUrl: () => 'dc-asset://file/pic.webp' }));
@@ -232,5 +233,64 @@ describe('light over an edge on a dark map (DM 2026-12-05)', () => {
     expect(litAt(140)).toBe(false);
     expect(isInside(state.visible, [600, 700])).toBe(true);
     expect(isInside(produceFrame(Date.now()).lighting.lit, [600, 700])).toBe(true);
+  });
+});
+
+describe('ways up an edge (DC-206)', () => {
+  const withWay = (kind: string) => {
+    const map = JSON.parse(files.get(MAP)!);
+    map.storeys[1].land[0].ways = [{ id: 'w1', kind, x: 280, y: 700, width: 1 }];
+    files.set(MAP, JSON.stringify(map));
+  };
+
+  it('stairs open the edge: from below one sees up them onto the rise – explored up there, who stands there is seen; a figure let go on them is offered the storey above', async () => {
+    withWay('stairs');
+    write([figure('p1', 'pc', 700, 'eg'), figure('m', 'monster', 100, 'og')]);
+    await play('eg');
+    moveToken('p1', { x: 700, y: 700 }, true);
+    expect(isInside(state.visible, [150, 700])).toBe(true);
+    // Beside the stairs the cliff still blocks.
+    expect(isInside(state.visible, [150, 300])).toBe(false);
+    expect(isInside(state.scene.sceneAside!.fogs.og!.remembered, [150, 700])).toBe(true);
+    expect(produceFrame(Date.now()).tokens.filter((t) => t.above).map((t) => t.id)).toEqual(['m']);
+    moveToken('p1', { x: 300, y: 700 }, true);
+    expect(state.transitionAsk).toMatchObject({ tokenId: 'p1', storey: 'og', way: { kind: 'stairs' } });
+    answerTransitionAsk(true);
+    const up = state.scene.sceneAside!.tokens.find((t) => t.id === 'p1')!;
+    expect(up.storey).toBe('og');
+    expect(up.x).toBeLessThan(280);
+  });
+
+  it('a ladder leaves the edge closed, and leads down from the rise as well', async () => {
+    withWay('ladder');
+    write([figure('p1', 'pc', 700, 'eg'), figure('p2', 'pc', 140, 'og')]);
+    await play('eg');
+    moveToken('p1', { x: 700, y: 700 }, true);
+    expect(isInside(state.visible, [150, 700])).toBe(false);
+    showStorey('og');
+    moveToken('p2', { x: 260, y: 700 }, true);
+    expect(state.transitionAsk).toMatchObject({ tokenId: 'p2', storey: 'eg', way: { kind: 'ladder' } });
+    answerTransitionAsk(true);
+    const down = state.scene.sceneAside!.tokens.find((t) => t.id === 'p2')!;
+    expect(down.storey).toBe('eg');
+    expect(down.x).toBeGreaterThan(280);
+  });
+});
+
+describe('the way tool (DC-206)', () => {
+  it('a click at the edge of a rise puts the way on it, kept with the rise in the map file; away from an edge nothing; Alt + click takes it away; each one undo step', async () => {
+    await newCampaign('C', false);
+    await openMapTab(MAP);
+    setWayOption({ kind: 'ramp', width: 2 });
+    wayClick({ x: 700, y: 700 }, false);
+    expect(shownWays()).toEqual([]);
+    wayClick({ x: 300, y: 650 }, false);
+    expect(shownWays().map((w) => ({ kind: w.way.kind, x: w.way.x, y: w.way.y, width: w.way.width, to: w.to, up: w.up }))).toEqual([{ kind: 'ramp', x: 280, y: 650, width: 2, to: 'og', up: true }]);
+    await saveCampaign(true);
+    expect(JSON.parse(files.get(MAP)!).storeys[1].land[0].ways).toMatchObject([{ kind: 'ramp', x: 280, y: 650, width: 2 }]);
+    wayClick({ x: 290, y: 660 }, true);
+    expect(shownWays()).toEqual([]);
+    undo();
+    expect(shownWays().length).toBe(1);
   });
 });

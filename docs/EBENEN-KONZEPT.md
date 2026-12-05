@@ -281,3 +281,7 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
   sieht, zeigt der TV.
 - **Über der Kante:** Eine Figur, die über offener Fläche abgesetzt wird, kann der DM mit einer Nachfrage auf die
   Ebene darunter setzen.
+- **Aufgänge:** Rampe, Treppe und Leiter sind ein Stück Kante der Erhebung. Rampe und Treppe öffnen die Sicht,
+  eine Leiter nicht; eine Figur darauf wechselt nach Nachfrage die Ebene.
+- **Licht:** Ein Licht oben beleuchtet unten, die Kante wirft Schatten wie bei der Sicht.
+- **Sturz:** Über die Kante hinunter würfelt die App den Sturzschaden ins Log.

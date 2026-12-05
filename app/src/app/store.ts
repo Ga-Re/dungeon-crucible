@@ -10,6 +10,7 @@ import { useRef, useSyncExternalStore } from 'react';
 import { raySegmentDistance, type Point } from '../core/geometry';
 import { groundAt } from '../core/terrainSteps';
 import { roofFootprint } from '../core/roofs';
+import { opensSight, waysOn, type WayKind } from '../core/ways';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
@@ -97,7 +98,7 @@ export type ToolId =
   | 'area' | 'wall' | 'hide'
   | 'fog-rect' | 'fog-ellipse' | 'fog-polygon' | 'fog-lasso' | 'fog-brush' | 'reveal-room'
   | 'cone' | 'sphere' | 'line' | 'cube' | 'light'
-  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'raise' | 'lower';
+  | 'selection' | 'paste' | 'ground' | 'cave' | 'transitions' | 'patterns' | 'openings' | 'paths' | 'scatter' | 'sounds' | 'buildings' | 'roofs' | 'water' | 'lava' | 'materials' | 'raise' | 'lower' | 'ways';
 
 export interface LogEntry {
   at: number;
@@ -200,7 +201,7 @@ export interface AppState {
   showBelow: boolean;
   /** A figure stepped onto a transition (DC-160): take it to the other storey? */
   /** A figure let go on a transition – or, with `dropFt`, over an edge (no transition): how far down the ground lies. */
-  transitionAsk: { tokenId: string; transitionId: string; name: string; storey: string; dropFt?: number } | null;
+  transitionAsk: { tokenId: string; transitionId: string; name: string; storey: string; dropFt?: number; way?: { kind: WayKind; landing: Point } } | null;
   /** The transition tool's first end, set on a storey, waiting for its other end on another (DC-160). */
   transitionDraft: { storey: string; x: number; y: number } | null;
   /**
@@ -242,6 +243,8 @@ export interface AppState {
    * and its width in cells, how rough its outline is, its shadow onto the ground and how much darker it gets
    * toward its outline.
    */
+  /** The next way up or down an edge (DC-206): what it is and how wide, in cells. */
+  wayOptions: { kind: WayKind; width: number };
   stepOptions: { shape: 'brush' | 'rect' | 'ellipse' | 'free'; brushSize: number; rockTexture: string | null; rockColor: string | null; rimTexture: string | 'auto' | null; rimWidth: number; roughness: number; shadow: number; darken: number };
   /** `cave`: a piece of the cave lifted off its mask (DC-192; `app/cave.ts`), no element with an id. */
   shapeSelection: { kind: 'pattern' | 'wall' | 'opening' | 'zone' | 'path' | 'building' | 'water' | 'roof' | 'transition' | 'material' | 'land' | 'cave'; id: string } | null;
@@ -456,6 +459,7 @@ function initial(): AppState {
     waterOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#5f9e9a', deepColor: '#1d4f66', depth: 3, shore: true, shoreWidth: 0.08, shoreColor: '#d7e3da', kind: 'water', crustTexture: null },
     // The lava preset (`core/waters.ts`) until the DM picks another.
     lavaOptions: { shape: 'brush', brushSize: 2, preset: null, shallowColor: '#ffb347', deepColor: '#c2361b', depth: 1, shore: true, shoreWidth: 0.18, shoreColor: '#2b1a12', kind: 'lava', crustTexture: null },
+    wayOptions: { kind: 'stairs', width: 1 },
     stepOptions: { shape: 'free', brushSize: 2, rockTexture: null, rockColor: null, rimTexture: 'auto', rimWidth: 0.5, roughness: 0.3, shadow: 0.4, darken: 0.3 },
     patternOptions: { shape: 'rect', texture: null, rotation: 0, color: null, opacity: 1, outline: false, softEdge: 0, brushSize: 2 },
     selectKinds: Object.fromEntries(SELECT_KINDS.map((k) => [k, true])) as Record<SelectKind, boolean>,
@@ -1749,7 +1753,9 @@ export function recomputeVision(final = true): void {
     }
   } else if (final) {
     // What was seen on the way and is seen now, looking down: explored on the storeys below too.
-    rememberBelow(way && way.fog === state.scene.fog ? [...state.scene.fog.remembered.slice(way.from), ...state.visible] : state.visible);
+    const seenOnTheWay = way && way.fog === state.scene.fog ? [...state.scene.fog.remembered.slice(way.from), ...state.visible] : state.visible;
+    rememberBelow(seenOnTheWay);
+    rememberUpTheWays(seenOnTheWay);
     state.scene.fog = rememberSeen(state.scene.fog, state.visible);
     way = null;
   } else {
@@ -1862,6 +1868,38 @@ function rememberBelow(seen: readonly Polygon[]): void {
   if (changed) state.scene.sceneAside = { ...aside, fogs };
 }
 
+/** By what is seen on a storey: what of it lies on the ground above, for as long as that ground is the same. */
+const upTheWays = new WeakMap<readonly Polygon[], { land: unknown; seen: Polygon[] }>();
+
+/**
+ * What of `seen` on the storey `scene` shows lies on the ground of the storey above (DC-206): up a ramp
+ * or stairs – where the edge is open – one sees onto the rise. Nothing while that ground has no such
+ * way: its edge blocks all round. A failure of the clipping library: nothing.
+ */
+function seenUpTheWays(scene: Scene, seen: readonly Polygon[]): { storey: string; seen: Polygon[] } | null {
+  const aside = scene.mapAside;
+  const upper = aside ? aside.storeys[aside.storeys.findIndex((s) => s.id === aside.storey) + 1] : undefined;
+  if (!upper?.land?.some((l) => (l.ways ?? []).some(opensSight)) || !seen.length) return null;
+  const had = upTheWays.get(seen);
+  if (had && had.land === upper.land) return { storey: upper.id, seen: had.seen };
+  let on: Polygon[] = [];
+  try {
+    on = intersectAreas(seen, upper.land.flatMap((l) => l.shape));
+  } catch {
+    on = [];
+  }
+  upTheWays.set(seen, { land: upper.land, seen: on });
+  return { storey: upper.id, seen: on };
+}
+
+/** What is seen up a ramp or stairs is explored on the storey above (DC-206). */
+function rememberUpTheWays(seen: readonly Polygon[]): void {
+  const aside = state.scene.sceneAside;
+  const up = seenUpTheWays(state.scene, seen);
+  if (!aside || !up?.seen.length) return;
+  state.scene.sceneAside = { ...aside, fogs: { ...aside.fogs, [up.storey]: rememberSeen(aside.fogs[up.storey] ?? hideAll(), up.seen) } };
+}
+
 /**
  * The fog of `scene` as its storey shows it: its own, and – where one sees down – what is explored on
  * the storeys below (DM 2026-12-05). Worked out for showing, never stored.
@@ -1897,11 +1935,23 @@ function askTransition(t: Token): void {
   const cell = state.scene.map.grid.cellWidth;
   const on = transitionsOf(state.scene.mapAside).find((x) => Math.hypot(x.x - t.x, x.y - t.y) < cell * 0.5);
   if (!on) {
-    askDrop(t);
+    if (!askWay(t)) askDrop(t);
     return;
   }
   const name = state.scene.mapAside?.storeys.find((s) => s.id === on.to)?.name ?? on.to;
   state.transitionAsk = { tokenId: t.id, transitionId: on.id, name, storey: on.to };
+}
+
+/** A figure let go on a ramp, stairs or a ladder (DC-206): the DM is asked whether it takes it. False: on none. */
+function askWay(t: Token): boolean {
+  const aside = state.scene.mapAside;
+  if (!aside) return false;
+  const cell = state.scene.map.grid.cellWidth;
+  const on = waysOn(aside.storeys, aside.storeys.findIndex((s) => s.id === aside.storey), cell).find((w) => Math.hypot(w.way.x - t.x, w.way.y - t.y) < Math.max(0.75, w.way.width / 2) * cell);
+  if (!on) return false;
+  const name = aside.storeys.find((s) => s.id === on.to)?.name ?? on.to;
+  state.transitionAsk = { tokenId: t.id, transitionId: '', name, storey: on.to, way: { kind: on.way.kind, landing: on.landing } };
+  return true;
 }
 
 /** The figures the DM left standing over an edge, until they stand on ground again. */
@@ -1932,6 +1982,11 @@ function askDrop(t: Token): void {
 export function answerTransitionAsk(yes: boolean): void {
   const ask = state.transitionAsk;
   state.transitionAsk = null;
+  if (yes && ask?.way) {
+    moveTokenToStorey(ask.tokenId, ask.storey, snapPoint(ask.way.landing));
+    emit();
+    return;
+  }
   if (!yes && ask?.dropFt !== undefined) staysOverEdge.add(ask.tokenId);
   if (yes && ask?.dropFt !== undefined) {
     const name = state.scene.tokens.find((x) => x.id === ask.tokenId)?.name ?? '';
@@ -4618,6 +4673,9 @@ function withSightBelow(tv: TvView): readonly Polygon[] {
   return all;
 }
 
+/** What is seen up the ways with what is seen up there: one list, the same while both are. */
+const seenBoth = new WeakMap<readonly Polygon[], { there: readonly Polygon[]; all: Polygon[] }>();
+
 /** The sight of the player characters on each storey above the TV's, by storey id – only storeys one of them stands on. */
 function seenAbove(tv: TvView): Record<string, readonly Polygon[]> {
   const aside = tv.scene.mapAside;
@@ -4629,6 +4687,14 @@ function seenAbove(tv: TvView): Record<string, readonly Polygon[]> {
     if (!on.has(storey.id)) continue;
     const seen = seenOnStorey(tv, storey.id);
     if (seen.length) out[storey.id] = seen;
+  }
+  // And what the characters on the TV's storey see up a ramp or stairs (DC-206).
+  const up = seenUpTheWays(tv.scene, tv.visible);
+  if (up?.seen.length) {
+    const there = out[up.storey];
+    let both = there ? seenBoth.get(up.seen) : undefined;
+    if (there && both?.there !== there) seenBoth.set(up.seen, (both = { there, all: [...there, ...up.seen] }));
+    out[up.storey] = both ? both.all : up.seen;
   }
   return out;
 }
@@ -4648,6 +4714,8 @@ function tvAbove(tv: TvView): ProjectionOptions['above'] {
   const drawn = drawnStoreys(aside.storeys, tv.scene.map, grid.cellWidth);
   const heights = storeyHeights(aside.storeys);
   const viewers = tv.scene.tokens.filter((t) => t.kind === 'pc' && t.hp > 0);
+  // Up a ramp or stairs one sees onto the rise.
+  const up = seenUpTheWays(tv.scene, tv.visible);
   const out: { tokens: readonly Token[]; seen: (t: Token) => boolean }[] = [];
   for (let u = at + 1; u < drawn.length; u++) {
     const storey = drawn[u]!;
@@ -4666,7 +4734,7 @@ function tvAbove(tv: TvView): ProjectionOptions['above'] {
         const walls = lowerView(tv, storey.id)?.scene.walls;
         if (!walls) return false;
         // Seen by a character standing up there, or from below over the edge.
-        if (isInside(seenOnStorey(tv, storey.id), [t.x, t.y])) return true;
+        if (isInside(seenOnStorey(tv, storey.id), [t.x, t.y]) || (up?.storey === storey.id && isInside(up.seen, [t.x, t.y]))) return true;
         return viewers.some((pc) => {
           const edge = seenOnHigh(pc, t, land, rise, grid.cellWidth / 2);
           if (!edge) return false;

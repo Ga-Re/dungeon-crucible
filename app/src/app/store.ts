@@ -9,6 +9,7 @@ import type { RescueCopy } from '../core/rescue';
 import { useRef, useSyncExternalStore } from 'react';
 import { raySegmentDistance, type Point } from '../core/geometry';
 import { groundAt } from '../core/terrainSteps';
+import { roofFootprint } from '../core/roofs';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
@@ -1784,7 +1785,11 @@ function rememberBelow(seen: readonly Polygon[]): void {
   let changed = false;
   for (const drop of brink.drops) {
     try {
-      const part = intersectAreas(seen, drop.through);
+      // Not under a roof down there: from above one sees the roof, not the rooms.
+      const lower = state.scene.mapAside?.storeys.find((x) => x.id === drop.storey);
+      const roofed = (lower?.roofs ?? []).filter((r) => state.scene.roofsOpen[r.id] !== true).flatMap((r) => roofFootprint(r, lower!.buildings));
+      const down = intersectAreas(seen, drop.through);
+      const part = roofed.length && down.length ? subtractAreas(down, roofed) : down;
       if (!part.length) continue;
       fogs[drop.storey] = rememberSeen(fogs[drop.storey] ?? hideAll(), part);
       changed = true;
@@ -1847,6 +1852,22 @@ export function answerTransitionAsk(yes: boolean): void {
 }
 
 /**
+ * What the player characters standing on `storey` – not the one shown – see there is explored on it
+ * (DM 2026-12-05): a figure that climbed up or fell down looks around where it arrives, without the DM
+ * showing that storey. A storey whose cave is not read yet: nothing, until it is shown.
+ */
+function lookAroundOn(storey: string): void {
+  if (state.layer !== 'scene') return;
+  const seen = asStorey(storey, () => {
+    const caved = withCave(state.scene, state.mapFile);
+    return caved ? visiblePolygons(sightFrom(withAssetDoors(caved), assetExtras(caved))) : [];
+  });
+  const aside = state.scene.sceneAside;
+  if (!aside || !seen?.length) return;
+  state.scene.sceneAside = { ...aside, fogs: { ...aside.fogs, [storey]: rememberSeen(aside.fogs[storey] ?? hideAll(), seen) } };
+}
+
+/**
  * Figure `tokenId` (of the storey shown) put on storey `storey` (DC-160) – where it stands, or at
  * `at` (a transition's other end) – one undo step.
  */
@@ -1865,6 +1886,7 @@ export function moveTokenToStorey(tokenId: string, storey: string, at?: Point): 
   };
   if (state.selectedTokenId === tokenId) state.selectedTokenId = null;
   recomputeVision();
+  if (!start && moved.kind === 'pc') lookAroundOn(storey);
   markDirty();
   emit();
 }
@@ -4378,7 +4400,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     below: tvBelow(tv, assets),
     above: tvAbove(tv),
     cutouts: openLook(tv.scene.mapAside, tv.scene.map.grid, tv.scene.map),
-    ceilings: { urls: ceilingPictureUrls(tv.mapFile, tv.scene.mapAside), hollows: tv.mapFile ? caveHollowsFor(tv.mapFile, tv.scene) : [], ...(tv.scene.mapAside ? { storeys: drawnStoreys(tv.scene.mapAside.storeys, tv.scene.map, tv.scene.map.grid.cellWidth) } : {}) },
+    ceilings: { urls: ceilingPictureUrls(tv.mapFile, tv.scene.mapAside), seen: seenAbove(tv), hollows: tv.mapFile ? caveHollowsFor(tv.mapFile, tv.scene) : [], ...(tv.scene.mapAside ? { storeys: drawnStoreys(tv.scene.mapAside.storeys, tv.scene.map, tv.scene.map.grid.cellWidth) } : {}) },
   });
   if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
   state.frameSeq++;
@@ -4454,10 +4476,41 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
 
 type TvStorey = NonNullable<Scene['mapAside']>['storeys'][number];
 
+/** By the scene of another storey as the TV has it: what the player characters standing there see. */
+const sightOnStorey = new WeakMap<Scene, Polygon[]>();
+const NOTHING_SEEN: readonly Polygon[] = Object.freeze([]);
+
+/** What the player characters on storey `id` see there right now (DM 2026-12-05); a storey not known yet: nothing. */
+function seenOnStorey(tv: TvView, id: string): readonly Polygon[] {
+  const view = lowerView(tv, id);
+  if (!view) return NOTHING_SEEN;
+  let seen = sightOnStorey.get(view.scene);
+  if (!seen) {
+    seen = view.scene.tokens.some((t) => t.kind === 'pc' && t.hp > 0) ? visiblePolygons(sightFrom(withAssetDoors(view.scene), assetExtras(view.scene))) : [];
+    sightOnStorey.set(view.scene, seen);
+  }
+  return seen;
+}
+
+/** The sight of the player characters on each storey above the TV's, by storey id – only storeys one of them stands on. */
+function seenAbove(tv: TvView): Record<string, readonly Polygon[]> {
+  const aside = tv.scene.mapAside;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const out: Record<string, readonly Polygon[]> = {};
+  if (!aside || at < 0) return out;
+  const on = new Set((tv.scene.sceneAside?.tokens ?? []).filter((t) => t.kind === 'pc' && t.hp > 0).map((t) => t.storey));
+  for (const storey of aside.storeys.slice(at + 1)) {
+    if (!on.has(storey.id)) continue;
+    const seen = seenOnStorey(tv, storey.id);
+    if (seen.length) out[storey.id] = seen;
+  }
+  return out;
+}
+
 /**
  * The figures on the storeys above the TV's (DM 2026-12-05): those standing on open ground up there –
  * not in a building, not under yet higher ground. The players' own characters show; anyone else only
- * while a character on the TV's storey sees it over the edge (`seenOnHigh`), sees as far as that edge
+ * while a character up there sees it, or one on the TV's storey sees it over the edge (`seenOnHigh`), sees as far as that edge
  * and no wall up there stands between. A storey whose walls are not known: nobody.
  */
 function tvAbove(tv: TvView): ProjectionOptions['above'] {
@@ -4486,6 +4539,8 @@ function tvAbove(tv: TvView): ProjectionOptions['above'] {
         if (t.kind === 'pc') return true;
         const walls = lowerView(tv, storey.id)?.scene.walls;
         if (!walls) return false;
+        // Seen by a character standing up there, or from below over the edge.
+        if (isInside(seenOnStorey(tv, storey.id), [t.x, t.y])) return true;
         return viewers.some((pc) => {
           const edge = seenOnHigh(pc, t, land, rise, grid.cellWidth / 2);
           if (!edge) return false;
@@ -4555,7 +4610,7 @@ function storeysUnder(tv: TvView, from: number, seen: readonly Polygon[]): Below
     }
     if (!through.length) break;
     const { lights: _lights, ...next } = belowStorey(tv, aside.storeys[i - 1]!);
-    under.push({ ...next, inHole: (p) => areaContains(through, p) });
+    under.push({ ...next, inHole: (p) => areaContains(through, p), areas: through });
     seen = through;
   }
   return under;

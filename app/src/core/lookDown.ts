@@ -241,18 +241,18 @@ const withBelow = new WeakMap<LevelFog, { deps: readonly unknown[]; fog: LevelFo
 
 /**
  * The fog of a storey with what is explored on the storeys below (DM 2026-12-05): where one sees down
- * to a storey, what is revealed there is revealed and what is remembered there is remembered. Never
- * stored – each storey keeps its own fog. The same object while nothing it follows from changed.
+ * to a storey, what the figures remember there is remembered here too. What the DM revealed by hand
+ * holds for its own storey only – neither up nor down. Never stored – each storey keeps its own fog.
+ * The same object while nothing it follows from changed.
  */
 export function fogWithBelow(own: LevelFog, lower: readonly { fog: LevelFog | undefined; through: readonly Polygon[] }[]): LevelFog {
-  const parts = lower.filter((l): l is { fog: LevelFog; through: readonly Polygon[] } => !!l.fog && l.through.length > 0 && l.fog.revealed.length + l.fog.remembered.length > 0);
+  const parts = lower.filter((l): l is { fog: LevelFog; through: readonly Polygon[] } => !!l.fog && l.through.length > 0 && l.fog.remembered.length > 0);
   if (!parts.length) return own;
-  const deps = parts.flatMap((l) => [l.fog.revealed, l.fog.remembered, l.through]);
+  const deps = parts.flatMap((l) => [l.fog.remembered, l.through]);
   const had = withBelow.get(own);
   if (had && had.deps.length === deps.length && had.deps.every((d, i) => d === deps[i])) return had.fog;
-  const revealed = parts.flatMap((l) => within(l.fog.revealed, l.through));
   const remembered = parts.flatMap((l) => within(l.fog.remembered, l.through));
-  const fog = revealed.length || remembered.length ? { ...own, revealed: revealed.length ? [...own.revealed, ...revealed] : own.revealed, remembered: remembered.length ? [...own.remembered, ...remembered] : own.remembered } : own;
+  const fog = remembered.length ? { ...own, remembered: [...own.remembered, ...remembered] } : own;
   withBelow.set(own, { deps, fog });
   return fog;
 }

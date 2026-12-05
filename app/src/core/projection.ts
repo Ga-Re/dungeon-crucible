@@ -291,6 +291,8 @@ export interface CeilingInput {
   readonly urls?: Readonly<Record<string, string | null>>;
   /** The hollows of the TV's storey (each piece of its cave, map px): over the one a player character stands in, the ceilings open. */
   readonly hollows?: readonly Polygon[];
+  /** What the player characters standing on a storey above see there right now, by storey id: shown as revealed is. */
+  readonly seen?: Readonly<Record<string, readonly Polygon[]>>;
   /** The map's storeys with their ground as it is drawn (its rough outline, `drawnStoreys`); none: as in the file. */
   readonly storeys?: NonNullable<Scene['mapAside']>['storeys'];
 }
@@ -368,11 +370,12 @@ function frameCeilings(scene: Scene, at: number, pcs: readonly Token[], lit: rea
     if (manual === true || !roof.shape) continue;
     const under = manual === undefined ? pcs.filter((p) => inShape(roof.shape!, p)) : [];
     const fog = whole ? null : (scene.sceneAside?.fogs[storey] ?? null);
-    const inputs = [roof.shape, hollows, fog, whole, under.map((p) => `${String(p.x)},${String(p.y)}`).join(';'), scene.map.grid.cellWidth];
+    const seen = ceilings?.seen?.[storey] ?? NO_HOLLOWS;
+    const inputs = [roof.shape, hollows, fog, seen, whole, under.map((p) => `${String(p.x)},${String(p.y)}`).join(';'), scene.map.grid.cellWidth];
     live.add(roof.id);
     let made = ceilingsMade.get(roof.id);
     if (!made || made.inputs.some((x, i) => x !== inputs[i])) {
-      made = { inputs, ...ceilingParts(roof.shape, under, hollows, whole ? null : fog ?? NO_FOG, scene.map.grid.cellWidth) };
+      made = { inputs, ...ceilingParts(roof.shape, under, hollows, whole ? null : seen.length ? { revealed: [...(fog ?? NO_FOG).revealed, ...seen], remembered: (fog ?? NO_FOG).remembered } : fog ?? NO_FOG, scene.map.grid.cellWidth) };
       ceilingsMade.set(roof.id, made);
     }
     const brightness = made.dim || lit !== null ? ROOF_UNSEEN : 1;
@@ -474,18 +477,83 @@ export interface BelowStorey {
   scene?: Scene;
   assets?: readonly AssetDraw[];
   cutouts?: FrameCutouts | null;
+  /** Where one sees down to it, as areas: its roofs show there. */
+  areas?: readonly Polygon[];
+}
+
+/** The closed roofs of the storeys below: what the TV draws of them, and whether one covers a place on a storey. */
+interface RoofedBelow {
+  roofs: PlayerFrame['roofs'];
+  covers: (level: object, p: { x: number; y: number }) => boolean;
+}
+
+/** A roof below cut to where one sees down, kept while what it is made of is the same (clipping is not done per frame). */
+const roofsBelowMade = new Map<string, { inputs: readonly unknown[]; parts: Polygon[] }>();
+
+/**
+ * The roofs of the storeys below as seen from above (DM 2026-12-05): a house down there shows its roof,
+ * not its rooms – closed as on its own storey (by hand, else while no player character is under it),
+ * within where one sees down, and only once players have seen part of it. What stands under a closed
+ * roof (figures, assets, doors) is not sent. A failure of the clipping library: the roof is not drawn,
+ * what is under it stays hidden.
+ */
+function roofsBelow(scene: Scene, o: ProjectionOptions, open: readonly Polygon[], clear: readonly Polygon[]): RoofedBelow {
+  const aside = scene.mapAside;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const covered = new Map<object, (readonly Polygon[])[]>();
+  const roofs: PlayerFrame['roofs'] = [];
+  const live = new Set<string>();
+  if (aside && o.below) {
+    const levels = [o.below, ...(o.below.under ?? [])];
+    // The deepest first: a higher roof is drawn over a lower one.
+    for (let k = levels.length - 1; k >= 0; k--) {
+      const level = levels[k]!;
+      const storey = aside.storeys[at - 1 - k];
+      if (!storey) continue;
+      const pcs = level.tokens.filter((t) => t.kind === 'pc');
+      const closed: (readonly Polygon[])[] = [];
+      for (const roof of [...(storey.roofs ?? []), ...coverRoofs(aside.storeys, at - 1 - k)]) {
+        const footprint = roofFootprint(roof, storey.buildings);
+        if (!footprint.length || !roofClosed(footprint, pcs, scene.roofsOpen[roof.id])) continue;
+        closed.push(footprint);
+        // (A floor going on above is built on the storey above: nothing of it shows where that is open.)
+        if (roof.ceiling || !level.areas?.length) continue;
+        const key = `${storey.id}|${roof.id}`;
+        live.add(key);
+        const inputs = [roof, storey.buildings, level.areas];
+        let made = roofsBelowMade.get(key);
+        if (!made || made.inputs.some((x, i) => x !== inputs[i])) {
+          let parts: Polygon[] = [];
+          try {
+            parts = intersectAreas(roofOutline(roof, storey.buildings), level.areas);
+          } catch {
+            parts = [];
+          }
+          made = { inputs, parts };
+          roofsBelowMade.set(key, made);
+        }
+        if (!overlap(made.parts, open)) continue;
+        const brightness = overlap(made.parts, clear) ? 1 : ROOF_UNSEEN;
+        const texture = roof.texture && o.textureUrl ? o.textureUrl(roof.texture) : null;
+        for (const part of made.parts) roofs.push({ part, form: roof.form, ridge: roof.ridge, color: roof.color ?? null, texture, brightness, level: false });
+      }
+      covered.set(level, closed);
+    }
+  }
+  for (const key of roofsBelowMade.keys()) if (!live.has(key)) roofsBelowMade.delete(key);
+  return { roofs, covers: (level, p) => (covered.get(level) ?? []).some((shape) => inShape(shape, p)) };
 }
 
 const wireCutouts = (c: FrameCutouts | null | undefined) => (c?.areas.length ? { areas: c.areas.map((p) => ({ outer: p.outer, holes: p.holes })), shade: c.shade, rimPx: c.rimPx } : null);
 
 /** What of the storey below shows through the holes (DC-179): its assets and doors in a hole and seen, its light in the holes seen now. */
-function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon[], clear: readonly Polygon[]): { assets: NonNullable<PlayerFrame['map']['below']>['assets']; openings: PlayerFrame['openings']; lighting: PlayerFrame['lighting'] | null } {
+function belowInHoles(scene: Scene, o: ProjectionOptions, open: readonly Polygon[], clear: readonly Polygon[], roofed: RoofedBelow): { assets: NonNullable<PlayerFrame['map']['below']>['assets']; openings: PlayerFrame['openings']; lighting: PlayerFrame['lighting'] | null } {
   const b = o.below;
   if (!b) return { assets: [], openings: [], lighting: null };
   // The deepest first (E-114): what lies higher is drawn over it. Each only where one sees down to it, in the fog's open part.
   const levels = [...(b.under ?? [])].reverse().concat([b]);
-  const assets = levels.flatMap((l) => (l.assets ?? []).filter((p) => l.inHole(p) && isInside(open, [p.x, p.y])).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })));
-  const openings = levels.flatMap((l) => (l.scene ? frameOpenings(l.scene, o).filter((p) => l.inHole(p) && isInside(open, [p.x, p.y])) : []));
+  const assets = levels.flatMap((l) => (l.assets ?? []).filter((p) => l.inHole(p) && isInside(open, [p.x, p.y]) && !roofed.covers(l, p)).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })));
+  const openings = levels.flatMap((l) => (l.scene ? frameOpenings(l.scene, o).filter((p) => l.inHole(p) && isInside(open, [p.x, p.y]) && !roofed.covers(l, p)) : []));
   // Its light only within the holes seen now; a failure of the clipping library: none.
   let lighting: PlayerFrame['lighting'] | null = null;
   // A lit map needs no light; a light whose reach misses every hole gives none.
@@ -506,11 +574,12 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   const open = openArea(scene.fog, o.visible);
   const clear = clearArea(scene.fog, o.visible);
   const above = playerLighting(scene, o.lights, clear);
-  const below = belowInHoles(scene, o, open, clear);
+  const roofed = roofsBelow(scene, o, open, clear);
+  const below = belowInHoles(scene, o, open, clear, roofed);
   const lighting = below.lighting ? { ...above, lit: [...above.lit, ...below.lighting.lit], glows: [...above.glows, ...below.lighting.glows] } : above;
   // Figures below (DC-160) only in a hole, seen from above.
   // Seen counts for them all – the players' own characters below too.
-  const belowTokens = (o.below ? [o.below, ...(o.below.under ?? [])] : []).flatMap((l) => tokensVisibleToPlayers(l.tokens, scene.fog, o.visible, o.covers).filter((t) => l.inHole(t) && seenNow(scene.fog, o.visible, t)));
+  const belowTokens = (o.below ? [o.below, ...(o.below.under ?? [])] : []).flatMap((l) => tokensVisibleToPlayers(l.tokens, scene.fog, o.visible, o.covers).filter((t) => l.inHole(t) && seenNow(scene.fog, o.visible, t) && !roofed.covers(l, t)));
   // Figures above (DM 2026-12-05): only those seen over the edge of their ground, never a hidden one.
   const aboveTokens = new Set((o.above ?? []).flatMap((l) => l.tokens.filter((t) => !t.hidden && l.seen(t))));
   const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens, ...aboveTokens];
@@ -578,7 +647,8 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
     // On a dark map, a roof no light reaches is darker.
-    roofs: frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl, o.ceilings),
+    // Those of the storeys below first: what lies higher is drawn over them.
+    roofs: [...roofed.roofs, ...frameRoofs(scene, open, clear, lighting.darkness > 0 ? lighting.lit : null, o.textureUrl, o.ceilings)],
     sun: scene.map.sun ?? DEFAULT_SUN,
     assets: (o.assets ?? []).map((a) => ({ url: a.url, video: a.video, x: a.x, y: a.y, width: a.width, height: a.height, rotation: a.rotation, ...(a.once === undefined ? {} : { once: a.once }), ...(a.tint ? { tint: { hue: a.tint.hue, value: a.tint.value } } : {}), ...(a.flip ? { flip: true } : {}) })),
   };

@@ -75,20 +75,17 @@ describe('the fog of a storey with what is explored below', () => {
   const own = { revealed: [rect(0, 0, 50, 50)], remembered: [] };
   const lower = { revealed: [rect(90, 0, 150, 100)], remembered: [rect(150, 0, 300, 100)] };
 
-  it('takes what is revealed and remembered below where one sees down', () => {
+  it('takes what is remembered below where one sees down; what the DM revealed by hand stays on its storey', () => {
     const fog = fogWithBelow(own, [{ fog: lower, through: open }]);
-    expect(isInside(fog.revealed, [120, 50])).toBe(true);
-    // Under the plateau's own ground: not from below.
-    expect(isInside(fog.revealed, [95, 50])).toBe(false);
     expect(isInside(fog.remembered, [200, 50])).toBe(true);
-    expect(isInside(fog.revealed, [200, 50])).toBe(false);
-    expect(fog.revealed[0]).toBe(own.revealed[0]);
+    expect(isInside([...fog.revealed, ...fog.remembered], [120, 50])).toBe(false);
+    expect(fog.revealed).toBe(own.revealed);
   });
 
   it('is the same object while nothing changed, and the own fog with nothing below', () => {
     expect(fogWithBelow(own, [{ fog: lower, through: open }])).toBe(fogWithBelow(own, [{ fog: lower, through: open }]));
     expect(fogWithBelow(own, [{ fog: undefined, through: open }])).toBe(own);
-    expect(fogWithBelow(own, [{ fog: { revealed: [], remembered: [] }, through: open }])).toBe(own);
+    expect(fogWithBelow(own, [{ fog: { revealed: lower.revealed, remembered: [] }, through: open }])).toBe(own);
   });
 });
 

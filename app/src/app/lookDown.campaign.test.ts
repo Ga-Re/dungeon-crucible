@@ -3,7 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { isInside } from '../core/poly/fog';
 import { closeCampaign, newCampaign, switchScene } from './campaign';
-import { fogShown, moveToken, produceFrame, setWorkspace, state } from './store';
+import { fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
 import { setTvStorey, showStorey } from './storeys';
 
 vi.mock('./mapPicture', async (original) => ({ ...(await original<typeof import('./mapPicture')>()), pictureUrl: () => 'dc-asset://file/pic.webp' }));
@@ -82,19 +82,19 @@ describe('a figure on a plateau looking down (DM 2026-12-05)', () => {
 });
 
 describe('what is explored below, seen from the storey above (DM 2026-12-05)', () => {
-  it('is revealed or remembered there too, where one sees down – for the DM and on the TV; not stored with the storey above', async () => {
+  it('is remembered there too, where one sees down – for the DM and on the TV; what the DM revealed by hand below is not; nothing is stored with the storey above', async () => {
     write([], { eg: { revealed: [rect(700, 0, 700, 1400)], remembered: [rect(0, 0, 700, 1400)] } });
     await play('og');
     showStorey('og');
     const fog = fogShown(state.scene);
-    expect(isInside(fog.revealed, [1000, 700])).toBe(true);
     expect(isInside(fog.remembered, [500, 700])).toBe(true);
+    expect(isInside([...fog.revealed, ...fog.remembered], [1000, 700])).toBe(false);
     // The plateau itself is explored only up there.
     expect(isInside([...fog.revealed, ...fog.remembered], [140, 700])).toBe(false);
-    expect(state.scene.fog.revealed).toEqual([]);
+    expect(state.scene.fog.remembered).toEqual([]);
     const frame = produceFrame(1);
-    expect(isInside(frame.fog.clear, [1000, 700])).toBe(true);
     expect(isInside(frame.fog.open, [500, 700])).toBe(true);
+    expect(isInside(frame.fog.open, [1000, 700])).toBe(false);
     expect(isInside(frame.fog.open, [140, 700])).toBe(false);
   });
 });
@@ -108,14 +108,13 @@ describe('figures on a plateau, seen from below (DM 2026-12-05)', () => {
       figure('near', 'monster', 230, 'og'),
       figure('far', 'monster', 70, 'og'),
       figure('secret', 'monster', 250, 'og', { hidden: true }),
-      figure('p2', 'pc', 70, 'og'),
     ]);
     await play('eg');
     // 140 px from the cliff: seen as far as 140 px (and a figure's half cell) behind the edge.
     moveToken('p1', { x: 420, y: 700 }, true);
-    expect(shown()).toEqual(['near', 'p2']);
+    expect(shown()).toEqual(['near']);
     moveToken('p1', { x: 490, y: 700 }, true);
-    expect(shown()).toEqual(['far', 'near', 'p2']);
+    expect(shown()).toEqual(['far', 'near']);
   });
 
   it('nobody up there is seen by a party that does not see the cliff', async () => {
@@ -135,5 +134,38 @@ describe('a plateau seen from the storey below (DM 2026-12-05)', () => {
     expect(at(450).length).toBe(1);
     expect(at(450)[0]).toBeLessThan(1);
     expect(at(1000)).toEqual([]);
+  });
+});
+
+describe('a house on the storey below, seen from above (DM 2026-12-05)', () => {
+  it('shows its roof, not its rooms: who stands inside is not sent, and its inside is not explored from up there', async () => {
+    const map = JSON.parse(files.get(MAP)!);
+    map.storeys[0] = { ...map.storeys[0], buildings: [{ id: 'haus', shape: [rect(700, 560, 280, 280)], floor: null, wall: 'builtin:textures/walls/brick' }], roofs: [{ id: 'dach', building: 'haus', form: 'gable', texture: null, overhang: 0, ridge: 0 }] };
+    files.set(MAP, JSON.stringify(map));
+    write([figure('p1', 'pc', 260, 'og'), figure('inside', 'monster', 840, 'eg'), figure('outside', 'monster', 1200, 'eg')]);
+    await play('og');
+    showStorey('og');
+    moveToken('p1', { x: 260, y: 700 }, true);
+    const frame = produceFrame(Date.now());
+    expect(frame.roofs.some((r) => !r.level && isInside([r.part], [840, 700]))).toBe(true);
+    expect(frame.tokens.map((t) => t.id).sort()).toEqual(['outside', 'p1']);
+    const below = state.scene.sceneAside!.fogs.eg!;
+    expect(isInside(below.remembered, [1200, 700])).toBe(true);
+    expect(isInside(below.remembered, [840, 700])).toBe(false);
+  });
+});
+
+describe('a character on a storey that is not shown (DM 2026-12-05)', () => {
+  it('put on the plateau, it looks around there: explored up there, shown bright from below, and who it sees up there is seen', async () => {
+    write([figure('p1', 'pc', 420, 'eg'), figure('far', 'monster', 70, 'og')]);
+    await play('eg');
+    moveToken('p1', { x: 420, y: 700 }, true);
+    expect(produceFrame(Date.now()).tokens.map((t) => t.id)).toEqual(['p1']);
+    moveTokenToStorey('p1', 'og', { x: 210, y: 700 });
+    expect(isInside(state.scene.sceneAside!.fogs.og!.remembered, [140, 300])).toBe(true);
+    const frame = produceFrame(Date.now());
+    expect(frame.tokens.filter((t) => t.above).map((t) => t.id).sort()).toEqual(['far', 'p1']);
+    const bright = frame.roofs.filter((r) => r.level && r.brightness === 1);
+    expect(isInside(bright.map((r) => r.part), [140, 300])).toBe(true);
   });
 });

@@ -241,8 +241,10 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
 
 - **Editor:** Die gewählte Ebene ist die Arbeitsebene. Darunter liegende Ebenen scheinen durch, wo sie offen ist;
   der Boden darüber wird nicht gezeichnet – eine Erhebung zeigt sich als Gestein (gewählte Textur, sonst
-  schwarz), aus dem das Höhlen-Werkzeug wegnimmt; die Decke bleibt. Nach dem Zeichnen einer Erhebung wechselt die Ansicht zu ihrer Ebene (in den Einstellungen
-  abschaltbar).
+  schwarz) mit ihrem Randstreifen, aus dem das Höhlen-Werkzeug wegnimmt; die Decke bleibt. Eine Ebene höher zeigt
+  sie am selben, rauen Umriss ihren Boden. Erhebung und Vertiefung zeigen sich schon beim Zeichnen so, wie sie
+  werden. Eine Vertiefung, auf einer Erhebung angesetzt, nimmt aus ihr heraus. Nach dem Zeichnen bleibt die
+  Ansicht auf der Ebene (in den Einstellungen umstellbar).
 - **Spiel:** Der TV zeigt die Welt von oben über alle Ebenen. Steht eine Spielerfigur unter Boden, öffnet sich
   örtlich das Stück darüber – wie ein Dach –, über so viele Ebenen, wie über ihr liegen; tritt sie ins Freie,
   schließt es sich. Beispiel (UG, EG, 1. OG, 2. OG): Figur im EG im Freien → alles sichtbar; sie betritt eine
@@ -253,7 +255,7 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
   Höhlen müssen erkundet werden. Höheres Gelände zeigt sich nur, wenn die Karte ganz aufgedeckt ist oder es
   gesehen wurde.
 - **Nach unten:** Geht eine Öffnung über mehrere Ebenen (offene Mine), sieht man durch sie alles, was in der
-  Draufsicht zu sehen wäre und bereits erkundet ist – jede Ebene tiefer etwas dunkler.
+  Draufsicht zu sehen wäre und bereits erkundet ist (nicht abgedunkelt).
 - **Wer entscheidet:** Der DM entscheidet, welche Ebene der TV zeigt; in seiner eigenen Ansicht blendet er jede
   andere Ebene ein, ohne dass sich der TV ändert. Eine geteilte Gruppe über Ebenen bekommt keine eigene
   Darstellung.

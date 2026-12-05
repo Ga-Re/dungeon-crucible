@@ -9,9 +9,10 @@ import { addMaterial, cutMaterials, materialEdgeRings, materialFill, MAX_SOFT_ED
 import { pathStrip } from '../core/pathLines';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
-import { landSurfaces } from '../core/land';
+import { landSurfaces, riseEdges } from '../core/land';
 import type { Land, Material, Pattern } from '../core/sidecar';
-import { landOf, materialsOf, withMaterials } from '../core/storeys';
+import { drawnLand } from '../core/roughLand';
+import { isPit, landOf, materialsOf, risesOf, withMaterials } from '../core/storeys';
 import { shownInEditor } from './editorFlags';
 import { frayed } from '../core/waters';
 import type { PathShape } from '../render/pixi/path-layer';
@@ -27,24 +28,31 @@ export function shownMaterials(): readonly Material[] {
   return materialsOf(state.scene.mapAside);
 }
 
-type Drawn = { land: readonly Land[]; materials: readonly Material[]; cell: number; all: readonly Material[] };
+type Drawn = { land: readonly Land[]; rises: readonly Land[]; materials: readonly Material[]; cell: number; size: string; all: readonly Material[] };
 const drawn: { editor: Drawn | null; picture: Drawn | null } = { editor: null, picture: null };
 
 /**
- * The materials as they are drawn: the surfaces of the storey's ground (E-113) under those of the
- * material tool – for the map view (`editor`: without what is hidden in the editor) or for the storey
- * picture (all of them). The same list while neither changed.
+ * The materials as they are drawn: the surfaces of the storey's ground (E-113) and the edge strips of
+ * the rises standing on it (DM 2026-12-04: a rise shows its edge where it stands too, on its rock) under
+ * those of the material tool – for the map view (`editor`: without what is hidden in the editor) or for
+ * the storey picture (all of them). Along the outlines as they are drawn: rough. The same list while
+ * nothing of it changed.
  */
 export function drawnMaterials(editor: boolean): readonly Material[] {
-  const land = editor ? shownInEditor(landOf(state.scene.mapAside)) : landOf(state.scene.mapAside);
+  const aside = state.scene.mapAside;
+  const map = state.scene.map;
+  const land = editor ? shownInEditor(landOf(aside)) : landOf(aside);
+  const rises = editor ? shownInEditor(risesOf(aside, map)) : risesOf(aside, map);
   const materials = editor ? shownInEditor(shownMaterials()) : shownMaterials();
   const slot = editor ? 'editor' : 'picture';
   const had = drawn[slot];
-  const cell = state.scene.map.grid.cellWidth;
-  if (had && had.land === land && had.materials === materials && had.cell === cell) return had.all;
-  const under = landSurfaces(land, cell);
+  const cell = map.grid.cellWidth;
+  const size = `${String(map.widthPx)}x${String(map.heightPx)}`;
+  if (had && had.land === land && had.rises === rises && had.materials === materials && had.cell === cell && had.size === size) return had.all;
+  const rough = (l: Land) => drawnLand(l, map, cell);
+  const under = [...landSurfaces(land.map(rough), cell), ...riseEdges(rises.filter((l) => !isPit(l.id)).map(rough), cell)];
   const all = under.length ? [...under, ...materials] : materials;
-  drawn[slot] = { land, materials, cell, all };
+  drawn[slot] = { land, rises, materials, cell, size, all };
   return all;
 }
 

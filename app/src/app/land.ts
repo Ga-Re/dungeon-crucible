@@ -11,7 +11,7 @@ import type { Polygon } from '../core/poly/types';
 import type { Land } from '../core/sidecar';
 import { risesOf, withRises } from '../core/storeys';
 import { emit, setTool, state } from './store';
-import { makeStep } from './storeys';
+import { makeStep, previewStep } from './storeys';
 
 export type StepOptions = typeof state.stepOptions;
 
@@ -50,6 +50,29 @@ const raises = (other: boolean) => (state.tool === 'raise') !== other;
 /** A shape drawn from `start`: raised or lowered by the tool in use – the other way round with Alt (`other`). */
 export function drawStepPart(part: Polygon, start: Point, other: boolean, names: StepNames): void {
   makeStep(raises(other) ? 1 : -1, start, part, names);
+}
+
+/** The step last shown while drawn: what it was made from, when, and what it cost. */
+let draft: { key: string; at: number; cost: number } | null = null;
+/** A draft follows the pointer as often as it can be afforded: again once this many times its cost have passed. */
+const DRAFT_REST = 3;
+
+/**
+ * The rise or pit being drawn, shown as it will look (DM 2026-12-04; no mask): `part` from `start`,
+ * the other way round with Alt (`other`). Null: nothing is drawn – the map as it is. Worked out anew
+ * only when the shape changed, and no more often than it can be afforded.
+ */
+export function drawStepDraft(part: Polygon | null, start: Point | null, other: boolean, names: StepNames): void {
+  if (!part || !start) {
+    if (draft) previewStep(1, { x: 0, y: 0 }, null, names);
+    draft = null;
+    return;
+  }
+  const key = `${String(raises(other))}|${String(start.x)},${String(start.y)}|${String(part.outer.length)}|${String(part.outer.at(-1))}|${String(part.outer[Math.floor(part.outer.length / 2)])}`;
+  if (draft && (draft.key === key || performance.now() - draft.at < draft.cost * DRAFT_REST)) return;
+  const began = performance.now();
+  previewStep(raises(other) ? 1 : -1, start, part, names);
+  draft = { key, at: performance.now(), cost: performance.now() - began };
 }
 
 function strokePart(path: readonly Point[]): Polygon | null {

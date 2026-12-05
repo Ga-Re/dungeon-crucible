@@ -8,6 +8,7 @@ import { rimShadow } from './land';
 import type { Polygon } from './poly/types';
 import type { MapAside } from './sidecar';
 import { depthBelow } from './storeys';
+import { drawnStoreys } from './roughLand';
 import { openAreas } from './terrainSteps';
 
 /** What a view draws of a storey's open part: where it is open, how dark the storey below shows and how wide the edge's shadow falls. */
@@ -23,7 +24,8 @@ const looks = new WeakMap<object, { key: string; buildings: unknown; look: OpenL
 
 /**
  * The open part of the storey `aside` shows, on a map of `size` with `grid` – the same object while
- * nothing it follows from changed, so a view can tell by identity. Clipping that fails: closed.
+ * nothing it follows from changed, so a view can tell by identity. Along the ground's outline as it is
+ * drawn: rough (`drawnStoreys`). Clipping that fails: closed.
  */
 export function openLook(aside: MapAside | undefined, grid: { cellWidth: number; feetPerCell: number }, size: { widthPx: number; heightPx: number }): OpenLook {
   const index = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
@@ -35,7 +37,7 @@ export function openLook(aside: MapAside | undefined, grid: { cellWidth: number;
   if (had?.key === key && had.buildings === storey.buildings) return had.look;
   let areas: Polygon[] = [];
   try {
-    areas = openAreas(aside.storeys, index, size.widthPx, size.heightPx);
+    areas = openAreas(drawnStoreys(aside.storeys, size, grid.cellWidth), index, size.widthPx, size.heightPx);
   } catch {
     // Fail closed: nothing of the storey below shows.
   }

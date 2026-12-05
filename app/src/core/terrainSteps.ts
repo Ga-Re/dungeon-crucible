@@ -139,18 +139,31 @@ export function raised(storeys: readonly Storey[], shown: number, start: Point, 
   return { storeys: list, target: target.id };
 }
 
+/** Whether `l` is a storey's ground all over a map `width` × `height` px (what lowering makes of a storey with ground everywhere): no rise. */
+export function wholeGround(l: Land, width: number, height: number): boolean {
+  return l.shape.some((p) => {
+    const xs = p.outer.map((q) => q[0]);
+    const ys = p.outer.map((q) => q[1]);
+    return Math.min(...xs) <= 0 && Math.min(...ys) <= 0 && Math.max(...xs) >= width && Math.max(...ys) >= height;
+  });
+}
+
 /**
  * `part` lowered: it lies one step below the place `start` – taken out of the ground of that storey and
  * of those above it up to the one shown (a storey with ground everywhere gets its ground as a piece
- * first). Lowered on the bottom storey, a storey is added below it (ground everywhere: to be hollowed
- * out). Null: there is no ground at `start`, or nothing changed.
+ * first). Started on a rise standing on the storey shown, it is taken out of that rise (DM 2026-12-04:
+ * a rise is worked on where it stands – what is dug under it shows). Lowered on the bottom storey, a
+ * storey is added below it (ground everywhere: to be hollowed out). Null: there is no ground at
+ * `start`, or nothing changed.
  */
 export function lowered(storeys: readonly Storey[], shown: number, start: Point, part: Polygon, ids: StepIds, width: number, height: number): { storeys: Storey[] } | null {
-  const from = levelAt(storeys, start, shown);
+  const onRise = storeys[shown + 1]?.land?.some((l) => !wholeGround(l, width, height) && areaContains(l.shape, start)) ?? false;
+  const top = onRise ? shown + 1 : shown;
+  const from = levelAt(storeys, start, top);
   if (from < 0) return null;
   let changed = false;
   const list = storeys.map((s, k) => {
-    if (k < from || k > shown) return s;
+    if (k < from || k > top) return s;
     const before: readonly Land[] = s.land ?? [{ id: ids.land(), shape: [mapArea(width, height)] }];
     const after = cutLand(before, part);
     if (after === before) return s;

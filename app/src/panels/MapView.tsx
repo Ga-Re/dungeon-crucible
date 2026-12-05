@@ -57,7 +57,7 @@ import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
 import { openLook, type OpenLook } from '../core/openLook';
-import { drawStepPart, paintStepStroke, shownOpenLook, stepBrushMask, type StepNames } from '../app/land';
+import { drawStepPart, paintStepStroke, drawStepDraft, shownOpenLook, stepBrushMask, type StepNames } from '../app/land';
 import { crustShapes, drawWaterPart, frayShape, paintWaterStroke, shownWaters, waterBrushMask, waterShapes } from '../app/waters';
 import {
   drawPatternPart, paintPatternStroke, patternBrushPx, patternStrokeLook, shownPatterns, shownPatternShapes, shapesOfPatterns,
@@ -897,11 +897,23 @@ function DmMap() {
    * shape or brush stroke – yellow, red while Alt cuts out; the water comes when it is let go.
    */
   const waterMaskOf = (d: Drag | null): OverlayState['waterMask'] => {
+    const mask = maskDrawn(d);
+    // A rise or pit shows as it will look (DM 2026-12-04), not as a mask.
+    if (!stepsGround()) {
+      drawStepDraft(null, null, false, stepNames());
+      return mask;
+    }
+    drawStepDraft(mask?.shape[0] ?? null, mask?.start ?? null, mask?.cut ?? false, stepNames());
+    return null;
+  };
+
+  /** The shape or brush stroke a mask tool is drawing, where it started and whether it cuts out; null: nothing drawn now. */
+  const maskDrawn = (d: Drag | null): (NonNullable<OverlayState['waterMask']> & { start: Point }) | null => {
     if (!paintsMask() || state.layer !== 'map') return null;
     if (d?.kind === 'pattern-drag' && d.target === 'water') {
       const part = partFromDrag(d.tool, d.a, d.b, areaGrid(false));
       // Frayed as the water made will be.
-      return part ? { shape: [frayMask(part)], cut: d.cut } : null;
+      return part ? { shape: [frayMask(part)], cut: d.cut, start: d.a } : null;
     }
     if (d?.kind === 'water-brush') {
       // Worked out again as the stroke grows (a brush stroke's area is cheap).
@@ -909,12 +921,12 @@ function DmMap() {
         d.mask = maskOfStroke(d.path);
         d.maskOf = d.path.length;
       }
-      return d.mask ? { shape: [d.mask], cut: d.cut } : null;
+      return d.mask && d.path[0] ? { shape: [d.mask], cut: d.cut, start: d.path[0] } : null;
     }
     const free = freeDraft.current;
     if (free.length) {
       const ring = [...freeformOutline(free), mouse.current].map((q) => [q.x, q.y] as [number, number]);
-      return ring.length >= 3 ? { shape: [frayMask({ outer: ring, holes: [] })], cut: altHeld.current } : null;
+      return ring.length >= 3 ? { shape: [frayMask({ outer: ring, holes: [] })], cut: altHeld.current, start: free[0]! } : null;
     }
     return null;
   };
@@ -2086,7 +2098,7 @@ function stepsGround(): boolean {
   return state.tool === 'raise' || state.tool === 'lower';
 }
 
-/** The water, lava (E-105), material (DC-161) and ground-step (E-113) tools draw the same way: a mask until let go. */
+/** The water, lava (E-105), material (DC-161) and ground-step (E-113) tools draw the same way: a mask until let go – a rise or pit as it will look (`waterMaskOf`). */
 function paintsMask(): boolean {
   return state.tool === 'water' || state.tool === 'lava' || state.tool === 'materials' || stepsGround();
 }

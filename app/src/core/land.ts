@@ -48,9 +48,23 @@ export function cutLand(land: readonly Land[], part: Polygon): readonly Land[] {
  */
 export function landSurfaces(land: readonly Land[], cellPx: number): Material[] {
   return land.flatMap((l) => {
-    const edge = l.rim !== 'none' && l.rimTexture ? l.rimTexture : null;
+    const edge = stripOf(l);
     if (!l.fill && !edge) return [];
     return [{ id: `land-${l.id}`, shape: l.shape, fill: l.fill ?? '', rotation: 0, opacity: 1, softEdge: 0, edge, edgeWidth: edge ? (l.rimWidth ?? cellPx / 2) : 0, edgeSide: 'inside' as const }];
+  });
+}
+
+/** The edge strip of a piece of ground; null: none (no edge, or none chosen). */
+const stripOf = (l: Land) => (l.rim !== 'none' && l.rimTexture ? l.rimTexture : null);
+
+/**
+ * The edge strips of `rises` as they show on the storey they stand on (DM 2026-12-04): the same strip
+ * as on the rise's own storey, on its rock – nothing filled, its surface belongs to the storey above.
+ */
+export function riseEdges(rises: readonly Land[], cellPx: number): Material[] {
+  return rises.flatMap((l) => {
+    const edge = stripOf(l);
+    return edge ? [{ id: `rise-${l.id}`, shape: l.shape, fill: '', rotation: 0, opacity: 1, softEdge: 0, edge, edgeWidth: l.rimWidth ?? cellPx / 2, edgeSide: 'inside' as const }] : [];
   });
 }
 

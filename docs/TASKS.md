@@ -2185,8 +2185,36 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Kartenbild, nicht die Höhlen-Ebene). Geprüft: Tests, in der App (neue Erhebung neben alten: zwei Teile, ohne
   Naht; Eigenschaften). Nicht geprüft: Texturen und Regler von Hand, echte Grafikkarte.
   (2) **Ebenen darunter werden nicht mehr abgedunkelt** (DM): `shade` ist 0; der Schatten der Kante bleibt.
-  Offen: eigenes Aussehen je Vertiefung (bräuchte gespeicherte Vertiefungen); Randstreifen der Erhebung auf der
-  Ebene, auf der sie steht (liegt weiter auf ihrer Oberseite).
+  Offen: eigenes Aussehen je Vertiefung (bräuchte gespeicherte Vertiefungen).
+  **Nachtrag 6 (DM 2026-12-04, „noch nicht so, wie ich es mir vorstelle“):**
+  (1) **Ein Umriss für alles:** Der raue Umriss einer Erhebung oder Vertiefung wird einmal als Geometrie
+  ausgerechnet (`core/roughLand.ts`, `roughOutline` in `core/caveEdge.ts`: dasselbe Rauschen wie der
+  Höhlen-Shader, auf der CPU nachgezogen) und gilt überall: Fels auf der Ebene, auf der sie steht (Shader),
+  Ausschnitte und Kantenschatten (`openLook`), Oberfläche und Randstreifen auf der eigenen Ebene, Decken (DM-Ansicht
+  und TV; der TV bekommt die fertigen Flächen, der Kern der Projektion bleibt ohne DM-Code). Die Datei behält den
+  glatten Umriss (der wird bearbeitet, die Sicht folgt ihm weiter). Eine Erhebung ohne eigene Rauheit ist 0,3 rau
+  (nicht mehr die Rauheit der Höhle). Am Kartenrand ist der Umriss glatt und liegt genau auf dem Rand.
+  (2) **Randstreifen auch auf der Ebene, auf der die Erhebung steht** (`riseEdges`): derselbe Streifen am selben
+  rauen Umriss, auf dem Fels; die Füllung gehört weiter der Ebene darüber.
+  (3) **Live-Zeichnen ohne gelbe Maske:** Erhebung und Vertiefung zeigen sich beim Zeichnen so, wie sie werden
+  (`previewStep` → `showStepDraft`): nur die Ansicht, nichts davon wird gespeichert, rückgängig gemacht oder an den
+  TV geschickt; neu gerechnet nur, wenn sich die Form ändert, und höchstens so oft, wie es sich leisten lässt
+  (dreifache Kosten als Pause).
+  (4) **Vertiefung auf einer Erhebung angesetzt** (auf der Ebene, auf der sie steht): nimmt aus der Erhebung
+  heraus, statt eine Senke unter ihr zu graben – die Höhle darunter zeigt sich. Neben der Erhebung angesetzt wie
+  bisher. Das Erhebungs-Werkzeug bleibt („von der Ebene, die man sieht, eine Stufe höher“).
+  (5) Nach dem Zeichnen bleibt die Ansicht standardmäßig auf der Ebene (Einstellung „folgen“ ist aus).
+  **Leistung (gemessen, CPU, Karte 200 × 200 Felder):** rauer Umriss einer Erhebung 10 × 10 Felder 10 ms, 40 × 40
+  Felder 18 ms; Boden über die ganze Karte mit Senke 384 ms → 9 ms, weil nur die Senken gerechnet werden (Karte
+  minus raue Senken ergibt denselben Umriss). Je Stück einmal, bis es sich ändert (WeakMap je Stück, Ebenen
+  behalten ihre Identität). Worker erwogen: bei 10–20 ms je geändertem Stück nicht nötig; Shader erwogen: der Fels
+  bleibt im Shader, die Geometrie braucht es für Streifen, Ausschnitte und Decken. `npm run bench` nicht neu
+  gemessen (TV-Renderer unverändert). Geprüft: Tests, Build, in der App (Erhebung live gezeichnet, Streifen auf EG
+  und OG am selben rauen Umriss, Senke im Plateau, Vertiefung auf Erhebung mit Höhle). Nicht geprüft: TV-Fenster,
+  große Karte in der App.
+  **Offen:** Das Kartenbild einer **nicht gezeigten** Ebene wird erst neu gemalt, wenn man sie wieder zeigt und
+  speichert: Wer auf der oberen Ebene eine Vertiefung zeichnet, sieht darunter bis dahin das alte Bild (schwarzer
+  Fels statt Höhle). Abhilfe wäre, Nachbarebenen im Hintergrund neu zu malen (Architekturfrage, DM).
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
   mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**

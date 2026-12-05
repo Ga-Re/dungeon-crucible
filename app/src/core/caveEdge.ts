@@ -4,7 +4,7 @@
  * values on each side, then simplified. Pure.
  */
 import type { Point } from './geometry';
-import type { CaveMask } from './cave';
+import { paintCaveShape, type CaveMask } from './cave';
 import { caveRoughReach, caveRoughSpot } from './caveNoise';
 
 const LEVEL = 127.5;
@@ -175,6 +175,57 @@ export function roughCaveEdges(m: CaveMask, roughness: number, fine = 2, tol = 0
     }
   }
   return fieldEdges(fw, fh, field, 1, tol * fine, minArea * fine * fine).map((e) => ({ closed: e.closed, points: e.points.map((p) => ({ x: p.x / fine, y: p.y / fine })) }));
+}
+
+/**
+ * The outline of shapes as it is drawn with a rough edge (DM 2026-12-04: a rise or pit looks the same on
+ * every storey that shows it): the shapes (each its rings, in texels of a mask over a map `mapW` × `mapH`
+ * texels) filled, looked up by the shader's noise (`caveRoughSpot`, calm toward the map's border) and
+ * traced – closed rings in texels, round what is inside or left out of it. Only the shapes' own
+ * surroundings are worked on. `roughness` 0 is not handled here (the shapes themselves are the outline).
+ */
+export function roughOutline(shapes: readonly (readonly (readonly Point[])[])[], roughness: number, mapW: number, mapH: number, fine = 2): Point[][] {
+  const all = shapes.flat(2);
+  if (!all.length) return [];
+  const pad = Math.ceil(caveRoughReach(roughness)) + 4;
+  const ox = Math.floor(Math.min(...all.map((p) => p.x))) - pad;
+  const oy = Math.floor(Math.min(...all.map((p) => p.y))) - pad;
+  const w = Math.ceil(Math.max(...all.map((p) => p.x))) + pad - ox;
+  const h = Math.ceil(Math.max(...all.map((p) => p.y))) + pad - oy;
+  const m: CaveMask = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+  for (const rings of shapes) paintCaveShape(m, rings.map((ring) => ring.map((p) => ({ x: p.x - ox, y: p.y - oy }))), true);
+  const data = m.data;
+  const inside = (x: number, y: number) => data[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4]!;
+  const near = nearEdge(w, h, (x, y) => data[(y * w + x) * 4]! > LEVEL, Math.ceil(caveRoughReach(roughness)) + 2);
+  const fw = w * fine;
+  const fh = h * fine;
+  const field = new Uint8Array(fw * fh);
+  const spot = new Float64Array(2);
+  for (let fy = 0; fy < fh; fy++) {
+    const ty = Math.min(h - 1, Math.floor(fy / fine));
+    for (let fx = 0; fx < fw; fx++) {
+      const tx = Math.min(w - 1, Math.floor(fx / fine));
+      if (!near[ty * w + tx]) {
+        field[fy * fw + fx] = data[(ty * w + tx) * 4]!;
+        continue;
+      }
+      // In the map's texels: the noise lies on the map, wherever the shape does.
+      const px = (fx + 0.5) / fine + ox;
+      const py = (fy + 0.5) / fine + oy;
+      const border = Math.min(px, py, mapW - px, mapH - py);
+      caveRoughSpot(px, py, roughness * Math.min(1, Math.max(0, border / 8)), spot);
+      const u = spot[0]! - ox - 0.5;
+      const v = spot[1]! - oy - 0.5;
+      const x0 = Math.floor(u);
+      const y0 = Math.floor(v);
+      const ax = u - x0;
+      const ay = v - y0;
+      const top = inside(x0, y0) + (inside(x0 + 1, y0) - inside(x0, y0)) * ax;
+      const bottom = inside(x0, y0 + 1) + (inside(x0 + 1, y0 + 1) - inside(x0, y0 + 1)) * ax;
+      field[fy * fw + fx] = top + (bottom - top) * ay;
+    }
+  }
+  return fieldEdges(fw, fh, field, 1, 0.5 * fine, 4 * fine * fine).filter((e) => e.closed).map((e) => e.points.map((p) => ({ x: p.x / fine + ox, y: p.y / fine + oy })));
 }
 
 /** Per texel whether one of another kind (dug or not) lies within `reach` texels of it (a square round it). */

@@ -717,7 +717,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'hint.raise': 'Erhebung zeichnen: eine Stufe höher als dort, wo du ansetzt · Alt vertieft · Freiform: Umschalt biegt, Enter schließt',
   'hint.lower': 'Vertiefung zeichnen: eine Stufe tiefer als dort, wo du ansetzt · Alt erhebt · Freiform: Umschalt biegt, Enter schließt',
   'toolHint.raise': 'Die Fläche liegt eine Stufe höher – als Boden der Ebene darüber, die bei Bedarf angelegt wird. Hier steht sie als Gestein; hier wählst und bearbeitest du sie auch (Auswählen). Eine Ebene höher ist sie der Boden, auf dem du baust. Berührt sie eine Erhebung, verschmelzen beide.',
-  'toolHint.lower': 'Die Fläche liegt eine Stufe tiefer: aus einer Erhebung wird sie herausgenommen, auf der untersten Ebene entsteht eine Senke mit einer Ebene darunter. Wo eine Ebene keinen Boden hat, sieht man auf die Ebene darunter – je tiefer, desto dunkler.',
+  'toolHint.lower': 'Die Fläche liegt eine Stufe tiefer: Auf einer Erhebung angesetzt wird sie aus ihr herausgenommen – was darunter gegraben ist, zeigt sich. Auf der untersten Ebene entsteht eine Senke mit einer Ebene darunter. Wo eine Ebene keinen Boden hat, sieht man auf die Ebene darunter.',
   'steps.dragHint': 'Auf der Karte aufziehen. Alt: andersherum.',
   'steps.startHint': 'Es zählt, wo du ansetzt: Auf dem Boden dieser Ebene angesetzt geht es von hier eine Stufe weiter, auf einer tieferen Stelle angesetzt von dort.',
   'steps.raisesTo': 'Hebt auf',

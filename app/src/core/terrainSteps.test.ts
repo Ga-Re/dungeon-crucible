@@ -64,6 +64,21 @@ describe('terrain in steps (E-113)', () => {
     expect(cut.storeys[0]!.land).toBeUndefined();
   });
 
+  it('lowered on a rise seen from the storey it stands on: taken out of the rise, no pit under it (DM 2026-12-04)', () => {
+    const one = raised([storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('p1'))!;
+    const cut = lowered(one.storeys, 0, at(150, 150), rectPolygon(120, 120, 200, 200), ids('grube'), W, H)!;
+    expect(cut.storeys.map((s) => s.id)).toEqual(['eg', 'p1']);
+    expect(cut.storeys[0]!.land).toBeUndefined();
+    expect(groundAt(cut.storeys[1]!, at(150, 150))).toBe(false);
+    expect(groundAt(cut.storeys[1]!, at(250, 250))).toBe(true);
+    // Started beside the rise: a pit in the ground, as before.
+    expect(lowered(one.storeys, 0, at(500, 500), rectPolygon(450, 450, 600, 600), ids('grube'), W, H)!.storeys.map((s) => s.id)).toEqual(['grube', 'eg', 'p1']);
+    // Under a storey with ground everywhere nothing above is touched.
+    const cellar = lowered([storey('keller'), storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('tief'), W, H)!;
+    expect(cellar.storeys.map((s) => s.id)).toEqual(['tief', 'keller', 'eg']);
+    expect(cellar.storeys[2]!.land).toBeUndefined();
+  });
+
   it('lowered on the bottom storey: a storey with ground everywhere is added below, the pit is open above it', () => {
     const pit = lowered([storey('eg')], 0, at(150, 150), rectPolygon(100, 100, 300, 300), ids('grube'), W, H)!;
     expect(pit.storeys.map((s) => s.id)).toEqual(['grube', 'eg']);

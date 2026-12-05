@@ -717,7 +717,7 @@ export const en = {
   'hint.raise': 'Draw a rise: one step above where you start · Alt lowers · Freeform: Shift bends, Enter closes',
   'hint.lower': 'Draw a hollow: one step below where you start · Alt raises · Freeform: Shift bends, Enter closes',
   'toolHint.raise': 'The area lies one step higher – as ground of the level above, which is made when there is none. Here it stands as rock; here you also select and edit it (Select). One level up it is the ground you build on. Touching a rise, the two melt into one.',
-  'toolHint.lower': 'The area lies one step lower: it is taken out of a rise; on the lowest level it becomes a pit with a level below. Where a level has no ground you look down on the level below – darker the deeper it lies.',
+  'toolHint.lower': 'The area lies one step lower: started on a rise it is taken out of it – what is dug under it shows. On the lowest level it becomes a pit with a level below. Where a level has no ground you look down on the level below.',
   'steps.dragHint': 'Drag on the map. Alt: the other way round.',
   'steps.startHint': 'Where you start counts: started on the ground of this level it goes one step from here, started on a lower place one step from there.',
   'steps.raisesTo': 'Raises to',

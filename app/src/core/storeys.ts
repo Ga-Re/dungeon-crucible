@@ -7,7 +7,7 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { withFloor } from './buildingFloors';
-import { lowered, raised } from './terrainSteps';
+import { lowered, raised, wholeGround as wholeGroundOn } from './terrainSteps';
 import { subtractAreas, uniteAreas } from './poly/fast-clip';
 import type { Point } from './geometry';
 import type { Polygon } from './poly/types';
@@ -153,14 +153,7 @@ export const isPit = (id: string): boolean => id.startsWith(PIT);
 
 type MapSize = { readonly widthPx: number; readonly heightPx: number };
 
-/** Whether `l` is a storey's ground all over the map (what lowering makes of a storey with ground everywhere): no rise. */
-function wholeGround(l: Land, size: MapSize): boolean {
-  return l.shape.some((p) => {
-    const xs = p.outer.map((q) => q[0]);
-    const ys = p.outer.map((q) => q[1]);
-    return Math.min(...xs) <= 0 && Math.min(...ys) <= 0 && Math.max(...xs) >= size.widthPx && Math.max(...ys) >= size.heightPx;
-  });
-}
+const wholeGround = (l: Land, size: MapSize) => wholeGroundOn(l, size.widthPx, size.heightPx);
 
 /**
  * The pits in the piece of ground `l`: in a storey's ground all over the map everything missing from it

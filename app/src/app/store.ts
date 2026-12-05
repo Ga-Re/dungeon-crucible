@@ -43,6 +43,7 @@ import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
 import { allWallLines, atStorey, partyStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
+import { drawnStoreys } from '../core/roughLand';
 import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformBuilding, transformLinePoints, transformShape, type Affine } from '../core/transform';
 import { buildingsWallLines } from '../core/buildings';
 import { flattenWall, wallMiddle } from '../core/wallLines';
@@ -1210,6 +1211,28 @@ export function commitView(): void {
   state.mapDoc = map;
 }
 
+/** Ground being drawn with the step tools: the storeys as shown meanwhile, and as they were before. */
+let stepDraft: { before: Scene['mapAside']; shown: Scene['mapAside'] } | null = null;
+
+/**
+ * Shows the storeys as `aside` while a rise or pit is drawn (DM 2026-12-04: it is drawn as it will
+ * look, no mask) – the view only: nothing is saved, undone or sent to the TV from it. Null: the
+ * storeys as they were before.
+ */
+export function showStepDraft(aside: Scene['mapAside'] | null): void {
+  if (!stepDraft && !aside) return;
+  const before = stepDraft ? stepDraft.before : state.scene.mapAside;
+  // Something else changed the storeys meanwhile: that holds, the draft is gone.
+  if (stepDraft && state.scene.mapAside !== stepDraft.shown) {
+    stepDraft = null;
+    if (!aside) return;
+    return showStepDraft(aside);
+  }
+  stepDraft = aside ? { before, shown: aside } : null;
+  state.scene = { ...state.scene, mapAside: aside ?? before };
+  viewVersion++;
+}
+
 /**
  * The files for what the view shows, as saving writes them – the map's and the scene's; undo
  * snapshots are taken the same way. A view without a scene file gives one from the view alone.
@@ -1217,7 +1240,9 @@ export function commitView(): void {
 function docsFromView(): { map: MapSidecar; ov: SceneOverride | null } {
   // A grid being calibrated is only a preview until OK.
   const cal = state.calibration;
-  const s = cal ? { ...state.scene, map: { ...state.scene.map, grid: cal.before } } : state.scene;
+  const shown = cal ? { ...state.scene, map: { ...state.scene.map, grid: cal.before } } : state.scene;
+  // Ground being drawn is shown only (`showStepDraft`): the files hold the ground as it was.
+  const s = stepDraft && shown.mapAside === stepDraft.shown ? { ...shown, mapAside: stepDraft.before } : shown;
   const map = mapSidecarFromScene(s, state.mapResource, state.layer, state.mapDoc);
   const doc = state.sceneDoc;
   // The soundboard plays the TV's scene (E-30): another scene shown keeps its own ambience.
@@ -4249,7 +4274,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
     cutouts: openLook(tv.scene.mapAside, tv.scene.map.grid, tv.scene.map),
-    ceilings: { urls: ceilingPictureUrls(tv.mapFile, tv.scene.mapAside), hollows: tv.mapFile ? caveHollowsFor(tv.mapFile, tv.scene) : [] },
+    ceilings: { urls: ceilingPictureUrls(tv.mapFile, tv.scene.mapAside), hollows: tv.mapFile ? caveHollowsFor(tv.mapFile, tv.scene) : [], ...(tv.scene.mapAside ? { storeys: drawnStoreys(tv.scene.mapAside.storeys, tv.scene.map, tv.scene.map.grid.cellWidth) } : {}) },
   });
   if (keepSame && state.frame && sameFrame(state.frame, next)) return state.frame;
   state.frameSeq++;

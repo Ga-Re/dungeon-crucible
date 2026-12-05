@@ -23,6 +23,7 @@ import { isInside } from '../core/poly/fog';
 import { ringArea } from '../core/caveEdge';
 import { caveSchema, type Cave, type Land, type WallLine } from '../core/sidecar';
 import { caveOf, withCave } from '../core/storeys';
+import { LAND_ROUGHNESS } from '../core/roughLand';
 import { riseCliffs, rockUnder } from '../core/terrainSteps';
 import { flattenWall } from '../core/wallLines';
 import { caveEntry, isCaveUnreadable, nextCaveRevision, touchCave } from './caveState';
@@ -414,7 +415,7 @@ export function shownCaveLook(): CaveLook | null {
       // A texture without a colour shows as it is; neither: the storey's cave look.
       rock: rgb(l.rockColor ?? (l.rockTexture ? ROCK_TEXTURED : cave.rockColor)),
       rockImage: l.rockTexture ? textureImage(l.rockTexture) : l.rockColor ? null : whole.rockImage,
-      outline: { roughness: l.roughness ?? cave.roughness, shadow: l.shadow ?? 0, rim: l.darken ?? 0 },
+      outline: { roughness: l.roughness ?? LAND_ROUGHNESS, shadow: l.shadow ?? 0, rim: l.darken ?? 0 },
     };
   });
   groupMasks.length = groups.length === 1 ? 0 : groups.length;

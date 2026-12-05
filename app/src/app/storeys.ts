@@ -10,7 +10,7 @@ import { newId } from '../core/documents';
 import type { Point } from '../core/geometry';
 import type { Polygon } from '../core/poly/types';
 import { pictureUrlOf } from './campaign';
-import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, state } from './store';
+import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, showStepDraft, state } from './store';
 export { moveTokenToStorey } from './store';
 
 /** The map as the view has it (undo changes the view first; the documents follow it on the next step). */
@@ -84,20 +84,11 @@ export async function addStorey(name: string, below = false): Promise<void> {
  */
 export function makeStep(dir: 1 | -1, start: Point, part: Polygon, names: { above: string; below: string }): boolean {
   if (!state.mapDoc) return false;
-  const taken = new Set(shownStoreys().map((x) => x.id));
+  showStepDraft(null);
   commitView();
   let made: ReturnType<typeof withMapStep> = null;
   try {
-    // A new rise starts as a cliff, with the look set in the tool (DM 2026-12-04; the strip: the library's for a cliff, DC-206).
-    const o = state.stepOptions;
-    const strip = o.rimTexture === 'auto' ? rimStart('cliff') : o.rimTexture;
-    const look: LandLook = {
-      ...(strip ? { rimTexture: strip, rimWidth: o.rimWidth * state.scene.map.grid.cellWidth } : {}),
-      ...(o.rockTexture ? { rockTexture: o.rockTexture } : {}),
-      ...(o.rockColor ? { rockColor: o.rockColor } : {}),
-      roughness: o.roughness, shadow: o.shadow, darken: o.darken,
-    };
-    made = withMapStep(state.mapDoc, dir, start, part, { land: () => freshId('land'), storey: { id: newId('st', (x) => taken.has(x)), name: dir === 1 ? names.above : names.below } }, look);
+    made = stepOn(state.mapDoc, dir, start, part, names);
   } catch (e) {
     log('log.stepFailed', { error: String(e) });
     emit();
@@ -116,6 +107,40 @@ export function makeStep(dir: 1 | -1, start: Point, part: Polygon, names: { abov
   // The rise is worked on where it lies (E-114, a setting): its storey is shown.
   if (state.stepFollows && made.target && made.target !== shownStorey()) void showStorey(made.target);
   return true;
+}
+
+/** `map` with the step made: a new rise starts as a cliff, with the look set in the tool (DM 2026-12-04; the strip: the library's for a cliff, DC-206). */
+function stepOn(map: NonNullable<typeof state.mapDoc>, dir: 1 | -1, start: Point, part: Polygon, names: { above: string; below: string }, landId: () => string = () => freshId('land')): ReturnType<typeof withMapStep> {
+  const taken = new Set(storeysOf(map).map((x) => x.id));
+  const o = state.stepOptions;
+  const strip = o.rimTexture === 'auto' ? rimStart('cliff') : o.rimTexture;
+  const look: LandLook = {
+    ...(strip ? { rimTexture: strip, rimWidth: o.rimWidth * state.scene.map.grid.cellWidth } : {}),
+    ...(o.rockTexture ? { rockTexture: o.rockTexture } : {}),
+    ...(o.rockColor ? { rockColor: o.rockColor } : {}),
+    roughness: o.roughness, shadow: o.shadow, darken: o.darken,
+  };
+  return withMapStep(map, dir, start, part, { land: landId, storey: { id: newId('st', (x) => taken.has(x)), name: dir === 1 ? names.above : names.below } }, look);
+}
+
+/**
+ * The step `makeStep` would make, shown while it is drawn (DM 2026-12-04): the rise or pit as it will
+ * look instead of a mask. The view only (`showStepDraft`); null `part`, or nothing to change there: the
+ * map as it is.
+ */
+export function previewStep(dir: 1 | -1, start: Point, part: Polygon | null, names: { above: string; below: string }): void {
+  if (!state.mapDoc) return;
+  showStepDraft(null);
+  if (!part) return;
+  const map = viewMap();
+  if (!map) return;
+  try {
+    let n = 0;
+    const made = stepOn(map, dir, start, part, names, () => `draft-${String(n++)}`);
+    if (made) showStepDraft(made.map.aside);
+  } catch {
+    // The clipping library failed: nothing shown; letting go says so.
+  }
 }
 
 /**

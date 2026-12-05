@@ -7,6 +7,7 @@
  */
 import type { Polygon } from '../core/poly/types';
 import { coverRoofs } from '../core/buildingFloors';
+import { drawnStoreys } from '../core/roughLand';
 import { massRoofs } from '../core/terrainSteps';
 import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from '../core/roofs';
 import type { Building, Roof } from '../core/sidecar';
@@ -142,10 +143,11 @@ let covers: { inputs: readonly unknown[]; key: string; roofs: readonly Roof[] } 
 export function shownCovers(): readonly Roof[] {
   const aside = state.scene.mapAside;
   const { widthPx, heightPx } = state.scene.map;
-  const inputs = [aside?.storeys, aside?.storey, widthPx, heightPx];
+  const cell = state.scene.map.grid.cellWidth;
+  const inputs = [aside?.storeys, aside?.storey, widthPx, heightPx, cell];
   if (inputs.every((x, i) => x === covers.inputs[i])) return covers.roofs;
   const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
-  const now = aside ? [...massRoofs(aside.storeys, at, widthPx, heightPx), ...coverRoofs(aside.storeys, at)] : [];
+  const now = aside ? [...massRoofs(drawnStoreys(aside.storeys, state.scene.map, cell), at, widthPx, heightPx), ...coverRoofs(aside.storeys, at)] : [];
   const key = JSON.stringify(now);
   covers = { inputs, key, roofs: key === covers.key ? covers.roofs : now };
   return covers.roofs;

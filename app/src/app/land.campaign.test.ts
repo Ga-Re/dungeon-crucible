@@ -3,7 +3,8 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { closeCampaign, newCampaign, switchScene } from './campaign';
 import { landOf } from '../core/storeys';
-import { drawStepPart, shownLand } from './land';
+import { drawStepDraft, drawStepPart, setStepOption, shownLand } from './land';
+import { drawnMaterials } from './materials';
 import { produceFrame, redo, setAssetInfo, setTool, setWorkspace, state, undo } from './store';
 import { addStorey, setTvStorey, showStorey, shownStorey, shownStoreys } from './storeys';
 import { shownCovers } from './roofs';
@@ -97,6 +98,35 @@ describe('where a storey has no ground, on the TV (E-113)', () => {
 });
 
 describe('raising and lowering from the ground floor (E-113)', () => {
+  it('a rise shows while it is drawn, as it will look – its edge strip on the storey it stands on, rough – and is in no file and no undo step until let go (DM 2026-12-04)', async () => {
+    await onTv();
+    await showStorey('eg');
+    setTool('raise');
+    setStepOption({ rimTexture: 'library/textures/cliff.webp', roughness: 0.6 });
+    const steps = state.canUndo;
+    const dirty = state.dirty;
+    // Started in the shaft: a piece of its own on the storey above.
+    drawStepDraft(rect(300, 300, 100, 100), { x: 350, y: 350 }, false, NAMES);
+    expect(shownLand().map((l) => l.id)).toContain('draft-0');
+    const strip = drawnMaterials(true).find((m) => m.id === 'rise-draft-0')!;
+    expect(strip.edge).toBe('library/textures/cliff.webp');
+    expect(strip.fill).toBe('');
+    // Along the outline as it is drawn: rough, not the four corners drawn.
+    expect(strip.shape[0]!.outer.length).toBeGreaterThan(8);
+    expect([state.canUndo, state.dirty]).toEqual([steps, dirty]);
+    expect(JSON.stringify(state.mapDoc)).not.toContain('draft-0');
+    // Nothing drawn any more (Escape, another tool): the map as it was.
+    drawStepDraft(null, null, false, NAMES);
+    expect(shownLand().map((l) => l.id)).not.toContain('draft-0');
+    expect(drawnMaterials(true).some((m) => m.id.startsWith('rise-'))).toBe(false);
+    // Let go: the rise is made, with an id of its own.
+    drawStepDraft(rect(300, 300, 100, 100), { x: 350, y: 350 }, false, NAMES);
+    drawStepPart(rect(300, 300, 100, 100), { x: 350, y: 350 }, false, NAMES);
+    expect(shownLand().some((l) => l.id.startsWith('draft-'))).toBe(false);
+    expect(drawnMaterials(true).filter((m) => m.id.startsWith('rise-'))).toHaveLength(1);
+    expect(state.canUndo).toBe(true);
+  });
+
   it('raised where the storey above has ground already: it melts in; the view goes to the rise or – a setting – stays (E-114)', async () => {
     const { setStepFollows } = await import('./store');
     const { roofShapes } = await import('./roofs');
@@ -117,7 +147,7 @@ describe('raising and lowering from the ground floor (E-113)', () => {
     // For the TV the ground of the storey above covers this one as a ceiling.
     setTvStorey('eg');
     expect(produceFrame(Date.now()).roofs.length).toBeGreaterThan(0);
-    // With the setting on (as it starts), the rise's storey is shown after drawing.
+    // With the setting on, the rise's storey is shown after drawing.
     setStepFollows(true);
     drawStepPart(rect(300, 300, 400, 400), { x: 350, y: 350 }, false, NAMES);
     await vi.waitFor(() => expect(shownStorey()).toBe('og'));

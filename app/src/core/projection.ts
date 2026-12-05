@@ -284,6 +284,8 @@ export interface CeilingInput {
   readonly urls?: Readonly<Record<string, string | null>>;
   /** The hollows of the TV's storey (each piece of its cave, map px): over the one a player character stands in, the ceilings open. */
   readonly hollows?: readonly Polygon[];
+  /** The map's storeys with their ground as it is drawn (its rough outline, `drawnStoreys`); none: as in the file. */
+  readonly storeys?: NonNullable<Scene['mapAside']>['storeys'];
 }
 
 /** How much darker a roof is that players do not see now, or that no light reaches on a dark map. */
@@ -353,7 +355,7 @@ function frameCeilings(scene: Scene, at: number, pcs: readonly Token[], lit: rea
   const whole = wholeRevealed(scene.fog.revealed, widthPx, heightPx);
   const out: PlayerFrame['roofs'] = [];
   const live = new Set<string>();
-  for (const { roof, storey } of massAbove(aside.storeys, at, widthPx, heightPx)) {
+  for (const { roof, storey } of massAbove(ceilings?.storeys ?? aside.storeys, at, widthPx, heightPx)) {
     const manual = scene.roofsOpen[roof.id];
     if (manual === true || !roof.shape) continue;
     const under = manual === undefined ? pcs.filter((p) => inShape(roof.shape!, p)) : [];

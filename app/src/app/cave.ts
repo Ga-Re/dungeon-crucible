@@ -478,12 +478,15 @@ export function shownCaveRings(): CaveEdge[] {
   if (!same || (ringsDone!.revision !== revision && now - ringsDone!.at >= ringsDone!.cost * REST)) {
     const started = performance.now();
     const k = maskScale(mask, state.scene.map.widthPx, state.scene.map.heightPx);
-    // Where the edge runs into something built (the mask's calm part), its strip fades out (DC-197).
+    // Where the edge runs into something built (the mask's calm part), its strip goes on to the wall and ends hard there (DC-197, DM 2026-12-05).
     const calm = (p: Point) => mask.data[(Math.min(mask.height - 1, Math.max(0, Math.floor(p.y))) * mask.width + Math.min(mask.width - 1, Math.max(0, Math.floor(p.x)))) * 4 + 2]! > 127;
-    // Where a tunnel leaves the rock (`rock: under`) it ends open: no edge across its mouth (DC-205).
-    const cut = shown.under ? (p: Point) => calm(p) || coverEnds(mask, p.x, p.y) : calm;
+    // As wide as the calm part round what is built (`withBuilt`), in texels.
+    const toWall = caveRoughReach(shownCave()!.roughness) + 3;
+    // Where a tunnel leaves the rock (`rock: under`) it ends open: no edge across its mouth, the strip fades out (DC-205).
+    const mouth = (p: Point) => coverEnds(mask, p.x, p.y);
     const rings = roughCaveEdges(mask, rough, mask.width * mask.height <= FINE_EDGE_TEXELS ? 2 : 1)
-      .flatMap((r) => (shown.count ? withoutCalm(r, cut) : [r]))
+      .flatMap((r) => (shown.count ? withoutCalm(r, calm, 1, toWall) : [r]))
+      .flatMap((r) => (shown.under ? withoutCalm(r, mouth) : [r]))
       .map((r) => ({ closed: r.closed, ...(r.fade ? { fade: r.fade } : {}), points: r.points.map((p) => ({ x: p.x * k.x, y: p.y * k.y })) }));
     ringsDone = { mask, revision, cell, rough, at: Date.now(), cost: performance.now() - started, rings };
     ringsMade++;

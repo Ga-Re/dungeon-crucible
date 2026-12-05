@@ -2035,7 +2035,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     (heute nur nach den Figuren); Räume nach dem Geschoss benennen; Öffnungen (Türen, Fenster) werden nicht
     mitkopiert; ein geänderter Umriss wird nicht auf die anderen Geschosse übertragen; Gebäude gleichen Aussehens,
     die sich berühren, verschmelzen weiterhin – auch über verschiedene Kennzeichen hinweg.
-- ✓ **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
+- ✓ **DC-202 TV folgt der Gruppe** – **aufgehoben (DM 2026-12-05): der DM wählt die TV-Ebene, siehe DC-208 Nachtrag 8.** Ursprünglich (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
   überschreibbar. Ohne `tvStorey` in der Szene folgt der TV der Gruppe (Gleichstand: die untere Ebene; keine
   Spielerfigur: die erste) – das ersetzt die Vorgabe „erste Ebene“ vom 2026-12-02; der Bildschirm-Knopf an einer
   Ebene legt sie von Hand fest, „TV folgt der Gruppe“ (Ebenen-Optionen in der Szene) gibt sie wieder frei. Kein
@@ -2232,7 +2232,19 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   drei Bilder in Kartenbild-Größe. Nicht auf einer großen Karte gemessen. Geprüft in der App: Vertiefung auf dem
   Plateau gezeichnet, gespeichert – darunter zeigt sich der Boden statt des alten Felsens; Streifen offen am
   Höhleneingang.
-- ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
+  **Nachtrag 8 (DM 2026-12-05):**
+  (1) **Schatten der Kante am rauen Umriss:** Die Schattenbänder (`rimBands`) werden mit runden statt spitzen
+  Ecken nach innen versetzt (`growAreas(…, round)`): am gezackten Umriss warfen spitze Ecken Zacken und Lücken.
+  Im Bild des DM nicht exakt nachgestellt (Testkarte ohne starke Zacken) – Abnahme durch den DM.
+  (2) **Höhlenrand an Mauern** (ändert DC-197): Der Randstreifen blendet an einer Mauer nicht mehr aus, sondern
+  läuft bis an die Mauer (so weit, wie die ruhige Zone um Gebautes reicht) und endet dort hart
+  (`withoutCalm(…, reach)`). Am offenen Ausgang eines Gangs aus dem Fels blendet er weiter aus (DC-205).
+  (3) **Der TV folgt niemandem mehr** (ändert E-112 / DC-202; DM: „der DM entscheidet, was gezeigt wird“): Die
+  TV-Ebene je Szene setzt der DM mit dem Bildschirm-Knopf einer Ebene. Ohne Wahl zeigt der TV das Erdgeschoss
+  (gibt es keine Ebene `eg`, die unterste; `tvStartStorey`). Der Schalter „TV folgt der Gruppe“ entfällt. Kein
+  neues Dateifeld: `tvStorey` fehlt wie bisher, wenn nichts gewählt ist – bedeutet jetzt Erdgeschoss.
+- ◐ **DC-209 Draufsicht am TV** (E-114): Der TV zeigt die vom DM gewählte Ebene (er folgt der Gruppe nicht mehr,
+  DC-208 Nachtrag 8) und die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
   mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**
   muss die Karte erkundet werden, zeigt eine Decke nur, was auf ihrer eigenen Ebene erkundet ist (aufgedeckt oder

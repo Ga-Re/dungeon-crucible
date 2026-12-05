@@ -691,8 +691,6 @@ export const de: Partial<Record<MessageKey, string>> = {
   'storeys.up': 'Nach oben',
   'storeys.down': 'Nach unten',
   'storeys.tv': 'Der TV zeigt diese Ebene',
-  'storeys.tvFollows': 'TV folgt der Gruppe',
-  'storeys.tvFollowsHint': 'Der TV zeigt die Ebene, auf der die meisten Spielerfiguren stehen (bei Gleichstand die untere). Der Bildschirm an einer Ebene legt sie von Hand fest.',
   'storeys.remove': 'Ebene löschen',
   'storeys.removeAsk': '„{name}“ mit allem darauf löschen? (Rückgängig möglich)',
   'storeys.add': 'Ebene hinzufügen',

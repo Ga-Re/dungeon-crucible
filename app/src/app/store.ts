@@ -42,7 +42,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberOnTheWay, rememberSeen,
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { allWallLines, atStorey, partyStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
+import { allWallLines, atStorey, tvStartStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
 import { drawnStoreys } from '../core/roughLand';
 import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformBuilding, transformLinePoints, transformShape, type Affine } from '../core/transform';
 import { buildingsWallLines } from '../core/buildings';
@@ -4560,24 +4560,16 @@ export function storeyPictureUrl(resource: string): string {
   return storeyPictures.get(resource) ?? '';
 }
 
-/** The storey most player characters of the scene shown stand on (DC-202); none: the first. */
-export function partyStoreyNow(): string | undefined {
+/** The storey the TV shows in the scene shown until the DM chooses one (`tvStartStorey`). */
+export function tvStartStoreyNow(): string | undefined {
   const aside = state.scene.mapAside;
-  if (!aside) return undefined;
-  const pcs = [
-    ...state.scene.tokens.filter((t) => t.kind === 'pc').map(() => aside.storey),
-    ...(state.scene.sceneAside?.tokens ?? []).filter((t) => t.kind === 'pc').map((t) => t.storey),
-  ];
-  return partyStorey(aside.storeys.map((s) => s.id), pcs);
+  return aside ? tvStartStorey(aside.storeys.map((s) => s.id)) : undefined;
 }
 
 /** The map and scene on the storey the TV shows (DC-160), with its picture's URL; null: the one shown. */
 function atTvStorey(map: MapSidecar, ov: SceneOverride | null): { map: MapSidecar; ov: SceneOverride | null; imageUrl: string } | null {
-  // None chosen: it follows the party (DC-202).
-  const order = storeysOf(map).map((x) => x.id);
-  const shown = shownStoreyOf(map);
-  const pcs = [...(ov?.tokens ?? []).filter((t) => t.kind === 'pc').map(() => shown), ...(ov?.aside?.tokens ?? []).filter((t) => t.kind === 'pc').map((t) => t.storey)];
-  const tv = ov?.aside?.tvStorey ?? partyStorey(order, pcs)!;
+  // None chosen: the ground floor – the TV follows nobody (DM 2026-12-05).
+  const tv = ov?.aside?.tvStorey ?? tvStartStorey(storeysOf(map).map((x) => x.id))!;
   if (tv === shownStoreyOf(map) || !storeysOf(map).some((x) => x.id === tv)) return null;
   const at = atStorey(map, ov, tv);
   return { ...at, imageUrl: storeyPictureUrl(at.map.resource) };
@@ -4591,8 +4583,8 @@ function tvView(): TvView | null {
   const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns, mapFile: state.mapFile };
   const pending = state.tvMapPending && tvMap;
   // The TV shows another storey than the one shown (DC-160): built from the documents on it.
-  // None chosen: it follows the party (DC-202).
-  const tvId = state.scene.sceneAside ? (state.scene.sceneAside.tvStorey ?? partyStoreyNow()) : undefined;
+  // None chosen: the ground floor (`tvStartStorey`).
+  const tvId = state.scene.sceneAside ? (state.scene.sceneAside.tvStorey ?? tvStartStoreyNow()) : undefined;
   const tvOther = !!state.mapDoc && !!tvId && tvId !== (state.scene.mapAside?.storey ?? shownStoreyOf(state.mapDoc));
   if (!state.mapDoc || (state.layer === 'scene' && !pending && !tvOther)) return { scene: state.scene, visible: state.visible, lights: state.lights, docs: () => (state.mapDoc ? docsFromView() : null), ...own };
   // The scene as shown (its state changes go to the TV at once), on the map the TV has.

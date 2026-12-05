@@ -111,10 +111,14 @@ export function withoutHoles(polygons: readonly Polygon[]): Polygon[] {
   return out;
 }
 
-/** `polygons` grown by `delta` map pixels all round (corners kept sharp); shrunk with a negative one. */
-export function growAreas(polygons: readonly Polygon[], delta: number): Polygon[] {
+/**
+ * `polygons` grown by `delta` map pixels all round (corners kept sharp); shrunk with a negative one.
+ * `round`: corners rounded instead – every point of the new outline as far from the old one, which a
+ * shadow along a jagged outline needs (sharp corners throw spikes there).
+ */
+export function growAreas(polygons: readonly Polygon[], delta: number, round = false): Polygon[] {
   if (!polygons.length || delta === 0) return [...polygons];
-  const grown = inflatePathsD(paths(polygons), delta, JoinType.Miter, EndType.Polygon, 2, PRECISION);
+  const grown = inflatePathsD(paths(polygons), delta, round ? JoinType.Round : JoinType.Miter, EndType.Polygon, 2, PRECISION, round ? Math.max(0.5, Math.abs(delta) / 16) : 0);
   // Tidied into areas with their holes.
   const tree = new PolyTreeD();
   booleanOpDWithPolyTree(ClipType.Union, grown, [], tree, FillRule.NonZero, PRECISION);

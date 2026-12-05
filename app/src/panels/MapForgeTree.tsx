@@ -45,7 +45,7 @@ export function MapForgeTree() {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const newStorey = useNewStorey();
   const inScene = useStore((s) => s.layer !== 'map' && !!s.sceneDoc);
-  // It may follow the party (DC-202): a figure changing level changes it.
+  // Set by the DM in the scene (the screen button of a level).
   const tv = useStore(() => tvStorey());
   const tree = browserTree();
   const toggle = (key: string) => setOpen((o) => {

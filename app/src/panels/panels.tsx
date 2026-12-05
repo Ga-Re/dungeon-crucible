@@ -157,7 +157,7 @@ function PlayStoreys() {
   if (!hasMap) return null;
   const list = shownStoreys();
   const shown = shownStorey();
-  // It may follow the party (DC-202): a figure changing level changes it.
+  // Set by the DM in the scene (the screen button of a level).
   const tv = useStore(() => tvStorey());
   return (
     <ul>

@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { atStorey, partyStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyAt, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { atStorey, tvStartStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyAt, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -347,16 +347,10 @@ describe('storey values and ground (DC-198, E-113)', () => {
   });
 });
 
-describe('the storey of the party (DC-202)', () => {
-  const order = ['ug', 'eg', 'og'];
-  it('where most player characters stand', () => {
-    expect(partyStorey(order, ['og', 'og', 'eg'])).toBe('og');
-  });
-  it('of equals the lowest', () => {
-    expect(partyStorey(order, ['og', 'eg'])).toBe('eg');
-  });
-  it('no player character: the first; one without a storey, or on one that is gone, stands on the first', () => {
-    expect(partyStorey(order, [])).toBe('ug');
-    expect(partyStorey(order, [undefined, 'gone', 'og'])).toBe('ug');
+describe('the storey the TV shows until the DM chooses one (DM 2026-12-05)', () => {
+  it('the ground floor; without one of that id the lowest; no storey: none', () => {
+    expect(tvStartStorey(['ug', 'eg', 'og'])).toBe('eg');
+    expect(tvStartStorey(['keller', 'halle'])).toBe('keller');
+    expect(tvStartStorey([])).toBeUndefined();
   });
 });

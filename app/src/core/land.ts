@@ -87,14 +87,15 @@ export function rimShadow(depthFt: number, cellPx: number, feetPerCell: number):
 /**
  * The shadow of a cutout's edge as bands inside `areas`: band `i` of `steps` reaches `rimPx · i / steps`
  * in from the edge. Filled one over the other with a little black each, they are darkest at the edge
- * and fade inward. A band that cannot be worked out is left out.
+ * and fade inward – each as far from the edge everywhere (rounded: along a rough outline sharp corners
+ * threw spikes of shadow, DM 2026-12-05). A band that cannot be worked out is left out.
  */
 export function rimBands(areas: readonly Polygon[], rimPx: number, steps: number): Polygon[][] {
   if (!(rimPx > 0) || !areas.length) return [];
   const out: Polygon[][] = [];
   for (let i = 1; i <= steps; i++) {
     try {
-      out.push(subtractAreas(areas, growAreas(areas, (-rimPx * i) / steps)));
+      out.push(subtractAreas(areas, growAreas(areas, (-rimPx * i) / steps, true)));
     } catch {
       // Clipping noise: this band is missing, the others still shade.
     }

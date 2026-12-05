@@ -57,10 +57,11 @@ export interface CaveEdge {
 
 /**
  * `edge` without the parts where `calm` holds (texel units; walked in steps of `step`): the runs left
- * over, each fading out where it was cut – the cave's edge strip then dies away into a wall built at
- * the rock instead of being cut off by it. Nothing calm on it: the edge as it is.
+ * over. Each fades out where it was cut (the mouth of a tunnel) – or, with `reach`, goes on that far
+ * into the calm part and ends hard: the cave's edge strip then butts against the wall built at the
+ * rock (DM 2026-12-05; the calm part reaches that far round a wall). Nothing calm on it: the edge as it is.
  */
-export function withoutCalm(edge: CaveEdge, calm: (p: Point) => boolean, step = 1): CaveEdge[] {
+export function withoutCalm(edge: CaveEdge, calm: (p: Point) => boolean, step = 1, reach = 0): CaveEdge[] {
   const pts = edge.closed ? [...edge.points, edge.points[0]!] : edge.points;
   // The edge walked finely, each point with whether it is calm.
   const walk: { p: Point; calm: boolean }[] = [];
@@ -78,29 +79,40 @@ export function withoutCalm(edge: CaveEdge, calm: (p: Point) => boolean, step = 
     }
   }
   if (!walk.some((w) => w.calm)) return [edge];
-  const runs: { points: Point[]; cutStart: boolean; cutEnd: boolean }[] = [];
-  let run: Point[] | null = null;
-  let cutStart = false;
+  // Each run as the stretch of the walk it covers (`to` behind its last point).
+  const runs: { from: number; to: number; cutStart: boolean; cutEnd: boolean }[] = [];
+  let from = -1;
   walk.forEach((w, i) => {
     if (!w.calm) {
-      if (!run) {
-        run = [];
-        cutStart = i > 0;
-      }
-      run.push(w.p);
-    } else if (run) {
-      runs.push({ points: run, cutStart, cutEnd: true });
-      run = null;
+      if (from < 0) from = i;
+    } else if (from >= 0) {
+      runs.push({ from, to: i, cutStart: from > 0, cutEnd: true });
+      from = -1;
     }
   });
-  if (run) runs.push({ points: run, cutStart, cutEnd: false });
+  if (from >= 0) runs.push({ from, to: walk.length, cutStart: from > 0, cutEnd: false });
+  // On into the calm part at each cut, along the edge, as far as `reach`.
+  const on = (i: number, dir: 1 | -1): Point[] => {
+    const more: Point[] = [];
+    let left = reach;
+    for (let j = i; j >= 0 && j < walk.length && walk[j]!.calm && left > 0; j += dir) {
+      const before = walk[j - dir]?.p;
+      if (before) left -= Math.hypot(walk[j]!.p.x - before.x, walk[j]!.p.y - before.y);
+      more.push(walk[j]!.p);
+    }
+    return more;
+  };
+  const parts = runs.map((r) => ({
+    points: [...(r.cutStart ? on(r.from - 1, -1).reverse() : []), ...walk.slice(r.from, r.to).map((w) => w.p), ...(r.cutEnd ? on(r.to, 1) : [])],
+    cutStart: r.cutStart, cutEnd: r.cutEnd,
+  }));
   // A ring cut open: its last run goes on into its first (they met at the ring's start).
-  if (edge.closed && runs.length > 1 && !runs[0]!.cutStart && !runs.at(-1)!.cutEnd) {
-    const last = runs.pop()!;
-    const first = runs.shift()!;
-    runs.unshift({ points: [...last.points, ...first.points.slice(1)], cutStart: last.cutStart, cutEnd: first.cutEnd });
+  if (edge.closed && parts.length > 1 && !parts[0]!.cutStart && !parts.at(-1)!.cutEnd) {
+    const last = parts.pop()!;
+    const first = parts.shift()!;
+    parts.unshift({ points: [...last.points, ...first.points.slice(1)], cutStart: last.cutStart, cutEnd: first.cutEnd });
   }
-  return runs.filter((r) => r.points.length >= 2).map((r) => ({ points: r.points, closed: false, fade: [r.cutStart, r.cutEnd] as const }));
+  return parts.filter((r) => r.points.length >= 2).map((r) => ({ points: r.points, closed: false, ...(reach > 0 ? {} : { fade: [r.cutStart, r.cutEnd] as const }) }));
 }
 
 /**

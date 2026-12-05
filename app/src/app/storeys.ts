@@ -10,7 +10,7 @@ import { newId } from '../core/documents';
 import type { Point } from '../core/geometry';
 import type { Polygon } from '../core/poly/types';
 import { pictureUrlOf } from './campaign';
-import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, showStepDraft, state } from './store';
+import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, tvStartStoreyNow, refreshView, setStoreyPictureResolver, showStepDraft, state } from './store';
 export { moveTokenToStorey } from './store';
 
 /** The map as the view has it (undo changes the view first; the documents follow it on the next step). */
@@ -26,14 +26,9 @@ export function shownStorey(): string {
   return shownStoreyOf(viewMap());
 }
 
-/** The storey the TV shows in the scene shown: the one set by hand, else the party's (DC-202) – never the DM's looking at another. */
+/** The storey the TV shows in the scene shown: the one the DM set, else the ground floor (DM 2026-12-05: it follows nobody) – never the DM's looking at another. */
 export function tvStorey(): string {
-  return state.scene.sceneAside?.tvStorey ?? partyStoreyNow() ?? shownStoreys()[0]?.id ?? shownStorey();
-}
-
-/** Whether the TV follows the party in the scene shown (DC-202): no storey set by hand. */
-export function tvFollowsParty(): boolean {
-  return state.scene.sceneAside?.tvStorey === undefined;
+  return state.scene.sceneAside?.tvStorey ?? tvStartStoreyNow() ?? shownStoreys()[0]?.id ?? shownStorey();
 }
 
 /**
@@ -192,7 +187,7 @@ export async function removeStorey(id: string): Promise<void> {
   changeStoreys((m) => withStoreyRemoved(m, id));
 }
 
-/** The TV shows storey `id` in the scene shown, or (null) follows the party (DC-202); saved with the scene. */
+/** The TV shows storey `id` in the scene shown, or (null) the one it starts with (`tvStartStorey`); saved with the scene. */
 export function setTvStorey(id: string | null): void {
   const aside = state.scene.sceneAside;
   if (!aside || !state.sceneDoc || aside.tvStorey === (id ?? undefined)) return;

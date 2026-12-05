@@ -691,8 +691,6 @@ export const en = {
   'storeys.up': 'Move up',
   'storeys.down': 'Move down',
   'storeys.tv': 'The TV shows this level',
-  'storeys.tvFollows': 'TV follows the party',
-  'storeys.tvFollowsHint': 'The TV shows the level most player characters stand on (of equals the lower). The screen button of a level sets it by hand.',
   'storeys.remove': 'Remove level',
   'storeys.removeAsk': 'Remove “{name}” with everything on it? (Can be undone)',
   'storeys.add': 'Add level',

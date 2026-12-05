@@ -80,6 +80,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'tool.newCreature': 'Neue Kreatur',
   'tool.newPc': 'Neuer Charakter',
 
+  'hint.fold': 'Hinweis einklappen',
+  'hint.show': 'Hinweis zum Werkzeug zeigen',
   'hint.select': 'Tokens ziehen (rasten ein). Tür anklicken zum Öffnen/Schließen, ein Asset zum Schalten von Licht oder Effekt. Alt+Klick = Ping.',
   'hint.pan': 'Ziehen verschiebt die Ansicht. Mausrad zoomt. Mittlere Maustaste oder Leertaste+Ziehen geht immer.',
   'hint.measure': 'Ziehen zum Messen. Diagonalen zählen 5 ft (Regeln 2024).',

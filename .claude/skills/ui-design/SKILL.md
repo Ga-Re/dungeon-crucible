@@ -23,8 +23,9 @@ adapted to this app.
   can **float in real windows**, also on other monitors. New tool areas become **panels** (`PANEL_CONTENT` in
   `app/src/app/docking.tsx`, titles in `PANEL_TITLES`), placed in the workspace's default layout – not fixed zones,
   not overlays on the map.
-- **Over the map** only small HUD parts: the hint (`.map-hint`, top left), the workspace badge (`.map-badge`, bottom
-  left), the map toolbar (`.map-toolbar`, bottom centre: grid, snap, select, pan, fit – DC-164, like Fusion 360's
+- **Over the map** only small HUD parts: the hint (`.map-hint`, top left; folds away to its button, kept per
+  device), a state badge only while a state needs saying (`.map-badge`, bottom left: start state, fog hidden for the
+  DM – not the workspace, the ribbon says that), the map toolbar (`.map-toolbar`, bottom centre: grid, snap, select, pan, fit – DC-164, like Fusion 360's
   navigation bar), the empty state (`.map-empty`). Nothing else permanent that covers the map.
 - **Tools** (decision E-6): drawing and playing act directly on the map. A tool **with options** (create area,
   calibrate the grid, import) opens a small floating **command panel** with OK / Cancel. An object's settings open

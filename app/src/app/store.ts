@@ -25,7 +25,7 @@ import { clampToMap, tvViewCorners } from '../core/tvView';
 import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
 import { intersectAreas, subtractAreas, uniteAreas } from '../core/poly/fast-clip';
 import { brinkOf, openLook } from '../core/openLook';
-import { fogWithBelow, seenOnHigh, sightOverEdges } from '../core/lookDown';
+import { fogWithBelow, seenOnHigh, sightInTheOpen, sightOverEdges } from '../core/lookDown';
 import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
@@ -141,6 +141,8 @@ export interface AppState {
   stepFollows: boolean;
   /** Whether the Map Forge marks what is dug on the storey below with a dashed outline (a device setting, DM 2026-12-05). */
   caveBelowGuide: boolean;
+  /** The hint over the map folded to its button (DM 2026-12-05); kept on this device. */
+  hintFolded: boolean;
   /**
    * The test figure of the Map Forge (DC-196): a character put on the map being edited to try sight,
    * light and fog – it stands among the scene's figures while the map is shown, is never saved and is
@@ -389,6 +391,7 @@ export interface AppState {
 const DRAW_GUIDE_KEY = 'dc.drawGuide';
 const STEP_FOLLOWS_KEY = 'dc.stepFollows';
 const CAVE_BELOW_GUIDE_KEY = 'dc.caveBelowGuide';
+const HINT_FOLDED_KEY = 'dc.hintFolded';
 const AUTO_ROOMS_KEY = 'dc.autoRooms';
 const ROOM_ASK_KEY = 'dc.roomAsk';
 
@@ -410,6 +413,7 @@ function initial(): AppState {
     drawGuide: readDrawGuide(),
     stepFollows: readSwitch(STEP_FOLLOWS_KEY, false),
     caveBelowGuide: readSwitch(CAVE_BELOW_GUIDE_KEY, true),
+    hintFolded: readSwitch(HINT_FOLDED_KEY, false),
     testToken: null,
     autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
     roomAsk: readSwitch(ROOM_ASK_KEY, false),
@@ -1664,6 +1668,17 @@ export function setCaveBelowGuide(on: boolean): void {
   emit();
 }
 
+/** The hint over the map folded away or shown; kept on this device. */
+export function setHintFolded(on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(HINT_FOLDED_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+  state.hintFolded = on;
+  emit();
+}
+
 function readDrawGuide(): boolean {
   try {
     return typeof localStorage === 'undefined' || localStorage.getItem(DRAW_GUIDE_KEY) !== 'off';
@@ -1747,14 +1762,15 @@ export function recomputeVision(final = true): void {
 
 /**
  * What the player characters of `scene` see: line of sight, light and darkvision (`updateVision`), and
- * – looking down from higher ground – only what the edge does not hide (DM 2026-12-05).
+ * – looking down from higher ground – only what the edge does not hide; standing where the storey is
+ * open, in a hollow, nothing beyond the edges round it (DM 2026-12-05).
  */
 function sightFrom(scene: Scene, extras: VisionExtras): ViewerVision[] {
   const vision = updateVision(scene, extras);
   const brink = brinkOf(scene.mapAside, scene.map.grid, scene.map);
   if (!brink) return vision;
   return vision.map((v) => {
-    const sight = sightOverEdges(v.sight, v.origin, brink);
+    const sight = sightInTheOpen(sightOverEdges(v.sight, v.origin, brink), v.origin, brink);
     return sight === v.sight ? v : { ...v, sight };
   });
 }

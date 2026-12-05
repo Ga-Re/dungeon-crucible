@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fogWithBelow, seenOnHigh, sightOverEdges, type Brink } from './lookDown';
+import { fogWithBelow, seenOnHigh, sightInTheOpen, sightOverEdges, type Brink } from './lookDown';
 import { isInside } from './poly/fog';
 import type { Polygon } from './poly/types';
 
@@ -89,5 +89,23 @@ describe('the fog of a storey with what is explored below', () => {
     expect(fogWithBelow(own, [{ fog: lower, through: open }])).toBe(fogWithBelow(own, [{ fog: lower, through: open }]));
     expect(fogWithBelow(own, [{ fog: undefined, through: open }])).toBe(own);
     expect(fogWithBelow(own, [{ fog: { revealed: [], remembered: [] }, through: open }])).toBe(own);
+  });
+});
+
+describe('a figure standing where the storey is open, down in a hollow', () => {
+  // The storey's ground all round a hollow from 100 to 200.
+  const round: Polygon[] = [{ outer: [[0, 0], [300, 0], [300, 300], [0, 300]], holes: [[[100, 100], [200, 100], [200, 200], [100, 200]]] }];
+  const hollow: Brink = { solid: round, drops: [{ storey: 'eg', through: [rect(100, 100, 200, 200)], depthFt: 10 }], nearPx: 10, stepPx: 20 };
+
+  it('sees the hollow and nothing beyond its edges', () => {
+    const seen = sightInTheOpen([rect(0, 0, 300, 300)], { x: 150, y: 150 }, hollow);
+    expect(isInside(seen, [110, 190])).toBe(true);
+    expect(isInside(seen, [50, 150])).toBe(false);
+    expect(isInside(seen, [250, 250])).toBe(false);
+  });
+
+  it('on the ground beside it, a figure sees as before', () => {
+    const sight = [rect(0, 0, 300, 300)];
+    expect(sightInTheOpen(sight, { x: 50, y: 50 }, hollow)).toBe(sight);
   });
 });

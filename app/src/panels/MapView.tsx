@@ -79,7 +79,7 @@ import { TableView } from '../table/TableView';
 import { PREVIEW_SOURCE } from './previewSource';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken, moveTvView, tvFrame,
-  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, TEST_TOKEN_ID, fogShown, testFog, testing, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, TEST_TOKEN_ID, fogShown, setHintFolded, testFog, testing, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
   addWallPoint, bendLastWallSection, changeChosenAssets, chosenAssetIds, deleteChosenAssets, recomputeVision, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -180,6 +180,7 @@ function DmMap() {
   const editStart = useStore((s) => s.editStart);
   const campaignOpen = useStore((s) => !!s.campaign);
   const dmFogHidden = useStore((s) => s.dmFogHidden);
+  const hintFolded = useStore((s) => s.hintFolded);
   const wrapRef = useRef<HTMLDivElement>(null);
   /** Holds the renderer's canvas, one per renderer (`gl-canvas.ts`). */
   const glRef = useRef<HTMLDivElement>(null);
@@ -1857,7 +1858,14 @@ function DmMap() {
         onContextMenu={(e) => e.preventDefault()}
         aria-label={t('panel.map')}
       />
-      {hintKey && mapPresent && !catalog && <div className="map-hint">{t(hintKey)}</div>}
+      {hintKey && mapPresent && !catalog && (
+        <div className={hintFolded ? 'map-hint folded' : 'map-hint'}>
+          {!hintFolded && <span>{t(hintKey)}</span>}
+          <button type="button" className="map-hint-fold" aria-expanded={!hintFolded} title={t(hintFolded ? 'hint.show' : 'hint.fold')} aria-label={t(hintFolded ? 'hint.show' : 'hint.fold')} onClick={() => setHintFolded(!hintFolded)}>
+            <Icon name={hintFolded ? 'info' : 'close'} />
+          </button>
+        </div>
+      )}
       {mapPresent && !catalog && <MapToolbar onFit={() => mapCommands.fit()} />}
       {/* The Map Forge without a map open: the map catalog over the canvas (E-32, DC-117). */}
       {catalog && <MapCatalogView />}
@@ -1883,7 +1891,8 @@ function DmMap() {
       {editStart && ws === 'play' ? (
         <div className="map-badge start-state" role="status">{t('badge.startState')}</div>
       ) : (
-        <div className="map-badge">{dmFogHidden ? t('fog.hiddenInDm') : t(ws === 'forge' ? 'ws.forge' : 'ws.play')}</div>
+        // (Which workspace this is, the ribbon says: no badge for it, DM 2026-12-05.)
+        dmFogHidden && <div className="map-badge">{t('fog.hiddenInDm')}</div>
       )}
     </div>
   );

@@ -6,7 +6,7 @@
  * near enough to the edge. And what was explored below counts on the storeys above, where one sees
  * down to it. Pure; nothing here reads a file.
  */
-import type { Point } from './geometry';
+import { visibilityPolygon, type Point, type Segment } from './geometry';
 import { isInside } from './poly/fog';
 import { intersectAreas, subtractAreas } from './poly/fast-clip';
 import type { LevelFog, Polygon, Ring } from './poly/types';
@@ -141,6 +141,45 @@ export function sightOverEdges(sight: Polygon[], from: Point, brink: Brink): Pol
     }
   }
   overEdges.set(sight, { brink, x: from.x, y: from.y, sight: out });
+  return out;
+}
+
+/** By the ground of a storey: its edges as segments. */
+const edgesOf = new WeakMap<readonly Polygon[], Segment[]>();
+function edgeSegments(solid: readonly Polygon[]): Segment[] {
+  let made = edgesOf.get(solid);
+  if (!made) {
+    made = solid.flatMap((p) => [p.outer, ...p.holes]).flatMap((ring) => ring.map((a, i) => {
+      const b = ring[(i + 1) % ring.length]!;
+      return { x1: a[0], y1: a[1], x2: b[0], y2: b[1] };
+    }));
+    edgesOf.set(solid, made);
+  }
+  return made;
+}
+
+/** By the sight of a viewer: what is left of it in the hollow it stands in. */
+const inTheOpen = new WeakMap<readonly Polygon[], { brink: Brink; x: number; y: number; sight: Polygon[] }>();
+
+/**
+ * `sight` of a viewer at `from` standing where the storey is open – down in a hollow or a pit, on the
+ * storey below: the edges round it are cliffs over it, it sees nothing beyond them (DM 2026-12-05).
+ * A viewer on the storey's ground sees as before. A failure of the clipping library: nothing.
+ */
+export function sightInTheOpen(sight: Polygon[], from: Point, brink: Brink): Polygon[] {
+  if (!sight.length || isInside(brink.solid, [from.x, from.y])) return sight;
+  const had = inTheOpen.get(sight);
+  if (had && had.brink === brink && had.x === from.x && had.y === from.y) return had.sight;
+  const seen = boxOf(sight)!;
+  const reach = Math.max(Math.hypot(seen.x0 - from.x, seen.y0 - from.y), Math.hypot(seen.x1 - from.x, seen.y0 - from.y), Math.hypot(seen.x0 - from.x, seen.y1 - from.y), Math.hypot(seen.x1 - from.x, seen.y1 - from.y));
+  let out: Polygon[] = [];
+  try {
+    const outline = visibilityPolygon(from, reach, edgeSegments(brink.solid));
+    if (outline.length >= 3) out = intersectAreas(sight, [{ outer: outline.map((p): [number, number] => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]), holes: [] }]);
+  } catch {
+    out = [];
+  }
+  inTheOpen.set(sight, { brink, x: from.x, y: from.y, sight: out });
   return out;
 }
 

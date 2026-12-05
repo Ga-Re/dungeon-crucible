@@ -79,6 +79,8 @@ export const en = {
   'tool.newCreature': 'New creature',
   'tool.newPc': 'New character',
 
+  'hint.fold': 'Fold the hint away',
+  'hint.show': 'Show the tool\u2019s hint',
   'hint.select': 'Drag tokens (snaps to the grid). Click a door to open or close it, an asset to switch its light or effect. Alt+click pings.',
   'hint.pan': 'Drag to move the view. Mouse wheel zooms. Middle mouse or Space+drag always pans.',
   'hint.measure': 'Drag to measure. Diagonals count as 5 ft (2024 rules).',

@@ -2264,6 +2264,12 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   über den Decken) – `FRAME_VERSION` 24; kein Dateiformat.
   (4) **Erinnerungsnebel für Decken:** Von unten gezeigter höherer Boden zeigt Aufgedecktes hell, nur Erinnertes
   abgedunkelt; Unerkundetes weiterhin nicht (Plateaus erst, wenn oben jemand war).
+  (5) **In der Aushöhlung** (DM 2026-12-05): Steht eine Figur dort, wo die gezeigte Ebene offen ist (unten in einer
+  Aushöhlung oder Vertiefung), sind die Kanten ringsum Klippen über ihr – sie sieht die Aushöhlung, nichts darüber
+  hinaus (`sightInTheOpen`: Sichtpolygon gegen die Kanten des Bodens). In der App mit der Testfigur geprüft.
+  (6) **Über der Karte:** Das Schild des Arbeitsbereichs unten links entfällt (nur noch Zustände: Startzustand,
+  Nebel ausgeblendet); der Hinweis oben links lässt sich auf einen Knopf einklappen (je Gerät gemerkt,
+  `dc.hintFolded`). In der App geprüft; `ui-design`-Skill angepasst.
   **Leistung:** Der Blick über die Kante ist Geometrie je Betrachter und Schritt (zwei Schnitte mit Clipper), kein
   Pixel-Problem → kein Shader; ein Worker lohnt bei der gemessenen Dauer nicht (Sicht läuft ohnehin gedrosselt).
   Gemessen: Plateau mit 355 Punkten auf 120 × 120 Zellen, Sicht über die ganze Karte: 6,4–6,9 ms je Schritt

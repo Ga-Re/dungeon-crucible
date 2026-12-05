@@ -3,7 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { fakeLibrary } from '../test/fakeLibrary';
 import { state } from './store';
 import { idOf } from './libraryIndex';
-import { addOwnSound, addVariant, adjustPackAsset, moveVaultItems, objectOf, openAssetEditor, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
+import { addOwnSound, addVariant, combinePlan, combineVariants, variantCandidates, adjustPackAsset, moveVaultItems, objectOf, openAssetEditor, ownSoundsOf, refreshVault, removeVariant, renameObject, selectEntry, setMainVariant, shownEntries, updateSelectedAssets } from './vault';
 import { ASSET_VERSION } from '../core/sidecar';
 
 /** Assets with variants in the Vault as packages (E-31, DC-112, DC-172), on a library kept in memory. */
@@ -62,6 +62,33 @@ describe('asset packages (DC-172)', () => {
     const entry = shownEntries().find((e) => e.name === 'barrel')!;
     expect(entry.key).toBe(PKG);
     expect(entry.variants.map((v) => v.relPath)).toEqual([`${O}/barrel/barrel.png`, `${O}/barrel/barrel_2.png`]);
+  });
+
+  it('several chosen assets become one with variants: the first is the main one; chosen with a package they join it', async () => {
+    files.set(`${O}/crate.png`, '');
+    await refreshVault();
+    expect(combinePlan([`${O}/barrel.png`])).toBeNull();
+    expect(await combineVariants([`${O}/barrel.png`, `${O}/barrel_2.png`, `${O}/lamp.png`])).toBe(true);
+    expect(json(PKG).variants.map((v: { file: string }) => v.file)).toEqual(['barrel.png', 'barrel_2.png', 'lamp.png']);
+    expect(json(PKG).main).toBe('barrel.png');
+    expect(combinePlan([`${O}/crate.png`, `${O}/barrel/barrel.png`, `${O}/barrel/lamp.png`])).toEqual({ target: PKG, add: [`${O}/crate.png`] });
+    expect(await combineVariants([`${O}/crate.png`, `${O}/barrel/barrel.png`])).toBe(true);
+    expect(keys(`${O}/`)).toEqual([`${O}/barrel/asset.json`, `${O}/barrel/barrel.png`, `${O}/barrel/barrel_2.png`, `${O}/barrel/crate.png`, `${O}/barrel/lamp.png`]);
+  });
+
+  it('what cannot be one asset is not offered: another kind, a sound, two packages', async () => {
+    files.set('library/audio/sfx/door.ogg', '');
+    files.set(`${O}/flame.png`, '');
+    files.set(`${O}/flame.png.dm.json`, sidecar('flame', { assetKind: 'light' }));
+    files.set(`${O}/crate.png`, '');
+    files.set(`${O}/crate_2.png`, '');
+    await refreshVault();
+    expect(variantCandidates(`${O}/barrel.png`).map((i) => i.relPath)).toEqual([`${O}/barrel_2.png`, `${O}/crate.png`, `${O}/crate_2.png`, `${O}/lamp.png`]);
+    expect(combinePlan([`${O}/barrel.png`, `${O}/flame.png`])).toBeNull();
+    expect(combinePlan(['library/audio/sfx/door.ogg', `${O}/barrel.png`])).toBeNull();
+    await addVariant(`${O}/barrel.png`, `${O}/barrel_2.png`);
+    await addVariant(`${O}/crate.png`, `${O}/crate_2.png`);
+    expect(combinePlan([`${O}/barrel/barrel.png`, `${O}/crate/crate.png`, `${O}/lamp.png`])).toBeNull();
   });
 
   it('a change to the main variant reaches the others where they keep its value; a shared field all of them', async () => {

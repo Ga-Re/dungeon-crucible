@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { addTags, removeTag } from '../core/catalog';
-import { collectionsOf, commonValue, ENVIRONMENTS, folderPath, foldersOf, packOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
+import { collectionsOf, commonValue, filterAssets, ENVIRONMENTS, folderPath, foldersOf, packOf, searchSuggestions, SUBKINDS, subkindsOf, type CatalogFilter, type Labels, type SearchSuggestion } from '../core/assets';
 import { ASSET_KINDS, type AssetKind, type AssetSidecar } from '../core/sidecar';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
@@ -13,13 +13,14 @@ import { Icon, type IconName } from '../ui/Icon';
 import { useGridWindow } from '../ui/useGridWindow';
 import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
+import { toggleListening } from '../app/mapSound';
 import { AssetEditorView } from './AssetEditor';
 import '../app/start.css';
 import {
   openAssetEditor, cancelPackImport, closePackImport, runPackImport, setAllPackFolders, setPackName, togglePackFolder,
   addAssetsToCollection, createCollection, deleteCollectionEverywhere, importDroppedFiles, refreshVault, renameCollectionEverywhere, setThumbSize, setVaultFilter,
   shownEntries, toggleFavorite, updateSelectedAssets, type VaultItem,
-  addVariant, adjustPackAsset, filedAs, isPackItem, objectOf, shownUnder, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
+  addVariant, combinePlan, combineVariants, variantCandidates, adjustPackAsset, filedAs, isPackItem, objectOf, shownUnder, placedPathOf, placedPathsOf, removeVariant, renameObject, selectEntry, selectVariant, setMainVariant, moveVaultItems,
 } from '../app/vault';
 import { catalogEntries, type CatalogEntry } from '../core/assetObjects';
 
@@ -223,23 +224,44 @@ function AssetCard({ entry, selected, selection }: { entry: CatalogEntry<VaultIt
   const thumb = useThumbnail(item);
   const a = item.asset;
   const name = entry.name;
+  // A card under dragged assets shows that it takes them; not the one being dragged.
+  const [dropOn, setDropOn] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const pick = (e: MouseEvent | KeyboardEvent) => selectEntry(entry, e.shiftKey ? 'range' : e.metaKey || e.ctrlKey ? 'toggle' : 'single');
   return (
     <li
       role="option"
       aria-selected={selected}
       tabIndex={0}
-      className={`vault-card ${selected ? 'sel' : ''}`}
+      className={`vault-card ${selected ? 'sel' : ''} ${dropOn ? 'drop' : ''}`}
       draggable
       onDragStart={(e) => {
+        setDragging(true);
         // Dragging a selected card takes the whole selection along – each object as its main variant.
         const paths = selected ? placedPathsOf(selection) : [placedPathOf(entry)];
         e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(paths));
         // Copied onto a map or into a collection; moved into a folder (E-107).
         e.dataTransfer.effectAllowed = 'copyMove';
       }}
+      // Dropped on a card: the dragged assets become its variants (DC-212).
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(ASSET_DRAG) || dragging) return;
+        e.preventDefault();
+        setDropOn(true);
+      }}
+      onDragLeave={() => setDropOn(false)}
+      onDragEnd={() => setDragging(false)}
+      onDrop={(e) => {
+        setDropOn(false);
+        const dragged = draggedPaths(e);
+        const plan = combinePlan([item.relPath, ...dragged.filter((p) => !entry.variants.some((v) => v.relPath === p))]);
+        if (!plan) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void combineVariants([plan.target, ...plan.add]);
+      }}
       onClick={pick}
-      onDoubleClick={() => openAssetEditor(item.relPath)}
+      onDoubleClick={() => (a.assetKind === 'sound' ? toggleListening(item.relPath, a.subkind === 'sfx') : openAssetEditor(item.relPath))}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -267,7 +289,31 @@ function AssetCard({ entry, selected, selection }: { entry: CatalogEntry<VaultIt
       >
         <Icon name="star" />
       </button>
+      {a.assetKind === 'sound' && <ListenButton item={item} className="vault-listen" />}
     </li>
+  );
+}
+
+/** Listen to a sound in the Vault (DC-212): play, and stop while it plays. */
+function ListenButton({ item, className, label = false }: { item: VaultItem; className: string; label?: boolean }) {
+  const { t } = useI18n();
+  const on = useStore((s) => s.vault.listening === item.relPath);
+  const text = t(on ? 'vault.stopListening' : 'vault.listen');
+  return (
+    <button
+      type="button"
+      className={`${className} ${on ? 'on' : ''}`}
+      title={text}
+      aria-label={`${text}: ${item.asset.name}`}
+      aria-pressed={on}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleListening(item.relPath, item.asset.subkind === 'sfx');
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      <Icon name={on ? 'pause' : 'play'} />{label && text}
+    </button>
   );
 }
 
@@ -629,7 +675,11 @@ export function AssetPropertiesPanel() {
       {one && one.asset.assetKind !== 'sound' && (
         <button className="btn sm" onClick={() => openAssetEditor(one.relPath)}><Icon name="sliders" />{t('editor.open')} …</button>
       )}
+      {one && one.asset.assetKind === 'sound' && <ListenButton item={one} className="btn sm" label />}
       {one && !object && !objectOf(one.relPath) && <AddVariant target={one.relPath} />}
+      {!one && combinePlan(selected) && (
+        <button type="button" className="btn sm" title={t('vault.combineHint')} onClick={() => void combineVariants(selected)}><Icon name="copy" />{t('vault.combine')}</button>
+      )}
       {one && SIZED.includes(one.asset.assetKind) && <GridPreview item={one} />}
     </div>
   );
@@ -781,23 +831,73 @@ function VariantTile({ item, main, on }: { item: VaultItem; main: boolean; on: b
 /** "Add a variant": a single asset of the library joins the package (or, for a single asset, makes one with it). */
 function AddVariant({ target }: { target: string }) {
   const { t } = useI18n();
-  const items = useStore((s) => s.vault.items);
-  const objects = useStore((s) => s.vault.objects);
-  const inObject = new Set(objects.flatMap((o) => o.doc.variants.map((v) => v.file)));
-  // Variants are of one kind: a sound never joins a prop.
-  const o = objects.find((x) => x.relPath === target);
-  const kind = (o ? o.doc.assetKind : items.find((i) => i.relPath === target)?.asset.assetKind) ?? null;
-  const free = items.filter((i) => !inObject.has(i.relPath) && i.relPath !== target && i.asset.assetKind === kind && i.relPath.startsWith('library/assets/'));
-  // Packages are assets' (DC-172): sounds and handouts stay single files.
-  if (!free.length || !target.startsWith('library/assets/')) return null;
+  // Read anew when the catalog changes.
+  useStore((s) => s.vault.items);
+  useStore((s) => s.vault.objects);
+  const [open, setOpen] = useState(false);
+  const free = variantCandidates(target);
+  if (!free.length) return null;
   return (
-    <div className="row">
-      <label htmlFor="as-addvar">{t('vault.addVariant')}</label>
-      <select id="as-addvar" value="" onChange={(e) => e.target.value && void addVariant(target, e.target.value)}>
-        <option value="">{t('vault.addVariantPick')}</option>
-        {free.map((i) => <option key={i.relPath} value={i.relPath}>{i.asset.name}</option>)}
-      </select>
+    <>
+      <button type="button" className="btn sm" onClick={() => setOpen(true)}><Icon name="plus" />{t('vault.addVariant')} …</button>
+      {open && <VariantDialog free={free} onPick={(path) => {
+        setOpen(false);
+        if (path) void addVariant(target, path);
+      }} />}
+    </>
+  );
+}
+
+/** Choosing the variant to add: the assets that can join, with their pictures, found by name or tag. */
+function VariantDialog({ free, onPick }: { free: readonly VaultItem[]; onPick: (path: string | null) => void }) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState('');
+  const shown = useMemo(() => {
+    const match = new Set(filterAssets(free, { query }, undefined, shownUnder));
+    return free.filter((i) => match.has(i));
+  }, [free, query]);
+  const grid = useGridWindow<HTMLDivElement>(shown.length, 96);
+  return (
+    <div className="start-modal" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onPick(null)}>
+      <div
+        className="start-dialog variant-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="variant-title"
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.stopPropagation();
+          onPick(null);
+        }}
+      >
+        <h2 id="variant-title">{t('vault.addVariant')}</h2>
+        <input type="search" autoFocus value={query} placeholder={t('vault.search')} aria-label={t('vault.search')} onChange={(e) => setQuery(e.target.value)} />
+        {shown.length === 0 ? (
+          <p className="hint">{t('vault.noMatch')}</p>
+        ) : (
+          <div ref={grid.ref} className="vault-scroll">
+            <ul className="vault-grid windowed" style={grid.style}>
+              {shown.slice(grid.first, grid.last).map((item) => <VariantChoice key={item.relPath} item={item} onPick={onPick} />)}
+            </ul>
+          </div>
+        )}
+        <div className="start-buttons">
+          <button type="button" className="btn" onClick={() => onPick(null)}>{t('start.cancel')}</button>
+        </div>
+      </div>
     </div>
+  );
+}
+
+function VariantChoice({ item, onPick }: { item: VaultItem; onPick: (path: string) => void }) {
+  const thumb = useThumbnail(item);
+  return (
+    <li className="vault-card">
+      <button type="button" className="variant-choice" title={item.asset.name} onClick={() => onPick(item.relPath)}>
+        <span className="vault-thumb">{thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={KIND_ICONS[item.asset.assetKind]} />}</span>
+        <span className="vault-name"><span>{item.asset.name}</span></span>
+      </button>
+    </li>
   );
 }
 

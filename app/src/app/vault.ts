@@ -58,6 +58,8 @@ export interface VaultState {
   editor: AssetEditor | null;
   /** Editors of asset tabs not shown (E-30, DC-034c): their drafts stay until OK or Cancel. */
   drafts: Record<string, AssetEditor>;
+  /** The sound played by "Listen" (DC-212), by path; none: silent. */
+  listening: string | null;
 }
 
 export type EditorTool = 'select' | 'circle' | 'polygon' | 'light' | 'anchor' | 'door' | 'inner';
@@ -502,6 +504,51 @@ export async function addVariant(target: string, variant: string): Promise<boole
   if (saved) state.vault.selected = [...state.vault.selected, to];
   emit();
   return !!saved;
+}
+
+/**
+ * The single assets that can join `target` (an asset or a package) as variants: of its kind – a sound
+ * never joins a prop –, the library's own in `assets/` (DC-172: sounds and handouts stay single files,
+ * a pack is read-only), in no package yet.
+ */
+export function variantCandidates(target: string): VaultItem[] {
+  if (!target.startsWith('library/assets/')) return [];
+  const o = state.vault.objects.find((x) => x.relPath === target);
+  const single = o ? null : state.vault.items.find((i) => i.relPath === target);
+  if (single && objectOf(target)) return [];
+  const kind = o ? o.doc.assetKind : single?.asset.assetKind;
+  if (!kind) return [];
+  const inObject = new Set(state.vault.objects.flatMap((x) => x.doc.variants.map((v) => v.file)));
+  return state.vault.items.filter((i) => !inObject.has(i.relPath) && i.relPath !== target && i.asset.assetKind === kind && i.relPath.startsWith('library/assets/'));
+}
+
+/**
+ * What "combine as variants" would do with the chosen assets: join the single ones to the one package
+ * among them, or else to the first chosen. Null when they cannot be one asset (two packages, another
+ * kind, a pack's or a sound).
+ */
+export function combinePlan(paths: readonly string[]): { target: string; add: string[] } | null {
+  const packages = [...new Set(paths.map((p) => objectOf(p)?.relPath).filter((p): p is string => !!p))];
+  const single = paths.filter((p) => !objectOf(p));
+  const [first, ...rest] = single;
+  if (packages.length > 1 || first === undefined) return null;
+  const target = packages[0] ?? first;
+  const add = packages.length ? single : rest;
+  const can = new Set(variantCandidates(target).map((i) => i.relPath));
+  return add.length > 0 && add.every((p) => can.has(p)) ? { target, add } : null;
+}
+
+/** Makes one asset with variants of the chosen ones (`combinePlan`); stops at the first that fails. */
+export async function combineVariants(paths: readonly string[]): Promise<boolean> {
+  const plan = combinePlan(paths);
+  if (!plan) return false;
+  let target = plan.target;
+  for (const variant of plan.add) {
+    if (!(await addVariant(target, variant))) return false;
+    // The first variant made the package: the others join it.
+    target = state.vault.object ?? target;
+  }
+  return true;
 }
 
 /**

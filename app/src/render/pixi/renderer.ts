@@ -48,7 +48,6 @@ import {
 } from "./fog-spread";
 import { createMaskMaker, type GpuMask, type MaskMaker } from "./gpu-mask";
 import { areasKey, drawAreas, polygonKey } from "./areas";
-import { rimBands } from "../../core/land";
 import {
   drawLivingFog,
   livingReach,
@@ -925,6 +924,10 @@ export async function createRenderer(
   world.addChildAt(cutoutShade, world.getChildIndex(belowExtras) + 1);
   /** How many bands make the edge's shadow: enough for none to show on its own. */
   const RIM_STEPS = 8;
+  /** How much of the light each of them leaves. */
+  const RIM_LIGHT = 0.93;
+  /** The longer side of the texture the edge's shadow is drawn into, at most. */
+  const RIM_TEXTURE = 2048;
   /** The masks made for the cutouts, each with what it masks. */
   let cutoutMasks: { target: Container; mask: Container }[] = [];
   const placeShade = () => {
@@ -937,21 +940,55 @@ export async function createRenderer(
     target.setMask({ mask, inverse });
     cutoutMasks.push({ target, mask });
   };
-  /** The darkening of what shows in a storey's open part, with the edge's shadow. */
-  const shadeOf = (c: Cutouts): Graphics => {
-    const g = new Graphics();
-    for (const p of c.areas) {
-      g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: c.shade });
-      for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
-    }
-    // The edge's shadow: bands in from the edge, one over the other – darkest at the edge.
-    for (const band of rimBands(c.areas, c.rimPx, RIM_STEPS)) {
-      for (const p of band) {
-        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: 0.07 });
+  /**
+   * The darkening of what shows in a storey's open part, with the edge's shadow: the outline drawn as
+   * lines with round corners, the widest first and lightest, each narrower one darker over it – once,
+   * into a small texture that darkens what lies under it (DM 2026-12-05: no polygons worked out for it;
+   * along a jagged outline those threw spikes).
+   */
+  const shadeOf = (c: Cutouts): Container => {
+    const shade = new Container();
+    const rings = c.areas.flatMap((p) => [p.outer, ...p.holes]);
+    if (c.shade > 0) {
+      const g = new Graphics();
+      for (const p of c.areas) {
+        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: c.shade });
         for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
       }
+      shade.addChild(g);
     }
-    return g;
+    if (c.rimPx > 0 && rings.length) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (const ring of rings) for (const [x, y] of ring) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+      const g = new Graphics();
+      // White darkens nothing; a line of width 2 d reaches d into the open part.
+      g.rect(x0 - c.rimPx, y0 - c.rimPx, x1 - x0 + 2 * c.rimPx, y1 - y0 + 2 * c.rimPx).fill({ color: 0xffffff });
+      for (let i = RIM_STEPS; i >= 1; i--) {
+        const grey = Math.round(255 * RIM_LIGHT ** (RIM_STEPS + 1 - i));
+        for (const ring of rings) g.poly(ring.flatMap(([x, y]) => [x, y])).stroke({ width: (2 * c.rimPx * i) / RIM_STEPS, color: (grey << 16) | (grey << 8) | grey, join: "round", alignment: 0.5 });
+      }
+      // Soft anyway: a texture of at most RIM_TEXTURE px a side, drawn once.
+      const frame = new Rectangle(x0 - c.rimPx, y0 - c.rimPx, x1 - x0 + 2 * c.rimPx, y1 - y0 + 2 * c.rimPx);
+      const texture = app.renderer.generateTexture({ target: g, frame, resolution: Math.min(1, RIM_TEXTURE / Math.max(1, frame.width, frame.height)), antialias: true });
+      g.destroy();
+      const rim = new Sprite(texture);
+      rim.position.set(frame.x, frame.y);
+      rim.setSize(frame.width, frame.height);
+      rim.blendMode = "multiply";
+      rim.on("destroyed", () => texture.destroy(true));
+      const mask = drawAreas(c.areas);
+      shade.addChild(rim, mask);
+      rim.setMask({ mask });
+    }
+    return shade;
   };
   const applyCutouts = () => {
     for (const { target, mask } of cutoutMasks) {
@@ -960,7 +997,7 @@ export async function createRenderer(
       mask.destroy({ children: true });
     }
     cutoutMasks = [];
-    for (const child of cutoutShade.removeChildren()) child.destroy();
+    for (const child of cutoutShade.removeChildren()) child.destroy({ children: true });
     const areas = cutouts?.areas ?? [];
     if (below) below.node.visible = mapSize !== null && !(belowOnlyInCutouts && areas.length === 0);
     if (areas.length && cutouts) {

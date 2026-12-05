@@ -6,7 +6,7 @@
  * storeys is in `terrainSteps.ts` and `openLook.ts`).
  */
 import { sparedByTools } from './scene';
-import { growAreas, intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
+import { intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
 import { simplifyShape } from './waters';
 import type { Polygon } from './poly/types';
 import type { DrawnMaterial } from './materials';
@@ -82,23 +82,4 @@ export function riseEdges(rises: readonly Land[], cellPx: number): DrawnMaterial
 export function rimShadow(depthFt: number, cellPx: number, feetPerCell: number): number {
   const cells = Math.max(0, depthFt) / Math.max(1, feetPerCell);
   return Math.min(1.5, 0.25 + cells * 0.3) * cellPx;
-}
-
-/**
- * The shadow of a cutout's edge as bands inside `areas`: band `i` of `steps` reaches `rimPx · i / steps`
- * in from the edge. Filled one over the other with a little black each, they are darkest at the edge
- * and fade inward – each as far from the edge everywhere (rounded: along a rough outline sharp corners
- * threw spikes of shadow, DM 2026-12-05). A band that cannot be worked out is left out.
- */
-export function rimBands(areas: readonly Polygon[], rimPx: number, steps: number): Polygon[][] {
-  if (!(rimPx > 0) || !areas.length) return [];
-  const out: Polygon[][] = [];
-  for (let i = 1; i <= steps; i++) {
-    try {
-      out.push(subtractAreas(areas, growAreas(areas, (-rimPx * i) / steps, true)));
-    } catch {
-      // Clipping noise: this band is missing, the others still shade.
-    }
-  }
-  return out;
 }

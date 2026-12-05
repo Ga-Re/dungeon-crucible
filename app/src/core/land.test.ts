@@ -1,6 +1,6 @@
 import { landSurfaces, rimBlocks } from './land';
 import { describe, expect, it } from 'vitest';
-import { addLand, cutLand, rimBands, rimShadow } from './land';
+import { addLand, cutLand, rimShadow } from './land';
 import type { Land } from './sidecar';
 import type { Polygon } from './poly/types';
 import { isInside } from './poly/fog';
@@ -41,17 +41,6 @@ describe('the ground of a storey in pieces (E-113)', () => {
   it('the edge shadow grows with the depth up to a cell and a half', () => {
     expect(rimShadow(20, 70, 5)).toBeGreaterThan(rimShadow(5, 70, 5));
     expect(rimShadow(1000, 70, 5)).toBe(105);
-  });
-
-  it('the edge shadow\'s bands lie inside the open area, each reaching further in', () => {
-    const bands = rimBands([rect(0, 0, 100, 100)], 20, 4);
-    expect(bands).toHaveLength(4);
-    expect(inside(bands[0]!, 2, 50)).toBe(true);
-    expect(inside(bands[0]!, 10, 50)).toBe(false);
-    expect(inside(bands[3]!, 18, 50)).toBe(true);
-    expect(inside(bands[3]!, 50, 50)).toBe(false);
-    expect(inside(bands[3]!, -5, 50)).toBe(false);
-    expect(rimBands([rect(0, 0, 100, 100)], 0, 4)).toEqual([]);
   });
 
   it('a piece draws its surface and its edge strip along the inside; a cliff and a wall block sight from below', () => {

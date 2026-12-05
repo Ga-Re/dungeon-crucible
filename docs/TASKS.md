@@ -2270,16 +2270,30 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   (6) **Über der Karte:** Das Schild des Arbeitsbereichs unten links entfällt (nur noch Zustände: Startzustand,
   Nebel ausgeblendet); der Hinweis oben links lässt sich auf einen Knopf einklappen (je Gerät gemerkt,
   `dc.hintFolded`). In der App geprüft; `ui-design`-Skill angepasst.
+  (7) **Von Hand Aufgedecktes gilt nur auf seiner Ebene** (DM 2026-12-05, ändert (1)): Nach oben zählt nur, was
+  Figuren unten erkundet haben (Erinnerung); was der DM mit den Nebel-Werkzeugen aufdeckt, gilt weder nach oben
+  noch nach unten.
+  (8) **Häuser unten, von oben gesehen:** Ein Haus auf einer Ebene darunter zeigt sein Dach (auf die offene Fläche
+  beschnitten, `roofsBelow`), geschlossen wie auf seiner eigenen Ebene; Figuren, Assets und Türen unter einem
+  geschlossenen Dach gehen nicht zum TV, und das Innere wird von oben nicht erkundet. Vorher sah man von oben in
+  die Räume.
+  (9) **Erkunden auf nicht gezeigten Ebenen:** Eine Spielerfigur, die auf eine andere Ebene gesetzt wird (Übergang,
+  Sturz), sieht sich dort sofort um (`lookAroundOn`); für den TV sehen Spielerfiguren auf Ebenen darüber live: wen
+  sie oben sehen, zeigt der TV, und ihre Sicht liegt hell auf den Decken (`seenOnStorey`, je Ebene einmal
+  gerechnet, solange sich nichts ändert).
+  (10) **Figur über der Kante:** Wird eine Figur dort abgesetzt, wo die gezeigte Ebene keinen Boden hat, fragt die
+  App einmal: „… steht über der Kante – hinunter nach … (n ft tiefer)?“ Ja setzt sie an derselben Stelle auf die
+  Ebene, deren Boden dort liegt; Nein lässt sie stehen und fragt nicht erneut, bis sie wieder auf Boden stand.
   **Leistung:** Der Blick über die Kante ist Geometrie je Betrachter und Schritt (zwei Schnitte mit Clipper), kein
   Pixel-Problem → kein Shader; ein Worker lohnt bei der gemessenen Dauer nicht (Sicht läuft ohnehin gedrosselt).
   Gemessen: Plateau mit 355 Punkten auf 120 × 120 Zellen, Sicht über die ganze Karte: 6,4–6,9 ms je Schritt
   (Median); unbewegte Betrachter und der Nebel von unten werden nicht neu gerechnet (Zwischenspeicher nach
   Objekt-Identität).
-  **Geprüft:** 17 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1185 grün, Build und
+  **Geprüft:** 22 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1190 grün, Build und
   TV-Bundle-Prüfung grün; in der App mit der Testfigur auf dem Plateau (dunkler Streifen hinter der Kante).
-  **Offen:** TV-Fenster in der echten App nicht angesehen (Figuren über Decken nur per Test); Sicht von
-  Spielerfiguren auf einer Ebene, die der TV gerade nicht zeigt, wird nicht live gerechnet (ein Monster oben sieht
-  man vom TV-Erdgeschoss aus nur über die Kante, nicht durch eine Figur, die schon oben steht); Kanten von
+  **Offen:** TV-Fenster in der echten App nicht angesehen (Figuren über Decken, Dächer unten, Nachfrage an der
+  Kante nur per Test); Spielerfiguren auf Ebenen **unter** der TV-Ebene sehen nicht live; Licht über Ebenen
+  (Fackel oben beleuchtet unten nichts, Feuer unten wird von oben im Dunkeln nicht gesehen); Kanten von
   Zwischenebenen verdecken beim Blick über mehrere Ebenen nicht zusätzlich; bei dunkler Karte wird das Licht oben
   für Regel 3 nicht geprüft.
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV zeigt die vom DM gewählte Ebene (er folgt der Gruppe nicht mehr,

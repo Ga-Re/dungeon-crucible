@@ -199,7 +199,8 @@ export interface AppState {
   /** The storey below shown dimmed under the one shown (DC-160, the DM's window only). */
   showBelow: boolean;
   /** A figure stepped onto a transition (DC-160): take it to the other storey? */
-  transitionAsk: { tokenId: string; transitionId: string; name: string; storey: string } | null;
+  /** A figure let go on a transition – or, with `dropFt`, over an edge (no transition): how far down the ground lies. */
+  transitionAsk: { tokenId: string; transitionId: string; name: string; storey: string; dropFt?: number } | null;
   /** The transition tool's first end, set on a storey, waiting for its other end on another (DC-160). */
   transitionDraft: { storey: string; x: number; y: number } | null;
   /**
@@ -1834,16 +1835,45 @@ export function moveToken(id: string, p: Point, final: boolean): void {
 function askTransition(t: Token): void {
   const cell = state.scene.map.grid.cellWidth;
   const on = transitionsOf(state.scene.mapAside).find((x) => Math.hypot(x.x - t.x, x.y - t.y) < cell * 0.5);
-  if (!on) return;
+  if (!on) {
+    askDrop(t);
+    return;
+  }
   const name = state.scene.mapAside?.storeys.find((s) => s.id === on.to)?.name ?? on.to;
   state.transitionAsk = { tokenId: t.id, transitionId: on.id, name, storey: on.to };
 }
 
-/** The answer to "take the transition?": yes puts the figure at its other end, on the other storey. */
+/** The figures the DM left standing over an edge, until they stand on ground again. */
+const staysOverEdge = new Set<string>();
+
+/**
+ * A figure let go where the storey shown has no ground (DM 2026-12-05): it stands over the edge – the DM
+ * is asked whether it goes down to the storey whose ground lies there, as far down as one sees.
+ */
+function askDrop(t: Token): void {
+  const brink = brinkOf(state.scene.mapAside, state.scene.map.grid, state.scene.map);
+  if (!brink || isInside(brink.solid, [t.x, t.y])) {
+    staysOverEdge.delete(t.id);
+    return;
+  }
+  // Asked once: a figure the DM left there is not asked about with every step in the hollow.
+  if (staysOverEdge.has(t.id)) return;
+  const drop = brink.drops.filter((d) => isInside(d.through, [t.x, t.y])).at(-1);
+  if (!drop) return;
+  const name = state.scene.mapAside?.storeys.find((s) => s.id === drop.storey)?.name ?? drop.storey;
+  state.transitionAsk = { tokenId: t.id, transitionId: '', name, storey: drop.storey, dropFt: drop.depthFt };
+}
+
+/**
+ * The answer to "take the transition?": yes puts the figure at its other end, on the other storey – over
+ * an edge, down where it stands.
+ */
 export function answerTransitionAsk(yes: boolean): void {
   const ask = state.transitionAsk;
   state.transitionAsk = null;
-  if (yes && ask) {
+  if (!yes && ask?.dropFt !== undefined) staysOverEdge.add(ask.tokenId);
+  if (yes && ask?.dropFt !== undefined) moveTokenToStorey(ask.tokenId, ask.storey);
+  else if (yes && ask) {
     const at = transitionsOf(state.scene.mapAside).find((x) => x.id === ask.transitionId);
     const end = at ? transitionEnd(state.scene.mapAside, at) : null;
     if (end) moveTokenToStorey(ask.tokenId, ask.storey, { x: end.x, y: end.y });

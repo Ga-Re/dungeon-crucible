@@ -815,6 +815,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'transitions.chooseTarget': 'Ein Ende liegt auf „{name}“. Wähle die Ebene für das andere:',
   'transitions.clickEnd': 'Klicke das andere Ende (das erste liegt auf „{name}“).',
   'transitions.ask': '„{token}“ steht auf einem Übergang – nach „{name}“ wechseln?',
+  'transitions.askDrop': '„{token}“ steht über der Kante – hinunter nach „{name}“ ({feet} ft tiefer)?',
   'transitions.yes': 'Wechseln',
   'transitions.no': 'Bleiben',
   'transitions.moveHint': 'Ziehen verschiebt dieses Ende; das andere bleibt.',

@@ -815,6 +815,7 @@ export const en = {
   'transitions.chooseTarget': 'One end lies on "{name}". Choose the level for the other:',
   'transitions.clickEnd': 'Click the other end (the first lies on "{name}").',
   'transitions.ask': '"{token}" stands on a transition – go to "{name}"?',
+  'transitions.askDrop': '"{token}" stands over the edge – down to "{name}" ({feet} ft below)?',
   'transitions.yes': 'Go',
   'transitions.no': 'Stay',
   'transitions.moveHint': 'Drag it to move this end; the other stays.',

@@ -275,3 +275,9 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
   nahe genug an der Kante (dieselbe Sichtlinie umgekehrt). Eigene Spielerfiguren zeigt der TV immer.
 - **Unter einer Decke:** Es öffnet sich nur das Stück über der Gruppe; die übrige Oberwelt bleibt abgedunkelt,
   soweit erkundet (§11).
+- **Von Hand aufgedeckt:** gilt nur auf der Ebene, auf der der DM aufdeckt – weder nach oben noch nach unten.
+- **Häuser unten:** Von oben sieht man das Dach, nicht die Räume.
+- **Geteilte Gruppe:** Eine Figur erkundet auch auf einer Ebene, die gerade nicht gezeigt wird; wen sie oben
+  sieht, zeigt der TV.
+- **Über der Kante:** Eine Figur, die über offener Fläche abgesetzt wird, kann der DM mit einer Nachfrage auf die
+  Ebene darunter setzen.

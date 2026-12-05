@@ -3,7 +3,7 @@ import type { DcApi } from '../platform/desktop-api';
 import { DEFAULT_GRID } from '../core/grid';
 import { isInside } from '../core/poly/fog';
 import { closeCampaign, newCampaign, switchScene } from './campaign';
-import { fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
+import { answerTransitionAsk, fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
 import { setTvStorey, showStorey } from './storeys';
 
 vi.mock('./mapPicture', async (original) => ({ ...(await original<typeof import('./mapPicture')>()), pictureUrl: () => 'dc-asset://file/pic.webp' }));
@@ -167,5 +167,26 @@ describe('a character on a storey that is not shown (DM 2026-12-05)', () => {
     expect(frame.tokens.filter((t) => t.above).map((t) => t.id).sort()).toEqual(['far', 'p1']);
     const bright = frame.roofs.filter((r) => r.level && r.brightness === 1);
     expect(isInside(bright.map((r) => r.part), [140, 300])).toBe(true);
+  });
+});
+
+describe('a figure let go over the edge (DM 2026-12-05)', () => {
+  it('is asked about once: yes puts it on the storey below where it stands, no leaves it – and it is not asked again in the hollow', async () => {
+    write([figure('p1', 'pc', 140, 'og'), figure('p2', 'pc', 140, 'og', { y: 300 })]);
+    await play('og');
+    showStorey('og');
+    moveToken('p1', { x: 140, y: 700 }, true);
+    expect(state.transitionAsk).toBeNull();
+    moveToken('p1', { x: 420, y: 700 }, true);
+    expect(state.transitionAsk).toMatchObject({ tokenId: 'p1', storey: 'eg', dropFt: 10 });
+    answerTransitionAsk(false);
+    moveToken('p1', { x: 490, y: 700 }, true);
+    expect(state.transitionAsk).toBeNull();
+    moveToken('p2', { x: 420, y: 350 }, true);
+    answerTransitionAsk(true);
+    expect(state.scene.tokens.map((t) => t.id)).toEqual(['p1']);
+    expect(state.scene.sceneAside!.tokens.find((t) => t.id === 'p2')).toMatchObject({ storey: 'eg' });
+    // Down there it has looked around.
+    expect(isInside(state.scene.sceneAside!.fogs.eg!.remembered, [1000, 350])).toBe(true);
   });
 });

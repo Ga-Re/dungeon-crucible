@@ -2036,7 +2036,7 @@ function TransitionAsk() {
   return (
     <div className="interior-asks" role="status">
       <div className="interior-ask">
-        <span>{t('transitions.ask', { token, name: ask.name })}</span>
+        <span>{ask.dropFt === undefined ? t('transitions.ask', { token, name: ask.name }) : t('transitions.askDrop', { token, name: ask.name, feet: String(ask.dropFt) })}</span>
         <div className="library-buttons">
           <button className="btn sm pri" onClick={() => answerTransitionAsk(true)}>{t('transitions.yes')}</button>
           <button className="btn sm" onClick={() => answerTransitionAsk(false)}>{t('transitions.no')}</button>

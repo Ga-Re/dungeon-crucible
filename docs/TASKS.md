@@ -2243,6 +2243,39 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   TV-Ebene je Szene setzt der DM mit dem Bildschirm-Knopf einer Ebene. Ohne Wahl zeigt der TV das Erdgeschoss
   (gibt es keine Ebene `eg`, die unterste; `tvStartStorey`). Der Schalter „TV folgt der Gruppe“ entfällt. Kein
   neues Dateifeld: `tvStorey` fehlt wie bisher, wenn nichts gewählt ist – bedeutet jetzt Erdgeschoss.
+  **Nachtrag 9 (DM 2026-12-05):** Der Schatten der Kante wird nicht mehr aus versetzten Flächen gebaut, sondern
+  als Linien mit runden Ecken in eine Textur gezeichnet und multipliziert aufgelegt (`shadeOf` in `renderer.ts`,
+  auf der Grafikkarte); `rimBands` und die runde Variante von `growAreas` sind entfallen. In der App geprüft
+  (Testkarte); die Karte des DM mit starken Zacken: Abnahme durch den DM.
+- ◐ **DC-211 Nebel und Sicht über Ebenen** (DM 2026-12-05, Konzept §12):
+  (1) **Unten Erkundetes gilt oben:** Wo eine Ebene offen ist, zählt der Nebel der Ebenen darunter mit
+  (aufgedeckt bleibt aufgedeckt, Erinnerung bleibt Erinnerung), durch mehrere Ebenen. Beim Anzeigen gerechnet
+  (`fogWithBelow`, `fogShown`), für DM-Ansicht und TV gleich; kein neues Dateifeld, jede Ebene behält ihren Nebel.
+  (2) **Blick von oben nach unten:** Eine Figur auf höherem Boden sieht hinunter, aber die Kante verdeckt den Fuß
+  der Klippe – je näher an der Kante, desto näher am Fuß sieht sie; innerhalb einer halben Zelle senkrecht hinab
+  (`sightOverEdges`: verdeckt ist hinter jedem Kantenstück ein Streifen von (Tiefe ÷ Augenhöhe 5 ft) × Abstand zur
+  Kante; bei 10 ft also das Doppelte des Abstands). Gilt auch für Vertiefungen vom Erdgeschoss aus. Was sie unten
+  sieht, wird beim Absetzen im Nebel der unteren Ebenen gemerkt (`rememberBelow`).
+  (3) **Figuren auf dem Plateau von unten:** Der TV zeigt Figuren der Ebenen darüber, die dort auf freiem Boden
+  stehen (nicht im Gebäude, nicht unter noch höherem Boden): eigene Spielerfiguren immer, andere nur, wenn eine
+  Spielerfigur der TV-Ebene sie über die Kante sieht (dieselbe Sichtlinie umgekehrt: bei 10 ft so weit hinter der
+  Kante, wie der Betrachter vor ihr steht, plus halbe Zelle), bis zur Kante sieht und oben keine Mauer dazwischen
+  steht. Versteckte Figuren gehen nie zum TV. Dafür hat das TV-Bild ein neues Feld `above` je Figur (gezeichnet
+  über den Decken) – `FRAME_VERSION` 24; kein Dateiformat.
+  (4) **Erinnerungsnebel für Decken:** Von unten gezeigter höherer Boden zeigt Aufgedecktes hell, nur Erinnertes
+  abgedunkelt; Unerkundetes weiterhin nicht (Plateaus erst, wenn oben jemand war).
+  **Leistung:** Der Blick über die Kante ist Geometrie je Betrachter und Schritt (zwei Schnitte mit Clipper), kein
+  Pixel-Problem → kein Shader; ein Worker lohnt bei der gemessenen Dauer nicht (Sicht läuft ohnehin gedrosselt).
+  Gemessen: Plateau mit 355 Punkten auf 120 × 120 Zellen, Sicht über die ganze Karte: 6,4–6,9 ms je Schritt
+  (Median); unbewegte Betrachter und der Nebel von unten werden nicht neu gerechnet (Zwischenspeicher nach
+  Objekt-Identität).
+  **Geprüft:** 17 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1185 grün, Build und
+  TV-Bundle-Prüfung grün; in der App mit der Testfigur auf dem Plateau (dunkler Streifen hinter der Kante).
+  **Offen:** TV-Fenster in der echten App nicht angesehen (Figuren über Decken nur per Test); Sicht von
+  Spielerfiguren auf einer Ebene, die der TV gerade nicht zeigt, wird nicht live gerechnet (ein Monster oben sieht
+  man vom TV-Erdgeschoss aus nur über die Kante, nicht durch eine Figur, die schon oben steht); Kanten von
+  Zwischenebenen verdecken beim Blick über mehrere Ebenen nicht zusätzlich; bei dunkler Karte wird das Licht oben
+  für Regel 3 nicht geprüft.
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV zeigt die vom DM gewählte Ebene (er folgt der Gruppe nicht mehr,
   DC-208 Nachtrag 8) und die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede

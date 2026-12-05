@@ -326,7 +326,7 @@ export function TableView({ source }: { source: FrameSource }) {
         if (changed('roofs', [f.roofs, f.sun, cell])) r.setRoofs(roofShapes(f));
         if (changed('grid', [f.map.showGrid, f.map.grid])) r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         if (changed('assets', f.assets)) r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
-        if (changed('tokens', [f.tokens, cell])) r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
+        if (changed('tokens', [f.tokens, cell])) r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image, above: t.above })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
         shownTokens = f.tokens;
         // Applied whole: only now it counts as shown.
         lastSeq = f.seq;

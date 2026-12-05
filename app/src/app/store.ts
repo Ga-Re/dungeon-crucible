@@ -7,7 +7,8 @@ import type { PlacementOverrides } from '../core/sidecar';
 import type { MissingAsk } from './missing';
 import type { RescueCopy } from '../core/rescue';
 import { useRef, useSyncExternalStore } from 'react';
-import type { Point } from '../core/geometry';
+import { raySegmentDistance, type Point } from '../core/geometry';
+import { groundAt } from '../core/terrainSteps';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
@@ -15,7 +16,7 @@ import { buildPlayerFrame, sameFrame, type BelowStorey, type PlayerFrame, type P
 import { holeAreas, inHole, onAsset, type HoleMask } from '../core/holes';
 import { holeMask } from './holes';
 import type { AreaTemplate, FogBiome, LightSource, MapAssetPlacement, MapType, Scene, SoundSource, TableRotation, TemplateShape, Token, Wall, WallKind, Zone } from '../core/scene';
-import { sparedByTools } from '../core/scene';
+import { sightBlockers, sparedByTools } from '../core/scene';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS, hearingPoints, isSoundRef } from '../core/sound';
 import { SCATTER_DEFAULTS, type ScatterOptions } from '../core/scatter';
 import { pathSightWalls } from '../core/pathLines';
@@ -23,7 +24,8 @@ import { DEFAULT_TRANSITION, type Transition, type TransitionKind, type Transiti
 import { clampToMap, tvViewCorners } from '../core/tvView';
 import { enclosedAreas, insidePoint, newRooms, roomShapes } from '../core/rooms';
 import { intersectAreas, subtractAreas, uniteAreas } from '../core/poly/fast-clip';
-import { openLook } from '../core/openLook';
+import { brinkOf, openLook } from '../core/openLook';
+import { fogWithBelow, seenOnHigh, sightOverEdges } from '../core/lookDown';
 import { areasKey } from '../core/poly/key';
 import { assetDoorId, assetDoorWalls, wallsWithAssetDoors } from '../core/assetDoors';
 import type { Building, InteriorTrigger, Material, Opening, PathLine, Pattern, Roof, RoofForm, WallLine, Water } from '../core/sidecar';
@@ -42,7 +44,7 @@ import { rectPolygon, forgetIn, hideAll, hideIn, rememberOnTheWay, rememberSeen,
 import { asideIds, lockedAreas } from '../core/persistence';
 import { wallThickness } from '../core/wallLines';
 import { sightWithOpenings } from '../core/openings';
-import { allWallLines, atStorey, tvStartStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
+import { allWallLines, atStorey, storeyHeights, tvStartStorey, buildingsOf, materialsOf, patternsOf, roofsOf, shownStoreyOf, storeysOf, transitionEnd, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withWaters } from '../core/storeys';
 import { drawnStoreys } from '../core/roughLand';
 import { affineOf, applyAffine, mappedAngle, mirrors, reversedLine, transformBuilding, transformLinePoints, transformShape, type Affine } from '../core/transform';
 import { buildingsWallLines } from '../core/buildings';
@@ -1714,7 +1716,7 @@ export function recomputeVision(final = true): void {
   const started = performance.now();
   const extras = assetExtras(state.scene);
   const seen = withAssetDoors(state.scene);
-  state.vision = updateVision(seen, extras);
+  state.vision = sightFrom(seen, extras);
   state.visible = visiblePolygons(state.vision);
   state.lights = litSources(seen, extras);
   visionCost = performance.now() - started;
@@ -1729,6 +1731,8 @@ export function recomputeVision(final = true): void {
       }
     }
   } else if (final) {
+    // What was seen on the way and is seen now, looking down: explored on the storeys below too.
+    rememberBelow(way && way.fog === state.scene.fog ? [...state.scene.fog.remembered.slice(way.from), ...state.visible] : state.visible);
     state.scene.fog = rememberSeen(state.scene.fog, state.visible);
     way = null;
   } else {
@@ -1739,6 +1743,50 @@ export function recomputeVision(final = true): void {
     way = { fog, from };
   }
   state.fogQuick = true;
+}
+
+/**
+ * What the player characters of `scene` see: line of sight, light and darkvision (`updateVision`), and
+ * – looking down from higher ground – only what the edge does not hide (DM 2026-12-05).
+ */
+function sightFrom(scene: Scene, extras: VisionExtras): ViewerVision[] {
+  const vision = updateVision(scene, extras);
+  const brink = brinkOf(scene.mapAside, scene.map.grid, scene.map);
+  if (!brink) return vision;
+  return vision.map((v) => {
+    const sight = sightOverEdges(v.sight, v.origin, brink);
+    return sight === v.sight ? v : { ...v, sight };
+  });
+}
+
+/** `seen` on the storey shown is explored on the storeys below as well, where one sees down to them (DM 2026-12-05). */
+function rememberBelow(seen: readonly Polygon[]): void {
+  const aside = state.scene.sceneAside;
+  const brink = brinkOf(state.scene.mapAside, state.scene.map.grid, state.scene.map);
+  if (!aside || !brink || !seen.length) return;
+  const fogs = { ...aside.fogs };
+  let changed = false;
+  for (const drop of brink.drops) {
+    try {
+      const part = intersectAreas(seen, drop.through);
+      if (!part.length) continue;
+      fogs[drop.storey] = rememberSeen(fogs[drop.storey] ?? hideAll(), part);
+      changed = true;
+    } catch {
+      // Not remembered below this once.
+    }
+  }
+  if (changed) state.scene.sceneAside = { ...aside, fogs };
+}
+
+/**
+ * The fog of `scene` as its storey shows it: its own, and – where one sees down – what is explored on
+ * the storeys below (DM 2026-12-05). Worked out for showing, never stored.
+ */
+export function fogShown(scene: Scene, own: LevelFog = scene.fog): LevelFog {
+  const fogs = scene.sceneAside?.fogs;
+  const brink = fogs ? brinkOf(scene.mapAside, scene.map.grid, scene.map) : null;
+  return brink ? fogWithBelow(own, brink.drops.map((d) => ({ fog: fogs![d.storey], through: d.through }))) : own;
 }
 
 export function snapPoint(p: Point): Point {
@@ -4291,7 +4339,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
   // Only the scene's shown placements: assets it hides never reach the TV.
   // Houses as switched in the scene (E-29); the TV never sees through a roof.
   const assets = assetShapes(drawnPlacements(allPlacements(tv.scene), state.assetInfo, tv.scene.interiorsOn, false), state.assetInfo, tv.scene.map.grid, { effectsOn: tv.scene.effectsOn, runs: tv.runs });
-  const next = buildPlayerFrame(tv.scene, {
+  const next = buildPlayerFrame(tvFogged(tv.scene), {
     seq: state.frameSeq + 1,
     now,
     showGrid: state.tvGrid,
@@ -4312,6 +4360,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,
     below: tvBelow(tv, assets),
+    above: tvAbove(tv),
     cutouts: openLook(tv.scene.mapAside, tv.scene.map.grid, tv.scene.map),
     ceilings: { urls: ceilingPictureUrls(tv.mapFile, tv.scene.mapAside), hollows: tv.mapFile ? caveHollowsFor(tv.mapFile, tv.scene) : [], ...(tv.scene.mapAside ? { storeys: drawnStoreys(tv.scene.mapAside.storeys, tv.scene.map, tv.scene.map.grid.cellWidth) } : {}) },
   });
@@ -4319,6 +4368,12 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
   state.frameSeq++;
   state.frame = next;
   return next;
+}
+
+/** `scene` with the fog its storey shows (`fogShown`); the scene itself while that is its own. */
+function tvFogged(scene: Scene): Scene {
+  const fog = fogShown(scene);
+  return fog === scene.fog ? scene : { ...scene, fog };
 }
 
 /**
@@ -4382,6 +4437,59 @@ function tvBelow(tv: TvView, above: readonly AssetDraw[]): ProjectionOptions['be
 }
 
 type TvStorey = NonNullable<Scene['mapAside']>['storeys'][number];
+
+/**
+ * The figures on the storeys above the TV's (DM 2026-12-05): those standing on open ground up there –
+ * not in a building, not under yet higher ground. The players' own characters show; anyone else only
+ * while a character on the TV's storey sees it over the edge (`seenOnHigh`), sees as far as that edge
+ * and no wall up there stands between. A storey whose walls are not known: nobody.
+ */
+function tvAbove(tv: TvView): ProjectionOptions['above'] {
+  const aside = tv.scene.mapAside;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const all = tv.scene.sceneAside?.tokens ?? [];
+  if (!aside || at < 0 || !all.length) return undefined;
+  const { grid } = tv.scene.map;
+  const drawn = drawnStoreys(aside.storeys, tv.scene.map, grid.cellWidth);
+  const heights = storeyHeights(aside.storeys);
+  const viewers = tv.scene.tokens.filter((t) => t.kind === 'pc' && t.hp > 0);
+  const out: { tokens: readonly Token[]; seen: (t: Token) => boolean }[] = [];
+  for (let u = at + 1; u < drawn.length; u++) {
+    const storey = drawn[u]!;
+    const tokens = all.filter((t) => t.storey === storey.id);
+    // (A storey with ground everywhere is a closed ceiling: nobody on it is seen from below.)
+    if (!tokens.length || !storey.land) continue;
+    const land = storey.land.flatMap((l) => l.shape);
+    const higher = drawn.slice(u + 1);
+    const onOpenGround = (t: Point) => areaContains(land, t) && !storey.buildings.some((b) => areaContains(b.shape, t)) && !higher.some((h) => groundAt(h, t));
+    const rise = heights[u]! - heights[at]!;
+    out.push({
+      tokens,
+      seen: (t) => {
+        if (!onOpenGround(t)) return false;
+        if (t.kind === 'pc') return true;
+        const walls = lowerView(tv, storey.id)?.scene.walls;
+        if (!walls) return false;
+        return viewers.some((pc) => {
+          const edge = seenOnHigh(pc, t, land, rise, grid.cellWidth / 2);
+          if (!edge) return false;
+          const far = Math.hypot(edge.x - pc.x, edge.y - pc.y);
+          const reach = Math.hypot(t.x - edge.x, t.y - edge.y);
+          // The viewer sees as far as the foot of the edge – half a cell before it: the cliff that blocks its sight
+          // follows the ground's outline less closely than it is drawn –, and beyond it no wall hides the figure.
+          const back = Math.min(far, grid.cellWidth / 2);
+          const foot: [number, number] = far > 0 ? [edge.x + ((pc.x - edge.x) / far) * back, edge.y + ((pc.y - edge.y) / far) * back] : [pc.x, pc.y];
+          if (!isInside(tv.visible, foot)) return false;
+          if (reach < 0.01) return true;
+          const dx = (t.x - edge.x) / reach;
+          const dy = (t.y - edge.y) / reach;
+          return !sightBlockers(walls, edge).some((w) => raySegmentDistance(edge, dx, dy, w) < reach);
+        });
+      },
+    });
+  }
+  return out.length ? out : undefined;
+}
 
 /** A storey below the TV's as the frame takes it: its pictures, its figures live, itself as a scene (DC-179). */
 function belowStorey(tv: TvView, storey: TvStorey): Omit<BelowStorey, 'inHole'> & { lights?: readonly LitSource[] } {
@@ -4608,7 +4716,7 @@ function tvView(): TvView | null {
     else {
       const extras = assetExtras(scene);
       const seen = withAssetDoors(scene);
-      const vision = updateVision(seen, extras);
+      const vision = sightFrom(seen, extras);
       tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), docs };
     }
   }
@@ -4632,7 +4740,7 @@ function backgroundView(scenePath: string): TvView | null {
     const sight = scene ? (() => {
       const extras = assetExtras(scene);
       const seen = withAssetDoors(scene);
-      return { visible: visiblePolygons(updateVision(seen, extras)), lights: litSources(seen, extras) };
+      return { visible: visiblePolygons(sightFrom(seen, extras)), lights: litSources(seen, extras) };
     })() : { visible: [], lights: [] };
     const docs = { map, ov: s.sceneDoc };
     backgroundTv = { session: s, info: state.assetInfo, map, caves: caveVersion(), views: viewVersion, view: { scene: scene ?? built, ...sight, docs: () => docs, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile } };

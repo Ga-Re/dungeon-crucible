@@ -260,3 +260,18 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
   andere Ebene ein, ohne dass sich der TV ändert. Eine geteilte Gruppe über Ebenen bekommt keine eigene
   Darstellung.
 - **Reihenfolge:** DC-208 Editor-Ansicht, DC-209 Draufsicht am TV, DC-210 örtliches Öffnen.
+
+## 12. Nebel und Sicht über Ebenen (DM 2026-12-05, DC-211)
+
+- **Unten erkundet, oben sichtbar:** Was auf einer unteren Ebene aufgedeckt oder erinnert ist und von einer
+  Ebene darüber aus zu sehen wäre (dort, wo sie offen ist), gilt auch dort – durch mehrere Ebenen.
+- **Vom Erdgeschoss im Freien:** Alle Ebenen darüber werden gezeigt (Dach, Boden über einer Höhle, Plateau),
+  nach der Nebel-Logik: alles aufgedeckt → alles sichtbar; sonst das Erkundete, nur Erinnertes abgedunkelt.
+  Ein Plateau zeigt sich erst, wenn oben jemand erkundet hat.
+- **Von oben nach unten:** Eine Figur auf einem Plateau deckt unten auf, was sie sieht. Die Kante verdeckt den Fuß
+  der Klippe: je näher die Figur an der Kante steht, desto näher am Fuß sieht sie; direkt an der Kante senkrecht
+  hinab.
+- **Von unten nach oben:** Figuren auf einem Plateau sieht man erst, wenn man selbst oben ist – außer sie stehen
+  nahe genug an der Kante (dieselbe Sichtlinie umgekehrt). Eigene Spielerfiguren zeigt der TV immer.
+- **Unter einer Decke:** Es öffnet sich nur das Stück über der Gruppe; die übrige Oberwelt bleibt abgedunkelt,
+  soweit erkundet (§11).

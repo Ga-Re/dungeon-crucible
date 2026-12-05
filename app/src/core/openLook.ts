@@ -7,7 +7,9 @@
 import { rimShadow } from './land';
 import type { Polygon } from './poly/types';
 import type { MapAside } from './sidecar';
-import { depthBelow } from './storeys';
+import { depthBelow, storeyHeights } from './storeys';
+import type { Brink, Drop } from './lookDown';
+import { intersectAreas } from './poly/fast-clip';
 import { drawnStoreys } from './roughLand';
 import { openAreas } from './terrainSteps';
 
@@ -44,4 +46,40 @@ export function openLook(aside: MapAside | undefined, grid: { cellWidth: number;
   const look = areas.length ? { areas, shade: 0, rimPx: rimShadow(depth, grid.cellWidth, grid.feetPerCell) } : NO_LOOK;
   looks.set(storey.land, { key, buildings: storey.buildings, look });
   return look;
+}
+
+/** By the storeys of a map: the brink of each, as last worked out. */
+const brinks = new WeakMap<object, Map<string, Brink | null>>();
+
+/**
+ * What a figure on the storey `aside` shows looks down over (DM 2026-12-05): the storey's ground as it
+ * is drawn, and the storeys below with where one sees down to each – through every storey between –
+ * and how deep it lies. Null: the storey is closed everywhere, or the lowest. The same object while the
+ * map's storeys are the same. Clipping that fails: no further down.
+ */
+export function brinkOf(aside: MapAside | undefined, grid: { cellWidth: number; feetPerCell: number }, size: { widthPx: number; heightPx: number }): Brink | null {
+  const index = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  if (!aside || index <= 0 || !aside.storeys[index]!.land) return null;
+  let made = brinks.get(aside.storeys);
+  if (!made) brinks.set(aside.storeys, (made = new Map()));
+  const key = `${aside.storey}|${grid.cellWidth}|${grid.feetPerCell}|${size.widthPx}x${size.heightPx}`;
+  const had = made.get(key);
+  if (had !== undefined) return had;
+  const heights = storeyHeights(aside.storeys);
+  const drops: Drop[] = [];
+  let through: readonly Polygon[] = [];
+  for (let n = 1; index - n >= 0; n++) {
+    const open = openLook({ ...aside, storey: aside.storeys[index - n + 1]!.id }, grid, size).areas;
+    try {
+      through = n === 1 ? open : intersectAreas(through, open);
+    } catch {
+      through = [];
+    }
+    if (!through.length) break;
+    drops.push({ storey: aside.storeys[index - n]!.id, through, depthFt: Math.max(0, heights[index]! - heights[index - n]!) });
+  }
+  const drawn = drawnStoreys(aside.storeys, size, grid.cellWidth)[index]!;
+  const brink = drops.length ? { solid: [...(drawn.land ?? []).flatMap((l) => l.shape), ...drawn.buildings.flatMap((b) => b.shape)], drops, nearPx: grid.cellWidth / 2, stepPx: grid.cellWidth } : null;
+  made.set(key, brink);
+  return brink;
 }

@@ -146,6 +146,8 @@ export interface TokenShape {
   readonly hidden?: boolean | undefined;
   /** Its turn in the initiative (T-111c): drawn with a bright ring, on the TV too. */
   readonly active?: boolean | undefined;
+  /** Standing on a storey above the one shown: drawn over the roofs and ceilings. */
+  readonly above?: boolean | undefined;
   /** Its creature's token picture (DC-171), drawn round inside its ring instead of the initials. */
   readonly image?: string | undefined;
   /** Dungeon Crucible: the token's own ring colour (`#rrggbb`); the id's colour if none. */
@@ -703,6 +705,9 @@ export async function createRenderer(
   // Roofs over the fog (DC-160): a roof seen in part shows whole, as from outside a house.
   const roofLayer = createRoofLayer();
   world.addChild(roofLayer.container);
+  // Figures standing on a storey above the one shown: on its ground, which the ceilings show.
+  const highTokenLayer = new Container();
+  world.addChild(highTokenLayer);
   let memoryInput: { readonly clear: readonly Polygon[]; readonly opacity: number; readonly softEdge: number } | null = null;
   let memoryBuiltFrom: string | null = null;
   // Per token id: what its look was built from, and the container drawn at its centre.
@@ -811,11 +816,13 @@ export async function createRenderer(
     for (const [id, built] of builtTokens)
       if (!wanted.has(id)) {
         glides.delete(id);
-        tokenLayer.removeChild(built.view);
+        built.view.removeFromParent();
         built.view.destroy({ children: true, context: true, style: true });
         builtTokens.delete(id);
       }
-    tokens.forEach((token, index) => {
+    const placed = { low: 0, high: 0 };
+    tokens.forEach((token) => {
+      const layer = token.above ? highTokenLayer : tokenLayer;
       const look = JSON.stringify([
         token.name,
         token.width,
@@ -833,13 +840,13 @@ export async function createRenderer(
         : null;
       if (built?.look !== look) {
         if (built) {
-          tokenLayer.removeChild(built.view);
+          built.view.removeFromParent();
           built.view.destroy({ children: true, context: true, style: true });
         }
         built = { look, ...buildToken(token) };
         builtTokens.set(token.id, built);
-        tokenLayer.addChild(built.view);
       }
+      if (built.view.parent !== layer) layer.addChild(built.view);
       const to = {
         x: token.x + token.width / 2,
         y: token.y + token.height / 2,
@@ -866,8 +873,8 @@ export async function createRenderer(
         glides.delete(token.id);
         built.view.position.set(to.x, to.y);
       }
-      // The order given is the drawing order (later tokens on top).
-      tokenLayer.setChildIndex(built.view, index);
+      // The order given is the drawing order (later tokens on top), within its layer.
+      layer.setChildIndex(built.view, token.above ? placed.high++ : placed.low++);
     });
   };
   // What the drawn lines were built from: an equal request (the player view gets the whole

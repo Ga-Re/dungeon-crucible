@@ -24,7 +24,7 @@ import { allWallLines } from './buildings';
 import { DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
-export const FRAME_VERSION = 23;
+export const FRAME_VERSION = 24;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -147,6 +147,8 @@ export const PlayerFrameSchema = z.object({
       active: z.boolean(),
       /** Its creature's token picture (DC-171): a URL of the asset protocol, nothing else of the creature. */
       image: z.string().startsWith('dc-asset://').optional(),
+      /** Standing on a storey above the one shown (DM 2026-12-05): drawn over the ceilings. */
+      above: z.boolean().optional(),
     }),
   ),
   templates: z.array(
@@ -239,6 +241,11 @@ export interface ProjectionOptions {
      */
     under?: readonly BelowStorey[];
   };
+  /**
+   * The figures on the storeys above the TV's (DM 2026-12-05), per storey; `seen` says which of them the
+   * players see from below – one near enough to the edge it stands over. A hidden figure never goes.
+   */
+  above?: readonly { tokens: readonly Token[]; seen: (t: Token) => boolean }[];
   /** What lies over the TV's storey (DC-200, E-114): the pictures its ceilings show and where it is hollow. */
   ceilings?: CeilingInput;
   /** The cutouts of the storey the TV shows (DC-199); none: closed everywhere. */
@@ -335,7 +342,7 @@ function wholeRevealed(revealed: readonly Polygon[], width: number, height: numb
 }
 
 /** The ceilings last made per piece of ground, kept while what they are made of is the same (clipping is not done per frame). */
-const ceilingsMade = new Map<string, { inputs: readonly unknown[]; parts: Polygon[]; dim: boolean }>();
+const ceilingsMade = new Map<string, { inputs: readonly unknown[]; parts: Polygon[]; faded: Polygon[]; dim: boolean }>();
 
 /**
  * The ground of the storeys above the TV's as ceilings (E-114) – the world seen from above, each showing
@@ -343,7 +350,8 @@ const ceilingsMade = new Map<string, { inputs: readonly unknown[]; parts: Polygo
  * - over the hollow a player character stands in they open (only there: the world round it stays, darker);
  *   a character under one but in no known hollow opens it whole;
  * - where the map has to be explored, a ceiling shows only what was explored on its own storey – higher
- *   ground stays hidden until someone has been there; on a map revealed everywhere it shows whole.
+ *   ground stays hidden until someone has been there –, what is only remembered there darker, as memory
+ *   fog is (DM 2026-12-05); on a map revealed everywhere it shows whole.
  * A failure of the clipping library shows less, never more.
  */
 function frameCeilings(scene: Scene, at: number, pcs: readonly Token[], lit: readonly Polygon[] | null, ceilings?: CeilingInput): PlayerFrame['roofs'] {
@@ -364,21 +372,28 @@ function frameCeilings(scene: Scene, at: number, pcs: readonly Token[], lit: rea
     live.add(roof.id);
     let made = ceilingsMade.get(roof.id);
     if (!made || made.inputs.some((x, i) => x !== inputs[i])) {
-      made = { inputs, ...ceilingParts(roof.shape, under, hollows, whole ? null : fog ? [...fog.revealed, ...fog.remembered] : [], scene.map.grid.cellWidth) };
+      made = { inputs, ...ceilingParts(roof.shape, under, hollows, whole ? null : fog ?? NO_FOG, scene.map.grid.cellWidth) };
       ceilingsMade.set(roof.id, made);
     }
     const brightness = made.dim || lit !== null ? ROOF_UNSEEN : 1;
-    for (const part of made.parts) out.push({ part, form: 'flat', ridge: 0, color: null, texture: ceilings?.urls?.[storey] ?? null, brightness, level: true });
+    const texture = ceilings?.urls?.[storey] ?? null;
+    for (const part of made.parts) out.push({ part, form: 'flat', ridge: 0, color: null, texture, brightness, level: true });
+    for (const part of made.faded) out.push({ part, form: 'flat', ridge: 0, color: null, texture, brightness: ROOF_UNSEEN, level: true });
   }
   for (const id of ceilingsMade.keys()) if (!live.has(id)) ceilingsMade.delete(id);
   return out;
 }
 const NO_HOLLOWS: readonly Polygon[] = Object.freeze([]);
+const NO_FOG = Object.freeze({ revealed: Object.freeze([]) as readonly Polygon[], remembered: Object.freeze([]) as readonly Polygon[] });
 
-/** One ceiling's parts: opened over the hollows `under` stand in, within `explored` (null: everywhere). */
-function ceilingParts(shape: readonly Polygon[], under: readonly { x: number; y: number }[], hollows: readonly Polygon[], explored: readonly Polygon[] | null, cellPx: number): { parts: Polygon[]; dim: boolean } {
-  const none = { parts: [], dim: false };
+/**
+ * One ceiling's parts: opened over the hollows `under` stand in, within what is `explored` on its storey
+ * (null: everywhere) – `parts` what is revealed there, `faded` what is only remembered.
+ */
+function ceilingParts(shape: readonly Polygon[], under: readonly { x: number; y: number }[], hollows: readonly Polygon[], explored: { readonly revealed: readonly Polygon[]; readonly remembered: readonly Polygon[] } | null, cellPx: number): { parts: Polygon[]; faded: Polygon[]; dim: boolean } {
+  const none = { parts: [], faded: [], dim: false };
   let parts: Polygon[] = [...shape];
+  let faded: Polygon[] = [];
   let dim = false;
   try {
     if (under.length) {
@@ -388,11 +403,17 @@ function ceilingParts(shape: readonly Polygon[], under: readonly { x: number; y:
       parts = subtractAreas(parts, growAreas(stoodIn, cellPx / 2));
       dim = true;
     }
-    if (explored) parts = explored.length ? intersectAreas(parts, explored) : [];
+    if (explored) {
+      const all = parts;
+      parts = explored.revealed.length ? intersectAreas(all, explored.revealed) : [];
+      const remembered = explored.remembered.length ? intersectAreas(all, explored.remembered) : [];
+      // (What is remembered on the way may still overlap what is revealed.)
+      faded = remembered.length && parts.length ? subtractAreas(remembered, parts) : remembered;
+    }
   } catch {
     return none;
   }
-  return { parts, dim };
+  return { parts, faded, dim };
 }
 
 /** A light's area within one area seen, by the two objects: worked out once for as long as both are what they are. */
@@ -490,7 +511,9 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
   // Figures below (DC-160) only in a hole, seen from above.
   // Seen counts for them all – the players' own characters below too.
   const belowTokens = (o.below ? [o.below, ...(o.below.under ?? [])] : []).flatMap((l) => tokensVisibleToPlayers(l.tokens, scene.fog, o.visible, o.covers).filter((t) => l.inHole(t) && seenNow(scene.fog, o.visible, t)));
-  const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens];
+  // Figures above (DM 2026-12-05): only those seen over the edge of their ground, never a hidden one.
+  const aboveTokens = new Set((o.above ?? []).flatMap((l) => l.tokens.filter((t) => !t.hidden && l.seen(t))));
+  const visibleTokens = [...tokensVisibleToPlayers(scene.tokens, scene.fog, o.visible, o.covers), ...belowTokens, ...aboveTokens];
   const g = scene.map.grid;
   const effect = scene.fogEffect ?? { biome: scene.map.biome, strength: scene.map.biomeStrength };
   return {
@@ -546,6 +569,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
       locked: o.movementLocked && t.kind === 'pc',
       active: t.id === o.activeTokenId,
       ...(t.creatureId && o.tokenImages?.[t.creatureId] ? { image: o.tokenImages[t.creatureId] } : {}),
+      ...(aboveTokens.has(t) ? { above: true } : {}),
     })),
     lighting,
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),

@@ -1556,12 +1556,22 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Ein sehr niedriges Panel rollt weiter als Ganzes (die Kacheln behalten zwei Reihen Höhe). Die Höhe des Panels
   bestimmt das Docking des DM; die Standard-Anordnung blieb unverändert.
   Worker/Shader: nicht nötig – in (7) und (8) entfällt die Arbeit, statt verlagert zu werden.
-  **Geprüft:** 8 neue Tests, alle 1206 grün, Build grün, alles in der App durchgespielt.
-  **Offen:** **Handout-Editor** (DM: Doppelklick öffnet einen eigenen Editor für Rahmen, Aussehen, Typ – braucht
-  neue Felder in der Asset-Datei und hängt an DC-059, Einzelheiten offen); viele offene Tabs: die Tab-Leiste
-  bekommt einen Rollbalken, der oben überlappt; der Dialog „Asset bearbeiten“ ist ein kleiner Kasten zum
-  Scrollen; Größe steht im Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit
-  (leerer Vault ab Werk); der Kartenkatalog zeichnet weiter alle Karten.
+  (9) **Handout-Editor** (DM 2026-12-05: eigener Editor statt Objekt-Editor; Typ + Rahmen, Papier, Titel und
+  Bildunterschrift, Darstellung auf dem Schirm; in der Asset-Datei; erst Editor mit Vorschau, das Zeigen auf dem
+  TV bleibt DC-059): Doppelklick auf ein Handout bzw. „Handout bearbeiten …“ öffnet ihn als Tab wie den
+  Asset-Editor (Entwurf, OK, Abbrechen). Einstellbar: Typ (die Unterart: Brief, Karte, Bild, Porträt, eigene),
+  Rahmen (keiner, schlichte Linie, Pergament, Holz, Gold), worauf es liegt (nichts, Pergament, dunkler Stoff),
+  Titel, Bildunterschrift, Größe (mittig mit Rand / ganzer Schirm), zu gegenübersitzenden Spielern gedreht.
+  Die Bühne zeigt den Spielerschirm im Kleinen (16:9) mit `ui/HandoutView.tsx` – dieselbe Darstellung nimmt
+  später DC-059. **Dateiformat:** neuer optionaler Block `handout` in der Asset-Datei
+  (`frame`, `paper`, `title?`, `caption?`, `size`, `rotated`); die **Version bleibt 6** – der Block ist ein
+  zusätzliches optionales Feld, und eine höhere Version hätte alle vorhandenen Asset-Dateien der Bibliothek
+  unlesbar gemacht (keine Migration vor dem ersten Release). Kein Footprint mehr im Entwurf eines Handouts.
+  **Geprüft:** 9 neue Tests, alle 1207 grün, Build grün, alles in der App durchgespielt.
+  **Offen:** Handouts auf dem TV zeigen (DC-059); viele offene Tabs: die Tab-Leiste bekommt einen Rollbalken,
+  der oben überlappt; der Dialog „Asset bearbeiten“ ist ein kleiner Kasten zum Scrollen; Größe steht im
+  Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit (leerer Vault ab Werk);
+  der Kartenkatalog zeichnet weiter alle Karten.
 - ✓ **DC-041 Assets auf der Karte** (E-27; T-144): in der Kartenschmiede platzieren (auch direkt eine Datei wählen),
   drehen in 15°-Schritten, skalieren, Varianten durchschalten; auf dem TV unter dem Nebel, Effekte animiert;
   Szenen blenden platzierte Assets aus wie andere Kartenelemente (DC-103).

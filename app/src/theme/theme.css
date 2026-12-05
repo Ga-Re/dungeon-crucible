@@ -519,6 +519,9 @@ fieldset.plain:disabled { opacity: 0.55; }
 .asset-editor .vault-bar .btn .ic { transform: rotate(90deg); }
 .asset-stage { flex: 1; min-height: 0; padding: 16px 320px 16px 16px; background: var(--canvas); }
 .asset-stage svg { width: 100%; height: 100%; touch-action: none; }
+/* The players' screen in small: 16:9, as large as the stage allows. */
+.handout-stage { display: grid; place-items: center; container-type: size; }
+.handout-screen { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 .asset-stage svg.tool-circle, .asset-stage svg.tool-polygon, .asset-stage svg.tool-light { cursor: crosshair; }
 .asset-grid line { stroke: var(--line); }
 .asset-footprint { fill: none; stroke: var(--fg-faint); stroke-dasharray: 0.08 0.06; }

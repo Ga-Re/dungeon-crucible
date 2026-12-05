@@ -230,6 +230,21 @@ describe('pack import (DC-040b)', () => {
 
 describe('the asset editor (DC-109)', () => {
 
+  it('a handout opens with how it is shown, not with a footprint; OK writes only what was set', async () => {
+    files.set('library/handouts/letter.png', '');
+    await refreshVault();
+    openAssetEditor('library/handouts/letter.png');
+    const draft = state.vault.editor!.draft;
+    expect(draft.sizeCells).toBeUndefined();
+    expect(draft.handout).toEqual({ frame: 'none', paper: 'none', size: 'centred', rotated: false });
+    updateEditorDraft((a) => ({ ...a, subkind: 'letter', handout: { ...a.handout!, frame: 'gold', paper: 'parchment', title: 'From the baron', rotated: true } }));
+    await saveAssetEditor();
+    const saved = JSON.parse(files.get('library/handouts/letter.png.dm.json')!);
+    expect(saved).toMatchObject({ assetKind: 'handout', subkind: 'letter', handout: { frame: 'gold', paper: 'parchment', title: 'From the baron', size: 'centred', rotated: true } });
+    expect(saved.sizeCells).toBeUndefined();
+    closeAssetTab('library/handouts/letter.png');
+  });
+
   it('a sound does not open in the editor (it has no footprint, mask or light to set)', async () => {
     await refreshVault();
     openAssetEditor('library/audio/sfx/door.ogg');

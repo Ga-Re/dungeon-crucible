@@ -468,6 +468,9 @@ export interface MapAside {
 export const ASSET_KINDS = ['prop', 'tile', 'texture', 'effect', 'light', 'sound', 'handout'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
+export const HANDOUT_FRAMES = ['none', 'plain', 'parchment', 'wood', 'gold'] as const;
+export const HANDOUT_PAPERS = ['none', 'parchment', 'cloth'] as const;
+
 /** Version 4 (E-96): footprint, terrain, sound, shadow, tint, placeOn, requires – all optional; only sound and tint are used since E-99; version 5: an id, its sound a reference by id (E-107); version 6: a light's animation instead of its flicker, and packages (`asset.json`, DC-172). */
 export const ASSET_VERSION = 6;
 
@@ -528,10 +531,29 @@ export const AssetSidecarSchema = z.object({
   effect: z.object({ loop: z.boolean().default(true), trigger: z.boolean().default(false) }).optional(),
   /** The sound it makes (version 4, E-96), like a placed sound source: heard within `radiusFt`; never on the TV. */
   sound: z.object({ sound: soundRef, radiusFt: z.number().positive(), volume: z.number().min(0).max(1), fade: z.boolean().default(true) }).optional(),
+  /**
+   * How a handout is shown to the players (DC-212): a frame round the picture, what it lies on, a
+   * title above and a caption below it, filling the screen or in its middle, turned to players
+   * sitting opposite. Its type (letter, map …) is the `subkind`. An added optional field: the version stays.
+   */
+  handout: z
+    .object({
+      frame: z.enum(HANDOUT_FRAMES).default('none'),
+      paper: z.enum(HANDOUT_PAPERS).default('none'),
+      title: z.string().min(1).optional(),
+      caption: z.string().min(1).optional(),
+      size: z.enum(['full', 'centred']).default('centred'),
+      rotated: z.boolean().default(false),
+    })
+    .optional(),
   /** How much each placement varies in colour (version 4, E-96): hue in degrees, value −0.5 … 0.5, picked per placement. */
   tint: z.object({ hue: z.tuple([z.number().min(-180), z.number().max(180)]), value: z.tuple([z.number().min(-0.5), z.number().max(0.5)]) }).optional(),
 });
 export type AssetSidecar = z.infer<typeof AssetSidecarSchema>;
+
+export type HandoutLook = NonNullable<AssetSidecar['handout']>;
+/** A handout nothing was set for: the bare picture in the middle of the screen. */
+export const HANDOUT_DEFAULT: HandoutLook = { frame: 'none', paper: 'none', size: 'centred', rotated: false };
 
 /** What a variant of an asset package may set for itself (DC-172); everything else is the package's. */
 export const VARIANT_FIELDS = ['tags', 'cover', 'light', 'anchor', 'door', 'interior', 'effect', 'sound', 'tint'] as const;

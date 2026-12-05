@@ -15,6 +15,7 @@ import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
 import { toggleListening } from '../app/mapSound';
 import { AssetEditorView } from './AssetEditor';
+import { HandoutEditorView } from './HandoutEditor';
 import '../app/start.css';
 import {
   openAssetEditor, cancelPackImport, closePackImport, runPackImport, setAllPackFolders, setPackName, togglePackFolder,
@@ -56,6 +57,7 @@ export function VaultPanel() {
   const root = useStore((s) => s.root?.root);
   const pack = useStore((s) => s.vault.pack !== null);
   const editing = useStore((s) => s.vault.editor?.relPath ?? null);
+  const editingHandout = useStore((s) => s.vault.editor?.draft.assetKind === 'handout');
   const [dropping, setDropping] = useState(false);
   useEffect(() => {
     void refreshVault();
@@ -70,7 +72,7 @@ export function VaultPanel() {
   // A library holds thousands: only the cards in view are drawn, and only their thumbnails made.
   const grid = useGridWindow<HTMLDivElement>(shown.length, thumbPx);
   // One editor per asset: its local state (pictures, a polygon being drawn) never carries over.
-  if (editing) return <AssetEditorView key={editing} />;
+  if (editing) return editingHandout ? <HandoutEditorView key={editing} /> : <AssetEditorView key={editing} />;
 
   const onDrop = (e: DragEvent) => {
     setDropping(false);
@@ -673,7 +675,7 @@ export function AssetPropertiesPanel() {
         }} onChange={(e) => edit((a) => ({ ...a, favorite: e.target.checked }))} />
       </div>
       {one && one.asset.assetKind !== 'sound' && (
-        <button className="btn sm" onClick={() => openAssetEditor(one.relPath)}><Icon name="sliders" />{t('editor.open')} …</button>
+        <button className="btn sm" onClick={() => openAssetEditor(one.relPath)}><Icon name="sliders" />{t(one.asset.assetKind === 'handout' ? 'handout.title' : 'editor.open')} …</button>
       )}
       {one && one.asset.assetKind === 'sound' && <ListenButton item={one} className="btn sm" label />}
       {one && !object && !objectOf(one.relPath) && <AddVariant target={one.relPath} />}

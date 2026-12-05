@@ -1,0 +1,33 @@
+/*
+ * A handout on the players' screen. Its colours are those of the things shown – parchment, wood,
+ * gold, cloth – and the same in every theme: the screen on the table has none.
+ */
+.handout-view {
+  --ho-black: #000;
+  --ho-parchment: #e6d5a8;
+  --ho-parchment-edge: #b99d62;
+  --ho-ink: #2c2113;
+  --ho-cloth: #2a1f33;
+  --ho-cloth-edge: #17111d;
+  --ho-wood: #6b4423;
+  --ho-wood-edge: #3a2412;
+  --ho-gold: #d9b24c;
+  --ho-gold-edge: #8a6a1f;
+  --ho-light: #f0e8d8;
+  container-type: size;
+  width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden;
+  background: var(--ho-black); color: var(--ho-light);
+}
+.handout-view.paper-parchment { background: radial-gradient(ellipse at center, var(--ho-parchment), var(--ho-parchment-edge)); color: var(--ho-ink); }
+.handout-view.paper-cloth { background: radial-gradient(ellipse at center, var(--ho-cloth), var(--ho-cloth-edge)); }
+.handout-view.rotated { transform: rotate(180deg); }
+.handout-sheet { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2cqh; min-width: 0; min-height: 0; max-width: 100cqw; max-height: 100cqh; padding: 3cqh; box-sizing: border-box; }
+.handout-view.size-centred .handout-sheet { max-width: 76cqw; max-height: 84cqh; }
+.handout-sheet img { display: block; flex: 1 1 auto; min-height: 0; max-width: 100%; object-fit: contain; }
+.handout-sheet.frame-plain img { border: 0.4cqh solid currentColor; }
+.handout-sheet.frame-parchment img { padding: 2cqh; background: var(--ho-parchment); border: 0.3cqh solid var(--ho-parchment-edge); box-shadow: 0 1cqh 3cqh rgba(0, 0, 0, 0.5); }
+.handout-sheet.frame-wood img { border: 2cqh solid var(--ho-wood); outline: 0.4cqh solid var(--ho-wood-edge); box-shadow: 0 1cqh 3cqh rgba(0, 0, 0, 0.5); }
+.handout-sheet.frame-gold img { border: 1.6cqh double var(--ho-gold); outline: 0.3cqh solid var(--ho-gold-edge); box-shadow: 0 1cqh 3cqh rgba(0, 0, 0, 0.5); }
+.handout-title, .handout-caption { flex: none; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.handout-title { font-family: var(--font-head); font-weight: 700; font-size: 5cqh; letter-spacing: 0.04em; }
+.handout-caption { font-family: var(--font-ui); font-style: italic; font-size: 3cqh; }

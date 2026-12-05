@@ -11,7 +11,7 @@
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, packOf, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
 import { applyObjects, catalogEntries, followMain, groupsOf, packageFileJson, withUnknown, packageObject, packageOf, packageVariants, parseAssetPackage, sharedOf, type AssetObject, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown } from '../core/documents';
-import { ASSET_VERSION, AssetSidecarSchema, type AssetPackage, type AssetSidecar } from '../core/sidecar';
+import { ASSET_VERSION, AssetSidecarSchema, HANDOUT_DEFAULT, type AssetPackage, type AssetSidecar } from '../core/sidecar';
 import { cancelPack, createThingFolder, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, pickPackageSound, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';
@@ -972,6 +972,14 @@ export function openAssetEditor(relPath: string): void {
     return;
   }
   const a = item.asset;
+  // A handout is not placed on a map: no footprint, only how it is shown (DC-212).
+  if (a.assetKind === 'handout') {
+    const draft: AssetSidecar = { ...a, handout: a.handout ?? HANDOUT_DEFAULT };
+    state.vault.editor = { relPath, draft, tool: 'select', base: JSON.stringify(draft) };
+    state.vault.selected = [relPath];
+    emit();
+    return;
+  }
   const size = a.sizeCells ?? { w: 1, h: 1 };
   const draft: AssetSidecar = {
     ...a,

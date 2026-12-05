@@ -1731,7 +1731,7 @@ export function recomputeVision(final = true): void {
   }
   if (caved !== state.scene) state.scene = caved;
   const started = performance.now();
-  const extras = assetExtras(state.scene);
+  const extras = sightExtras(state.scene, shownLightsAbove);
   const seen = withAssetDoors(state.scene);
   state.vision = sightFrom(seen, extras);
   state.visible = visiblePolygons(state.vision);
@@ -1760,6 +1760,67 @@ export function recomputeVision(final = true): void {
     way = { fog, from };
   }
   state.fogQuick = true;
+}
+
+/** By an asset's extras: the same with what follows from the storeys, while those parts are the same. */
+const extrasMade = new WeakMap<VisionExtras, { brink: unknown; more: unknown; extras: VisionExtras }>();
+const NO_EXTRAS: VisionExtras = Object.freeze({});
+/** By the lights of the storey above and where it is open: what of them falls on the storey below. */
+const fallingLight = new WeakMap<readonly LitSource[], { open: readonly Polygon[]; lights: LitSource[] }>();
+
+/**
+ * What sight and light on `scene` need beyond its walls: its assets' masks and lights (`assetExtras`),
+ * the edges its lights shine down over – the edge throws a shadow as it hides from the eye – and, with
+ * `above` (the lights that are on on another storey, by its id), the light of the storey above that
+ * falls on this one where that storey is open (DM 2026-12-05). The same object while nothing changed.
+ */
+function sightExtras(scene: Scene, above?: (storey: string) => readonly LitSource[] | null): VisionExtras {
+  const base = assetExtras(scene);
+  const brink = brinkOf(scene.mapAside, scene.map.grid, scene.map);
+  let more: LitSource[] | undefined;
+  const aside = scene.mapAside;
+  const upper = aside && above && scene.ambient !== 'lit' ? aside.storeys[aside.storeys.findIndex((s) => s.id === aside.storey) + 1] : undefined;
+  const from = upper ? above!(upper.id) : null;
+  if (upper && from?.length) {
+    const open = openLook({ ...aside!, storey: upper.id }, scene.map.grid, scene.map).areas;
+    let had = fallingLight.get(from);
+    if (!had || had.open !== open) {
+      const lights: LitSource[] = [];
+      for (const l of open.length ? from : []) {
+        try {
+          const area = intersectAreas(l.area, open);
+          if (area.length) lights.push({ ...l, area });
+        } catch {
+          // This light is left out: darker, never brighter.
+        }
+      }
+      had = { open, lights };
+      fallingLight.set(from, had);
+    }
+    if (had.lights.length) more = had.lights;
+  }
+  if (!brink && !more) return base;
+  const key = Object.keys(base).length ? base : NO_EXTRAS;
+  const made = extrasMade.get(key);
+  if (made && made.brink === brink && made.more === more) return made.extras;
+  const extras: VisionExtras = { ...base, ...(brink ? { shade: (area: Polygon[], at: Point) => sightInTheOpen(sightOverEdges(area, at, brink), at, brink) } : {}), ...(more ? { more } : {}) };
+  extrasMade.set(key, { brink, more, extras });
+  return extras;
+}
+
+/** The lights on another storey of the map shown, as last worked out for the documents they follow from. */
+let lightsOnStorey: { deps: readonly unknown[]; lights: readonly LitSource[] | null } | null = null;
+
+/** The lights that are on on storey `id` of the map shown, each with what it lights there; null: not known (its cave not read yet). */
+function shownLightsAbove(id: string): readonly LitSource[] | null {
+  const deps = [id, state.scene.mapAside, state.scene.sceneAside, state.layer, caveVersion(), state.assetInfo];
+  if (lightsOnStorey && lightsOnStorey.deps.every((d, i) => d === deps[i])) return lightsOnStorey.lights;
+  const lights = asStorey(id, () => {
+    const caved = withCave(state.scene, state.mapFile);
+    return caved ? litSources(withAssetDoors(caved), sightExtras(caved)) : null;
+  });
+  lightsOnStorey = { deps, lights };
+  return lights;
 }
 
 /**
@@ -4719,9 +4780,8 @@ function lowerView(tv: TvView, lowerId: string): { scene: Scene; assets: AssetDr
     const at = atStorey(docs.map, docs.ov, lowerId);
     const built = withCave(sceneFromDocuments(at.map, at.ov, '', tv.scene.table, 'scene'), tv.mapFile);
     if (built) {
-      const extras = assetExtras(built);
       const assets = assetShapes(drawnPlacements(allPlacements(built), state.assetInfo, built.interiorsOn, false), state.assetInfo, built.map.grid, { effectsOn: built.effectsOn, runs: tv.runs });
-      view = { scene: built, assets, lights: litSources(withAssetDoors(built), extras) };
+      view = { scene: built, assets, lights: litSources(withAssetDoors(built), sightExtras(built)) };
     }
   }
   lowerCache.set(lowerId, { key, view });
@@ -4850,7 +4910,8 @@ function tvView(): TvView | null {
     const docs = { map, ov: ov ?? null };
     if (!scene) tvCache = { version: stamp, scene: built, visible: [], lights: [], docs };
     else {
-      const extras = assetExtras(scene);
+      const own = { turn: state.turn, resource: state.mapResource, runs: state.effectRuns, mapFile: state.mapFile };
+      const extras = sightExtras(scene, (id) => lowerView({ scene, visible: [], lights: [], docs: () => docs, ...own }, id)?.lights ?? null);
       const seen = withAssetDoors(scene);
       const vision = sightFrom(seen, extras);
       tvCache = { version: stamp, scene, visible: visiblePolygons(vision), lights: litSources(seen, extras), docs };
@@ -4874,7 +4935,8 @@ function backgroundView(scenePath: string): TvView | null {
     // Its cave's walls (DC-155); not known yet: nothing seen.
     const scene = withCave(built, s.mapFile);
     const sight = scene ? (() => {
-      const extras = assetExtras(scene);
+      const docs = { map, ov: s.sceneDoc };
+      const extras = sightExtras(scene, (id) => lowerView({ scene, visible: [], lights: [], docs: () => docs, turn: s.turn, resource: s.mapResource, runs: s.effectRuns, mapFile: s.mapFile }, id)?.lights ?? null);
       const seen = withAssetDoors(scene);
       return { visible: visiblePolygons(sightFrom(seen, extras)), lights: litSources(seen, extras) };
     })() : { visible: [], lights: [] };

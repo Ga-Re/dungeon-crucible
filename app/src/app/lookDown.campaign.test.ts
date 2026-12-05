@@ -201,3 +201,36 @@ describe('a character on a storey below the TV’s (DM 2026-12-05)', () => {
     expect(frame.tokens.map((t) => t.id)).toEqual(['p1']);
   });
 });
+
+describe('light over an edge on a dark map (DM 2026-12-05)', () => {
+  const dark = (tokens: object[]) => {
+    const map = JSON.parse(files.get(MAP)!);
+    files.set(MAP, JSON.stringify({ ...map, ambient: 'dark' }));
+    write(tokens);
+  };
+  const litAt = (x: number) => isInside(state.lights.flatMap((l) => l.area), [x, 700]);
+
+  it('a torch on the plateau lights the ground below, but the edge throws a shadow at the foot of the cliff', async () => {
+    dark([figure('p1', 'pc', 140, 'og', { visionFt: 0, lightFt: 60 })]);
+    await play('og');
+    showStorey('og');
+    moveToken('p1', { x: 140, y: 700 }, true);
+    expect(litAt(200)).toBe(true);
+    expect(litAt(400)).toBe(false);
+    expect(litAt(600)).toBe(true);
+    // And only what is lit is seen.
+    expect(isInside(state.visible, [400, 700])).toBe(false);
+    expect(isInside(state.visible, [600, 700])).toBe(true);
+  });
+
+  it('seen from the storey below, it falls on the ground there – not under the plateau', async () => {
+    dark([figure('p1', 'pc', 140, 'og', { visionFt: 0, lightFt: 60 }), figure('p2', 'pc', 1000, 'eg', { visionFt: 0 })]);
+    await play('eg');
+    moveToken('p2', { x: 1000, y: 700 }, true);
+    expect(litAt(600)).toBe(true);
+    expect(litAt(400)).toBe(false);
+    expect(litAt(140)).toBe(false);
+    expect(isInside(state.visible, [600, 700])).toBe(true);
+    expect(isInside(produceFrame(Date.now()).lighting.lit, [600, 700])).toBe(true);
+  });
+});

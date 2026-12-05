@@ -901,6 +901,8 @@ export function openAssetEditor(relPath: string): void {
     emit();
     return;
   }
+  // A sound has no footprint, mask, light or door: nothing the editor could set.
+  if (item.asset.assetKind === 'sound') return;
   const shown = state.vault.editor?.relPath === relPath;
   if (!shown) putEditorAway();
   const id = assetTabId(relPath);

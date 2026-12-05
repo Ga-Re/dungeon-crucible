@@ -229,6 +229,13 @@ describe('pack import (DC-040b)', () => {
 });
 
 describe('the asset editor (DC-109)', () => {
+
+  it('a sound does not open in the editor (it has no footprint, mask or light to set)', async () => {
+    await refreshVault();
+    openAssetEditor('library/audio/sfx/door.ogg');
+    expect(state.vault.editor).toBeNull();
+    expect(state.tabs.some((x) => x.kind === 'asset')).toBe(false);
+  });
   it('edits a draft – size, cover, light – and saves it on OK; unknown fields survive', async () => {
     await refreshVault();
     openAssetEditor('library/assets/objects/oak.png');
@@ -270,7 +277,7 @@ describe('asset tabs', () => {
     expect(state.vault.editor).toBeNull();
     expect(state.assetTab).toBeNull();
     expect(draftChanged(state.vault.drafts['library/assets/objects/oak.png']!)).toBe(true);
-    openAssetEditor('library/audio/ambient/wind.ogg');
+    openAssetEditor('library/assets/objects/plain.png');
     expect(state.tabs).toHaveLength(2);
     // Back to the oak: its draft as it was left; not saved yet.
     openAssetEditor('library/assets/objects/oak.png');
@@ -282,7 +289,7 @@ describe('asset tabs', () => {
     expect(state.tabs).toHaveLength(2);
     expect(state.vault.drafts['library/assets/objects/oak.png']).toBeUndefined();
     // Cancel drops the draft and closes the tab.
-    openAssetEditor('library/audio/ambient/wind.ogg');
+    openAssetEditor('library/assets/objects/plain.png');
     closeAssetEditor();
     expect(state.tabs.map((t) => t.id)).toEqual(['asset:library/assets/objects/oak.png']);
     closeAssetTab('library/assets/objects/oak.png');

@@ -438,9 +438,11 @@ function StatusBar() {
   const map = useStore((s) => s.scene.map);
   const round = useStore((s) => s.round);
   const grid = useStore((s) => s.scene.map.grid);
-  // Counted again when something changed, not with every step of a dragged figure (it is put down with a change).
+  // Counted again when something changed, not with every step of a dragged figure (it is put down with a
+  // change): on its way the fog is another object with every step, so the fog itself is no reason to count.
   const content = useStore(() => getContentVersion());
-  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [fog, content, map.widthPx, map.heightPx]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [content, map.widthPx, map.heightPx]);
   return (
     <footer className="statusbar">
       <span>{t(WORKSPACES[ws].name)}</span>

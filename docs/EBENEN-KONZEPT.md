@@ -284,4 +284,7 @@ Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute E
 - **Aufgänge:** Rampe, Treppe und Leiter sind ein Stück Kante der Erhebung. Rampe und Treppe öffnen die Sicht,
   eine Leiter nicht; eine Figur darauf wechselt nach Nachfrage die Ebene.
 - **Licht:** Ein Licht oben beleuchtet unten, die Kante wirft Schatten wie bei der Sicht.
+- **Feuer unten:** Was ein Licht auf einer Ebene darunter beleuchtet, sieht man von oben, wo man hinuntersieht.
+- **DM-Ansicht:** Der DM sieht die Figuren aller Ebenen (die der anderen blass); höheres Gelände zeigt sich ihm
+  im Spiel wie am TV nur, wo dort erkundet ist.
 - **Sturz:** Über die Kante hinunter würfelt die App den Sturzschaden ins Log.

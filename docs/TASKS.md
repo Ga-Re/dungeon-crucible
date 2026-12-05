@@ -2312,9 +2312,25 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Objekt-Identität).
   **Geprüft:** 28 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1196 grün, Build und
   TV-Bundle-Prüfung grün; in der App mit der Testfigur auf dem Plateau (dunkler Streifen hinter der Kante).
+  (14) **Feuer unten, von oben gesehen** (DM 2026-12-05, dunkle Karte): Die Lichter der Ebenen darunter zählen für
+  die Sicht dort, wo man hinuntersieht (`VisionExtras.below`, je Ebene auf die offene Fläche geschnitten und nur
+  neu gerechnet, wenn sich Karte oder Szene ändern). Sie sind keine Lichter der gezeigten Ebene: der DM sieht sie
+  über `state.lightsBelow`, der TV wie bisher mit der Ebene darunter.
+  (15) **DM-Ansicht im Spiel:** Der Boden der Ebenen darüber zeigt sich wie am TV nur, wo dort erkundet ist (nur
+  gemerkt: dunkler) – ganz, wenn der DM seinen Nebel ausblendet. Die Figuren der anderen Ebenen sind blass zu
+  sehen (`figuresElsewhere`), die höheren über den Decken; bewegt werden sie auf ihrer Ebene.
+  (16) **Ruckeln beim Ziehen im Spiel behoben:** Die Statusleiste zählte „Erkundet %" bei jedem Schritt neu
+  (1600 Punkte gegen alle Nebelflächen, die unterwegs mit jedem Schritt mehr werden); bei der Testfigur nicht,
+  weil sich der Nebel der Karte dort nicht ändert. Jetzt nur noch bei einer echten Änderung (Absetzen).
+  Gemessen in der App (Testkarte 2100 × 1400, 40 Schritte): 43 ms → 2,5 ms Rechenzeit je Schritt für die Anzeige;
+  die Grafikarbeit je Schritt (zwei Nebelmasken) ist bei Testfigur und Spielfigur gleich. Worker/Shader: nicht
+  nötig – die Arbeit entfällt ganz.
+  **Geprüft (14)–(16):** 3 neue Tests, alle 1199 grün, Build und TV-Bundle-Prüfung grün; in der App im Spiel
+  angesehen (Figur in der Mulde, Plateau verdeckt, Figur oben blass).
   **Offen:** TV-Fenster in der echten App nicht angesehen (Figuren über Decken, Dächer unten, Nachfrage an der
-  Kante nur per Test); ein Feuer unten wird von oben im Dunkeln noch nicht gesehen (Licht fällt nur von oben nach
-  unten, eine Ebene weit); Kanten von
+  Kante nur per Test); am TV leuchtet nur das Licht der Ebene direkt darunter, tiefere nicht; in Höhlenlöchern
+  (ohne Gelände-Kante) zählt ein Feuer unten noch nicht für die Sicht; blasse Figuren anderer Ebenen lassen sich
+  nicht anklicken; Kanten von
   Zwischenebenen verdecken beim Blick über mehrere Ebenen nicht zusätzlich; bei dunkler Karte wird das Licht oben
   für Regel 3 nicht geprüft.
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV zeigt die vom DM gewählte Ebene (er folgt der Gruppe nicht mehr,

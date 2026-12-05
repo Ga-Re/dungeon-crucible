@@ -165,6 +165,8 @@ export interface AppState {
   visible: Polygon[];
   /** Lights that are on, with the areas they light. */
   lights: LitSource[];
+  /** The lights of the storeys below where one sees down to them (DM 2026-12-05): seen from above, drawn for the DM – the TV gets them with the storey below. */
+  lightsBelow: readonly LitSource[];
   /** The last fog change came from token movement (switches quickly, no ragged spread). */
   fogQuick: boolean;
   moveLock: boolean;
@@ -428,6 +430,7 @@ function initial(): AppState {
     fogMode: 'reveal',
     visible: [],
     lights: [],
+    lightsBelow: [],
     fogQuick: false,
     moveLock: false,
     selectedTokenId: null,
@@ -1717,6 +1720,7 @@ let way: { fog: LevelFog; from: number } | null = null;
  * Recomputes token sight. What players see becomes memory fog once they leave it: on the way next to
  * the explored map (`rememberOnTheWay`), made one with it for a final position.
  */
+const NO_LIGHTS: readonly LitSource[] = Object.freeze([]);
 let visionCost = 0;
 let visionAt = 0;
 
@@ -1730,16 +1734,18 @@ export function recomputeVision(final = true): void {
     state.vision = [];
     state.visible = [];
     state.lights = [];
+    state.lightsBelow = NO_LIGHTS;
     state.fogQuick = true;
     return;
   }
   if (caved !== state.scene) state.scene = caved;
   const started = performance.now();
-  const extras = sightExtras(state.scene, shownLightsAbove);
+  const extras = sightExtras(state.scene, shownLightsOn);
   const seen = withAssetDoors(state.scene);
   state.vision = sightFrom(seen, extras);
   state.visible = visiblePolygons(state.vision);
   state.lights = litSources(seen, extras);
+  state.lightsBelow = extras.below ?? NO_LIGHTS;
   visionCost = performance.now() - started;
   visionAt = Date.now();
   if (state.layer === 'map') {
@@ -1769,63 +1775,79 @@ export function recomputeVision(final = true): void {
 }
 
 /** By an asset's extras: the same with what follows from the storeys, while those parts are the same. */
-const extrasMade = new WeakMap<VisionExtras, { brink: unknown; more: unknown; extras: VisionExtras }>();
+const extrasMade = new WeakMap<VisionExtras, { brink: unknown; more: unknown; below: unknown; extras: VisionExtras }>();
 const NO_EXTRAS: VisionExtras = Object.freeze({});
-/** By the lights of the storey above and where it is open: what of them falls on the storey below. */
+/** By the lights of another storey and where one sees or it shines through: what of them falls there. */
 const fallingLight = new WeakMap<readonly LitSource[], { open: readonly Polygon[]; lights: LitSource[] }>();
+/** The lights below as last put together, by the parts they are made of. */
+let lightsBelow: { parts: readonly LitSource[][]; all: LitSource[] } = { parts: [], all: [] };
+
+/** `from` within `open`, the same list while both are the same; a light whose clipping fails is left out: darker, never brighter. */
+function lightWithin(from: readonly LitSource[], open: readonly Polygon[]): LitSource[] {
+  let had = fallingLight.get(from);
+  if (!had || had.open !== open) {
+    const lights: LitSource[] = [];
+    for (const l of open.length ? from : []) {
+      try {
+        const area = intersectAreas(l.area, open);
+        if (area.length) lights.push({ ...l, area });
+      } catch {
+        // Left out.
+      }
+    }
+    had = { open, lights };
+    fallingLight.set(from, had);
+  }
+  return had.lights;
+}
 
 /**
  * What sight and light on `scene` need beyond its walls: its assets' masks and lights (`assetExtras`),
  * the edges its lights shine down over – the edge throws a shadow as it hides from the eye – and, with
- * `above` (the lights that are on on another storey, by its id), the light of the storey above that
- * falls on this one where that storey is open (DM 2026-12-05). The same object while nothing changed.
+ * `lightsOn` (the lights that are on on another storey, by its id), the light of the storey above that
+ * falls on this one where that storey is open, and the light of the storeys below where one sees down
+ * to them: a fire down there is seen from above (DM 2026-12-05). The same object while nothing changed.
  */
-function sightExtras(scene: Scene, above?: (storey: string) => readonly LitSource[] | null): VisionExtras {
+function sightExtras(scene: Scene, lightsOn?: (storey: string) => readonly LitSource[] | null): VisionExtras {
   const base = assetExtras(scene);
   const brink = brinkOf(scene.mapAside, scene.map.grid, scene.map);
   let more: LitSource[] | undefined;
+  let below: LitSource[] | undefined;
   const aside = scene.mapAside;
-  const upper = aside && above && scene.ambient !== 'lit' ? aside.storeys[aside.storeys.findIndex((s) => s.id === aside.storey) + 1] : undefined;
-  const from = upper ? above!(upper.id) : null;
+  const dark = !!aside && !!lightsOn && scene.ambient !== 'lit';
+  const upper = dark ? aside.storeys[aside.storeys.findIndex((s) => s.id === aside.storey) + 1] : undefined;
+  const from = upper ? lightsOn!(upper.id) : null;
   if (upper && from?.length) {
-    const open = openLook({ ...aside!, storey: upper.id }, scene.map.grid, scene.map).areas;
-    let had = fallingLight.get(from);
-    if (!had || had.open !== open) {
-      const lights: LitSource[] = [];
-      for (const l of open.length ? from : []) {
-        try {
-          const area = intersectAreas(l.area, open);
-          if (area.length) lights.push({ ...l, area });
-        } catch {
-          // This light is left out: darker, never brighter.
-        }
-      }
-      had = { open, lights };
-      fallingLight.set(from, had);
-    }
-    if (had.lights.length) more = had.lights;
+    const fallen = lightWithin(from, openLook({ ...aside!, storey: upper.id }, scene.map.grid, scene.map).areas);
+    if (fallen.length) more = fallen;
+  }
+  if (dark && brink) {
+    const parts = brink.drops.map((d) => lightWithin(lightsOn!(d.storey) ?? [], d.through)).filter((l) => l.length);
+    if (parts.length !== lightsBelow.parts.length || parts.some((l, i) => l !== lightsBelow.parts[i])) lightsBelow = { parts, all: parts.flat() };
+    if (lightsBelow.all.length) below = lightsBelow.all;
   }
   if (!brink && !more) return base;
   const key = Object.keys(base).length ? base : NO_EXTRAS;
   const made = extrasMade.get(key);
-  if (made && made.brink === brink && made.more === more) return made.extras;
-  const extras: VisionExtras = { ...base, ...(brink ? { shade: (area: Polygon[], at: Point) => sightInTheOpen(sightOverEdges(area, at, brink), at, brink) } : {}), ...(more ? { more } : {}) };
-  extrasMade.set(key, { brink, more, extras });
+  if (made && made.brink === brink && made.more === more && made.below === below) return made.extras;
+  const extras: VisionExtras = { ...base, ...(brink ? { shade: (area: Polygon[], at: Point) => sightInTheOpen(sightOverEdges(area, at, brink), at, brink) } : {}), ...(more ? { more } : {}), ...(below ? { below } : {}) };
+  extrasMade.set(key, { brink, more, below, extras });
   return extras;
 }
 
-/** The lights on another storey of the map shown, as last worked out for the documents they follow from. */
-let lightsOnStorey: { deps: readonly unknown[]; lights: readonly LitSource[] | null } | null = null;
+/** The lights on the other storeys of the map shown, as last worked out for the documents they follow from. */
+const lightsOnStorey = new Map<string, { deps: readonly unknown[]; lights: readonly LitSource[] | null }>();
 
 /** The lights that are on on storey `id` of the map shown, each with what it lights there; null: not known (its cave not read yet). */
-function shownLightsAbove(id: string): readonly LitSource[] | null {
-  const deps = [id, state.scene.mapAside, state.scene.sceneAside, state.layer, caveVersion(), state.assetInfo];
-  if (lightsOnStorey && lightsOnStorey.deps.every((d, i) => d === deps[i])) return lightsOnStorey.lights;
+function shownLightsOn(id: string): readonly LitSource[] | null {
+  const deps = [state.scene.mapAside, state.scene.sceneAside, state.layer, caveVersion(), state.assetInfo];
+  const had = lightsOnStorey.get(id);
+  if (had && had.deps.every((d, i) => d === deps[i])) return had.lights;
   const lights = asStorey(id, () => {
     const caved = withCave(state.scene, state.mapFile);
     return caved ? litSources(withAssetDoors(caved), sightExtras(caved)) : null;
   });
-  lightsOnStorey = { deps, lights };
+  lightsOnStorey.set(id, { deps, lights });
   return lights;
 }
 
@@ -2019,6 +2041,19 @@ function lookAroundOn(storey: string): void {
   const aside = state.scene.sceneAside;
   if (!aside || !seen?.length) return;
   state.scene.sceneAside = { ...aside, fogs: { ...aside.fogs, [storey]: rememberSeen(aside.fogs[storey] ?? hideAll(), seen) } };
+}
+
+/**
+ * The figures of `scene` that stand on another storey than the one shown (DM 2026-12-05) – the DM sees
+ * them all, wherever he looks – and whether each stands higher up (drawn over the ceilings then).
+ */
+export function figuresElsewhere(scene: Scene): { token: Token; above: boolean }[] {
+  const aside = scene.mapAside;
+  const kept = state.layer === 'start' ? scene.sceneAside?.startTokens : scene.sceneAside?.tokens;
+  if (!aside || !kept?.length) return [];
+  const index = (id: string | undefined) => Math.max(0, aside.storeys.findIndex((s) => s.id === id));
+  const shown = index(aside.storey);
+  return kept.filter((t) => index(t.storey) !== shown).map((token) => ({ token, above: index(token.storey) > shown }));
 }
 
 /**

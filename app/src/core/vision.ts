@@ -50,6 +50,8 @@ export interface VisionExtras {
   shade?: (area: Polygon[], at: Point) => Polygon[];
   /** Lights of other storeys that shine onto this one, their areas as they fall on it. */
   more?: readonly LitSource[];
+  /** Lights of the storeys below, where one sees down to them: they let see there, but are no lights of this storey (`litSources` leaves them out). */
+  below?: readonly LitSource[];
 }
 
 /** A mask prepared once per list: its corners as points and its bounding box. */
@@ -213,7 +215,8 @@ export function litSources(scene: Scene, extras: VisionExtras = {}): LitSource[]
 export function updateVision(scene: Scene, extras: VisionExtras = {}): ViewerVision[] {
   const reach = Math.hypot(scene.map.widthPx, scene.map.heightPx);
   const covers = extras.covers ?? NO_COVERS;
-  const sources = scene.ambient === 'lit' ? [] : litSources(scene, extras);
+  const own = scene.ambient === 'lit' ? [] : litSources(scene, extras);
+  const sources = extras.below?.length && scene.ambient !== 'lit' ? [...own, ...extras.below] : own;
   const lit = sources.flatMap((s) => s.area);
   // What a viewer sees depends on the walls, the masks, the lights and where it stands: one that
   // did not move is not computed again while another is dragged (the clipping is slow, DC-182).

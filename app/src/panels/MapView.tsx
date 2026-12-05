@@ -21,7 +21,7 @@ import { refreshVault, requestAssetUrls } from '../app/vault';
 import { endsAt, nearestEnd, wallAt, type WallEnd } from '../core/walls';
 import type { Polygon } from '../core/poly/types';
 import { rectPolygon } from '../core/fogModel';
-import type { MapAssetPlacement, TemplateShape, Wall, Zone } from '../core/scene';
+import type { MapAssetPlacement, TemplateShape, Token, Wall, Zone } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import { hasMap } from '../core/emptyScene';
 import { importMapIntoCampaign, putOnTv } from '../app/campaign';
@@ -80,7 +80,7 @@ import { TableView } from '../table/TableView';
 import { PREVIEW_SOURCE } from './previewSource';
 import {
   addPing, addTemplate, applyFogArea, cancelAreaCommand, checkpoint, drawAreaPart, finishAreaCommand, moveAreaCorner, getVersion, initiativeOrder, log, moveToken, moveTvView, tvFrame,
-  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, TEST_TOKEN_ID, fogShown, setHintFolded, testFog, testing, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
+  addCreatureToken, addLight, addSound, lightAt, removeSound, selectSound, soundAt, updateSound, removeToken, revealZone, selectLight, selectToken, selectZone, snapPoint, state, TEST_TOKEN_ID, figuresElsewhere, fogShown, setHintFolded, testFog, testing, toggleDmFog, toggleDoor, toggleLight, useStore, zoneAt,
   cancelCalibration, finishCalibration, moveCalibration, setCalibrationBox,
   activateAsset, previewPlacing, stopPlacing, placedFootprint, placedPivot, turnPlacedAssetTo, answerInteriorAsk, answerTransitionAsk, answerTvAsk, applyMapToTv, assetDoors, sightWalls, withAssetDoors, anyAssetAt, assetExtras, currentChanges, editableAssets, toggleHidden, cycleAssetVariant, moveAssetTo, placeAsset, placedAssetAt, selectPlacedAsset,
   addWallPoint, bendLastWallSection, changeChosenAssets, chosenAssetIds, deleteChosenAssets, recomputeVision, cancelWallCommand, continueWallAt, deleteSelectedWalls, finishWallCommand, mergeWallAt, moveWallEnds, selectWall, selectWallChain, undoWallPoint,
@@ -313,18 +313,20 @@ function DmMap() {
       // In a scene, effects follow its state (switched off, played once); the Map Forge shows all.
       r.setAssets(assetShapes([...drawn, ...ghost], state.assetInfo, sc.map.grid, inScene ? { effectsOn: sc.effectsOn, runs: state.effectRuns } : undefined));
       const active = state.ws === 'play' ? initiativeOrder()[state.turn]?.id : undefined;
-      r.setTokens(
-        sc.tokens.map((k): TokenShape => ({
-          id: k.id, name: k.label, x: k.x - (k.size * cell) / 2, y: k.y - (k.size * cell) / 2, width: k.size * cell, height: k.size * cell,
-          color: k.ringColor, selected: k.id === state.selectedTokenId, hidden: k.hidden, active: k.id === active,
-          image: k.creatureId ? state.tokenImages[k.creatureId] : undefined,
-        })),
-      );
+      const tokenShape = (k: Token): TokenShape => ({
+        id: k.id, name: k.label, x: k.x - (k.size * cell) / 2, y: k.y - (k.size * cell) / 2, width: k.size * cell, height: k.size * cell,
+        color: k.ringColor, selected: k.id === state.selectedTokenId, hidden: k.hidden, active: k.id === active,
+        image: k.creatureId ? state.tokenImages[k.creatureId] : undefined,
+      });
+      // The figures of the other storeys too (DM 2026-12-05): pale – they are not on the storey shown and are
+      // moved where they stand –, those higher up over the ceilings. Under the figures of this storey.
+      const elsewhere = inScene ? figuresElsewhere(sc) : [];
+      r.setTokens([...elsewhere.map((e): TokenShape => ({ ...tokenShape(e.token), selected: false, elsewhere: true, above: e.above })), ...sc.tokens.map(tokenShape)]);
       // The DM sees all light, unclipped (the TV gets only what players see, see projection.ts).
       r.setLighting(
         sc.ambient === 'lit'
           ? null
-          : { darkness: DARKNESS, lit: state.lights.flatMap((l) => l.area), glows: state.lights.map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, animation: l.animation, area: l.area })), softEdge: cell * 0.35 },
+          : { darkness: DARKNESS, lit: [...state.lights, ...state.lightsBelow].flatMap((l) => l.area), glows: [...state.lights, ...state.lightsBelow].map((l) => ({ x: l.x, y: l.y, brightPx: l.brightPx, dimPx: l.dimPx, color: l.color, animation: l.animation, area: l.area })), softEdge: cell * 0.35 },
       );
       const editMode = state.ws === 'forge';
       // The test figure (DC-196): the map being edited shows the fog as the figure leaves it – see-through, the map is still worked on.

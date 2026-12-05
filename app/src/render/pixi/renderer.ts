@@ -18,6 +18,7 @@ import {
 } from "pixi.js";
 import {
   TOKEN_ACTIVE_RING,
+  TOKEN_ELSEWHERE_ALPHA,
   TOKEN_HIDDEN_ALPHA,
   TOKEN_RING,
   TOKEN_SELECTED_RING,
@@ -148,6 +149,8 @@ export interface TokenShape {
   readonly active?: boolean | undefined;
   /** Standing on a storey above the one shown: drawn over the roofs and ceilings. */
   readonly above?: boolean | undefined;
+  /** Standing on another storey than the one shown (DM window, DM 2026-12-05): drawn pale, it is not here. */
+  readonly elsewhere?: boolean | undefined;
   /** Its creature's token picture (DC-171), drawn round inside its ring instead of the initials. */
   readonly image?: string | undefined;
   /** Dungeon Crucible: the token's own ring colour (`#rrggbb`); the id's colour if none. */
@@ -808,7 +811,7 @@ export async function createRenderer(
       label.anchor.set(0.5);
       view.addChild(label);
     }
-    view.alpha = token.hidden === true ? TOKEN_HIDDEN_ALPHA : 1;
+    view.alpha = (token.hidden === true ? TOKEN_HIDDEN_ALPHA : 1) * (token.elsewhere === true ? TOKEN_ELSEWHERE_ALPHA : 1);
     return { view, label };
   };
   const drawTokens = (tokens: readonly TokenShape[], glide = 0) => {
@@ -829,6 +832,7 @@ export async function createRenderer(
         token.height,
         token.selected === true,
         token.hidden === true,
+        token.elsewhere === true,
         token.active === true,
         token.color,
         token.image ?? null,

@@ -4,7 +4,8 @@ import { DEFAULT_GRID } from '../core/grid';
 import { isInside } from '../core/poly/fog';
 import { closeCampaign, newCampaign, openMapTab, saveCampaign, switchScene } from './campaign';
 import { setWayOption, shownWays, wayClick } from './ways';
-import { answerTransitionAsk, undo, fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
+import { answerTransitionAsk, undo, figuresElsewhere, fogShown, moveToken, moveTokenToStorey, produceFrame, setWorkspace, state } from './store';
+import { roofShapes } from './roofs';
 import { setTvStorey, showStorey } from './storeys';
 
 vi.mock('./mapPicture', async (original) => ({ ...(await original<typeof import('./mapPicture')>()), pictureUrl: () => 'dc-asset://file/pic.webp' }));
@@ -233,6 +234,50 @@ describe('light over an edge on a dark map (DM 2026-12-05)', () => {
     expect(litAt(140)).toBe(false);
     expect(isInside(state.visible, [600, 700])).toBe(true);
     expect(isInside(produceFrame(Date.now()).lighting.lit, [600, 700])).toBe(true);
+  });
+});
+
+describe('a fire below, seen from above on a dark map (DM 2026-12-05)', () => {
+  it('lets a figure at the edge see what it lights down there – for the DM and on the TV –, and nothing else in the dark', async () => {
+    const map = JSON.parse(files.get(MAP)!);
+    map.ambient = 'dark';
+    map.storeys[0].lights = [{ id: 'f1', x: 700, y: 700, brightFt: 10, dimFt: 20, color: '#ffaa55' }];
+    files.set(MAP, JSON.stringify(map));
+    write([figure('p1', 'pc', 260, 'og', { visionFt: 0 })]);
+    await play('og');
+    showStorey('og');
+    moveToken('p1', { x: 260, y: 700 }, true);
+    expect(isInside(state.visible, [700, 700])).toBe(true);
+    expect(isInside(state.visible, [1200, 700])).toBe(false);
+    // It is the storey below's light: drawn for the DM, no light of the storey shown.
+    expect(isInside(state.lightsBelow.flatMap((l) => l.area), [700, 700])).toBe(true);
+    expect(state.lights).toEqual([]);
+    expect(isInside(state.scene.sceneAside!.fogs.eg!.remembered, [700, 700])).toBe(true);
+    const frame = produceFrame(Date.now());
+    expect(isInside(frame.fog.open, [700, 700])).toBe(true);
+    expect(isInside(frame.lighting.lit, [700, 700])).toBe(true);
+  });
+});
+
+describe('what the DM sees of the other storeys while playing (DM 2026-12-05)', () => {
+  it('the figures of the other storeys, those higher up marked', async () => {
+    write([figure('p1', 'pc', 700, 'eg'), figure('m1', 'monster', 140, 'og')]);
+    await play('eg');
+    expect(figuresElsewhere(state.scene).map((f) => [f.token.id, f.above])).toEqual([['m1', true]]);
+    showStorey('og');
+    expect(figuresElsewhere(state.scene).map((f) => [f.token.id, f.above])).toEqual([['p1', false]]);
+  });
+
+  it('the ground above only where it is explored up there, what is only remembered darker – whole with his fog switched off', async () => {
+    write([], { eg: { revealed: [rect(0, 0, 1400, 700)], remembered: [] }, og: { revealed: [rect(0, 0, 280, 300)], remembered: [rect(0, 300, 280, 300)] } });
+    await play('eg');
+    const at = (y: number) => roofShapes().shapes.filter((r) => isInside([r.part], [140, y])).map((r) => r.brightness);
+    expect(at(150)).toEqual([1]);
+    expect(at(450)).toEqual([0.55]);
+    expect(at(1000)).toEqual([]);
+    state.dmFogHidden = true;
+    expect(at(1000)).toEqual([1]);
+    state.dmFogHidden = false;
   });
 });
 

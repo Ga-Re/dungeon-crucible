@@ -330,7 +330,7 @@ export function frameRoofs(scene: Scene, open: readonly Polygon[], clear: readon
 
 /** Whether `revealed` covers the whole map: nothing has to be explored. Worked out once per list. */
 const wholeMaps = new WeakMap<readonly Polygon[], boolean>();
-function wholeRevealed(revealed: readonly Polygon[], width: number, height: number): boolean {
+export function wholeRevealed(revealed: readonly Polygon[], width: number, height: number): boolean {
   let whole = wholeMaps.get(revealed);
   if (whole === undefined) {
     try {
@@ -393,7 +393,7 @@ const NO_FOG = Object.freeze({ revealed: Object.freeze([]) as readonly Polygon[]
  * One ceiling's parts: opened over the hollows `under` stand in, within what is `explored` on its storey
  * (null: everywhere) – `parts` what is revealed there, `faded` what is only remembered.
  */
-function ceilingParts(shape: readonly Polygon[], under: readonly { x: number; y: number }[], hollows: readonly Polygon[], explored: { readonly revealed: readonly Polygon[]; readonly remembered: readonly Polygon[] } | null, cellPx: number): { parts: Polygon[]; faded: Polygon[]; dim: boolean } {
+export function ceilingParts(shape: readonly Polygon[], under: readonly { x: number; y: number }[], hollows: readonly Polygon[], explored: { readonly revealed: readonly Polygon[]; readonly remembered: readonly Polygon[] } | null, cellPx: number): { parts: Polygon[]; faded: Polygon[]; dim: boolean } {
   const none = { parts: [], faded: [], dim: false };
   let parts: Polygon[] = [...shape];
   let faded: Polygon[] = [];

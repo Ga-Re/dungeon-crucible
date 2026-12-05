@@ -9,9 +9,14 @@
  * What to paint is taken when the save asks for it (a tab closed meanwhile still gets its picture);
  * the map the TV shows is not painted while its changes wait for the DM (E-30) – it is when they go
  * to the TV. A picture that failed is painted again on the next save.
+ *
+ * A large picture takes seconds to paint, and every change is saved soon after: so only the tiles a
+ * change touches are painted again (`core/pictureDirty.ts`) onto the picture the painter kept, and a
+ * state that a newer one waits behind is not painted at all.
  */
 import { pictureSize } from '../core/mapPicture';
-import type { Opening, PathLine, Pattern, WallLine, Water, Material } from '../core/sidecar';
+import { pictureDirty, type DirtyRect, type PictureParts, type PictureRaster } from '../core/pictureDirty';
+import type { Opening, PathLine, Pattern, WallLine, Water } from '../core/sidecar';
 import type { TerrainWeights } from '../core/terrain';
 import { assetUrlFor } from '../platform/asset-url';
 import { absolutePath, isDesktop, listFiles, listLibrary, writeMapData } from '../platform/bridge';
@@ -21,17 +26,29 @@ import type { TerrainLook } from '../render/pixi/terrain-layer';
 import { shownFloors } from './buildings';
 import { shapesOfPatterns, shownPatterns } from './patterns';
 import { shapesOfPaths, shownPathLines } from './paths';
-import { emit, log, shownTerrainKey, state, tvMapWaits } from './store';
+import { asStorey, emit, log, shownTerrainKey, state, tvMapWaits } from './store';
+import { loadShownTerrain } from './terrainFiles';
+import { loadShownCave } from './caveFiles';
 import { shownGround, shownTerrainLook } from './terrain';
 import { terrainEntry } from './terrainState';
 import { loadTextureImage, textureImage } from './textureImages';
 import { pictureWallGroups, shownOpenings, shownWallLines } from './walls';
 import { crustShapes, shownWaters, waterShapes } from './waters';
-import { materialShapes, shownMaterials } from './materials';
+import { materialShapes, drawnMaterials, shownDug, type DugSpots } from './materials';
+import { edgeStripWidth, type DrawnMaterial } from '../core/materials';
+import type { CaveLook } from '../render/pixi/cave-layer';
 import { caveContentKey, caveForPicture, edgeStrips, shownCave, type CavePicture } from './cave';
 
+/** What of a picture is to be painted. */
+export interface PicturePart {
+  /** Whose picture (`mapFile#storey`): the painter may keep the one it painted last for it. */
+  readonly key: string;
+  /** 'all', or the boxes (map px) that changed since this painter painted the picture of `key` last. */
+  readonly dirty: 'all' | readonly DirtyRect[];
+}
+
 /** Paints a picture: its WebP bytes. Set by the map view, which has the GPU; none set: no picture is made. */
-export type PicturePainter = (input: PictureInput) => Promise<Uint8Array>;
+export type PicturePainter = (input: PictureInput, part: PicturePart) => Promise<Uint8Array>;
 
 let painter: PicturePainter | null = null;
 
@@ -47,6 +64,15 @@ export function setPicturePainter(next: PicturePainter): () => void {
 const painted = new Map<string, string>();
 /** What is waiting to be painted, so one change is not painted twice. */
 const queued = new Map<string, string>();
+/** The newest job of each storey: an older one still waiting is not painted. */
+const newest = new Map<string, Job>();
+/**
+ * What the pictures painted last show, by storey, and who painted them: the next one of a storey is
+ * compared with it. As many as the painter keeps pictures (`KEPT_PICTURES`), the oldest goes first.
+ */
+const last = new Map<string, { painter: PicturePainter; parts: PictureParts }>();
+/** How many pictures a painter keeps to paint changes onto: the storey shown and the ones next to it (DM 2026-12-05). */
+export const KEPT_PICTURES = 3;
 /** Pictures written in this session, counted: the TV loads a picture again when its number changes. */
 const versions = new Map<string, number>();
 /** How long a picture waits for its textures to load; still loading after that, it is painted next time. */
@@ -71,6 +97,9 @@ const files = new Map<string, { exists: boolean; url: string | null } | 'looking
 export function forgetPictures(): void {
   painted.clear();
   queued.clear();
+  newest.clear();
+  last.clear();
+  stepsSeen = null;
   versions.clear();
   files.clear();
 }
@@ -117,7 +146,7 @@ function contentKey(): string {
     shownFloors(),
     shownPatterns(),
     shownWaters(),
-    shownMaterials(),
+    drawnMaterials(false),
     shownPathLines().filter((p) => p.texture),
     shownWallLines().filter((w) => w.style),
     // Only the gaps: doors and windows are drawn live, a secret door is wall.
@@ -132,7 +161,7 @@ const anyWeight = (w: TerrainWeights) => w.a.some((x) => x > 0) || w.b.some((x) 
 /** Whether anything is built on the storey shown. */
 function hasBuilt(): boolean {
   const terrain = terrainEntry(shownTerrainKey());
-  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || shownMaterials().length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
+  return !!shownCave() || shownFloors().length > 0 || shownPatterns().length > 0 || shownWaters().length > 0 || drawnMaterials(false).length > 0 || shownPathLines().some((p) => p.texture) || shownWallLines().some((w) => w.style) || (!!terrain && anyWeight(terrain.weights));
 }
 
 /**
@@ -142,6 +171,7 @@ function hasBuilt(): boolean {
  */
 export function notePicture(key: string, exists: boolean): void {
   if (key !== shownTerrainKey()) return;
+  if (stepsSeen?.mapFile !== state.mapFile) stepsSeen = { mapFile: state.mapFile, lands: landsNow() };
   knowFile(key, exists);
   if (!exists) {
     if (hasBuilt()) void saveMapPicture(state.mapFile);
@@ -179,7 +209,9 @@ interface Job {
   readonly terrain: Omit<TerrainLook, 'textures'> & { slots: readonly string[] };
   readonly patterns: readonly Pattern[];
   readonly waters: readonly Water[];
-  readonly materials: readonly Material[];
+  readonly materials: readonly DrawnMaterial[];
+  /** Where the storey's cave was dug then (a rise's strip is open there). */
+  readonly dug: DugSpots | null;
   readonly paths: readonly PathLine[];
   readonly lines: readonly WallLine[];
   readonly openings: readonly Opening[];
@@ -189,9 +221,50 @@ interface Job {
 
 /** Paints the picture of the storey shown of `mapFile` if what it shows changed (after the map is saved). */
 export function saveMapPicture(mapFile: string): Promise<void> {
-  const job = jobNow(mapFile);
-  if (job) queue = queue.then(() => paint(job)).catch((e: unknown) => log('log.pictureFailed', { name: job.name, error: String(e) }));
+  enqueue(jobNow(mapFile));
+  saveNeighbourPictures(mapFile);
   return queue;
+}
+
+function enqueue(job: Job | null): void {
+  if (!job) return;
+  newest.set(job.key, job);
+  queue = queue.then(() => paint(job)).catch((e: unknown) => log('log.pictureFailed', { name: job.name, error: String(e) }));
+}
+
+/** The ground of every storey of the map shown when the pictures of the storeys next to the one shown were last looked at. */
+let stepsSeen: { mapFile: string; lands: string } | null = null;
+
+const landsNow = () => JSON.stringify((state.scene.mapAside?.storeys ?? []).map((s) => s.land ?? null));
+
+/**
+ * The pictures of the storeys next to the one shown follow the terrain's steps (DM 2026-12-05): a rise
+ * drawn here is rock on the storey below and ground with an edge on the one above, a pit opens the
+ * storey below – so when the ground of any storey changed, their pictures are painted too (each only
+ * if what it shows changed, and only its tiles when the painter still has it). Their ground and cave
+ * are read first when they were not shown yet.
+ */
+function saveNeighbourPictures(mapFile: string): void {
+  const aside = state.scene.mapAside;
+  // Held back like the picture of the storey shown (E-30): looked at again when the map goes to the TV.
+  if (!painter || !aside || mapFile !== state.mapFile || !mapFile.endsWith('.json') || tvMapWaits(mapFile)) return;
+  const lands = landsNow();
+  const seen = stepsSeen;
+  stepsSeen = { mapFile, lands };
+  // A map just opened: its pictures are as its file is.
+  if (!seen || seen.mapFile !== mapFile || seen.lands === lands) return;
+  const at = aside.storeys.findIndex((s) => s.id === aside.storey);
+  for (const storey of [aside.storeys[at - 1], aside.storeys[at + 1]]) if (storey) void paintStorey(mapFile, storey.id);
+}
+
+async function paintStorey(mapFile: string, storey: string): Promise<void> {
+  try {
+    await asStorey(storey, () => Promise.all([loadShownTerrain(), loadShownCave()]));
+    if (mapFile !== state.mapFile) return;
+    enqueue(asStorey(storey, () => jobNow(mapFile)));
+  } catch (e) {
+    log('log.pictureFailed', { name: state.scene.map.name, error: String(e) });
+  }
 }
 
 function jobNow(mapFile: string): Job | null {
@@ -215,7 +288,8 @@ function jobNow(mapFile: string): Job | null {
     // Floors under the pattern areas, as the map view draws them.
     patterns: [...shownFloors(), ...shownPatterns()],
     waters: shownWaters(),
-    materials: shownMaterials(),
+    materials: drawnMaterials(false),
+    dug: shownDug(),
     paths: shownPathLines(),
     lines: shownWallLines(),
     openings: shownOpenings(),
@@ -224,7 +298,36 @@ function jobNow(mapFile: string): Job | null {
   };
 }
 
+/** JSON without what is compared apart (rasters) or follows from it. */
+const plain = (value: unknown) => JSON.stringify(value, (k, v: unknown) => (ArrayBuffer.isView(v) || k === 'revision' || k === 'edges' ? undefined : v));
+
+const raster = (data: ArrayLike<number>, width: number, height: number): PictureRaster => ({ width, height, data, channels: Math.max(1, Math.round(data.length / Math.max(1, width * height))) });
+
+/** What `job`'s picture shows, to be compared with the one painted before it. */
+function partsOf(job: Job, input: PictureInput): PictureParts {
+  const w = job.terrain.weights;
+  const mask = job.cave?.look.mask;
+  const over = job.cave?.look.over?.weights;
+  // A cave's edge strip runs along its whole outline: any change of it moves the texture everywhere.
+  const strip = job.cave?.edgeTexture ? JSON.stringify(job.cave.edges) : null;
+  const reach = Math.max(0, ...input.walls.map((g) => (g.shadow ? g.shadowPx + Math.hypot(g.shadowCast?.x ?? 0, g.shadowCast?.y ?? 0) : 0)));
+  const wide = Math.max(0, ...job.paths.map((p) => (p.width ?? job.cell) / 2), ...job.materials.map(edgeStripWidth));
+  return {
+    base: plain([job.size, job.cell, job.terrain, job.cave, strip]),
+    lists: [job.patterns, job.waters, job.materials, job.paths, job.lines, job.openings],
+    rasters: [raster(w.a, w.width, w.height), raster(w.b, w.width, w.height), mask ? raster(mask.data, mask.width, mask.height) : null, over ? raster(over.a, over.width, over.height) : null, over ? raster(over.b, over.width, over.height) : null],
+    margin: 2 * job.cell + reach + wide + (job.cave ? job.cave.edgeWidth + job.cell : 0),
+    mapWidth: job.size.width / job.size.scale,
+    mapHeight: job.size.height / job.size.scale,
+  };
+}
+
 async function paint(job: Job): Promise<void> {
+  // A newer state of this storey waits behind this one: only that is painted.
+  if (newest.get(job.key) !== job) {
+    if (queued.get(job.key) === job.content) queued.delete(job.key);
+    return;
+  }
   try {
     const refs = [
       ...job.terrain.slots,
@@ -248,8 +351,8 @@ async function paint(job: Job): Promise<void> {
     const input: PictureInput = {
       ...job.size,
       terrain: { ...ground, textures: slots.map(textureImage) },
-      cave: job.cave ? { ...job.cave.look, rockImage: null, floorImage: job.cave.floorTexture ? textureImage(job.cave.floorTexture) : null } : null,
-      materials: materialShapes(job.materials, job.cell),
+      cave: job.cave ? withFloor(job.cave.look, job.cave.floorTexture ? textureImage(job.cave.floorTexture) : null) : null,
+      materials: materialShapes(job.materials, job.cell, job.dug),
       patterns: shapesOfPatterns(job.patterns, job.cell),
       waters: waterShapes(job.waters),
       // Lava's textured crust (DM 2026-12-01) under the paths.
@@ -260,13 +363,29 @@ async function paint(job: Job): Promise<void> {
       ],
       walls: pictureWallGroups(job.lines, job.openings, job.cell),
     };
-    const bytes = await job.paint(input);
+    const parts = partsOf(job, input);
+    const before = last.get(job.key);
+    const dirty = before?.painter === job.paint ? pictureDirty(before.parts, parts) : 'all';
+    // Whatever goes wrong from here, the painter's picture may be half painted: the next one afresh.
+    last.delete(job.key);
+    const bytes = await job.paint(input, { key: job.key, dirty });
+    last.set(job.key, { painter: job.paint, parts });
+    for (const key of last.keys()) {
+      if (last.size <= KEPT_PICTURES) break;
+      last.delete(key);
+    }
     await writeMapData(job.mapFile, renderFileOf(job.key.slice(job.key.lastIndexOf('#') + 1)), bytes);
     versions.set(job.key, pictureVersion(job.key) + 1);
     painted.set(job.key, job.content);
     knowFile(job.key, true);
   } finally {
-    queued.delete(job.key);
+    if (queued.get(job.key) === job.content) queued.delete(job.key);
+    if (newest.get(job.key) === job) newest.delete(job.key);
     emit();
   }
+}
+
+/** The cave's look for the picture with its floor's image – in every part of its rock. */
+function withFloor(look: CavePicture['look'], floorImage: CaveLook['floorImage']): CaveLook {
+  return { ...look, rockImage: null, floorImage, ...(look.more ? { more: look.more.map((m) => ({ ...m, rockImage: null, floorImage })) } : {}) };
 }

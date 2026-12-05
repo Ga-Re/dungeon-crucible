@@ -17,7 +17,7 @@ const pc = (x: number) => ({ id: 'p1', name: 'P', label: 'P', kind: 'pc', x, y: 
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 29, name: 'Haus', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 30, name: 'Haus', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [{
       id: 'eg', name: 'Erdgeschoss',
       buildings: [{ id: 'b1', shape, floor: 'builtin:textures/patterns/wood', wall: null }],

@@ -18,7 +18,7 @@ const square = (x: number, y: number, s: number) => ({ outer: [[x, y], [x + s, y
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 29, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 30, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
     storeys: [
       {
         id: 'eg', name: 'Erdgeschoss',
@@ -26,7 +26,7 @@ beforeEach(() => {
         walls: [{ id: 'w1', style: null, sight: 'block', points: [{ x: 0, y: 0 }, { x: 140, y: 0 }] }],
         roofs: [{ id: 'r1', shape: [square(280, 280, 140)], form: 'hip', texture: null, overhang: 0, ridge: 0 }],
       },
-      { id: 'og', name: 'Obergeschoss', lights: [{ id: 'l9', x: 1, y: 1, brightFt: 5, dimFt: 10, color: '#ffffff' }] },
+      { id: 'og', name: 'Obergeschoss', land: [], lights: [{ id: 'l9', x: 1, y: 1, brightFt: 5, dimFt: 10, color: '#ffffff' }] },
     ],
   })]]);
   const api: Partial<DcApi> = {

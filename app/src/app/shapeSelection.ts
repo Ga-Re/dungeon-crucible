@@ -5,6 +5,7 @@
  * with none chosen, the whole element; dragging the element itself moves it. The simple walls of
  * earlier maps are edited the same way as a chain. Every change is one undo step.
  */
+import type { LandLook } from '../core/land';
 import { areaContains, moveVertex, normalizeShape, vertexAt, type VertexRef } from '../core/areas';
 import type { Point } from '../core/geometry';
 import { edgeAt, insertVertex, patternAt, removeVertex } from '../core/patterns';
@@ -17,8 +18,8 @@ import { moveWalls, nearestEnd, removeJoint, splitWall, wallAt, type WallEnd } f
 import { allWallLines, buildingsOf, patternsOf, transitionsOf, withLineWalls, withOpenings, withoutTransition, withPaths, withPatterns, withTransitionMoved } from '../core/storeys';
 import { setBuildings } from './buildings';
 import { setWaters, shownWaters } from './waters';
-import { setCutouts, shownCutouts } from './cutouts';
-import type { Cutout } from '../core/sidecar';
+import { setLand, shownLand } from './land';
+import type { Land } from '../core/sidecar';
 import { roofAt, setRoofs, shownRoofs } from './roofs';
 import { roofOutline } from '../core/roofs';
 import type { WaterLook } from '../core/waters';
@@ -125,22 +126,47 @@ function setWater(next: Water | null, id: string): void {
   setWaters(next ? shownWaters().map((w) => (w.id === id ? next : w)) : shownWaters().filter((w) => w.id !== id));
 }
 
-export function selectedCutout(): Cutout | null {
+export function selectedLand(): Land | null {
   const s = state.shapeSelection;
-  return s?.kind === 'cutout' ? (shownCutouts().find((c) => c.id === s.id) ?? null) : null;
+  return s?.kind === 'land' ? (shownLand().find((c) => c.id === s.id) ?? null) : null;
 }
 
-/** The cutout under the pointer: chosen (DC-199). */
-export function pickCutout(p: Point): boolean {
-  const hit = [...shownCutouts()].reverse().find((c) => pickable(c) && areaContains(c.shape, p));
+/** The piece of ground under the pointer: chosen (E-113). */
+export function pickLand(p: Point): boolean {
+  const hit = [...shownLand()].reverse().find((c) => pickable(c) && areaContains(c.shape, p));
   if (!hit) return false;
-  selectShape({ kind: 'cutout', id: hit.id });
+  selectShape({ kind: 'land', id: hit.id });
   emit();
   return true;
 }
 
-function setCutout(next: Cutout | null, id: string): void {
-  setCutouts(next ? shownCutouts().map((c) => (c.id === id ? next : c)) : shownCutouts().filter((c) => c.id !== id));
+function setLandPiece(next: Land | null, id: string): void {
+  setLand(next ? shownLand().map((c) => (c.id === id ? next : c)) : shownLand().filter((c) => c.id !== id));
+}
+
+/** The last look change of a piece of ground: a slider dragged on the same field is one step. */
+let lastLandLook: { key: string; at: number } | null = null;
+
+/**
+ * The chosen piece of ground gets another surface or edge (DC-206; null: the field goes, back to what
+ * holds without it) – one undo step, a slider dragged is one too.
+ */
+export function updateSelectedLand(patch: { [K in keyof LandLook]?: LandLook[K] | null }): void {
+  const land = selectedLand();
+  if (!land) return;
+  const keys = (Object.keys(patch) as (keyof LandLook)[]).filter((k) => (land[k] ?? null) !== (patch[k] ?? null));
+  if (!keys.length) return;
+  const key = `${land.id}|${keys.join(',')}`;
+  const now = Date.now();
+  if (!lastLandLook || lastLandLook.key !== key || now - lastLandLook.at > 800) checkpoint('history.look');
+  lastLandLook = { key, at: now };
+  const next: Record<string, unknown> = { ...land };
+  for (const k of keys) {
+    if (patch[k] === null || patch[k] === undefined) delete next[k];
+    else next[k] = patch[k];
+  }
+  setLandPiece(next as Land, land.id);
+  emit();
 }
 
 export function selectedRoof(): Roof | null {
@@ -311,8 +337,8 @@ function chosenArea(final = true): { shape: readonly Polygon[]; set: (shape: Pol
   if (water) return { shape: water.shape, set: (shape) => setWater(shape ? { ...water, shape } : null, water.id) };
   const material = selectedMaterial();
   if (material) return { shape: material.shape, set: (shape) => setMaterial(shape ? { ...material, shape } : null, material.id) };
-  const cutout = selectedCutout();
-  if (cutout) return { shape: cutout.shape, set: (shape) => setCutout(shape ? { ...cutout, shape } : null, cutout.id) };
+  const land = selectedLand();
+  if (land) return { shape: land.shape, set: (shape) => setLandPiece(shape ? { ...land, shape } : null, land.id) };
   // A roof of its own outline (one on a building takes the building's).
   const roof = selectedRoof();
   if (roof?.shape) return { shape: roof.shape, set: (shape) => setRoof(shape ? { ...roof, shape } : null, roof.id) };
@@ -495,7 +521,7 @@ export function deleteSelectedShape(): void {
     else if (kind === 'building') setBuilding(null, id);
     else if (kind === 'water') setWater(null, id);
     else if (kind === 'material') setMaterial(null, id);
-    else if (kind === 'cutout') setCutout(null, id);
+    else if (kind === 'land') setLandPiece(null, id);
     else if (kind === 'roof') setRoof(null, id);
     else if (kind === 'path') setPath(null, id);
     else if (kind === 'opening') setOpening(null, id);
@@ -522,7 +548,7 @@ export function chosenMoreMarks(): { areas: Polygon[]; lines: Point[][] } | null
     case 'building': return { areas: of(buildings()).flatMap((x) => x.shape), lines: [] };
     case 'water': return { areas: of(shownWaters()).flatMap((x) => x.shape), lines: [] };
     case 'material': return { areas: of(shownMaterials()).flatMap((x) => x.shape), lines: [] };
-    case 'cutout': return { areas: of(shownCutouts()).flatMap((x) => x.shape), lines: [] };
+    case 'land': return { areas: of(shownLand()).flatMap((x) => x.shape), lines: [] };
     case 'roof': return { areas: of(shownRoofs()).flatMap((x) => roofOutline(x, buildings())), lines: [] };
     case 'wall': return { areas: [], lines: of(walls()).map((w) => wallMiddle(w, wallThickness(w, cell))) };
     case 'path': return { areas: [], lines: of(pathLines()).map((x) => pathMiddle(x, cell)) };
@@ -536,7 +562,7 @@ export function chosenSummary(): { count: number; differing: string[] } {
   const sel = state.shapeSelection;
   if (!sel || !state.shapeMore.length) return { count: sel ? 1 : 0, differing: [] };
   const list: readonly { id: string }[] =
-    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'material' ? shownMaterials() : sel.kind === 'cutout' ? shownCutouts() : sel.kind === 'roof' ? shownRoofs()
+    sel.kind === 'pattern' ? patterns() : sel.kind === 'building' ? buildings() : sel.kind === 'water' ? shownWaters() : sel.kind === 'material' ? shownMaterials() : sel.kind === 'land' ? shownLand() : sel.kind === 'roof' ? shownRoofs()
     : sel.kind === 'path' ? pathLines() : sel.kind === 'opening' ? openings() : sel.kind === 'wall' ? walls() : [];
   const ids = new Set([sel.id, ...state.shapeMore]);
   const chosen = list.filter((x) => ids.has(x.id)) as unknown as Record<string, unknown>[];
@@ -548,7 +574,7 @@ export function chosenSummary(): { count: number; differing: string[] } {
 }
 
 /** The element chosen as it was when a move began, moved by (dx, dy) – live while dragging (`done`: let go). */
-export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | Cutout | WallLine | PathLine | Zone | CavePiece, dx: number, dy: number, done = false): void {
+export function moveSelectedShape(base: Pattern | Building | Water | Roof | StoreyTransition | Material | Land | WallLine | PathLine | Zone | CavePiece, dx: number, dy: number, done = false): void {
   // A piece of the cave: dug where it is moved to, rock where it was.
   if ('cavePiece' in base) {
     liftedCave(done)?.set(base.shape.map((poly) => ({ outer: poly.outer.map(([x, y]) => [x + dx, y + dy] as [number, number]), holes: poly.holes.map((h) => h.map(([x, y]) => [x + dx, y + dy] as [number, number])) })));
@@ -585,8 +611,8 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Stor
     }
     else if ('shallowColor' in base) setWater({ ...base, shape }, base.id);
     else if ('secret' in base) setZone({ ...base, shape }, base.id, done);
-    // A cutout (DC-199) has nothing but its outline.
-    else setCutout({ ...base, shape }, base.id);
+    // A piece of ground (E-113): its outline.
+    else setLandPiece({ ...base, shape }, base.id);
   } else if ('kind' in base) setPath(moveWall(base, dx, dy), base.id, done);
   else {
     setWall(moveWall(base, dx, dy), base.id, done);
@@ -596,8 +622,8 @@ export function moveSelectedShape(base: Pattern | Building | Water | Roof | Stor
 }
 
 /** The element chosen itself (to move it from how it was). */
-export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | Cutout | WallLine | PathLine | Opening | Zone | CavePiece | null {
-  return selectedCavePiece() ?? selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedCutout() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
+export function selectedShape(): Pattern | Building | Water | Roof | StoreyTransition | Material | Land | WallLine | PathLine | Opening | Zone | CavePiece | null {
+  return selectedCavePiece() ?? selectedPattern() ?? selectedBuilding() ?? selectedWater() ?? selectedMaterial() ?? selectedLand() ?? selectedRoof() ?? selectedTransition() ?? selectedWallLine() ?? selectedPathLine() ?? selectedOpening() ?? selectedZone();
 }
 
 /* ---------- the simple walls of earlier maps (DC-150): a chain edited point by point ---------- */

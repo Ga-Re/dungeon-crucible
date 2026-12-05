@@ -18,6 +18,7 @@ import {
 } from "pixi.js";
 import {
   TOKEN_ACTIVE_RING,
+  TOKEN_ELSEWHERE_ALPHA,
   TOKEN_HIDDEN_ALPHA,
   TOKEN_RING,
   TOKEN_SELECTED_RING,
@@ -37,7 +38,7 @@ import { createPathLayer, type PathShape } from "./path-layer";
 import { createRoofLayer, type RoofShape } from "./roof-layer";
 import { createWaterLayer, type WaterShape } from "./water-layer";
 import { lightAt, mixColor, type LightAnimation } from "../../core/lightAnimation";
-import { paintMapPicture, type PictureInput } from "./map-picture";
+import { paintMapPicture, type PictureInput, type PictureOptions } from "./map-picture";
 import {
   coarseOrder,
   DURATION_SHARES,
@@ -48,7 +49,6 @@ import {
 } from "./fog-spread";
 import { createMaskMaker, type GpuMask, type MaskMaker } from "./gpu-mask";
 import { areasKey, drawAreas, polygonKey } from "./areas";
-import { rimBands } from "../../core/cutouts";
 import {
   drawLivingFog,
   livingReach,
@@ -147,6 +147,10 @@ export interface TokenShape {
   readonly hidden?: boolean | undefined;
   /** Its turn in the initiative (T-111c): drawn with a bright ring, on the TV too. */
   readonly active?: boolean | undefined;
+  /** Standing on a storey above the one shown: drawn over the roofs and ceilings. */
+  readonly above?: boolean | undefined;
+  /** Standing on another storey than the one shown (DM window, DM 2026-12-05): drawn pale, it is not here. */
+  readonly elsewhere?: boolean | undefined;
   /** Its creature's token picture (DC-171), drawn round inside its ring instead of the initials. */
   readonly image?: string | undefined;
   /** Dungeon Crucible: the token's own ring colour (`#rrggbb`); the id's colour if none. */
@@ -241,6 +245,19 @@ export function gridLinePositions(
  * fog follow in later tasks. It draws on demand – once per change, in the next animation
  * frame – instead of every frame, so an idle DM window costs no GPU time.
  */
+/** Where a storey is open: how dark what lies below shows there, how wide the edge's shadow falls on it. */
+export interface Cutouts {
+  readonly areas: readonly Polygon[];
+  readonly shade: number;
+  readonly rimPx: number;
+}
+
+/** Further down than the storey below (E-114): where that one is open itself, and the storeys under it, the nearest first. */
+export interface BelowDeeper {
+  readonly own: Cutouts | null;
+  readonly under: readonly { readonly images: readonly MapImage[]; readonly cutouts: Cutouts | null }[];
+}
+
 export interface Renderer {
   /** Replaces the map image (`null` removes it). The renderer owns the texture from now on. */
   setMap(image: MapImage | null): void;
@@ -263,13 +280,13 @@ export interface Renderer {
    * it shows inside the cutouts only (DC-199: the storey shown has a picture of its own, or the DM's
    * view without "Darunter zeigen").
    */
-  setBelow(images: readonly MapImage[], alpha?: number, onlyInCutouts?: boolean): void;
+  setBelow(images: readonly MapImage[], alpha?: number, onlyInCutouts?: boolean, deeper?: BelowDeeper): void;
   /**
    * The cutouts of the storey shown (DC-199): inside `areas` (map px) nothing of the storey is drawn –
    * its picture, ground, cave, materials, patterns, water, paths and walls –, the storey below shows,
    * darkened by `shade` (0 … 1), with the edge's shadow `rimPx` wide on it. `null` or none: closed.
    */
-  setCutouts(cutouts: { areas: readonly Polygon[]; shade: number; rimPx: number } | null): void;
+  setCutouts(cutouts: Cutouts | null): void;
   /**
    * The storey below's placed assets and door pictures (DC-179, the TV): over its pictures, under the
    * storey shown – they show where it has holes. Pictures only (a video shows still).
@@ -341,7 +358,7 @@ export interface Renderer {
    */
   setAnimations(on: boolean): void;
   /** A storey's picture (DC-152): what `input` holds painted off screen, a tile at a time; the view is not touched. */
-  paintPicture(input: PictureInput): Promise<HTMLCanvasElement>;
+  paintPicture(input: PictureInput, options?: PictureOptions): Promise<HTMLCanvasElement>;
   /**
    * Draws tokens (T-107a) over the map and grid, under the fog: a token in fog stays covered
    * on the TV. Replaces the tokens drawn before; a token that only moved keeps what was built
@@ -691,6 +708,9 @@ export async function createRenderer(
   // Roofs over the fog (DC-160): a roof seen in part shows whole, as from outside a house.
   const roofLayer = createRoofLayer();
   world.addChild(roofLayer.container);
+  // Figures standing on a storey above the one shown: on its ground, which the ceilings show.
+  const highTokenLayer = new Container();
+  world.addChild(highTokenLayer);
   let memoryInput: { readonly clear: readonly Polygon[]; readonly opacity: number; readonly softEdge: number } | null = null;
   let memoryBuiltFrom: string | null = null;
   // Per token id: what its look was built from, and the container drawn at its centre.
@@ -791,7 +811,7 @@ export async function createRenderer(
       label.anchor.set(0.5);
       view.addChild(label);
     }
-    view.alpha = token.hidden === true ? TOKEN_HIDDEN_ALPHA : 1;
+    view.alpha = (token.hidden === true ? TOKEN_HIDDEN_ALPHA : 1) * (token.elsewhere === true ? TOKEN_ELSEWHERE_ALPHA : 1);
     return { view, label };
   };
   const drawTokens = (tokens: readonly TokenShape[], glide = 0) => {
@@ -799,17 +819,20 @@ export async function createRenderer(
     for (const [id, built] of builtTokens)
       if (!wanted.has(id)) {
         glides.delete(id);
-        tokenLayer.removeChild(built.view);
+        built.view.removeFromParent();
         built.view.destroy({ children: true, context: true, style: true });
         builtTokens.delete(id);
       }
-    tokens.forEach((token, index) => {
+    const placed = { low: 0, high: 0 };
+    tokens.forEach((token) => {
+      const layer = token.above ? highTokenLayer : tokenLayer;
       const look = JSON.stringify([
         token.name,
         token.width,
         token.height,
         token.selected === true,
         token.hidden === true,
+        token.elsewhere === true,
         token.active === true,
         token.color,
         token.image ?? null,
@@ -821,13 +844,13 @@ export async function createRenderer(
         : null;
       if (built?.look !== look) {
         if (built) {
-          tokenLayer.removeChild(built.view);
+          built.view.removeFromParent();
           built.view.destroy({ children: true, context: true, style: true });
         }
         built = { look, ...buildToken(token) };
         builtTokens.set(token.id, built);
-        tokenLayer.addChild(built.view);
       }
+      if (built.view.parent !== layer) layer.addChild(built.view);
       const to = {
         x: token.x + token.width / 2,
         y: token.y + token.height / 2,
@@ -854,8 +877,8 @@ export async function createRenderer(
         glides.delete(token.id);
         built.view.position.set(to.x, to.y);
       }
-      // The order given is the drawing order (later tokens on top).
-      tokenLayer.setChildIndex(built.view, index);
+      // The order given is the drawing order (later tokens on top), within its layer.
+      layer.setChildIndex(built.view, token.above ? placed.high++ : placed.low++);
     });
   };
   // What the drawn lines were built from: an equal request (the player view gets the whole
@@ -903,7 +926,7 @@ export async function createRenderer(
     cutMask = g;
   };
   // Cutouts (DC-199): the storey shown is open there.
-  let cutouts: { areas: readonly Polygon[]; shade: number; rimPx: number } | null = null;
+  let cutouts: Cutouts | null = null;
   let cutoutsKey = "";
   let belowOnlyInCutouts = false;
   /** The darkening and the edge's shadow: over the storey below, under the one shown. */
@@ -912,6 +935,10 @@ export async function createRenderer(
   world.addChildAt(cutoutShade, world.getChildIndex(belowExtras) + 1);
   /** How many bands make the edge's shadow: enough for none to show on its own. */
   const RIM_STEPS = 8;
+  /** How much of the light each of them leaves. */
+  const RIM_LIGHT = 0.93;
+  /** The longer side of the texture the edge's shadow is drawn into, at most. */
+  const RIM_TEXTURE = 2048;
   /** The masks made for the cutouts, each with what it masks. */
   let cutoutMasks: { target: Container; mask: Container }[] = [];
   const placeShade = () => {
@@ -924,6 +951,56 @@ export async function createRenderer(
     target.setMask({ mask, inverse });
     cutoutMasks.push({ target, mask });
   };
+  /**
+   * The darkening of what shows in a storey's open part, with the edge's shadow: the outline drawn as
+   * lines with round corners, the widest first and lightest, each narrower one darker over it – once,
+   * into a small texture that darkens what lies under it (DM 2026-12-05: no polygons worked out for it;
+   * along a jagged outline those threw spikes).
+   */
+  const shadeOf = (c: Cutouts): Container => {
+    const shade = new Container();
+    const rings = c.areas.flatMap((p) => [p.outer, ...p.holes]);
+    if (c.shade > 0) {
+      const g = new Graphics();
+      for (const p of c.areas) {
+        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: c.shade });
+        for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
+      }
+      shade.addChild(g);
+    }
+    if (c.rimPx > 0 && rings.length) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (const ring of rings) for (const [x, y] of ring) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+      const g = new Graphics();
+      // White darkens nothing; a line of width 2 d reaches d into the open part.
+      g.rect(x0 - c.rimPx, y0 - c.rimPx, x1 - x0 + 2 * c.rimPx, y1 - y0 + 2 * c.rimPx).fill({ color: 0xffffff });
+      for (let i = RIM_STEPS; i >= 1; i--) {
+        const grey = Math.round(255 * RIM_LIGHT ** (RIM_STEPS + 1 - i));
+        for (const ring of rings) g.poly(ring.flatMap(([x, y]) => [x, y])).stroke({ width: (2 * c.rimPx * i) / RIM_STEPS, color: (grey << 16) | (grey << 8) | grey, join: "round", alignment: 0.5 });
+      }
+      // Soft anyway: a texture of at most RIM_TEXTURE px a side, drawn once.
+      const frame = new Rectangle(x0 - c.rimPx, y0 - c.rimPx, x1 - x0 + 2 * c.rimPx, y1 - y0 + 2 * c.rimPx);
+      const texture = app.renderer.generateTexture({ target: g, frame, resolution: Math.min(1, RIM_TEXTURE / Math.max(1, frame.width, frame.height)), antialias: true });
+      g.destroy();
+      const rim = new Sprite(texture);
+      rim.position.set(frame.x, frame.y);
+      rim.setSize(frame.width, frame.height);
+      rim.blendMode = "multiply";
+      rim.on("destroyed", () => texture.destroy(true));
+      const mask = drawAreas(c.areas);
+      shade.addChild(rim, mask);
+      rim.setMask({ mask });
+    }
+    return shade;
+  };
   const applyCutouts = () => {
     for (const { target, mask } of cutoutMasks) {
       if (!target.destroyed) target.mask = null;
@@ -931,7 +1008,7 @@ export async function createRenderer(
       mask.destroy({ children: true });
     }
     cutoutMasks = [];
-    for (const child of cutoutShade.removeChildren()) child.destroy();
+    for (const child of cutoutShade.removeChildren()) child.destroy({ children: true });
     const areas = cutouts?.areas ?? [];
     if (below) below.node.visible = mapSize !== null && !(belowOnlyInCutouts && areas.length === 0);
     if (areas.length && cutouts) {
@@ -939,19 +1016,7 @@ export async function createRenderer(
       const closed = [map, terrainLayer.container, caveLayer.container, materialFillLayer.container, materialEdgeLayer.container, patternLayer.container, waterLayer.container, pathLayer.container, wallLayer.container];
       for (const target of closed) if (target) maskWith(target, areas, true);
       if (below && belowOnlyInCutouts) maskWith(below.node, areas, false);
-      const g = new Graphics();
-      for (const p of areas) {
-        g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: cutouts.shade });
-        for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
-      }
-      // The edge's shadow: bands in from the edge, one over the other – darkest at the edge.
-      for (const band of rimBands(areas, cutouts.rimPx, RIM_STEPS)) {
-        for (const p of band) {
-          g.poly(p.outer.flatMap(([x, y]) => [x, y])).fill({ color: 0x000000, alpha: 0.07 });
-          for (const h of p.holes) g.poly(h.flatMap(([x, y]) => [x, y])).cut();
-        }
-      }
-      cutoutShade.addChild(g);
+      cutoutShade.addChild(shadeOf(cutouts));
       maskWith(cutoutShade, areas, false);
     }
     applyCuts();
@@ -1505,7 +1570,7 @@ export async function createRenderer(
       applyCutouts();
       requestDraw();
     },
-    setBelow(images, alpha = 0.4, onlyInCutouts = false) {
+    setBelow(images, alpha = 0.4, onlyInCutouts = false, deeper) {
       belowOnlyInCutouts = onlyInCutouts;
       if (below) {
         world.removeChild(below.node);
@@ -1514,11 +1579,26 @@ export async function createRenderer(
       }
       if (images.length) {
         const node = new Container();
-        const parts = images.map((image) => {
-          const part = mapSprites(image, maxTextureSize);
-          node.addChild(part);
-          return { node: part, width: image.width, height: image.height };
-        });
+        const parts: { node: Container; width: number; height: number }[] = [];
+        // A storey with, under it, the darkening of what shows where it is open – it is not drawn there itself.
+        const addStorey = (pictures: readonly MapImage[], open: Cutouts | null) => {
+          const storey = new Container();
+          for (const image of pictures) {
+            const part = mapSprites(image, maxTextureSize);
+            storey.addChild(part);
+            parts.push({ node: part, width: image.width, height: image.height });
+          }
+          if (open?.areas.length) {
+            node.addChild(shadeOf(open));
+            const mask = drawAreas(open.areas);
+            node.addChild(mask);
+            storey.setMask({ mask, inverse: true });
+          }
+          node.addChild(storey);
+        };
+        // The deepest first (E-114): each storey over what shows through it.
+        for (const u of [...(deeper?.under ?? [])].reverse()) addStorey(u.images, u.cutouts);
+        addStorey(images, deeper?.under.length ? deeper.own : null);
         node.alpha = alpha;
         // Over the map, under the storey picture, the painted ground and all else.
         world.addChildAt(node, world.getChildIndex(picture ? picture.node : terrainLayer.container));
@@ -1642,8 +1722,8 @@ export async function createRenderer(
       }
       requestDraw();
     },
-    paintPicture(input) {
-      return paintMapPicture(app.renderer, input);
+    paintPicture(input, options) {
+      return paintMapPicture(app.renderer, input, options);
     },
     setAssets(next) {
       drawAssets(next);

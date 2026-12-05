@@ -15,7 +15,7 @@ const rect = (x0: number, y0: number, x1: number, y1: number) => [rectPolygon(x0
 
 beforeEach(() => {
   files = new Map([[MAP, JSON.stringify({
-    kind: 'map', schemaVersion: 29, name: 'Hof', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
+    kind: 'map', schemaVersion: 30, name: 'Hof', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
     storeys: [{
       id: 'eg', name: 'EG',
       walls: [{ id: 'w1', style: 'pack:p/brick.webp', points: [{ x: 140, y: 140 }, { x: 420, y: 140 }] }],

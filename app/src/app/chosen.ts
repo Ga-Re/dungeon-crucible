@@ -10,14 +10,14 @@ import type { Polygon } from '../core/poly/types';
 import type { MapAssetPlacement, Scene } from '../core/scene';
 import type { MapAside } from '../core/sidecar';
 import {
-  buildingsOf, cutoutsOf, withCutouts, materialsOf, patternsOf, roofsOf, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withTransitionMoved, withWaters, withoutTransition,
+  buildingsOf, risesOf, withRises, materialsOf, patternsOf, roofsOf, transitionsOf, withBuildings, withLineWalls, withMaterials, withOpenings, withPaths, withPatterns, withRoofs, withTransitionMoved, withWaters, withoutTransition,
 } from '../core/storeys';
 import { buildingsWallLines } from '../core/buildings';
 import { withoutOrphanRoofs } from '../core/roofs';
 import { applyAffine, atSameShare, mappedAngle, transformBuilding, transformLinePoints, transformPlacement, transformShape, type Affine } from '../core/transform';
 import { wallMiddle, wallThickness } from '../core/wallLines';
 import { BROWSER_KINDS, elementMarks, setElementFlags, type BrowserKind } from './mapBrowser';
-import { pickBuilding, pickCutout, pickMaterial, pickOpening, pickPathLine, pickPattern, pickRoof, pickTransition, pickWallLine, pickWater, pickZone } from './shapeSelection';
+import { pickBuilding, pickLand, pickMaterial, pickOpening, pickPathLine, pickPattern, pickRoof, pickTransition, pickWallLine, pickWater, pickZone } from './shapeSelection';
 import { checkpoint, chooseNothing, copyElements, copySelection, cutSelection, emit, lightAt, log, pickable, placedAssetAt, selectionNow, soundAt, recomputeVision, selectable, selectLight, selectPlacedAsset, selectShape, selectSound, state, type SelectKind } from './store';
 
 export interface ChosenRef {
@@ -28,12 +28,12 @@ export interface ChosenRef {
 /** The filter's kind (DC-150) of each kind of element. */
 const FILTER: Record<BrowserKind, SelectKind> = {
   building: 'buildings', wall: 'walls', opening: 'openings', roof: 'roofs', pattern: 'patterns', path: 'paths', water: 'water',
-  material: 'materials', cutout: 'cutouts', asset: 'assets', light: 'lights', sound: 'sounds', zone: 'areas', transition: 'transitions',
+  material: 'materials', land: 'land', asset: 'assets', light: 'lights', sound: 'sounds', zone: 'areas', transition: 'transitions',
 };
 
 /** The kinds the shape selection holds (with others of their kind, E-110). */
 type ShapeKind = NonNullable<typeof state.shapeSelection>['kind'];
-const SHAPE_KINDS: ReadonlySet<string> = new Set<ShapeKind>(['pattern', 'wall', 'opening', 'path', 'building', 'water', 'roof', 'material', 'cutout', 'zone', 'transition']);
+const SHAPE_KINDS: ReadonlySet<string> = new Set<ShapeKind>(['pattern', 'wall', 'opening', 'path', 'building', 'water', 'roof', 'material', 'land', 'zone', 'transition']);
 
 /** Everything chosen now, of any kind. */
 export function chosenRefs(): ChosenRef[] {
@@ -82,7 +82,7 @@ function shownRefs(): { ref: ChosenRef; marks: NonNullable<ReturnType<typeof ele
   const storey = aside?.storeys.find((s) => s.id === aside.storey);
   const lists: Record<BrowserKind, readonly { id: string; editorHidden?: boolean; locked?: boolean }[]> = {
     building: storey?.buildings ?? [], wall: aside?.walls ?? [], opening: aside?.openings ?? [], roof: storey?.roofs ?? [], pattern: storey?.patterns ?? [],
-    path: aside?.paths ?? [], water: storey?.waters ?? [], material: storey?.materials ?? [], cutout: storey?.cutouts ?? [], asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
+    path: aside?.paths ?? [], water: storey?.waters ?? [], material: storey?.materials ?? [], land: storey?.land ?? [], asset: sc.map.assets, light: sc.lights, sound: sc.sounds,
     zone: sc.zones, transition: storey?.transitions ?? [],
   };
   return BROWSER_KINDS.flatMap((kind) => lists[kind].flatMap((x) => {
@@ -190,7 +190,7 @@ export function transformChosen(base: TransformBase, m: Affine, final = false): 
     aside = withPatterns(aside, patternsOf(aside).map((p) => (ids('pattern').has(p.id) ? { ...shape<typeof p>(ids('pattern'))(p), rotation: mappedAngle(m, p.rotation) } : p)));
     aside = withMaterials(aside, materialsOf(aside).map((x) => (ids('material').has(x.id) ? { ...shape<typeof x>(ids('material'))(x), rotation: mappedAngle(m, x.rotation) } : x)));
     aside = withWaters(aside, (aside.storeys.find((s) => s.id === aside!.storey)?.waters ?? []).map(shape(ids('water'))));
-    aside = withCutouts(aside, cutoutsOf(aside).map(shape(ids('cutout'))));
+    aside = withRises(aside, risesOf(aside, state.scene.map).map(shape(ids('land'))), state.scene.map);
     aside = withBuildings(aside, buildingsOf(aside).map((b) => (buildings.has(b.id) ? transformBuilding(b, m) : b)));
     aside = withRoofs(aside, roofsOf(aside).map((r) => {
       const own = roofs.has(r.id) && r.shape;
@@ -251,7 +251,7 @@ export function deleteChosen(refs: readonly ChosenRef[] = chosenRefs(), label: '
     aside = withPatterns(aside, patternsOf(aside).filter(keep(ids('pattern'))));
     aside = withMaterials(aside, materialsOf(aside).filter(keep(ids('material'))));
     aside = withWaters(aside, (aside.storeys.find((s) => s.id === aside!.storey)?.waters ?? []).filter(keep(ids('water'))));
-    aside = withCutouts(aside, cutoutsOf(aside).filter(keep(ids('cutout'))));
+    aside = withRises(aside, risesOf(aside, state.scene.map).filter(keep(ids('land'))), state.scene.map);
     aside = withBuildings(aside, buildings);
     aside = withRoofs(aside, withoutOrphanRoofs(roofsOf(aside).filter(keep(ids('roof'))), buildings));
     aside = withLineWalls(aside, aside.walls.filter(keep(walls)));
@@ -385,8 +385,10 @@ export function pickAny(p: Point, tol: number): boolean {
     selectPlacedAsset(asset);
     return true;
   }
-  return (selectable('paths') && pickPathLine(p, tol)) || (selectable('cutouts') && pickCutout(p)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p))
-    || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false));
+  return (selectable('paths') && pickPathLine(p, tol)) || (selectable('water') && pickWater(p)) || (selectable('patterns') && pickPattern(p))
+    || (selectable('materials') && pickMaterial(p)) || (selectable('areas') && pickZone(p)) || (selectable('buildings') && pickBuilding(p, tol, false))
+    // A piece of ground (E-113) lies under everything built on it.
+    || (selectable('land') && pickLand(p));
 }
 
 /**

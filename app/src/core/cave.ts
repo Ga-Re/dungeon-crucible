@@ -135,12 +135,8 @@ export function markOpen(m: CaveMask, all: boolean): void {
   }
 }
 
-/**
- * Marks the inside of `rings` (texels; a ring inside another is a hole) as calm, into B in place:
- * there the cave's edge is drawn straight, not rough (DC-195: round buildings and rooms, whose walls
- * the rock meets).
- */
-export function markCalm(m: CaveMask, rings: readonly (readonly Point[])[]): void {
+/** Sets channel `channel` to 255 inside `rings` (texels; a ring inside another is a hole), in place. */
+function fillRings(m: CaveMask, rings: readonly (readonly Point[])[], channel: number): void {
   const all = rings.flat();
   if (!all.length) return;
   const y0 = Math.max(0, Math.floor(Math.min(...all.map((p) => p.y))));
@@ -159,9 +155,45 @@ export function markCalm(m: CaveMask, rings: readonly (readonly Point[])[]): voi
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const from = Math.max(0, Math.ceil(xs[k]! - 0.5));
       const to = Math.min(m.width - 1, Math.ceil(xs[k + 1]! - 0.5) - 1);
-      for (let x = from; x <= to; x++) m.data[(y * m.width + x) * 4 + 2] = 255;
+      for (let x = from; x <= to; x++) m.data[(y * m.width + x) * 4 + channel] = 255;
     }
   }
+}
+
+/**
+ * Marks the inside of `rings` (texels; a ring inside another is a hole) as calm, into B in place:
+ * there the cave's edge is drawn straight, not rough (DC-195: round buildings and rooms, whose walls
+ * the rock meets).
+ */
+export function markCalm(m: CaveMask, rings: readonly (readonly Point[])[]): void {
+  fillRings(m, rings, 2);
+}
+
+/**
+ * Rock only inside `shapes` (`rock: under`, DC-205; each shape its rings in texels), into G in place –
+ * and nothing counts as dug outside them (R taken away there): beyond the rock there is no cave, so a
+ * tunnel dug out of it ends open at its edge.
+ */
+export function markCover(m: CaveMask, shapes: readonly (readonly (readonly Point[])[])[]): void {
+  const d = m.data;
+  for (let i = 1; i < d.length; i += 4) d[i] = 0;
+  for (const rings of shapes) fillRings(m, rings, 1);
+  for (let i = 0; i < d.length; i += 4) if (d[i]! > d[i + 1]!) d[i] = d[i + 1]!;
+}
+
+/** Whether rock ends within a texel of (x, y) (texels) – by G, not by digging: the rock's own edge (`rock: under`). */
+export function coverEnds(m: CaveMask, x: number, y: number): boolean {
+  const cx = Math.floor(x);
+  const cy = Math.floor(y);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = cx + dx;
+      const ty = cy + dy;
+      if (tx < 0 || ty < 0 || tx >= m.width || ty >= m.height) continue;
+      if (m.data[(ty * m.width + tx) * 4 + 1]! < 128) return true;
+    }
+  }
+  return false;
 }
 
 /**

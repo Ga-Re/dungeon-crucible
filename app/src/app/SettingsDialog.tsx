@@ -8,7 +8,7 @@ import { LOCALES, resolveLocale, useI18n, type LocaleSetting } from '../i18n/i18
 import type { MessageKey } from '../i18n/en';
 import { Icon, type IconName } from '../ui/Icon';
 import { FADE_MAX_SECONDS, FADE_STEP_SECONDS, FOG_EDGE, FOG_MOTION, FOG_QUALITIES, FOG_SPEED, speedOfStep, stepOfSpeed } from './fog-settings';
-import { SETTINGS_SECTIONS, openSettings, setDrawGuide, setRoomAsk, setFogLook, showCheckSquare, updateCalibration, useStore, type SettingsSection } from './store';
+import { SETTINGS_SECTIONS, openSettings, setDrawGuide, setStepFollows, setCaveBelowGuide, setRoomAsk, setFogLook, showCheckSquare, updateCalibration, useStore, type SettingsSection } from './store';
 import { SKINS, applySkin, readSkin, type Skin } from './skin';
 import { deviceStorage } from './deviceStorage';
 import { readMeasureUnit, saveMeasureUnit } from './tableDevice';
@@ -100,11 +100,15 @@ function AppearanceSettings() {
 function MapEditorSettings() {
   const { t } = useI18n();
   const guide = useStore((s) => s.drawGuide);
+  const follows = useStore((s) => s.stepFollows);
+  const below = useStore((s) => s.caveBelowGuide);
   const roomAsk = useStore((s) => s.roomAsk);
   return (
     <>
       <div className="sec">{t('settings.mapEditor')}</div>
       <label className="settings-check"><input type="checkbox" checked={guide} onChange={(e) => setDrawGuide(e.target.checked)} />{t('settings.drawGuide')}</label>
+      <label className="settings-check"><input type="checkbox" checked={follows} onChange={(e) => setStepFollows(e.target.checked)} />{t('settings.stepFollows')}</label>
+      <label className="settings-check"><input type="checkbox" checked={below} onChange={(e) => setCaveBelowGuide(e.target.checked)} />{t('settings.caveBelowGuide')}</label>
       <label className="settings-check"><input type="checkbox" checked={roomAsk} onChange={(e) => setRoomAsk(e.target.checked)} />{t('settings.roomAsk')}</label>
     </>
   );

@@ -3,15 +3,14 @@
  * ordering them (from the bottom up), which storey the TV shows in a scene (moving a figure to another
  * storey is the store's: a transition does it too). The map and the scene are documents with all storeys; the view shows one of them.
  */
-import { atStorey, groundOf, withMapFloor, withMapHeightStep, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
+import type { LandLook } from '../core/land';
+import { rimStart } from './land';
+import { atStorey, withMapFloor, withMapStep, shownStoreyOf, storeysOf, withStoreyAdded, withStoreyRemoved, withStoreyRenamed, withStoreyValues, type StoreyInfo, withStoreyAt } from '../core/storeys';
 import { newId } from '../core/documents';
-import { cliffPlateau } from '../core/heightStep';
-import { pathMiddle } from '../core/pathLines';
+import type { Point } from '../core/geometry';
 import type { Polygon } from '../core/poly/types';
-import type { Material, PathLine } from '../core/sidecar';
-import { materialFillNow } from './materials';
 import { pictureUrlOf } from './campaign';
-import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, partyStoreyNow, refreshView, setStoreyPictureResolver, state } from './store';
+import { selectShape, checkpoint, clearHistory, commitView, emit, freshId, log, markDirty, tvStartStoreyNow, refreshView, setStoreyPictureResolver, showStepDraft, state } from './store';
 export { moveTokenToStorey } from './store';
 
 /** The map as the view has it (undo changes the view first; the documents follow it on the next step). */
@@ -27,14 +26,9 @@ export function shownStorey(): string {
   return shownStoreyOf(viewMap());
 }
 
-/** The storey the TV shows in the scene shown: the one set by hand, else the party's (DC-202) – never the DM's looking at another. */
+/** The storey the TV shows in the scene shown: the one the DM set, else the ground floor (DM 2026-12-05: it follows nobody) – never the DM's looking at another. */
 export function tvStorey(): string {
-  return state.scene.sceneAside?.tvStorey ?? partyStoreyNow() ?? shownStoreys()[0]?.id ?? shownStorey();
-}
-
-/** Whether the TV follows the party in the scene shown (DC-202): no storey set by hand. */
-export function tvFollowsParty(): boolean {
-  return state.scene.sceneAside?.tvStorey === undefined;
+  return state.scene.sceneAside?.tvStorey ?? tvStartStoreyNow() ?? shownStoreys()[0]?.id ?? shownStorey();
 }
 
 /**
@@ -67,47 +61,81 @@ function changeStoreys(change: (map: NonNullable<typeof state.mapDoc>) => NonNul
   emit();
 }
 
-/** A new storey on top, named `name`; shown at once. Its id never taken before. */
-export async function addStorey(name: string): Promise<void> {
+/**
+ * A new storey named `name`, shown at once: on top (empty until ground is raised onto it), or with
+ * `below` under the bottom one (ground everywhere: it is hollowed out, E-113). Its id never taken before.
+ */
+export async function addStorey(name: string, below = false): Promise<void> {
   const taken = new Set(shownStoreys().map((x) => x.id));
   const id = newId('st', (x) => taken.has(x));
-  changeStoreys((m) => withStoreyAdded(m, id, name.trim() || id));
+  changeStoreys((m) => withStoreyAdded(m, id, name.trim() || id, below));
   await showStorey(id);
 }
 
 /**
- * Cliff `cliff` of the storey shown made a height step (DC-200, E-112): the area on its upper side
- * becomes a ceiling here and ground on the storey above (a new one named `name` when this is the top),
- * which is shown then – there the plateau is built on. False: the cliff neither closes nor reaches
- * the map's edge at both ends (said in the log).
+ * `part` raised (`dir` 1) or lowered (-1) one step from the place `start` (E-113): ground of the storey
+ * above that place, or taken out of the ground there – a storey named by `names` is made when there is
+ * none. The storey shown stays shown, or – a setting (E-114) – the rise's storey is shown. One undo step; false: nothing to change there (said in the log).
  */
-export async function makeHeightStep(cliff: PathLine, name: string): Promise<boolean> {
-  if (!state.mapDoc || cliff.kind !== 'cliff') return false;
-  const { widthPx, heightPx, grid } = state.scene.map;
-  let area: Polygon[] | null = null;
+export function makeStep(dir: 1 | -1, start: Point, part: Polygon, names: { above: string; below: string }): boolean {
+  if (!state.mapDoc) return false;
+  showStepDraft(null);
+  commitView();
+  let made: ReturnType<typeof withMapStep> = null;
   try {
-    area = cliffPlateau(pathMiddle(cliff, grid.cellWidth), !!cliff.closed, widthPx, heightPx, grid.cellWidth);
-  } catch {
-    // The clipping library failed on this line: said as "no area" below.
-  }
-  if (!area) {
-    log('log.heightStepOpen');
+    made = stepOn(state.mapDoc, dir, start, part, names);
+  } catch (e) {
+    log('log.stepFailed', { error: String(e) });
     emit();
     return false;
   }
-  const shape = area;
-  const taken = new Set(shownStoreys().map((x) => x.id));
-  // The plateau's ground: this storey's first ground texture, else the material tool's.
-  const fill = groundOf(state.scene.mapAside).slots[0] ?? materialFillNow();
-  const ground: Material | null = fill ? { id: freshId('material'), shape, fill, rotation: 0, opacity: 1, softEdge: 0, edge: null, edgeWidth: 0, edgeSide: 'center' } : null;
-  const lower = shownStorey();
-  changeStoreys((m) => withMapHeightStep(m, shape, freshId('roof'), ground, { id: newId('st', (x) => taken.has(x)), name: name.trim() || 'Plateau' }));
-  const list = shownStoreys();
-  const upper = list[list.findIndex((x) => x.id === lower) + 1];
-  if (!upper) return false;
-  log('log.heightStepMade', { name: upper.name });
-  await showStorey(upper.id);
+  if (!made) {
+    log(dir === 1 ? 'log.raiseNothing' : 'log.lowerNothing');
+    emit();
+    return false;
+  }
+  checkpoint(dir === 1 ? 'tool.raise' : 'tool.lower');
+  state.mapDoc = made.map;
+  refreshView();
+  markDirty();
+  emit();
+  // The rise is worked on where it lies (E-114, a setting): its storey is shown.
+  if (state.stepFollows && made.target && made.target !== shownStorey()) void showStorey(made.target);
   return true;
+}
+
+/** `map` with the step made: a new rise starts as a cliff, with the look set in the tool (DM 2026-12-04; the strip: the library's for a cliff, DC-206). */
+function stepOn(map: NonNullable<typeof state.mapDoc>, dir: 1 | -1, start: Point, part: Polygon, names: { above: string; below: string }, landId: () => string = () => freshId('land')): ReturnType<typeof withMapStep> {
+  const taken = new Set(storeysOf(map).map((x) => x.id));
+  const o = state.stepOptions;
+  const strip = o.rimTexture === 'auto' ? rimStart('cliff') : o.rimTexture;
+  const look: LandLook = {
+    ...(strip ? { rimTexture: strip, rimWidth: o.rimWidth * state.scene.map.grid.cellWidth } : {}),
+    ...(o.rockTexture ? { rockTexture: o.rockTexture } : {}),
+    ...(o.rockColor ? { rockColor: o.rockColor } : {}),
+    roughness: o.roughness, shadow: o.shadow, darken: o.darken,
+  };
+  return withMapStep(map, dir, start, part, { land: landId, storey: { id: newId('st', (x) => taken.has(x)), name: dir === 1 ? names.above : names.below } }, look);
+}
+
+/**
+ * The step `makeStep` would make, shown while it is drawn (DM 2026-12-04): the rise or pit as it will
+ * look instead of a mask. The view only (`showStepDraft`); null `part`, or nothing to change there: the
+ * map as it is.
+ */
+export function previewStep(dir: 1 | -1, start: Point, part: Polygon | null, names: { above: string; below: string }): void {
+  if (!state.mapDoc) return;
+  showStepDraft(null);
+  if (!part) return;
+  const map = viewMap();
+  if (!map) return;
+  try {
+    let n = 0;
+    const made = stepOn(map, dir, start, part, names, () => `draft-${String(n++)}`);
+    if (made) showStepDraft(made.map.aside);
+  } catch {
+    // The clipping library failed: nothing shown; letting go says so.
+  }
 }
 
 /**
@@ -159,7 +187,7 @@ export async function removeStorey(id: string): Promise<void> {
   changeStoreys((m) => withStoreyRemoved(m, id));
 }
 
-/** The TV shows storey `id` in the scene shown, or (null) follows the party (DC-202); saved with the scene. */
+/** The TV shows storey `id` in the scene shown, or (null) the one it starts with (`tvStartStorey`); saved with the scene. */
 export function setTvStorey(id: string | null): void {
   const aside = state.scene.sceneAside;
   if (!aside || !state.sceneDoc || aside.tvStorey === (id ?? undefined)) return;

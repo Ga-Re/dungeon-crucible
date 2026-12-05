@@ -12,7 +12,7 @@ export const GROUPS: Record<BrowserKind, { label: MessageKey; icon: IconName }> 
   path: { label: 'select.kind.paths', icon: 'line' },
   water: { label: 'select.kind.water', icon: 'water' },
   material: { label: 'select.kind.materials', icon: 'eraser' },
-  cutout: { label: 'select.kind.cutouts', icon: 'down' },
+  land: { label: 'select.kind.land', icon: 'down' },
   asset: { label: 'select.kind.assets', icon: 'box' },
   light: { label: 'select.kind.lights', icon: 'light' },
   sound: { label: 'select.kind.sounds', icon: 'music' },

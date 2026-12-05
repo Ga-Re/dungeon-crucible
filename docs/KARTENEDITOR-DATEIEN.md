@@ -118,7 +118,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
 - **cave** (Version 26, DC-155, E-108): je Stockwerk optional die Einstellungen der Höhle; die Fläche selbst ist eine
   gemalte Maske `<stockwerk>.cave.png` im Kartenordner (Graustufen, 8 Punkte je Feld, hell = gegraben), wie die
   Untergrund-Gewichte. Felder: `rock` (`"all"`: das Stockwerk ist Fels, gegraben wird hinein; `"band"`: Fels nur
-  `bandCells` Felder breit um die Höhle), `rockColor` (`#rrggbb`), `rockTexture` (optional, mit `rockColor` getönt),
+  `bandCells` Felder breit um die Höhle; `"under"`: Fels, wo die Ebene darüber Boden hat – unter einer Erhebung
+  oder einem vollen Stockwerk, ein Gang endet am Rand des Felsens offen), `rockColor` (`#rrggbb`), `rockTexture` (optional, mit `rockColor` getönt),
   `floorTexture` (optional, fehlt: der Untergrund der Karte), `edgeTexture` (optional, Streifen entlang der Kante),
   `edgeWidth` (px), `roughness` (0–1: geglättet bis rau), `shadow` (0–1: Schatten des Felsens nach innen), `rim` (0–1:
   Fels zur Kante hin dunkler). Die Höhle liegt über dem Untergrund und unter Mustern, Wasser, Pfaden, Gebäuden, Wänden
@@ -132,8 +133,8 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   (Grad, Satteldach). Kartenweit `sun` (Grad: woher das Licht für die Schattierung kommt).
   Gebäude: `group` (DC-201, E-112; optional, Version bleibt 29) – Einträge auf benachbarten Ebenen mit demselben
   Kennzeichen sind die Geschosse eines Gebäudes.
-  `ceiling` (DC-200, E-112; optional, Version bleibt 29): eine Decke – eigener `shape`, zeigt statt Ziegeln die
-  Ebene darüber und öffnet sich wie ein Dach.
+  Decken stehen nicht in der Datei (seit Version 30, E-113): sie ergeben sich aus dem Boden der Ebene darüber
+  (`land`) und aus den Geschossen eines Gebäudes.
 - **Editor-Merkmale** (Version 28, DC-177, E-110): jedes Element (Muster, Gebäude, Wasser, Wände als Linien, Öffnungen,
   Pfade, Dächer, Übergänge, Bereiche, Licht, Klänge, Assets) kann `name` (eigener Name; nicht bei Bereichen, die haben
   ihren), `editorHidden` (in der Kartenschmiede ausgeblendet) und `locked` (dort nicht anklickbar) tragen; fehlt: kein
@@ -145,8 +146,16 @@ was man baut oder setzt, liegt **je Stockwerk** in `storeys`:
   Mustern.
 - **height**, **sunShadows** (DC-198, E-112; optional, Version bleibt 29): Höhe der Ebene in Fuß (fehlt: 10 ft über
   der Ebene darunter, die erste Ebene der Karte bei 0) und ob Wände den Schatten der Sonne werfen (fehlt: ja).
-- **cutouts** (DC-199, E-112; optional): Durchblicke – `shape` (Polygone mit Löchern), dazu die Editor-Merkmale. Im
-  Durchblick wird nichts von der Ebene gezeichnet; die Ebene darunter zeigt sich dort.
+- **land** (Version 30, DC-204, E-113; optional): wo die Ebene Boden hat – Stücke mit `shape` (Polygone mit Löchern),
+  optional `fill` (Textur der Oberfläche) und der Rand (DC-206): `rim` (`"cliff"` – auch ohne Angabe –, `"wall"`,
+  `"slope"`, `"none"`), `rimTexture` (Streifen innen am Umriss), `rimWidth` (px; ohne Angabe ein halbes Feld),
+  `rimSight` (ob die Kante von unten die Sicht sperrt; ohne Angabe: Klippe und Mauer ja), das Gestein der Erhebung,
+  wie die Ebene darunter sie zeigt (DM 2026-12-04, alle optional): `rockTexture`, `rockColor` (ohne beides: das
+  Höhlen-Aussehen der Ebene darunter), `roughness` (Rauheit des Umrisses), `shadow` (Schatten nach außen auf den
+  Boden), `darken` (dunkler zum Umriss hin), je 0–1 – dazu die Editor-Merkmale. **Fehlt das Feld, hat die Ebene überall Boden**;
+  eine leere Liste heißt: nirgends (Luft). Gebäude der Ebene zählen als Boden. Wo kein Boden ist, wird nichts von der
+  Ebene gezeichnet und die Ebene darunter zeigt sich; unter dem Boden liegt die Ebene darunter verdeckt (als Decke,
+  nicht in der Datei). Ersetzt `cutouts` (DC-199).
 - Ids sind wie bisher klein geschrieben, zufällig, nie wiederverwendet, **über alle Stockwerke eindeutig** – darum
   bleiben die Szenen-Zustände (Türen, Licht, versteckte Elemente) nach Id unverändert gültig.
 

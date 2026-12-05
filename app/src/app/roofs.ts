@@ -7,6 +7,9 @@
  */
 import type { Polygon } from '../core/poly/types';
 import { coverRoofs } from '../core/buildingFloors';
+import { drawnStoreys } from '../core/roughLand';
+import { massAbove, massRoofs } from '../core/terrainSteps';
+import { ceilingParts, wholeRevealed } from '../core/projection';
 import { autoRidge, DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from '../core/roofs';
 import type { Building, Roof } from '../core/sidecar';
 import { buildingsOf, roofsOf, withRoofs } from '../core/storeys';
@@ -132,15 +135,40 @@ export function setRoofOpen(id: string, open: boolean | undefined): void {
 
 /* ---------- the DM's view ---------- */
 
-let covers: { key: string; roofs: readonly Roof[] } = { key: '[]', roofs: [] };
+let covers: { inputs: readonly unknown[]; key: string; roofs: readonly Roof[] } = { inputs: [], key: '[]', roofs: [] };
 
-/** What covers the buildings of the storey shown that go on above (DC-201); the same list while nothing of it changed. */
+/**
+ * What lies over the storey shown without being a roof drawn on it: the ground of the storey above
+ * (E-113) and what covers buildings that go on above (DC-201). The same list while nothing of it changed.
+ */
 export function shownCovers(): readonly Roof[] {
   const aside = state.scene.mapAside;
-  const now = aside ? coverRoofs(aside.storeys, aside.storeys.findIndex((s) => s.id === aside.storey)) : [];
+  const { widthPx, heightPx } = state.scene.map;
+  const cell = state.scene.map.grid.cellWidth;
+  const inputs = [aside?.storeys, aside?.storey, widthPx, heightPx, cell];
+  if (inputs.every((x, i) => x === covers.inputs[i])) return covers.roofs;
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  const now = aside ? [...massRoofs(drawnStoreys(aside.storeys, state.scene.map, cell), at, widthPx, heightPx), ...coverRoofs(aside.storeys, at)] : [];
   const key = JSON.stringify(now);
-  if (key !== covers.key) covers = { key, roofs: now };
+  covers = { inputs, key, roofs: key === covers.key ? covers.roofs : now };
   return covers.roofs;
+}
+
+/** The storey whose ground the ceiling `id` of the storey shown is (`massAbove`); null: no such ceiling. */
+function massStorey(id: string): string | null {
+  const aside = state.scene.mapAside;
+  if (!aside || !id.startsWith('mass-')) return null;
+  const { widthPx, heightPx } = state.scene.map;
+  const at = aside.storeys.findIndex((s) => s.id === aside.storey);
+  return massAbove(drawnStoreys(aside.storeys, state.scene.map, state.scene.map.grid.cellWidth), at, widthPx, heightPx).find((m) => m.roof.id === id)?.storey ?? null;
+}
+
+let unmassed: { from: readonly Roof[]; out: readonly Roof[] } = { from: [], out: [] };
+
+/** `covers` without the ground of the storey above (`massRoofs`): what a building's floors cover stays. The same list while `covers` is. */
+function withoutMass(covers: readonly Roof[]): readonly Roof[] {
+  if (unmassed.from !== covers) unmassed = { from: covers, out: covers.filter((r) => !r.id.startsWith('mass-')) };
+  return unmassed.out;
 }
 
 /** The same empty list every time: the view compares by identity. */
@@ -157,7 +185,8 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
   if (view === 'off') return { shapes: NO_ROOFS, alpha: 1 };
   // Hidden in the editor (E-110): not drawn while the map is edited.
   const own = shownInEditor(shownRoofs());
-  const over = shownCovers();
+  // While the map is edited, the ground above does not lie over the storey worked on (E-114): only its outline shows.
+  const over = state.layer === 'map' ? withoutMass(shownCovers()) : shownCovers();
   const buildings = shownBuildings();
   const cell = state.scene.map.grid.cellWidth;
   const sun = state.scene.map.sun ?? DEFAULT_SUN;
@@ -166,7 +195,11 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
   // What ceilings show (DC-200): the storey above, over the whole map.
   const above = own.some((r) => r.ceiling) || over.some((r) => r.ceiling) ? ceilingPictureUrl(state.mapFile, state.scene.mapAside) : null;
   const { widthPx, heightPx } = state.scene.map;
-  const inputs = [own, over, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null, above, ceilingImagesVersion(), widthPx, heightPx];
+  // While a scene is played, the ground of the storeys above shows as on the TV (DM 2026-12-05): only what is
+  // explored up there, what is only remembered darker – unless the DM switched the fog off for himself.
+  const fogged = playing && !state.dmFogHidden && !wholeRevealed(state.scene.fog.revealed, widthPx, heightPx);
+  const fogs = fogged ? state.scene.sceneAside?.fogs : undefined;
+  const inputs = [own, over, buildings, cell, sun, textureImagesVersion(), playing, playing ? state.scene.tokens : null, playing ? state.scene.roofsOpen : null, above, ceilingImagesVersion(), widthPx, heightPx, fogged, fogs];
   if (!drawn || drawn.inputs.length !== inputs.length || drawn.inputs.some((x, i) => x !== inputs[i])) {
     const roofs = over.length ? [...own, ...over] : own;
     const shown = playing ? roofs.filter(roofClosedNow) : roofs;
@@ -176,6 +209,16 @@ export function roofShapes(): { shapes: readonly RoofShape[]; alpha: number } {
         if (roof.ceiling) {
           // Still loading: plain meanwhile.
           const image = above ? ceilingImage(above, emit) : null;
+          const storey = fogged ? massStorey(roof.id) : null;
+          if (storey && roof.shape) {
+            const fog = fogs?.[storey] ?? { revealed: [], remembered: [] };
+            const cut = ceilingParts(roof.shape, [], [], fog, cell);
+            const shape = (part: Polygon, i: number, brightness: number) => ({
+              key: `${roof.id}:${brightness}:${i}:${JSON.stringify(part)}:ceiling:${image ? above : ''}:${widthPx}x${heightPx}`,
+              part, form: 'flat' as const, ridge: 0, color: null, image, cellPx: cell, sun, brightness, level: { width: widthPx, height: heightPx },
+            });
+            return [...cut.parts.map((p, i) => shape(p, i, 1)), ...cut.faded.map((p, i) => shape(p, i, 0.55))];
+          }
           return roofOutline(roof, buildings).map((part, i) => ({
             key: `${roof.id}:${i}:${JSON.stringify(part)}:ceiling:${image ? above : ''}:${widthPx}x${heightPx}`,
             part, form: 'flat' as const, ridge: 0, color: null, image, cellPx: cell, sun, brightness: 1, level: { width: widthPx, height: heightPx },

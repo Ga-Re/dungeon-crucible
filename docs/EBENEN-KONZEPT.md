@@ -168,3 +168,123 @@ der Dachlogik aufbauen.
 5. **TV-Ebene:** folgt der Gruppe als Vorgabe, oder weiter nur von Hand? *Empfehlung: folgt der Gruppe,
    von Hand überschreibbar.*
 6. **Womit anfangen?** *Empfehlung: Ebenen-Eigenschaften und Leiste, dann der Durchblick.*
+
+## 10. Neufassung: Gelände in Stufen (DM 2026-12-04, E-113)
+
+Durchblick, Decke und „Als Höhenstufe“ (§4, §5) haben sich als nicht eingängig erwiesen: man musste auf zwei
+Ebenen von Hand Passendes zeichnen. Sie werden durch **ein** Modell ersetzt.
+
+### 10.1 Leitidee
+
+Jede Stelle der Karte hat eine Höhe in Stufen; jede Stufe ist eine Ebene. Gespeichert wird je Ebene nur,
+**wo sie Boden hat** (das Erdgeschoss: überall, außer wo vertieft wurde; jede andere Ebene: nur wo erhoben
+wurde) und **wo unter ihrem Boden ausgehöhlt ist**. Alles andere ergibt sich:
+
+- Wo die gezeigte Ebene keinen Boden hat, scheint abgedunkelt die Ebene darunter durch (früher: Durchblick).
+- Wo die Ebene darüber Boden hat, liegt sie als Masse auf der gezeigten Ebene: ihre Oberfläche, mit Kante und
+  Schatten (früher: Decke). Unter ihr ist **Masse** – keine Figur, keine Sicht –, außer wo ausgehöhlt wurde.
+- Die Kante gehört zum Boden der oberen Ebene und folgt ihm, wenn er sich ändert.
+
+### 10.2 Werkzeuge (Ribbon GELÄNDE, Gruppe „Höhe“)
+
+| Werkzeug | Wirkung |
+|---|---|
+| **Erhebung** | Die gezeichnete Fläche liegt eine Stufe höher als die Stelle, an der man ansetzt. Fehlt die Ebene, wird sie angelegt. |
+| **Vertiefung** | Die Fläche liegt eine Stufe tiefer als die Stelle, an der man ansetzt: auf einem Plateau nimmt sie es weg, auf der untersten Ebene entsteht eine Ebene darunter. |
+| **Aushöhlen** (= Höhlenwerkzeug, DM 2026-12-04) | Macht auf der gezeigten Ebene in der Masse unter dem Boden der Ebene darüber einen begehbaren Hohlraum. |
+
+Regeln:
+
+- **Es zählt der Startpunkt** (dort, wo man ansetzt, die oberste Ebene mit Boden, höchstens die gezeigte): die
+  ganze Form kommt auf diese Stufe plus bzw. minus eins; was schon dort liegt, verschmilzt.
+- Man **bleibt auf der gezeigten Ebene**; wechselt man, ist die Erhebung dort schon da und bearbeitbar.
+- **Aushöhlen** wirkt nur, wo Masse ist. Ein Hohlraum hat Boden, ringsum Wand (sperrt die Sicht) und die Ebene
+  darüber als Decke; wo er den Rand der Erhebung erreicht, ist er offen. Am TV ist er zu, bis eine Spielerfigur
+  darin steht (Dachlogik).
+- **Ebenen von Hand** bleiben: eine Ebene, die in der Ebenen-Leiste **unter** der untersten angelegt wird, liegt
+  ganz unter dem Boden der Ebene darüber – sie ist Masse und wird ausgehöhlt (Untergeschoss, Dungeon). Eine von
+  Hand **darüber** angelegte Ebene ist leer (Luft), bis man auf sie erhebt.
+- Auf der oberen Ebene zeigt eine gestrichelte Linie, wo darunter Hohlräume liegen.
+
+### 10.3 Werkzeug-Panel und Eigenschaften
+
+- **Erhebung / Vertiefung:** Form (Rechteck, Kreis, Freiform, Pinsel mit Größe), Alt kehrt um; Anzeige des Ziels
+  („Hebt auf: Ebene 1 · 10 ft“), Stufenhöhe für eine neue Ebene; Rand (Klippe, Mauer, Böschung, ohne; Textur);
+  Oberfläche (wie der Boden darunter, oder Textur).
+- **Aushöhlen:** Form wie oben, Alt schüttet zu; Boden-Textur, Wand-Aussehen.
+  Umgesetzt mit dem vorhandenen Höhlenwerkzeug (DC-205): Schalter „Graben / Auffüllen“, Fels „Unter der Ebene
+  darüber“; Mauern in der Höhle zeichnet man mit dem Wand- oder Gebäudewerkzeug, der Fels schließt ruhig an.
+- **Eigenschaften** einer gewählten Erhebung: Punkte, Rand, Oberfläche, „Darunter: massiv / frei“ (Brücke, Steg,
+  Balkon). Vorgabe: massiv.
+- **Browser:** je Ebene „Erhebungen“ und „Hohlräume“ mit Auge und Schloss.
+
+### 10.4 Datei und TV
+
+Kartendatei Version 30: je Ebene `land` (Stücke mit Boden; fehlt das Feld = überall, leere Liste = nirgends;
+Gebäude zählen als Boden) und später `hollows`; `cutouts` und Dächer mit `ceiling` in der Datei entfallen. Vor
+der ersten Veröffentlichung gibt es keine Migration (E-103). Der TV bekommt weiterhin nur die Projektion: der
+Rahmen bleibt, wie er ist – `map.cutouts` trägt, wo die gezeigte Ebene keinen Boden hat, und die Decken kommen
+als Dächer; beides wird jetzt aus `land` berechnet statt gezeichnet.
+
+Eine neue Ebene übernimmt die Bodentexturen der gezeigten Ebene; jede gebaute Ebene zeigt ihre erste Textur
+überall, wo sie Boden hat. Eine eigene Oberfläche (`fill`) lässt sich je Erhebung in den Eigenschaften wählen.
+
+### 10.5 Reihenfolge
+
+1. Modell, Erhebung und Vertiefung, Sicht nach unten und oben daraus.
+2. Aushöhlen: Masse, Wand, Decke, Untergeschoss von Hand.
+3. Rand-Aussehen und Aufgänge (Rampe, Treppe, Leiter an einer Kante). Rand umgesetzt (DC-206, DM 2026-12-04): je
+   Erhebung Art, Streifen, Breite; Sicht wie eine Klippe. Aufgänge und „Darunter frei“ folgen als eigene Schritte.
+4. Gebäudegeschosse auf dasselbe Modell.
+
+## 11. Draufsicht über alle Ebenen (DM 2026-12-04, E-114)
+
+- **Editor:** Die gewählte Ebene ist die Arbeitsebene. Darunter liegende Ebenen scheinen durch, wo sie offen ist;
+  der Boden darüber wird nicht gezeichnet – eine Erhebung zeigt sich als Gestein (gewählte Textur, sonst
+  schwarz) mit ihrem Randstreifen, aus dem das Höhlen-Werkzeug wegnimmt; die Decke bleibt. Eine Ebene höher zeigt
+  sie am selben, rauen Umriss ihren Boden. Erhebung und Vertiefung zeigen sich schon beim Zeichnen so, wie sie
+  werden. Eine Vertiefung, auf einer Erhebung angesetzt, nimmt aus ihr heraus. Nach dem Zeichnen bleibt die
+  Ansicht auf der Ebene (in den Einstellungen umstellbar).
+- **Spiel:** Der TV zeigt die Welt von oben über alle Ebenen. Steht eine Spielerfigur unter Boden, öffnet sich
+  örtlich das Stück darüber – wie ein Dach –, über so viele Ebenen, wie über ihr liegen; tritt sie ins Freie,
+  schließt es sich. Beispiel (UG, EG, 1. OG, 2. OG): Figur im EG im Freien → alles sichtbar; sie betritt eine
+  Höhle im EG → über der Höhle öffnen sich 1. und 2. OG; sie steigt ins UG → dort öffnet sich auch das EG; sie
+  steigt in der Höhle ins 1. OG → das 1. OG ist an der Stelle wieder da, das 2. bleibt offen; sie tritt auf das
+  Plateau hinaus → alles ist wieder geschlossen.
+- **Erkunden:** Um eine geöffnete Höhle bleibt die Oberwelt abgedunkelt sichtbar, soweit sie schon erkundet ist.
+  Höhlen müssen erkundet werden. Höheres Gelände zeigt sich nur, wenn die Karte ganz aufgedeckt ist oder es
+  gesehen wurde.
+- **Nach unten:** Geht eine Öffnung über mehrere Ebenen (offene Mine), sieht man durch sie alles, was in der
+  Draufsicht zu sehen wäre und bereits erkundet ist (nicht abgedunkelt).
+- **Wer entscheidet:** Der DM entscheidet, welche Ebene der TV zeigt; in seiner eigenen Ansicht blendet er jede
+  andere Ebene ein, ohne dass sich der TV ändert. Eine geteilte Gruppe über Ebenen bekommt keine eigene
+  Darstellung.
+- **Reihenfolge:** DC-208 Editor-Ansicht, DC-209 Draufsicht am TV, DC-210 örtliches Öffnen.
+
+## 12. Nebel und Sicht über Ebenen (DM 2026-12-05, DC-211)
+
+- **Unten erkundet, oben sichtbar:** Was auf einer unteren Ebene aufgedeckt oder erinnert ist und von einer
+  Ebene darüber aus zu sehen wäre (dort, wo sie offen ist), gilt auch dort – durch mehrere Ebenen.
+- **Vom Erdgeschoss im Freien:** Alle Ebenen darüber werden gezeigt (Dach, Boden über einer Höhle, Plateau),
+  nach der Nebel-Logik: alles aufgedeckt → alles sichtbar; sonst das Erkundete, nur Erinnertes abgedunkelt.
+  Ein Plateau zeigt sich erst, wenn oben jemand erkundet hat.
+- **Von oben nach unten:** Eine Figur auf einem Plateau deckt unten auf, was sie sieht. Die Kante verdeckt den Fuß
+  der Klippe: je näher die Figur an der Kante steht, desto näher am Fuß sieht sie; direkt an der Kante senkrecht
+  hinab.
+- **Von unten nach oben:** Figuren auf einem Plateau sieht man erst, wenn man selbst oben ist – außer sie stehen
+  nahe genug an der Kante (dieselbe Sichtlinie umgekehrt). Eigene Spielerfiguren zeigt der TV immer.
+- **Unter einer Decke:** Es öffnet sich nur das Stück über der Gruppe; die übrige Oberwelt bleibt abgedunkelt,
+  soweit erkundet (§11).
+- **Von Hand aufgedeckt:** gilt nur auf der Ebene, auf der der DM aufdeckt – weder nach oben noch nach unten.
+- **Häuser unten:** Von oben sieht man das Dach, nicht die Räume.
+- **Geteilte Gruppe:** Eine Figur erkundet auch auf einer Ebene, die gerade nicht gezeigt wird; wen sie oben
+  sieht, zeigt der TV.
+- **Über der Kante:** Eine Figur, die über offener Fläche abgesetzt wird, kann der DM mit einer Nachfrage auf die
+  Ebene darunter setzen.
+- **Aufgänge:** Rampe, Treppe und Leiter sind ein Stück Kante der Erhebung. Rampe und Treppe öffnen die Sicht,
+  eine Leiter nicht; eine Figur darauf wechselt nach Nachfrage die Ebene.
+- **Licht:** Ein Licht oben beleuchtet unten, die Kante wirft Schatten wie bei der Sicht.
+- **Feuer unten:** Was ein Licht auf einer Ebene darunter beleuchtet, sieht man von oben, wo man hinuntersieht.
+- **DM-Ansicht:** Der DM sieht die Figuren aller Ebenen (die der anderen blass); höheres Gelände zeigt sich ihm
+  im Spiel wie am TV nur, wo dort erkundet ist.
+- **Sturz:** Über die Kante hinunter würfelt die App den Sturzschaden ins Log.

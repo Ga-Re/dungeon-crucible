@@ -31,6 +31,8 @@ export const TOKEN_GLIDE_MS = 250;
 
 /** How opaque the DM window draws a token hidden from the players (T-107b). */
 export const TOKEN_HIDDEN_ALPHA = 0.45;
+/** A figure on another storey than the one shown, in the DM window: paler than one that stands here. */
+export const TOKEN_ELSEWHERE_ALPHA = 0.5;
 
 /**
  * The resolution token labels are rasterised at for a camera `zoom` on an output of

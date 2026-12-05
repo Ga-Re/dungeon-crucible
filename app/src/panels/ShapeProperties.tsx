@@ -3,9 +3,13 @@
  * swapped, its look changed – the same options its tool has – and delete. A slider dragged is one
  * undo step.
  */
+import { RiseLook } from './StepToolPanel';
+import { isPit } from '../core/storeys';
 import type { MessageKey } from '../i18n/en';
-import { addBuildingFloor, makeHeightStep, showBuildingFloor, shownStoreys } from '../app/storeys';
+import { addBuildingFloor, showBuildingFloor, shownStoreys } from '../app/storeys';
 import { floorsOf } from '../core/buildingFloors';
+import { rimBlocks } from '../core/land';
+import { rimStart } from '../app/land';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
 import { CaveLook } from './CaveToolPanel';
@@ -20,7 +24,7 @@ import { lookInCells, lookWithPatch } from '../app/waters';
 import { WaterLookFields } from './WaterLookFields';
 import { TextureField } from './TextureField';
 import { MaterialLookRows, EdgeRows } from './MaterialToolPanel';
-import { chosenSummary, selectedMaterial, updateSelectedMaterial, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
+import { chosenSummary, selectedLand, updateSelectedLand, selectedMaterial, updateSelectedMaterial, reorderSelectedPattern, selectedPatternPlace, selectedRoof, selectedTransition, updateSelectedRoof } from '../app/shapeSelection';
 import { showStorey } from '../app/storeys';
 import { emit, selectShape } from '../app/store';
 import { RoofFormButtons, SunRow } from './RoofToolPanel';
@@ -357,27 +361,67 @@ function PathProperties() {
       </div>
       {!cliff && <label className="cmd-check"><input type="checkbox" checked={!!p.blockLight} onChange={(e) => updateSelectedPath({ blockLight: e.target.checked })} />{t('paths.blockLight')}</label>}
       <label className="cmd-check"><input type="checkbox" checked={!!p.closed} onChange={(e) => updateSelectedPath({ closed: e.target.checked })} />{t('props.closed')}</label>
-      {/* A cliff as a height step (DC-200): its upper side becomes a level of its own, a ceiling here. */}
-      {cliff && (
-        <>
-          <button type="button" className="btn sm" onClick={() => void makeHeightStep(p, t('storeys.plateau'))}><Icon name="up" />{t('paths.heightStep')}</button>
-          <p className="hint">{t('paths.heightStepHint')}</p>
-        </>
-      )}
       <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('paths.delete')}</button>
     </div>
   );
 }
 
-/** A cutout chosen (DC-199): what it is and how it is edited – it has no look of its own. */
-function CutoutProperties() {
+const RIMS = ['cliff', 'wall', 'slope', 'none'] as const;
+
+/** A rise chosen (E-113): its surface and its edge (DC-206) – what it is, its strip, whether it blocks sight from below. */
+function LandProperties() {
   const { t } = useI18n();
+  const land = useStore(() => selectedLand());
+  const cell = useStore((s) => s.scene.map.grid.cellWidth);
+  if (!land) return null;
+  // A pit (a hole in the ground of this level) has its outline only: moved, reshaped, or filled again.
+  if (isPit(land.id)) {
+    return (
+      <div className="shape-props">
+        <div className="row"><label>{t('props.selection')}</label><span>{t('land.pitKind')}</span></div>
+        <p className="hint">{t('land.pitHint')}</p>
+        <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('land.pitFill')}</button>
+      </div>
+    );
+  }
+  const rim = land.rim ?? 'cliff';
+  const width = Math.round(((land.rimWidth ?? cell / 2) / cell) * 100) / 100;
   return (
-    <>
-      <div className="row"><label>{t('props.selection')}</label><span>{t('tool.cutouts')}</span></div>
-      <p className="hint">{t('cutouts.editHint')}</p>
-      <p className="hint">{t('toolHint.cutouts')}</p>
-    </>
+    <div className="shape-props">
+      <div className="row"><label>{t('props.selection')}</label><span>{t('land.kind')}</span></div>
+      <div className="row"><label htmlFor="sl-fill">{t('land.surface')}</label><TextureSelect id="sl-fill" label="land.surface" art="patterns" none="land.noSurface" value={land.fill ?? null} onChange={(fill) => updateSelectedLand({ fill })} /></div>
+      <div className="sec">{t('land.rim')}</div>
+      <div className="seg" role="radiogroup" aria-label={t('land.rim')}>
+        {RIMS.map((kind) => (
+          <button key={kind} type="button" role="radio" aria-checked={rim === kind} className={rim === kind ? 'on' : ''} onClick={() => updateSelectedLand({ rim: kind === 'cliff' ? null : kind, rimTexture: rimStart(kind), rimSight: null })}>{t(`land.rim.${kind}` as MessageKey)}</button>
+        ))}
+      </div>
+      {rim !== 'none' && (
+        <>
+          <div className="row"><label htmlFor="sl-rim">{t('patterns.texture')}</label><TextureSelect id="sl-rim" label="land.rim" art={rim === 'wall' || state.textures.entries.find((e) => e.ref === land.rimTexture)?.art === 'walls' ? 'walls' : 'paths'} none="land.noRim" value={land.rimTexture ?? null} onChange={(rimTexture) => updateSelectedLand({ rimTexture })} /></div>
+          {land.rimTexture && (
+            <div className="row">
+              <label htmlFor="sl-rimw">{t('material.edgeWidth')}</label>
+              <span className="range-value">
+                <input id="sl-rimw" type="range" min={0.1} max={3} step={0.05} value={width} onChange={(e) => updateSelectedLand({ rimWidth: Number(e.target.value) * cell })} />
+                <output htmlFor="sl-rimw">{t('ground.cells', { n: width })}</output>
+              </span>
+            </div>
+          )}
+        </>
+      )}
+      <label className="cmd-check"><input type="checkbox" checked={rimBlocks(land)} onChange={(e) => updateSelectedLand({ rimSight: e.target.checked === rimBlocks({ rim: land.rim }) ? null : e.target.checked })} />{t('land.rimSight')}</label>
+      <p className="hint">{t('land.rimHint')}</p>
+      <div className="sec">{t('land.rock')}</div>
+      <RiseLook
+        idPrefix="sl"
+        edge={false}
+        look={{ rockTexture: land.rockTexture ?? null, rockColor: land.rockColor ?? null, rimTexture: null, rimWidth: width, roughness: land.roughness ?? 0.3, shadow: land.shadow ?? 0, darken: land.darken ?? 0 }}
+        onChange={({ rimTexture: _t, rimWidth: _w, ...patch }) => updateSelectedLand(patch)}
+      />
+      <p className="hint">{t('land.editHint')}</p>
+      <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('land.delete')}</button>
+    </div>
   );
 }
 
@@ -433,16 +477,6 @@ function RoofProperties() {
   const cell = useStore((s) => s.scene.map.grid.cellWidth);
   if (!r) return null;
   const overhang = Math.round((r.overhang / cell) * 100) / 100;
-  // A ceiling (DC-200) has no look of its own: it shows the level above.
-  if (r.ceiling) {
-    return (
-      <div className="shape-props">
-        <div className="row"><label>{t('props.selection')}</label><span>{t('ceilings.kind')}</span></div>
-        <p className="hint">{t('ceilings.editHint')}</p>
-        <button type="button" className="btn sm danger" onClick={deleteSelectedShape}><Icon name="trash" />{t('ceilings.delete')}</button>
-      </div>
-    );
-  }
   return (
     <div className="shape-props">
       <div className="row"><label>{t('props.selection')}</label><span>{t(r.building ? 'roofs.onBuilding' : 'roofs.own')}</span></div>
@@ -512,7 +546,7 @@ function CaveProperties() {
 /** The pattern, building, wall, path or opening chosen, if any (Map Forge). */
 export function ShapeProperties() {
   const kind = useStore((s) => (s.layer === 'map' ? s.shapeSelection?.kind ?? null : null));
-  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'cutout' ? <CutoutProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
+  const view = kind === 'pattern' ? <PatternProperties /> : kind === 'building' ? <BuildingProperties /> : kind === 'water' ? <WaterProperties /> : kind === 'roof' ? <RoofProperties /> : kind === 'land' ? <LandProperties /> : kind === 'material' ? <MaterialProperties /> : kind === 'transition' ? <TransitionProperties /> : kind === 'wall' ? <WallLineProperties /> : kind === 'path' ? <PathProperties /> : kind === 'opening' ? <OpeningProperties /> : kind === 'cave' ? <CaveProperties /> : null;
   return view && (
     <>
       <ChosenSummary />

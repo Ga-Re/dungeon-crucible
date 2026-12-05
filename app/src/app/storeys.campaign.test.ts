@@ -17,7 +17,7 @@ const SCENE = 'campaigns/c/scenes/turm.scene.json';
 const fog = (x: number) => ({ revealed: [{ outer: [[0, 0], [x, 0], [x, x]], holes: [] }], remembered: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 29, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 30, name: 'Turm', widthPx: 700, heightPx: 700, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -144,10 +144,10 @@ describe('several storeys (DC-160)', () => {
     expect(JSON.stringify(frame)).not.toContain('"t1"');
     moveTokenToStorey('t1', 'og');
     expect(state.scene.tokens).toEqual([]);
-    // Back to following the party (DC-202): it stands upstairs now; moved down, the TV goes with it.
+    // None chosen again: the ground floor – the TV follows nobody (DM 2026-12-05), wherever the party stands.
     setTvStorey(null);
-    expect(tvStorey()).toBe('og');
-    expect(JSON.stringify(produceFrame(Date.now()))).toContain('"t1"');
+    expect(tvStorey()).toBe('eg');
+    expect(JSON.stringify(produceFrame(Date.now()))).not.toContain('"t1"');
     await showStorey('og');
     moveTokenToStorey('t1', 'eg');
     expect(tvStorey()).toBe('eg');

@@ -63,10 +63,9 @@ export async function loadShownTerrain(): Promise<void> {
   // The size now: the DM may show another map before the files are read.
   const m = state.scene.map;
   const size = terrainSize(m.widthPx, m.heightPx, m.grid.cellWidth);
-  // A map built without a picture has nothing below its ground: its first slot fills it (Dungeondraft) –
-  // on its lowest storey only; one above starts open (DC-160: where nothing is built, the storey below shows).
-  const lowest = (state.scene.mapAside?.storeys[0]?.id ?? storey) === storey;
-  const built = !state.mapResource && lowest;
+  // A storey built without a picture has its first slot everywhere (Dungeondraft) – on every storey:
+  // where one has no ground it is open (E-113), whatever is painted there.
+  const built = !state.mapResource;
   const names = weightsFileNames(storey);
   const dir = dataDir(mapFile);
   loading.add(key);

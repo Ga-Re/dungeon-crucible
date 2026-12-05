@@ -4,7 +4,7 @@
  * values on each side, then simplified. Pure.
  */
 import type { Point } from './geometry';
-import type { CaveMask } from './cave';
+import { paintCaveShape, type CaveMask } from './cave';
 import { caveRoughReach, caveRoughSpot } from './caveNoise';
 
 const LEVEL = 127.5;
@@ -57,10 +57,11 @@ export interface CaveEdge {
 
 /**
  * `edge` without the parts where `calm` holds (texel units; walked in steps of `step`): the runs left
- * over, each fading out where it was cut – the cave's edge strip then dies away into a wall built at
- * the rock instead of being cut off by it. Nothing calm on it: the edge as it is.
+ * over. Each fades out where it was cut (the mouth of a tunnel) – or, with `reach`, goes on that far
+ * into the calm part and ends hard: the cave's edge strip then butts against the wall built at the
+ * rock (DM 2026-12-05; the calm part reaches that far round a wall). Nothing calm on it: the edge as it is.
  */
-export function withoutCalm(edge: CaveEdge, calm: (p: Point) => boolean, step = 1): CaveEdge[] {
+export function withoutCalm(edge: CaveEdge, calm: (p: Point) => boolean, step = 1, reach = 0): CaveEdge[] {
   const pts = edge.closed ? [...edge.points, edge.points[0]!] : edge.points;
   // The edge walked finely, each point with whether it is calm.
   const walk: { p: Point; calm: boolean }[] = [];
@@ -78,29 +79,40 @@ export function withoutCalm(edge: CaveEdge, calm: (p: Point) => boolean, step = 
     }
   }
   if (!walk.some((w) => w.calm)) return [edge];
-  const runs: { points: Point[]; cutStart: boolean; cutEnd: boolean }[] = [];
-  let run: Point[] | null = null;
-  let cutStart = false;
+  // Each run as the stretch of the walk it covers (`to` behind its last point).
+  const runs: { from: number; to: number; cutStart: boolean; cutEnd: boolean }[] = [];
+  let from = -1;
   walk.forEach((w, i) => {
     if (!w.calm) {
-      if (!run) {
-        run = [];
-        cutStart = i > 0;
-      }
-      run.push(w.p);
-    } else if (run) {
-      runs.push({ points: run, cutStart, cutEnd: true });
-      run = null;
+      if (from < 0) from = i;
+    } else if (from >= 0) {
+      runs.push({ from, to: i, cutStart: from > 0, cutEnd: true });
+      from = -1;
     }
   });
-  if (run) runs.push({ points: run, cutStart, cutEnd: false });
+  if (from >= 0) runs.push({ from, to: walk.length, cutStart: from > 0, cutEnd: false });
+  // On into the calm part at each cut, along the edge, as far as `reach`.
+  const on = (i: number, dir: 1 | -1): Point[] => {
+    const more: Point[] = [];
+    let left = reach;
+    for (let j = i; j >= 0 && j < walk.length && walk[j]!.calm && left > 0; j += dir) {
+      const before = walk[j - dir]?.p;
+      if (before) left -= Math.hypot(walk[j]!.p.x - before.x, walk[j]!.p.y - before.y);
+      more.push(walk[j]!.p);
+    }
+    return more;
+  };
+  const parts = runs.map((r) => ({
+    points: [...(r.cutStart ? on(r.from - 1, -1).reverse() : []), ...walk.slice(r.from, r.to).map((w) => w.p), ...(r.cutEnd ? on(r.to, 1) : [])],
+    cutStart: r.cutStart, cutEnd: r.cutEnd,
+  }));
   // A ring cut open: its last run goes on into its first (they met at the ring's start).
-  if (edge.closed && runs.length > 1 && !runs[0]!.cutStart && !runs.at(-1)!.cutEnd) {
-    const last = runs.pop()!;
-    const first = runs.shift()!;
-    runs.unshift({ points: [...last.points, ...first.points.slice(1)], cutStart: last.cutStart, cutEnd: first.cutEnd });
+  if (edge.closed && parts.length > 1 && !parts[0]!.cutStart && !parts.at(-1)!.cutEnd) {
+    const last = parts.pop()!;
+    const first = parts.shift()!;
+    parts.unshift({ points: [...last.points, ...first.points.slice(1)], cutStart: last.cutStart, cutEnd: first.cutEnd });
   }
-  return runs.filter((r) => r.points.length >= 2).map((r) => ({ points: r.points, closed: false, fade: [r.cutStart, r.cutEnd] as const }));
+  return parts.filter((r) => r.points.length >= 2).map((r) => ({ points: r.points, closed: false, ...(reach > 0 ? {} : { fade: [r.cutStart, r.cutEnd] as const }) }));
 }
 
 /**
@@ -175,6 +187,57 @@ export function roughCaveEdges(m: CaveMask, roughness: number, fine = 2, tol = 0
     }
   }
   return fieldEdges(fw, fh, field, 1, tol * fine, minArea * fine * fine).map((e) => ({ closed: e.closed, points: e.points.map((p) => ({ x: p.x / fine, y: p.y / fine })) }));
+}
+
+/**
+ * The outline of shapes as it is drawn with a rough edge (DM 2026-12-04: a rise or pit looks the same on
+ * every storey that shows it): the shapes (each its rings, in texels of a mask over a map `mapW` × `mapH`
+ * texels) filled, looked up by the shader's noise (`caveRoughSpot`, calm toward the map's border) and
+ * traced – closed rings in texels, round what is inside or left out of it. Only the shapes' own
+ * surroundings are worked on. `roughness` 0 is not handled here (the shapes themselves are the outline).
+ */
+export function roughOutline(shapes: readonly (readonly (readonly Point[])[])[], roughness: number, mapW: number, mapH: number, fine = 2): Point[][] {
+  const all = shapes.flat(2);
+  if (!all.length) return [];
+  const pad = Math.ceil(caveRoughReach(roughness)) + 4;
+  const ox = Math.floor(Math.min(...all.map((p) => p.x))) - pad;
+  const oy = Math.floor(Math.min(...all.map((p) => p.y))) - pad;
+  const w = Math.ceil(Math.max(...all.map((p) => p.x))) + pad - ox;
+  const h = Math.ceil(Math.max(...all.map((p) => p.y))) + pad - oy;
+  const m: CaveMask = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+  for (const rings of shapes) paintCaveShape(m, rings.map((ring) => ring.map((p) => ({ x: p.x - ox, y: p.y - oy }))), true);
+  const data = m.data;
+  const inside = (x: number, y: number) => data[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4]!;
+  const near = nearEdge(w, h, (x, y) => data[(y * w + x) * 4]! > LEVEL, Math.ceil(caveRoughReach(roughness)) + 2);
+  const fw = w * fine;
+  const fh = h * fine;
+  const field = new Uint8Array(fw * fh);
+  const spot = new Float64Array(2);
+  for (let fy = 0; fy < fh; fy++) {
+    const ty = Math.min(h - 1, Math.floor(fy / fine));
+    for (let fx = 0; fx < fw; fx++) {
+      const tx = Math.min(w - 1, Math.floor(fx / fine));
+      if (!near[ty * w + tx]) {
+        field[fy * fw + fx] = data[(ty * w + tx) * 4]!;
+        continue;
+      }
+      // In the map's texels: the noise lies on the map, wherever the shape does.
+      const px = (fx + 0.5) / fine + ox;
+      const py = (fy + 0.5) / fine + oy;
+      const border = Math.min(px, py, mapW - px, mapH - py);
+      caveRoughSpot(px, py, roughness * Math.min(1, Math.max(0, border / 8)), spot);
+      const u = spot[0]! - ox - 0.5;
+      const v = spot[1]! - oy - 0.5;
+      const x0 = Math.floor(u);
+      const y0 = Math.floor(v);
+      const ax = u - x0;
+      const ay = v - y0;
+      const top = inside(x0, y0) + (inside(x0 + 1, y0) - inside(x0, y0)) * ax;
+      const bottom = inside(x0, y0 + 1) + (inside(x0 + 1, y0 + 1) - inside(x0, y0 + 1)) * ax;
+      field[fy * fw + fx] = top + (bottom - top) * ay;
+    }
+  }
+  return fieldEdges(fw, fh, field, 1, 0.5 * fine, 4 * fine * fine).filter((e) => e.closed).map((e) => e.points.map((p) => ({ x: p.x / fine + ox, y: p.y / fine + oy })));
 }
 
 /** Per texel whether one of another kind (dug or not) lies within `reach` texels of it (a square round it). */

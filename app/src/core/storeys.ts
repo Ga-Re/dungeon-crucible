@@ -7,10 +7,13 @@
  */
 import { readDocument, type ReadResult } from './documents';
 import { withFloor } from './buildingFloors';
-import { withHeightStep } from './heightStep';
+import { lowered, raised, wholeGround as wholeGroundOn } from './terrainSteps';
+import { subtractAreas, uniteAreas } from './poly/fast-clip';
+import type { Point } from './geometry';
 import type { Polygon } from './poly/types';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema } from './sidecar';
-import type { Building, Cave, Cutout, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
+import type { LandLook } from './land';
+import type { Building, Cave, Land, Material, MapAside, StoreyTransition as Transition, Water, MapFile, MapSidecar, Opening, PathLine, Pattern, Roof, SceneAside, SceneFile, SceneOverride, Storey, WallLine } from './sidecar';
 // Kept here for the DM side; they live in `buildings.ts`, which the table window may import (no file code).
 export { allWallLines, buildingsOf } from './buildings';
 export { watersOf } from './waters';
@@ -132,19 +135,102 @@ export function withWaters(aside: MapAside | undefined, waters: readonly Water[]
   return withShownStorey(aside, (s) => ({ ...s, waters: [...waters] }));
 }
 
-const NO_CUTOUTS: readonly Cutout[] = Object.freeze([]);
+const NO_LAND: readonly Land[] = Object.freeze([]);
 
-/** The cutouts of the storey shown (DC-199). */
-export function cutoutsOf(aside: MapAside | undefined): readonly Cutout[] {
-  return aside?.storeys.find((s) => s.id === aside.storey)?.cutouts ?? NO_CUTOUTS;
+/** The pieces of ground of the storey shown (E-113); a storey with ground everywhere has none. */
+export function landOf(aside: MapAside | undefined): readonly Land[] {
+  return aside?.storeys.find((s) => s.id === aside.storey)?.land ?? NO_LAND;
 }
 
-/** `aside` with the shown storey's cutouts replaced (none left: the field goes). */
-export function withCutouts(aside: MapAside | undefined, cutouts: readonly Cutout[]): MapAside {
-  return withShownStorey(aside, (s) => {
-    const { cutouts: _c, ...rest } = s;
-    return cutouts.length ? { ...rest, cutouts: [...cutouts] } : rest;
+/** `aside` with the pieces of ground of the shown storey replaced (it keeps saying where its ground is, even with none left). */
+export function withLand(aside: MapAside | undefined, land: readonly Land[]): MapAside {
+  return withShownStorey(aside, (s) => ({ ...s, land: [...land] }));
+}
+
+/** The id a pit is chosen by (it is not stored): hole `hole` of polygon `polygon` of the piece of ground `land`. */
+const PIT = 'pit~';
+export const isPit = (id: string): boolean => id.startsWith(PIT);
+
+type MapSize = { readonly widthPx: number; readonly heightPx: number };
+
+const wholeGround = (l: Land, size: MapSize) => wholeGroundOn(l, size.widthPx, size.heightPx);
+
+/**
+ * The pits in the piece of ground `l`: in a storey's ground all over the map everything missing from it
+ * (a pit at the map's border is a notch in its outline, no hole), in a rise its holes.
+ */
+function pitsOf(l: Land, size: MapSize): Land[] {
+  if (!wholeGround(l, size)) return l.shape.flatMap((p, pi) => p.holes.map((hole, hi): Land => ({ id: `${PIT}${l.id}~${String(pi)}~${String(hi)}`, shape: [{ outer: hole, holes: [] }] })));
+  try {
+    return subtractAreas([{ outer: [[0, 0], [size.widthPx, 0], [size.widthPx, size.heightPx], [0, size.heightPx]], holes: [] }], l.shape).map((p, i): Land => ({ id: `${PIT}${l.id}~all~${String(i)}`, shape: [p] }));
+  } catch {
+    // The clipping library failed: no pit to choose.
+    return [];
+  }
+}
+
+const stepsDone = new WeakMap<readonly Land[], { own: readonly Land[] | undefined; size: string; steps: readonly Land[] }>();
+
+/**
+ * What of the terrain's steps is worked on on the storey shown (DM 2026-12-04), each where it was drawn:
+ * the **rises** standing on it – the pieces of ground of the storey above, but not that storey's ground
+ * all over the map – and its **pits**: the holes in its own ground, each as a piece of its own (id
+ * `pit~…`, not stored). The same list while neither ground changed.
+ */
+export function risesOf(aside: MapAside | undefined, size: MapSize): readonly Land[] {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  if (!aside || at < 0) return NO_LAND;
+  const above = aside.storeys[at + 1]?.land ?? NO_LAND;
+  const own = aside.storeys[at]!.land;
+  const key = `${size.widthPx}x${size.heightPx}`;
+  const had = stepsDone.get(above);
+  if (had && had.own === own && had.size === key) return had.steps;
+  const pits = (own ?? []).flatMap((l) => pitsOf(l, size));
+  const steps = [...above.filter((l) => !wholeGround(l, size)), ...pits];
+  stepsDone.set(above, { own, size: key, steps });
+  return steps;
+}
+
+/**
+ * `aside` with what `risesOf` gives replaced by `steps`: a rise changed or gone on the storey above, a
+ * pit moved, reshaped or – gone from the list – filled in the ground of the storey shown.
+ */
+export function withRises(aside: MapAside | undefined, steps: readonly Land[], size: MapSize): MapAside | undefined {
+  const at = aside ? aside.storeys.findIndex((s) => s.id === aside.storey) : -1;
+  if (!aside || at < 0) return aside;
+  const before = risesOf(aside, size);
+  const pits = new Map(steps.filter((l) => isPit(l.id)).map((l) => [l.id, l]));
+  const rises = steps.filter((l) => !isPit(l.id));
+  const storeys = aside.storeys.map((s, i) => {
+    if (i === at && s.land) {
+      const land = s.land.map((l) => {
+        if (!wholeGround(l, size)) {
+          if (!l.shape.some((p) => p.holes.length)) return l;
+          // Gone: filled. Changed: its outline (a pit is one ring).
+          return { ...l, shape: l.shape.map((p, pi) => ({ ...p, holes: p.holes.flatMap((hole, hi) => { const pit = pits.get(`${PIT}${l.id}~${String(pi)}~${String(hi)}`); return pit ? [pit.shape[0]?.outer ?? hole] : []; }) })) };
+        }
+        // In the ground all over the map: a pit gone is ground again, one changed is ground where it was and open where it is.
+        let shape: Polygon[] | null = null;
+        for (const old of before) {
+          if (!old.id.startsWith(`${PIT}${l.id}~all~`)) continue;
+          const now = pits.get(old.id);
+          if (now === old) continue;
+          try {
+            shape = uniteAreas(shape ?? l.shape, old.shape);
+            if (now) shape = subtractAreas(shape, now.shape);
+          } catch {
+            // The clipping library failed: this pit stays as it was.
+          }
+        }
+        return shape ? { ...l, shape } : l;
+      });
+      return land.every((l, k) => l === s.land![k]) ? s : { ...s, land };
+    }
+    // The ground of the storey above all over the map is no rise: it stays as it is, in its place.
+    if (i === at + 1 && s.land) return { ...s, land: [...s.land.filter((l) => wholeGround(l, size)), ...rises] };
+    return s;
   });
+  return { ...aside, storeys };
 }
 
 /** The materials of the storey shown (DC-161). */
@@ -409,17 +495,35 @@ function withStoreys(map: MapSidecar, change: (storeys: Storey[]) => Storey[]): 
   return mapFromFile({ ...file, storeys: next }, next.some((x) => x.id === shownStoreyOf(map)) ? shownStoreyOf(map) : next[0]!.id);
 }
 
-/** A new empty storey `id` named `name`, on top. */
-export function withStoreyAdded(map: MapSidecar, id: string, name: string): MapSidecar {
-  return withStoreys(map, (list) => [...list, { ...emptyStorey(), id, name }]);
+/**
+ * A new storey `id` named `name`: on top it is empty air until ground is raised onto it; below the
+ * bottom one (`below`) it has ground everywhere – it lies under the map and is hollowed out (E-113).
+ */
+export function withStoreyAdded(map: MapSidecar, id: string, name: string, below = false): MapSidecar {
+  return withStoreys(map, (list) => (below ? [{ ...emptyStorey(), id, name }, ...list] : [...list, { ...emptyStorey(), id, name, land: [] }]));
 }
 
 /**
- * A flat map with a height step over `area` (DC-200): a ceiling on the storey shown, `ground` on the
- * one above – a new storey `added` when the shown one is the top.
+ * A flat map with `part` raised (`dir` 1) or lowered (-1) one step from the place `start`, seen from
+ * the storey shown (E-113); a storey `added` is put on top or below when there is none. Null: nothing
+ * to change there.
  */
-export function withMapHeightStep(map: MapSidecar, area: readonly Polygon[], ceilingId: string, ground: Material | null, added: { id: string; name: string }): MapSidecar {
-  return withStoreys(map, (list) => withHeightStep(list, shownStoreyOf(map), area, ceilingId, ground, { ...emptyStorey(), ...added }));
+export function withMapStep(map: MapSidecar, dir: 1 | -1, start: Point, part: Polygon, ids: { land: () => string; storey: { id: string; name: string } }, look?: LandLook): { map: MapSidecar; target: string | null } | null {
+  let target: string | null = null;
+  let done = false;
+  const next = withStoreys(map, (list) => {
+    const shown = list.findIndex((x) => x.id === shownStoreyOf(map));
+    // A storey made by the step is painted with the textures of the one shown: the same ground, a step away.
+    const from = list[shown]?.ground;
+    const step = { land: ids.land, storey: { ...emptyStorey(), ...ids.storey, ground: { slots: [...(from?.slots ?? [])], blend: from?.blend ?? 'organic' } } };
+    const up = dir === 1 ? raised(list, shown, start, part, step, look) : null;
+    const made = up ?? (dir === -1 ? lowered(list, shown, start, part, step, map.widthPx, map.heightPx) : null);
+    if (!made) return list;
+    done = true;
+    target = up?.target ?? null;
+    return made.storeys;
+  });
+  return done ? { map: next, target } : null;
 }
 
 /**
@@ -429,7 +533,8 @@ export function withMapHeightStep(map: MapSidecar, area: readonly Polygon[], cei
 export function withMapFloor(map: MapSidecar, buildingId: string, dir: 1 | -1, ids: { group: string; building: string; storey: { id: string; name: string } }): { map: MapSidecar; storey: string; building: string } | null {
   let made: ReturnType<typeof withFloor> = null;
   const next = withStoreys(map, (list) => {
-    made = withFloor(list, shownStoreyOf(map), buildingId, dir, ids, { ...emptyStorey(), ...ids.storey });
+    // A storey added above is air but for the floor (a building is ground, E-113); one below lies under the map.
+    made = withFloor(list, shownStoreyOf(map), buildingId, dir, ids, { ...emptyStorey(), ...ids.storey, ...(dir === 1 ? { land: [] } : {}) });
     return made?.storeys ?? list;
   });
   const done = made as ReturnType<typeof withFloor>;
@@ -466,19 +571,11 @@ export function atStorey(map: MapSidecar, ov: SceneOverride | null, id: string):
 
 /** The storey below `id` in the order (none: it is the lowest). */
 /**
- * The storey the TV shows while it follows the party (DC-202, E-112): the one most player characters
- * stand on – of equals the lowest; without any, the first. `on`: each player character's storey
- * (none: the first).
+ * The storey the TV shows until the DM chooses one (DM 2026-12-05: the DM decides what is shown – the
+ * TV follows nobody): the ground floor, or the lowest when the map has none of that id.
  */
-export function partyStorey(order: readonly string[], on: readonly (string | undefined)[]): string | undefined {
-  const count = new Map<string, number>();
-  for (const s of on) {
-    const id = s !== undefined && order.includes(s) ? s : order[0];
-    if (id !== undefined) count.set(id, (count.get(id) ?? 0) + 1);
-  }
-  let best = order[0];
-  for (const id of order) if ((count.get(id) ?? 0) > (count.get(best!) ?? 0)) best = id;
-  return best;
+export function tvStartStorey(order: readonly string[]): string | undefined {
+  return order.includes(FIRST_STOREY.id) ? FIRST_STOREY.id : order[0];
 }
 
 export function storeyBelow(map: MapSidecar | null | undefined, id: string): StoreyInfo | null {

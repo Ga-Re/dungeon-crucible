@@ -169,6 +169,8 @@ Roadmap: `docs/KARTENSCHMIEDE-PROZEDURAL.md` (Teil A gilt vorrangig).
 | E-110 | Oberfläche des Karteneditors (DC-175 – DC-178) | DM 2026-12-02 (Interview): **Reiter GEBÄUDE** im Ribbon mit Gebäude, Wände, Öffnungen, Dach (DESIGN behält Auswählen, Muster, Übergang, Bearbeiten). **Eigenschaften** zeigen nur das Gewählte mit allem, was sein Werkzeug einstellt, änderbar; nichts gewählt (oder der Kartenname im Browser): die Karte; mehrere: gemeinsame Felder gemeinsam (ein Rückgängig-Schritt, „verschieden“ bei ungleichen Werten). **Browser**: Kartenname → Stockwerke → Arten → Elemente; Klick wählt und fährt hin, Zeigen hebt hervor, Auge (im Editor ausblenden) und Schloss (sperren) je Eintrag und Gruppe, Umbenennen (Doppelklick, F2, Rechtsklick). Das Panel „Stockwerke“ entfällt überall: Stockwerke mit ihren Funktionen (TV-Knopf, „Darunter zeigen“, Dächer) im Browser, auch im Spieltisch; Reihenfolge per Ziehen, Rechtsklick → „Neues Stockwerk“. Kartendatei Version 28: je Element optional `name`, `editorHidden`, `locked` (der TV beachtet die beiden letzten nicht). **Texturauswahl** als herauslösbares Panel, standardmäßig eigenes schwebendes Fenster: ein Texturfeld (Vorschau und Name) öffnet es auf seine Art, es bleibt offen und setzt die Textur ins zuletzt angeklickte Feld; Suche, Filter Art, Unterart, Paket, Kachelgröße, Anzahl, zuletzt benutzt und Favoriten (im Wurzelordner, Bibliothekseinstellungen mit neuer Version); ersetzt das Panel „Texturen“. Reihenfolge DC-178 → DC-175 → DC-177 → DC-176. | konkretisiert E-102 (Oberfläche) |
 | E-111 | Materialien (DC-161) | DM 2026-12-02 (Interview): Ein **Material** ist eine gemalte Fläche (Fülltextur) mit einem **Randstreifen** (Randtextur der Art „Materialien“, z. B. Uferrand); Füll- und Randtextur **frei kombiniert**, Kombinationen als **Voreinstellungen** in `library/library.json` (Version 2). **Malen** mit Pinsel, Formen (Rechteck, Kreis, frei) und **Füllen** eines von Wänden umschlossenen Raums; Alt radiert/schneidet; gleiches Material verschmilzt. **Rand:** Breite in Feldern, organisch ausgefranst, außen/mittig/innen, auch ohne Rand. **Optik:** Farbe (Tönung), Drehung der Füllung, Deckkraft, weicher Übergang innen. **Ebene:** über dem Untergrund, unter Mustern, Gebäuden und allem anderen; auf dem TV im Stockwerk-Bild. **Datei:** Liste `materials` je Stockwerk (Umrisse und Aussehen), Kartendatei Version 29; wählbar und bearbeitbar wie Wasser (Ecken, Eigenschaften, Mehrfachauswahl), im Browser (Auge, Schloss, Name), Werkzeuge schonen Gesperrtes. Werkzeug „Material“ im Reiter TERRAIN. | konkretisiert E-102 (Materialien) |
 | E-112 | Ebenen, Durchblicke, Decken, Geschosse (DC-198 ff.) | DM 2026-12-03 („wie empfohlen“ zu `docs/EBENEN-KONZEPT.md` §9): (1) Nach unten sieht man durch **gezeichnete Durchblicke**; (2) jede Ebene hat eine **Höhe in Fuß** (Vorgabe 10 ft je Ebene); (3) **Gebäudegeschosse** sind an die Kartenebenen gebunden; (4) eine **Klippe als Höhenstufe** ist eine echte Ebene, die als **Decke** über der unteren liegt; (5) der **TV folgt der Gruppe**, von Hand überschreibbar; (6) Reihenfolge: Ebenen-Eigenschaften und Durchblick, dann Decke, zuletzt Gebäudegeschosse. In der Oberfläche heißen Stockwerke **Ebenen**. Neue Felder der Kartendatei sind optional, die Version bleibt 29 (bestehende Karten bleiben lesbar). | ersetzt in E-109 „Stockwerke haben nur eine Reihenfolge, keine Höhe“; ergänzt die Löcher-Regel |
+| E-113 | Gelände in Stufen (DC-204 ff.) | DM 2026-12-04 (zu `docs/EBENEN-KONZEPT.md` §10): Durchblick, Decke und „Als Höhenstufe“ sind nicht eingängig genug und werden **ersetzt**: je Ebene steht in der Datei, **wo sie Boden hat** und **wo unter ihr ausgehöhlt ist**; Sicht nach unten und die Masse von unten ergeben sich daraus. Werkzeuge **Erhebung**, **Vertiefung**, **Aushöhlen** (GELÄNDE, Gruppe „Höhe“). (1) Es zählt der **Startpunkt**: eine Stufe hoch bzw. runter von dort; (2) die alten Werkzeuge entfallen, Kartendatei **Version 30** (keine Migration, E-103); (3) unter einer Erhebung ist **Masse** (Vorgabe; „frei“ wählbar); (4) Ebenen lassen sich weiter **von Hand** anlegen – eine Ebene unter der untersten ist Masse zum Aushöhlen (Untergeschoss); (5) Gebäudegeschosse bleiben vorerst, wie sie sind (Umstellung als letzter Schritt – Empfehlung, vom DM nicht ausdrücklich beantwortet). | ersetzt in E-112 die Punkte (1) Durchblicke und (4) Klippe als Höhenstufe / Decke |
+| E-114 | Draufsicht über alle Ebenen (DC-208 ff.) | DM 2026-12-04 (zu `docs/EBENEN-KONZEPT.md` §11): **Editor:** die gewählte Ebene ist die Arbeitsebene – was darüber liegt, wird nicht gezeichnet (nur gestrichelter Umriss), damit man darunter aushöhlen kann; nach dem Zeichnen einer Erhebung wechselt die Ansicht zu ihrer Ebene, **abschaltbar in den Einstellungen** (dann bleibt man). **Spiel / TV:** gezeigt wird die Draufsicht über alle Ebenen; steht eine Spielerfigur unter Boden (Höhle), öffnet sich **örtlich** nur das Stück darüber (wie ein Dach), nicht ganze Ebenen – geteilte Gruppen bleiben darstellbar. Um eine geöffnete Höhle bleibt die Oberwelt **abgedunkelt** sichtbar, aber nur soweit **bereits erkundet**; Höhlen müssen weiterhin erkundet werden. Das Gelände höherer Ebenen (Plateau) zeigt sich nur, wenn die ganze Karte aufgedeckt ist; muss erkundet werden, bleibt es verdeckt, bis es gesehen wurde. Die „TV-Ebene je Szene“ bleibt als Übersteuerung für den DM. **Nachtrag DM 2026-12-04:** Eine **geteilte Gruppe über Ebenen** braucht keine eigene Darstellung – **der DM entscheidet, welche Ebene der TV zeigt**; in seiner eigenen Ansicht kann er jede andere Ebene einblenden, ohne dass sich der TV ändert. **Nach unten** sieht man durch eine Öffnung, die über mehrere Ebenen geht (offene Mine), alles, was in der Draufsicht zu sehen wäre und bereits erkundet ist. **Nachtrag 2 DM 2026-12-04 (Editor):** Auf der Ebene, auf der eine Erhebung steht, zeigt sie sich als **Masse**: gefüllt mit der gewählten Gesteinstextur, ohne Wahl **schwarz**; der blaue gestrichelte Umriss entfällt. Eine Ebene höher zeigt sich an derselben Stelle ihr Boden (Gras, Erde …). Das Höhlen-Werkzeug nimmt von der Masse weg, die Decke bleibt. |
 
 ---
 
@@ -1521,6 +1523,23 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   `light`, `effect` im Asset-Sidecar (Version 2, noch nicht in `main`, daher ohne Versionssprung); Masken und
   Licht in Feld-Koordinaten der Grundfläche. Ton am Effekt kommt mit DC-104; wirksam werden Maske und Licht mit
   DC-041/DC-108.
+- ◐ **DC-212 Asset-Vault: Bestandsaufnahme und große Bibliotheken** (DM 2026-12-05): Vault und Editor in der App
+  durchgesehen, mit 1500 erzeugten Assets und einem Pack mit 3000 Bildern gemessen.
+  (1) **Katalog zeichnet nur die sichtbaren Karten** (`core/gridWindow.ts`, `ui/useGridWindow.ts`, selbst
+  geschrieben, keine Abhängigkeit): bisher wurden alle Karten aufgebaut und für alle sofort Vorschaubilder
+  angefordert. Gemessen (Software-Grafik der Testumgebung): Elemente im Fenster 15 400 → 800 (Pack: 30 400 →
+  1100); alle sichtbaren Vorschaubilder da nach 0,8 s (vorher 4,8 s aus dem Zwischenspeicher, 15 s beim ersten
+  Mal); Pack mit 3000 gezeigt nach 0,4 s (vorher 42 s); Bereichsauswahl 0,15–0,2 s (vorher 0,34 s). Auswahl und
+  Suche kosten im Profil nur noch rund 20 ms eigene Rechenzeit, der Rest der gemessenen 0,2–0,35 s ist Zeichnen
+  in der Software-Grafik. Bereichsauswahl über nicht gezeichnete Karten hinweg geprüft (853 gewählt).
+  Worker/Shader: nicht nötig – die Arbeit entfällt.
+  (2) **Eigenschaften-Panel** läuft nicht mehr rechts über (Felder und lange Pack-Pfade nehmen die Breite, die da
+  ist). (3) **Statusleiste** zeigt Raster und „Erkundet“ nur, wo an einer Karte gearbeitet wird. (4) **Doppelklick
+  auf ein Pack-Asset** sagt im Log, dass es nur lesbar ist und „Anpassen …“ ein eigenes anlegt.
+  **Geprüft:** 5 neue Tests, alle 1203 grün, Build grün, in der App angesehen.
+  **Offen:** Größe steht im Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit
+  (leerer Vault ab Werk); der Kartenkatalog und die Asset-Auswahl in der Kartenschmiede zeichnen weiter alle
+  Karten; noch nicht durchgesehen: Import, Varianten, Licht/Tür/Innenraum im Editor, Klänge, Handouts, Platzieren.
 - ✓ **DC-041 Assets auf der Karte** (E-27; T-144): in der Kartenschmiede platzieren (auch direkt eine Datei wählen),
   drehen in 15°-Schritten, skalieren, Varianten durchschalten; auf dem TV unter dem Nebel, Effekte animiert;
   Szenen blenden platzierte Assets aus wie andere Kartenelemente (DC-103).
@@ -1930,8 +1949,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   Loch wurde gegen alle Wände geschnitten; jetzt nur gegen Wände, deren Rahmen im Loch liegt (meist keine): 11 ms
   nach einer geänderten Wand. Dazu: beim Ziehen eines Höhlenstücks (DC-192) folgen Band und Rand wie beim Graben so
   oft, wie es die Karte erlaubt, statt mit jeder Bewegung. Geprüft: Tests unverändert grün, Typprüfung, Build.
-  Offen: Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten (brauchen die App, nicht Node);
-  Abnahme durch den DM.
+  Stockwerksbild beim Speichern und Rückgängig-Schritt auf großen Karten: DC-203. Offen: Abnahme durch den DM.
 - ◐ **DC-194 Lücken von Höhlenwand, Wandhöhe und Räumen geschlossen** (DM 2026-12-02): (1) **Höhlenstücke am
   Kartenrand** sind wählbar (DC-192): ihr Rand läuft dort am Kartenrand entlang, als läge Fels um die Karte
   (`closedCaveEdges`); weggeschoben ist die Seite, die am Rand lag, eine Kante des Stücks. (2) **Gebäude** haben
@@ -2034,11 +2052,342 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
     (heute nur nach den Figuren); Räume nach dem Geschoss benennen; Öffnungen (Türen, Fenster) werden nicht
     mitkopiert; ein geänderter Umriss wird nicht auf die anderen Geschosse übertragen; Gebäude gleichen Aussehens,
     die sich berühren, verschmelzen weiterhin – auch über verschiedene Kennzeichen hinweg.
-- ✓ **DC-202 TV folgt der Gruppe** (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
+- ✓ **DC-202 TV folgt der Gruppe** – **aufgehoben (DM 2026-12-05): der DM wählt die TV-Ebene, siehe DC-208 Nachtrag 8.** Ursprünglich (E-112, Konzept §7): die Ebene der Mehrheit der Spielerfiguren, von Hand je Szene
   überschreibbar. Ohne `tvStorey` in der Szene folgt der TV der Gruppe (Gleichstand: die untere Ebene; keine
   Spielerfigur: die erste) – das ersetzt die Vorgabe „erste Ebene“ vom 2026-12-02; der Bildschirm-Knopf an einer
   Ebene legt sie von Hand fest, „TV folgt der Gruppe“ (Ebenen-Optionen in der Szene) gibt sie wieder frei. Kein
   neues Feld in der Szenendatei.
+- ◐ **DC-203 Stockwerksbild und Rückgängig auf großen Karten gemessen** (DM 2026-12-03; offener Punkt aus DC-193):
+  in der echten App gemessen, große Karte (140 × 100 Felder, 127 Gebäude, 760 Wände, 63 Muster, 60 Materialien;
+  Bild 68 Megapixel in 60 Kacheln), hier ohne Grafikkarte – die Verhältnisse zählen, nicht die Sekunden. Befund:
+  nach **jeder** Änderung speichert die App von selbst und malte dabei das **ganze** Stockwerksbild neu; das
+  kostete je Änderung rund 3,4 s Rechenzeit im Hauptfenster, und jede weitere Änderung stellte ein weiteres ganzes
+  Bild an. Jetzt: (1) der Maler behält das zuletzt gemalte Bild des gezeigten Stockwerks, und eine Änderung malt
+  nur die **Kacheln, die sie berührt** – verglichen wird, was das Bild zeigt (`core/pictureDirty.ts`): Elemente
+  nach Kennung, ihr Rahmen plus was über ihn hinausreichen kann (zwei Felder, Schatten, Breite von Wegen und
+  Rändern), Boden- und Höhlenraster Texel für Texel; ändert sich etwas, das überall wirkt (Größe, Bodentexturen,
+  Aussehen der Höhle, Reihenfolge), wird ganz gemalt. (2) Von mehreren wartenden Zuständen eines Stockwerks wird
+  nur der **neueste** gemalt. (3) Nach einem Fehler wird das nächste Bild ganz gemalt. Gemessen: zehn Muster
+  nacheinander 45 ms je Schritt statt 3 350 ms; das Bild nach einer einzelnen Änderung 6 s Rechenzeit statt rund
+  85 s für das ganze (auf einer Grafikkarte jeweils ein Bruchteil). **Rückgängig / Wiederholen:** rund 90 ms je
+  Schritt, ohne einzelne Engstelle (Merken des Zustands 5–8 ms, Zurücklesen 6 ms, der Rest ist das Neuzeichnen
+  der Karte) – nicht geändert. Offen: das erste Bild nach dem Öffnen einer Karte wird weiter ganz gemalt (das
+  gespeicherte WebP wird nicht zurückgelesen, damit es nicht mit jedem Speichern unschärfer wird); das Packen als
+  WebP betrifft weiter das ganze Bild (läuft neben dem Hauptfenster); Rückgängig merkt sich weiter je Schritt die
+  ganze Karte (bis 100 Schritte, hier je rund 1 MB); Messung auf dem Gerät des DM.
+- ◐ **DC-204 Gelände in Stufen: Erhebung und Vertiefung** (E-113, Konzept §10): Werkzeuge **Erhebung** und
+  **Vertiefung** (GELÄNDE; Rechteck, Kreis, Freiform, Pinsel; Alt kehrt um; ein Rückgängig-Schritt je Form). Es
+  zählt der Startpunkt: die Form liegt eine Stufe über bzw. unter der obersten Ebene mit Boden dort (höchstens der
+  gezeigten); fehlt die Ebene, wird sie angelegt („Plateau“ darüber, „Senke“ darunter) und übernimmt die
+  Bodentexturen der gezeigten. Die gezeigte Ebene bleibt gezeigt. Kartendatei **Version 30**: `land` je Ebene (fehlt:
+  überall Boden; Gebäude zählen als Boden), `cutouts` entfällt, Decken stehen nicht mehr in der Datei. Daraus
+  berechnet: wo die Ebene offen ist (die Ebene darunter scheint abgedunkelt durch, wie bisher im Durchblick) und was
+  von der Ebene darüber aufliegt (als Decke mit dem Bild der Ebene darüber, jetzt mit Schlagschatten und Kante; am
+  TV zu, bis eine Spielerfigur darunter steht). Der TV-Rahmen ist unverändert (Version 22). Eine Erhebung ist
+  wählbar (zuletzt, unter allem Gebauten), Punkte ziehbar, im Browser unter „Erhebungen“; Eigenschaft
+  „Oberfläche“ (Textur oder ohne). In der Ebenen-Leiste: **„Ebene darunter anlegen“** – sie liegt ganz unter der
+  Karte. Jede gebaute Ebene zeigt ihre erste Bodentextur überall, wo sie Boden hat (bisher nur die unterste).
+  Entfernt: Werkzeuge Durchblick und Decke, „Als Höhenstufe anlegen“ an der Klippe. Leistung: die offenen Flächen
+  und die Abdeckung werden nur neu berechnet, wenn sich Boden, Gebäude oder Ebenen ändern; Schatten und Kante sind
+  Grafikobjekte auf der Grafikkarte (kein Worker nötig – die Flächenberechnung läuft je Form einmal wie bei Wasser
+  und Material). Geprüft: Tests (Kern, Kampagne mit TV-Rahmen, Auswahl), Typprüfung, Build mit TV-Bündel-Prüfung,
+  in der App (Plateau erhoben, Loch darin, Senke auf dem Erdgeschoss, Rückgängig, Ebenenwechsel). Nicht in der App
+  geprüft: das TV-Fenster, Pinsel und Freiform, „Ebene darunter anlegen“ über das Menü. **Offen:** unter einer
+  Erhebung ist noch keine Masse – sie deckt nur zu (Aushöhlen: DC-205; bis dahin sieht man in ein Untergeschoss
+  mit dem Dächer-Schalter „Aus“ / „Durchscheinend“); Rand-Aussehen (DC-206); die Erhebung von unten wählen und
+  bearbeiten (heute: auf ihrer Ebene); mehrere Ebenen tief sehen; von der Decke aus zeigt eine Ebene das zuletzt
+  gespeicherte Bild der Ebene darüber.
+- ◐ **DC-205 Aushöhlen** (E-113, DM 2026-12-04): Ausgehöhlt wird mit dem **Höhlenwerkzeug** – kein eigenes
+  Werkzeug. (1) **Graben / Auffüllen** als sichtbarer Schalter im Werkzeug („Modus“); Alt kehrt ihn für den Moment
+  um (Auffüllen ging bisher nur mit Alt). (2) **Fels unter der Ebene darüber** (`rock: "under"`, dritte Wahl neben
+  „Überall“ und „Als Band“): Fels steht, wo die Ebene darüber Boden hat – unter einer Erhebung, unter dem
+  Erdgeschoss für ein Untergeschoss. Wer auf einer solchen Ebene zum ersten Mal gräbt, bekommt das als Vorgabe
+  (sonst wie bisher „Überall“). Außerhalb des Felsens gilt nichts als gegraben; ein Gang, der den Fels verlässt,
+  endet dort **offen**: kein Randstreifen und keine Sichtwand quer über die Mündung, keine Sichtwand um die
+  Erhebung herum. Abgeleitet beim Zeichnen und für die Sicht (`withBuilt`, `markCover`). Kein neues Dateiformat: der Wert kommt in Version 30 dazu (noch nicht
+  ausgeliefert). (3) **Mauern in der Höhle** zeichnet man mit dem Wand- oder Gebäudewerkzeug: entlang jeder
+  gezeichneten Wand ist der Felsrand jetzt ruhig statt rau, und der Randstreifen der Höhle blendet an ihr aus
+  (bisher nur um Gebäude und Räume, DC-195/DC-197); Wandschatten fallen weiter nicht auf den Fels. Gebogene Wände
+  zählen als gerade Stücke zwischen ihren Punkten. **Leistung:** die abgeleitete Maske wird nur neu geschrieben,
+  wenn sich Maske, Boden der Ebene darüber, Gebautes oder Wände ändern, beim Graben höchstens so oft, wie es sich
+  leisten lässt (wie Band und Rand). Gemessen auf 1600 × 1200 Texeln (Karte 200 × 150 Felder): Fels eintragen
+  25 ms, „wo kein Fels ist“ 14 ms, Kopie 0,6 ms, Mündungen prüfen < 0,1 ms. Worker erwogen und nicht nötig (zwei
+  Durchläufe über die Maske, gedrosselt); das Zeichnen bleibt im vorhandenen Höhlen-Shader, der dafür nicht
+  geändert werden musste (Fels im Kanal G wie beim Band). Geprüft: Tests (Kern: `markCover`, `rockUnder`;
+  Kampagne: Gang aus der Erhebung, Untergeschoss, Schalter, Wand), Typprüfung, Build mit TV-Bündel-Prüfung, in der
+  App (Erhebung, Gang bis zum Rand gegraben, mit dem Schalter aufgefüllt, Dächer „Aus“). **Nachtrag (DM 2026-12-04, offene Punkte):** (a) Mit dem Höhlenwerkzeug ist, was über der Ebene liegt
+  (Decke der Erhebung, Dächer), durchscheinend – man gräbt unter einer Erhebung mit Sicht; „Aus“ bleibt aus.
+  (b) Unter dem Boden der Ebene darüber steht der Fels schon, bevor gegraben wurde (das Aussehen wird erst mit dem
+  ersten Graben oder einer Änderung im Panel in der Ebene gespeichert): ein von Hand angelegtes Untergeschoss ist
+  von Anfang an Fels. (c) Graben neben dem Fels ist kein Rückgängig-Schritt, und auch in der gespeicherten Maske
+  gilt dort nichts als gegraben. (d) Von der Ebene darüber aus zeigt eine gestrichelte Linie, wo darunter gegraben
+  ist (nur Kartenschmiede, nicht am TV; die Maske der Ebene darunter wird dafür einmal gelesen). (e) Gebogene
+  Wände zählen für den ruhigen Rand mit ihrem Bogen (`flattenWall`). Geprüft: Tests (1152), Typprüfung, Build, in
+  der App (Decke durchscheinend, Graben daneben ohne Schritt, Gang, Linie von oben endet am Rand der Erhebung).
+  **Offen:** Abnahme durch den DM (Aussehen nur in Software-Grafik gesehen); TV-Fenster nicht in der App geprüft.
+- ◐ **DC-206 Rand und Aufgänge** (E-113). Entscheidungen des DM (2026-12-04): Randstreifen **je Erhebung**; die
+  Kante regelt die Sicht **wie eine Klippe** (je Erhebung abschaltbar); **Aufgänge** (Rampe, Treppe, Leiter – nimmt
+  die zurückgestellten Treppen aus DC-201 auf) und **„Darunter frei“** kommen später als eigene Schritte.
+  - ◐ **Aufgänge** (DM 2026-12-05: ein Aufgang ist ein Stück Kante, das zur Erhebung gehört): Werkzeug „Aufgang“
+    (GELÄNDE, Panel „Erhebung / Vertiefung“): Klick an die Kante einer Erhebung – oder des eigenen Bodens an einer
+    Vertiefung – setzt Rampe, Treppe oder Leiter (Art, Breite in Zellen); Alt+Klick nimmt ihn weg; je ein
+    Rückgängig-Schritt. Neues Feld `land.ways` (`id`, `kind`, `x`, `y`, `width`) in Kartenversion 30 (noch nicht
+    ausgeliefert, keine Migration). **Sicht:** Rampe und Treppe öffnen die Klippe auf ihrer Breite (`riseCliffs`);
+    was man von unten hinauf sieht, gilt als oben erkundet und zeigt dort stehende Figuren; eine Leiter öffnet
+    nicht. **Bewegung:** Eine Figur, die auf einem Aufgang abgesetzt wird, bekommt die Nachfrage und landet eine
+    Dreiviertelzelle hinter der Kante auf der anderen Ebene (hinauf wie hinunter). In der DM-Ansicht als Marke
+    („↑ Plateau“) wie Übergänge. Geprüft: 3 Tests (`lookDown.campaign.test.ts`), in der App gesetzt. **Offen:**
+    Aufgänge werden nicht ins Kartenbild gezeichnet (am TV unsichtbar – vorerst ein Asset an die Stelle legen);
+    nicht mit „Auswählen“ wählbar, keine Eigenschaften, im Browser nicht gelistet; wird die Erhebung umgeformt oder
+    mit einer anderen verschmolzen, kann der Aufgang verloren gehen (er gilt nur, solange eine Kante seiner
+    Erhebung höchstens eine Zelle entfernt ist); der Blick von oben die Rampe hinab folgt weiter der Kantenregel.
+  - ✓ **Rand** (Abnahme durch den DM offen): Eine Erhebung hat in den Eigenschaften den Abschnitt „Rand“: Art
+    (Klippe / Mauer / Böschung / Ohne), Textur des Streifens, Breite, „Sperrt die Sicht von unten“. Felder an
+    `land` in Kartenversion 30 (noch nicht ausgeliefert): `rim`, `rimTexture`, `rimWidth`, `rimSight`. Der Streifen
+    läuft innen am Umriss entlang (so liegt er auf der Erhebung, auch von der Ebene darunter aus gesehen) und folgt
+    ihm, wenn sie sich ändert; gezeichnet mit der vorhandenen Materialrand-Technik (Streifen-Mesh auf der
+    Grafikkarte, je Erhebung zwischengespeichert). Eine neue Erhebung beginnt als Klippe mit dem ersten
+    Klippen-Streifen der Bibliothek (`paths/cliffs`), sonst mit einer Naturwand (`walls/natural` – das Grundset hat
+    keine Klippen-Streifen). **Sicht:** auf der Ebene darunter sind die Kanten von Klippe und Mauer Klippen-Segmente
+    (`riseCliffs`): von der Erhebung sieht man hinunter, von unten nicht hinauf; wo eine Höhle aus dem Fels unter
+    der Erhebung kommt, bleibt die Kante offen. Böschung und Ohne sperren nicht. Leistung: die Segmente werden nur
+    neu berechnet, wenn sich die Ebenen oder die Höhlenmaske ändern (mit Höhle in Stücken von einem halben Feld);
+    kein Worker, kein neuer Shader nötig. Geprüft: Tests (Kern: `riseCliffs`, `landSurfaces`, `rimBlocks`;
+    Kampagne: Kante offen an der Tunnelmündung), Typprüfung, Build mit TV-Bündel-Prüfung, in der App (neue
+    Erhebung mit Streifen, gewählt, auf Mauer gestellt). Offen: von unten zeigt die Decke das zuletzt gespeicherte
+    Bild der Ebene darüber (der Rand erscheint dort erst nach dem Speichern); die Böschung hat kein eigenes
+    Aussehen außer der gewählten Textur; Rand-Vorgabe im Werkzeug „Erhebung“ (heute: in den Eigenschaften); Sicht
+    am TV nicht in der App geprüft.
+  - **Aufgänge** an einer Kante (Rampe, Treppe, Leiter): Bild plus Übergangspaar, Kante dort offen.
+  - **„Darunter frei“** (Brücke, Steg, Balkon).
+- ◐ **DC-208 Arbeitsebene im Editor** (E-114): Solange die Karte bearbeitet wird, liegt der Boden der Ebene darüber
+  nicht mehr als Decke über der gezeigten Ebene – nur sein gestrichelter Umriss (`landAboveOutlines`); was ein
+  Gebäude mit seinen Geschossen zudeckt, folgt weiter dem Dächer-Schalter. In einer Spielszene bleibt die Decke
+  (DM-Sicht und TV). Damit entfällt „durchscheinend beim Höhlenwerkzeug“ (DC-205). Nach dem Zeichnen einer
+  Erhebung wechselt die Ansicht zu ihrer Ebene; Einstellungen → Kartenschmiede → „Nach dem Zeichnen einer Erhebung
+  zu ihrer Ebene wechseln“ (je Gerät, Vorgabe an). Leistung: keine neue Berechnung je Bild (Umrisse und gefilterte
+  Abdeckung werden nur neu gebildet, wenn sich die Ebenen ändern). Geprüft: Tests, Typprüfung, Build, in der App
+  (Erdgeschoss ohne Decke mit Umriss und Fels, Erhebung gezeichnet → Wechsel aufs Plateau). Offen: Abnahme durch
+  den DM; mehrere Ebenen darüber zeigen nur den Umriss der nächsten.
+  **Nachtrag (DM 2026-12-04, zweite Rückmeldung):** Der gestrichelte Umriss des Bodens darüber ist entfernt
+  (`landAboveOutlines`); die Erhebung zeigt sich von ihrer Ebene aus als Gestein – ohne Wahl schwarz
+  (vorher dunkelbraun), mit Textur ungetönt. Die Textur wählt man im Panel „Erhebung“ („Gestein“,
+  `setRiseRock`); sie gilt für **alle Erhebungen der Ebene** (das Gestein ist das Höhlen-Aussehen der Ebene,
+  kein neues Dateifeld), nicht je Erhebung. Karten, deren Ebene schon ein gespeichertes Höhlen-Aussehen hat,
+  behalten dessen Farbe. Leistung: keine neue Arbeit (vorhandener Höhlen-Shader). Geprüft: Tests, in der App
+  (Erdgeschoss mit Erhebungen: schwarz, kein Rahmen, Auswahl im Panel). Offen: Gestein je Erhebung, falls
+  gewünscht.
+  **Nachtrag 3 (DM 2026-12-04):** Eine Erhebung wird **auf der Ebene bearbeitet, auf der sie steht** (im
+  Erdgeschoss gezeichnet → im Erdgeschoss auswählen, Punkte ziehen, verschieben, löschen, Eigenschaften), nicht
+  mehr auf der Ebene, deren Boden sie ist (`risesOf` / `withRises`: Auswahl, Browser „Erhebungen“,
+  Mehrfachauswahl und Name/versteckt/gesperrt greifen auf den Boden der Ebene darüber). Der Browser listet sie
+  unter der Ebene, auf der sie steht. Die Einstellung „nach dem Zeichnen zur Ebene der Erhebung wechseln“ ist
+  jetzt in der Vorgabe **aus** (man bleibt, wo man zeichnet). Kein neues Dateiformat. Folge: von einer Senke
+  aus gesehen ist der Boden der Ebene darüber die „Erhebung“ ringsum und dort wählbar. Geprüft: Tests, in der
+  App (Erhebung im Erdgeschoss angeklickt: Griffe und Eigenschaften).
+  **Nachtrag 4 (DM 2026-12-04):** (1) **Vertiefung einzeln wählbar:** Auf der Ebene, auf der sie gezeichnet
+  wurde, ist jede Vertiefung ein eigenes Objekt (verschieben, Punkte ziehen, „Vertiefung füllen“; Browser
+  „Vertiefung n“). Sie wird nicht gespeichert, sondern aus dem Boden der Ebene abgeleitet (`risesOf`: im Boden
+  „über die ganze Karte“ alles, was fehlt – auch eine Kerbe am Kartenrand –, in einer Erhebung ihre Löcher; Id
+  `pit~…`). Der Boden einer Ebene über die ganze Karte gilt nicht mehr als Erhebung und ist von unten nicht
+  mehr wählbar. Name / versteckt / gesperrt gibt es für Vertiefungen nicht. (2) **Klippenband vertauscht:** Der
+  Randstreifen lief mit der Zeichenrichtung des Umrisses; jetzt läuft er immer gleich herum (das Material links,
+  die Oberkante des Streifenbilds zeigt in die Erhebung) – gilt für alle Material-Randstreifen
+  (`materialEdgeRings`). Geprüft: Tests, Vertiefung in der App gewählt. Das Klippenband selbst nicht in der App
+  angesehen (das Grundset hat keinen Klippenstreifen).
+  **Nachtrag 5 (DM 2026-12-04, freigegeben: neue Dateifelder, Umbau der Höhlen-Ebene):**
+  (1) **Eigenes Aussehen je Erhebung**, unabhängig von der Höhle darin: Felstextur, Felsfarbe, Rand (Streifen,
+  Breite), Rauheit des Umrisses, Schatten nach außen, Saum (dunkler zum Umriss) – im Panel „Erhebung“ schon
+  beim Zeichnen (gilt für die nächste Erhebung) und in den Eigenschaften einer gewählten. Neue optionale Felder
+  je Erhebung in Kartendatei Version 30 (`rockTexture`, `rockColor`, `roughness`, `shadow`, `darken`). Eine
+  Erhebung ohne diese Felder nimmt das Höhlen-Aussehen der Ebene (wie bisher). Die Höhle behält Boden, Rand,
+  Rauheit und Schatten ihrer gegrabenen Kante. Eine **Vertiefung** übernimmt das Aussehen des Bodens, in den sie
+  geschnitten ist (DM). Das frühere Feld „Gestein“ für die ganze Ebene im Erhebungs-Panel entfällt.
+  **Renderer:** die Höhlen-Ebene zeichnet den Fels je Aussehen als eigenen Teil (`CaveLook.more`, je Teil eine
+  Maske mit dem Fels nur dieser Erhebungen); der Shader trennt die Rauheit des Fels-Umrisses von der der
+  gegrabenen Kante und kennt Schatten nach außen und Saum (8 zusätzliche Abtastungen je Pixel nur, wenn einer
+  davon gesetzt ist). Erhebungen gleichen Aussehens teilen sich einen Teil; bei nur einem Aussehen bleibt alles
+  wie vorher (keine zweite Maske). Im Kartenbild ist der Fels weiter schwarz, Umriss und Schatten je Erhebung
+  gehen ein. **Leistung:** eine Teil-Maske kostet auf einer Karte mit 200 × 200 Feldern 32 ms (gemessen, CPU),
+  auf üblichen Karten unter 1 ms; sie wird nur neu geschrieben, wenn Maske oder Erhebungen sich ändern, beim
+  Graben so oft es sich leisten lässt (wie die gezeichnete Maske). Worker erwogen: nicht nötig, solange nur bei
+  mehreren Aussehen und großen Karten spürbar; `npm run bench` nicht neu gemessen (der TV zeichnet das
+  Kartenbild, nicht die Höhlen-Ebene). Geprüft: Tests, in der App (neue Erhebung neben alten: zwei Teile, ohne
+  Naht; Eigenschaften). Nicht geprüft: Texturen und Regler von Hand, echte Grafikkarte.
+  (2) **Ebenen darunter werden nicht mehr abgedunkelt** (DM): `shade` ist 0; der Schatten der Kante bleibt.
+  Offen: eigenes Aussehen je Vertiefung (bräuchte gespeicherte Vertiefungen).
+  **Nachtrag 6 (DM 2026-12-04, „noch nicht so, wie ich es mir vorstelle“):**
+  (1) **Ein Umriss für alles:** Der raue Umriss einer Erhebung oder Vertiefung wird einmal als Geometrie
+  ausgerechnet (`core/roughLand.ts`, `roughOutline` in `core/caveEdge.ts`: dasselbe Rauschen wie der
+  Höhlen-Shader, auf der CPU nachgezogen) und gilt überall: Fels auf der Ebene, auf der sie steht (Shader),
+  Ausschnitte und Kantenschatten (`openLook`), Oberfläche und Randstreifen auf der eigenen Ebene, Decken (DM-Ansicht
+  und TV; der TV bekommt die fertigen Flächen, der Kern der Projektion bleibt ohne DM-Code). Die Datei behält den
+  glatten Umriss (der wird bearbeitet, die Sicht folgt ihm weiter). Eine Erhebung ohne eigene Rauheit ist 0,3 rau
+  (nicht mehr die Rauheit der Höhle). Am Kartenrand ist der Umriss glatt und liegt genau auf dem Rand.
+  (2) **Randstreifen auch auf der Ebene, auf der die Erhebung steht** (`riseEdges`): derselbe Streifen am selben
+  rauen Umriss, auf dem Fels; die Füllung gehört weiter der Ebene darüber.
+  (3) **Live-Zeichnen ohne gelbe Maske:** Erhebung und Vertiefung zeigen sich beim Zeichnen so, wie sie werden
+  (`previewStep` → `showStepDraft`): nur die Ansicht, nichts davon wird gespeichert, rückgängig gemacht oder an den
+  TV geschickt; neu gerechnet nur, wenn sich die Form ändert, und höchstens so oft, wie es sich leisten lässt
+  (dreifache Kosten als Pause).
+  (4) **Vertiefung auf einer Erhebung angesetzt** (auf der Ebene, auf der sie steht): nimmt aus der Erhebung
+  heraus, statt eine Senke unter ihr zu graben – die Höhle darunter zeigt sich. Neben der Erhebung angesetzt wie
+  bisher. Das Erhebungs-Werkzeug bleibt („von der Ebene, die man sieht, eine Stufe höher“).
+  (5) Nach dem Zeichnen bleibt die Ansicht standardmäßig auf der Ebene (Einstellung „folgen“ ist aus).
+  **Leistung (gemessen, CPU, Karte 200 × 200 Felder):** rauer Umriss einer Erhebung 10 × 10 Felder 10 ms, 40 × 40
+  Felder 18 ms; Boden über die ganze Karte mit Senke 384 ms → 9 ms, weil nur die Senken gerechnet werden (Karte
+  minus raue Senken ergibt denselben Umriss). Je Stück einmal, bis es sich ändert (WeakMap je Stück, Ebenen
+  behalten ihre Identität). Worker erwogen: bei 10–20 ms je geändertem Stück nicht nötig; Shader erwogen: der Fels
+  bleibt im Shader, die Geometrie braucht es für Streifen, Ausschnitte und Decken. `npm run bench` nicht neu
+  gemessen (TV-Renderer unverändert). Geprüft: Tests, Build, in der App (Erhebung live gezeichnet, Streifen auf EG
+  und OG am selben rauen Umriss, Senke im Plateau, Vertiefung auf Erhebung mit Höhle). Nicht geprüft: TV-Fenster,
+  große Karte in der App.
+  **Nachtrag 7 (DM 2026-12-05):**
+  (1) **Kein Randstreifen über dem Höhleneingang:** Auf der Ebene, auf der die Erhebung steht, setzt ihr Streifen
+  aus, wo unter ihm gegraben ist (`edgeSkipsDug`, geprüft alle Viertelfelder an der Maske der Höhle); er folgt
+  dem Graben. Auf der Erhebung selbst läuft er durch (die Kante liegt über dem Eingang).
+  (2) **Keine Grasreste am Rand:** Die Mittellinie des Streifens wird geglättet, am rauen Umriss blieb dazwischen
+  Boden frei. Der Streifen der Erhebung reicht jetzt ein Drittel seiner Breite über den Umriss hinaus
+  (`edgeReach`); auf der eigenen Ebene schneidet der Ausschnitt das ab, darunter liegt es am Fuß des Felsens.
+  Beides sind Angaben nur für das Zeichnen (`DrawnMaterial`), nichts davon steht in einer Datei.
+  (3) **Einstellung „Höhlen der Ebene darunter als gestrichelten Umriss zeigen“** (Gerät, an).
+  (4) **Kartenbilder der Nachbarebenen** (Entscheidung DM: im Hintergrund neu malen): Ändert sich der Boden
+  irgendeiner Ebene, werden nach dem Speichern auch die Bilder der Ebene darunter und darüber gemalt
+  (`saveNeighbourPictures`) – jede nur, wenn sich ihr Inhalt geändert hat. Dazu wird die Nachbarebene kurz als
+  gezeigte Ebene gelesen (`asStorey`: die Ansicht bleibt, es wird nichts geändert), ihr Boden und ihre Höhle bei
+  Bedarf geladen. Der Maler hält jetzt bis zu drei Bilder vor (gezeigte Ebene und Nachbarn, `KEPT_PICTURES`),
+  damit auch dort nur die geänderten Kacheln gemalt werden; das erste Bild einer Nachbarebene je Sitzung wird ganz
+  gemalt. Wartet die Karte des TV auf „Auf den TV“ (E-30), warten auch die Nachbarbilder. **Leistung:** kein
+  zusätzliches Malen, solange sich kein Boden ändert (Vergleich der Böden als Text je Speichern); Speicher: bis zu
+  drei Bilder in Kartenbild-Größe. Nicht auf einer großen Karte gemessen. Geprüft in der App: Vertiefung auf dem
+  Plateau gezeichnet, gespeichert – darunter zeigt sich der Boden statt des alten Felsens; Streifen offen am
+  Höhleneingang.
+  **Nachtrag 8 (DM 2026-12-05):**
+  (1) **Schatten der Kante am rauen Umriss:** Die Schattenbänder (`rimBands`) werden mit runden statt spitzen
+  Ecken nach innen versetzt (`growAreas(…, round)`): am gezackten Umriss warfen spitze Ecken Zacken und Lücken.
+  Im Bild des DM nicht exakt nachgestellt (Testkarte ohne starke Zacken) – Abnahme durch den DM.
+  (2) **Höhlenrand an Mauern** (ändert DC-197): Der Randstreifen blendet an einer Mauer nicht mehr aus, sondern
+  läuft bis an die Mauer (so weit, wie die ruhige Zone um Gebautes reicht) und endet dort hart
+  (`withoutCalm(…, reach)`). Am offenen Ausgang eines Gangs aus dem Fels blendet er weiter aus (DC-205).
+  (3) **Der TV folgt niemandem mehr** (ändert E-112 / DC-202; DM: „der DM entscheidet, was gezeigt wird“): Die
+  TV-Ebene je Szene setzt der DM mit dem Bildschirm-Knopf einer Ebene. Ohne Wahl zeigt der TV das Erdgeschoss
+  (gibt es keine Ebene `eg`, die unterste; `tvStartStorey`). Der Schalter „TV folgt der Gruppe“ entfällt. Kein
+  neues Dateifeld: `tvStorey` fehlt wie bisher, wenn nichts gewählt ist – bedeutet jetzt Erdgeschoss.
+  **Nachtrag 9 (DM 2026-12-05):** Der Schatten der Kante wird nicht mehr aus versetzten Flächen gebaut, sondern
+  als Linien mit runden Ecken in eine Textur gezeichnet und multipliziert aufgelegt (`shadeOf` in `renderer.ts`,
+  auf der Grafikkarte); `rimBands` und die runde Variante von `growAreas` sind entfallen. In der App geprüft
+  (Testkarte); die Karte des DM mit starken Zacken: Abnahme durch den DM.
+- ◐ **DC-211 Nebel und Sicht über Ebenen** (DM 2026-12-05, Konzept §12):
+  (1) **Unten Erkundetes gilt oben:** Wo eine Ebene offen ist, zählt der Nebel der Ebenen darunter mit
+  (aufgedeckt bleibt aufgedeckt, Erinnerung bleibt Erinnerung), durch mehrere Ebenen. Beim Anzeigen gerechnet
+  (`fogWithBelow`, `fogShown`), für DM-Ansicht und TV gleich; kein neues Dateifeld, jede Ebene behält ihren Nebel.
+  (2) **Blick von oben nach unten:** Eine Figur auf höherem Boden sieht hinunter, aber die Kante verdeckt den Fuß
+  der Klippe – je näher an der Kante, desto näher am Fuß sieht sie; innerhalb einer halben Zelle senkrecht hinab
+  (`sightOverEdges`: verdeckt ist hinter jedem Kantenstück ein Streifen von (Tiefe ÷ Augenhöhe 5 ft) × Abstand zur
+  Kante; bei 10 ft also das Doppelte des Abstands). Gilt auch für Vertiefungen vom Erdgeschoss aus. Was sie unten
+  sieht, wird beim Absetzen im Nebel der unteren Ebenen gemerkt (`rememberBelow`).
+  (3) **Figuren auf dem Plateau von unten:** Der TV zeigt Figuren der Ebenen darüber, die dort auf freiem Boden
+  stehen (nicht im Gebäude, nicht unter noch höherem Boden): eigene Spielerfiguren immer, andere nur, wenn eine
+  Spielerfigur der TV-Ebene sie über die Kante sieht (dieselbe Sichtlinie umgekehrt: bei 10 ft so weit hinter der
+  Kante, wie der Betrachter vor ihr steht, plus halbe Zelle), bis zur Kante sieht und oben keine Mauer dazwischen
+  steht. Versteckte Figuren gehen nie zum TV. Dafür hat das TV-Bild ein neues Feld `above` je Figur (gezeichnet
+  über den Decken) – `FRAME_VERSION` 24; kein Dateiformat.
+  (4) **Erinnerungsnebel für Decken:** Von unten gezeigter höherer Boden zeigt Aufgedecktes hell, nur Erinnertes
+  abgedunkelt; Unerkundetes weiterhin nicht (Plateaus erst, wenn oben jemand war).
+  (5) **In der Aushöhlung** (DM 2026-12-05): Steht eine Figur dort, wo die gezeigte Ebene offen ist (unten in einer
+  Aushöhlung oder Vertiefung), sind die Kanten ringsum Klippen über ihr – sie sieht die Aushöhlung, nichts darüber
+  hinaus (`sightInTheOpen`: Sichtpolygon gegen die Kanten des Bodens). In der App mit der Testfigur geprüft.
+  (6) **Über der Karte:** Das Schild des Arbeitsbereichs unten links entfällt (nur noch Zustände: Startzustand,
+  Nebel ausgeblendet); der Hinweis oben links lässt sich auf einen Knopf einklappen (je Gerät gemerkt,
+  `dc.hintFolded`). In der App geprüft; `ui-design`-Skill angepasst.
+  (7) **Von Hand Aufgedecktes gilt nur auf seiner Ebene** (DM 2026-12-05, ändert (1)): Nach oben zählt nur, was
+  Figuren unten erkundet haben (Erinnerung); was der DM mit den Nebel-Werkzeugen aufdeckt, gilt weder nach oben
+  noch nach unten.
+  (8) **Häuser unten, von oben gesehen:** Ein Haus auf einer Ebene darunter zeigt sein Dach (auf die offene Fläche
+  beschnitten, `roofsBelow`), geschlossen wie auf seiner eigenen Ebene; Figuren, Assets und Türen unter einem
+  geschlossenen Dach gehen nicht zum TV, und das Innere wird von oben nicht erkundet. Vorher sah man von oben in
+  die Räume.
+  (9) **Erkunden auf nicht gezeigten Ebenen:** Eine Spielerfigur, die auf eine andere Ebene gesetzt wird (Übergang,
+  Sturz), sieht sich dort sofort um (`lookAroundOn`); für den TV sehen Spielerfiguren auf Ebenen darüber live: wen
+  sie oben sehen, zeigt der TV, und ihre Sicht liegt hell auf den Decken (`seenOnStorey`, je Ebene einmal
+  gerechnet, solange sich nichts ändert).
+  (10) **Figur über der Kante:** Wird eine Figur dort abgesetzt, wo die gezeigte Ebene keinen Boden hat, fragt die
+  App einmal: „… steht über der Kante – hinunter nach … (n ft tiefer)?“ Ja setzt sie an derselben Stelle auf die
+  Ebene, deren Boden dort liegt; Nein lässt sie stehen und fragt nicht erneut, bis sie wieder auf Boden stand.
+  (11) **Sturzschaden:** Geht eine Figur über die Kante hinunter, würfelt die App 1W6 je 10 ft (höchstens 20W6,
+  Regeln 2024) und schreibt das Ergebnis ins Log; abgezogen wird nichts – das macht der DM.
+  (12) **Figuren unter der TV-Ebene sehen live:** Was Spielerfiguren auf den Ebenen darunter sehen, gilt auf dem
+  TV dort, wo man zu ihnen hinuntersieht (`withSightBelow`).
+  (13) **Licht über Ebenen** (dunkle Karte): Ein Licht auf höherem Boden beleuchtet unten nur, was die Kante nicht
+  verdeckt (dieselbe Regel wie für die Sicht, `VisionExtras.shade`); von der Ebene darunter aus fällt das Licht
+  der Ebene direkt darüber dort ein, wo diese offen ist (`VisionExtras.more`) – für Sicht, DM-Ansicht und TV. Die
+  Lichter der oberen Ebene werden nur neu gerechnet, wenn sich Karte oder Szene ändern, nicht je Schritt.
+  **Leistung:** Der Blick über die Kante ist Geometrie je Betrachter und Schritt (zwei Schnitte mit Clipper), kein
+  Pixel-Problem → kein Shader; ein Worker lohnt bei der gemessenen Dauer nicht (Sicht läuft ohnehin gedrosselt).
+  Gemessen: Plateau mit 355 Punkten auf 120 × 120 Zellen, Sicht über die ganze Karte: 6,4–6,9 ms je Schritt
+  (Median); unbewegte Betrachter und der Nebel von unten werden nicht neu gerechnet (Zwischenspeicher nach
+  Objekt-Identität).
+  **Geprüft:** 28 neue Tests (`lookDown.test.ts`, `lookDown.campaign.test.ts`), alle 1196 grün, Build und
+  TV-Bundle-Prüfung grün; in der App mit der Testfigur auf dem Plateau (dunkler Streifen hinter der Kante).
+  (14) **Feuer unten, von oben gesehen** (DM 2026-12-05, dunkle Karte): Die Lichter der Ebenen darunter zählen für
+  die Sicht dort, wo man hinuntersieht (`VisionExtras.below`, je Ebene auf die offene Fläche geschnitten und nur
+  neu gerechnet, wenn sich Karte oder Szene ändern). Sie sind keine Lichter der gezeigten Ebene: der DM sieht sie
+  über `state.lightsBelow`, der TV wie bisher mit der Ebene darunter.
+  (15) **DM-Ansicht im Spiel:** Der Boden der Ebenen darüber zeigt sich wie am TV nur, wo dort erkundet ist (nur
+  gemerkt: dunkler) – ganz, wenn der DM seinen Nebel ausblendet. Die Figuren der anderen Ebenen sind blass zu
+  sehen (`figuresElsewhere`), die höheren über den Decken; bewegt werden sie auf ihrer Ebene.
+  (16) **Ruckeln beim Ziehen im Spiel behoben:** Die Statusleiste zählte „Erkundet %" bei jedem Schritt neu
+  (1600 Punkte gegen alle Nebelflächen, die unterwegs mit jedem Schritt mehr werden); bei der Testfigur nicht,
+  weil sich der Nebel der Karte dort nicht ändert. Jetzt nur noch bei einer echten Änderung (Absetzen).
+  Gemessen in der App (Testkarte 2100 × 1400, 40 Schritte): 43 ms → 2,5 ms Rechenzeit je Schritt für die Anzeige;
+  die Grafikarbeit je Schritt (zwei Nebelmasken) ist bei Testfigur und Spielfigur gleich. Worker/Shader: nicht
+  nötig – die Arbeit entfällt ganz.
+  **Geprüft (14)–(16):** 3 neue Tests, alle 1199 grün, Build und TV-Bundle-Prüfung grün; in der App im Spiel
+  angesehen (Figur in der Mulde, Plateau verdeckt, Figur oben blass).
+  **Offen:** TV-Fenster in der echten App nicht angesehen (Figuren über Decken, Dächer unten, Nachfrage an der
+  Kante nur per Test); am TV leuchtet nur das Licht der Ebene direkt darunter, tiefere nicht; in Höhlenlöchern
+  (ohne Gelände-Kante) zählt ein Feuer unten noch nicht für die Sicht; blasse Figuren anderer Ebenen lassen sich
+  nicht anklicken; Kanten von
+  Zwischenebenen verdecken beim Blick über mehrere Ebenen nicht zusätzlich; bei dunkler Karte wird das Licht oben
+  für Regel 3 nicht geprüft.
+- ◐ **DC-209 Draufsicht am TV** (E-114): Der TV zeigt die vom DM gewählte Ebene (er folgt der Gruppe nicht mehr,
+  DC-208 Nachtrag 8) und die Ebene darunter in
+  offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
+  mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**
+  muss die Karte erkundet werden, zeigt eine Decke nur, was auf ihrer eigenen Ebene erkundet ist (aufgedeckt oder
+  gemerkt) – höheres Gelände bleibt verdeckt, bis jemand dort war; ist die TV-Ebene ganz aufgedeckt, zeigt es sich
+  ganz. (Bisher erschien ein Plateau ganz, sobald man seinen Rand gesehen hatte.) Die Decken brauchen kein
+  neues Feld im TV-Rahmen (sie sind weiter Dächer mit Bild). Leistung: die Flächenberechnung je Decke wird nur wiederholt,
+  wenn sich Boden, Nebel der Ebene, Hohlräume oder die Stellung der Spielerfiguren darunter ändern; das Stapeln
+  der Bilder macht die Grafikkarte (vorhandene Dachebene); kein Worker nötig. Geprüft: Tests (Kern), Typprüfung,
+  Build mit TV-Bündel-Prüfung. **Nicht in der App geprüft** (TV-Fenster). **Nach unten über mehrere
+  Ebenen** (DM 2026-12-04, offene Mine): Der TV bekommt außer der Ebene darunter jede weitere Ebene, zu der man
+  durch **alle** Ebenen darüber hinuntersieht (`storeysUnder`: Schnitt der offenen Flächen – Ausschnitte im Boden
+  und, ohne eigenes Kartenbild, die Löcher im Gebauten –, je Ebene nur neu berechnet, wenn sich etwas ändert; die
+  Kette endet an der ersten Ebene, die dort geschlossen ist). Jede Ebene wird in ihren Ausschnitten nicht
+  gezeichnet, darunter liegt die nächste, je Stufe um ihre Tiefe abgedunkelt mit Randschatten (die Abdunklung
+  summiert sich nach unten). Von den tieferen Ebenen gehen Bilder, Assets, Türbilder und Figuren mit – Assets und
+  Figuren nur dort, wo man bis zu ihnen hinuntersieht, Figuren nur aktuell gesehen; über allem liegt wie bisher der
+  Nebel der TV-Ebene (nur Erkundetes zeigt sich). Das Licht tieferer Ebenen als der nächsten geht noch nicht mit.
+  **TV-Rahmen Version 23** (`map.below.cutouts`, `map.below.under`). Die DM-Ansicht (Editor und Spielszene)
+  zeichnet dieselbe Kette über die Ausschnitte im Boden. Leistung: gestapelt und maskiert wird auf der
+  Grafikkarte (vorhandene Ebene „darunter“, Masken je Ebene), nichts davon je Bild; die Flächenschnitte laufen nur
+  bei Änderungen, kein Worker nötig; `npm run bench` nicht neu gemessen (der Pfad je Bild ist unverändert).
+  Geprüft: Tests (Kern `holes.test.ts`, Kampagne `shaft.campaign.test.ts`), Typprüfung, Build mit
+  TV-Bündel-Prüfung, DM-Ansicht in der App (Karte mit drei Ebenen und Schacht, verschachtelte Masken zeichnen
+  richtig). **Entfällt** (DM 2026-12-04): eigene Darstellung für eine geteilte Gruppe über Ebenen – der DM wählt
+  die TV-Ebene. **Offen:** die DM-Sicht der Spielszene zeigt weiter nur die nächste Ebene darüber; Licht aus mehr
+  als einer Ebene Tiefe; Abnahme am TV.
+- ◐ **DC-210 Örtliches Öffnen über Höhlen** (E-114): Steht eine Spielerfigur unter dem Boden einer Ebene darüber
+  in einem Hohlraum der TV-Ebene (ein zusammenhängendes Stück ihrer Höhle, `caveHollowsOf`), öffnen sich die
+  Decken nur über diesem Stück (plus ein halbes Feld), über alle Ebenen, die über ihr liegen; der Rest der
+  Oberwelt bleibt abgedunkelt stehen – soweit erkundet, siehe DC-209. Tritt sie heraus, schließt es sich. Steht
+  sie unter einer Decke in keinem bekannten Hohlraum, öffnet sich die Decke ganz (wie ein Dach); „von Hand
+  offen / zu“ in der Szene gilt weiter. Schlägt die Flächenberechnung fehl, wird weniger gezeigt, nie mehr.
+  Geprüft: Tests (Kern). **Nicht in der App geprüft** (TV-Fenster). Offen: Abnahme durch den DM am TV; in der
+  DM-Sicht der Spielszene öffnet sich die Decke weiter ganz.
+- **DC-207 Gebäudegeschosse auf dem Stufenmodell** (E-113): Geschosse als Boden der Ebene darüber mit freiem Raum
+  darunter.
 - **DC-062 Zaubereffekte animiert, dauerhafte Effekte mit Konzentration** (SPEC §7).
 
 ### 3.7 Oberfläche

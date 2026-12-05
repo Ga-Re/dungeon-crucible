@@ -83,7 +83,7 @@ export const ambientSoundSchema = z.object({ sound: soundRef, volume: z.number()
 const sceneAmbientSound = z.union([ambientSoundSchema, z.literal('none')]).optional();
 
 /** Version 2: areas are polygons (DC-013); version 14: the procedural Map Forge's intent (E-46 ff.); version 15: the cliff band's width (E-87); version 16: the look of solid rock (E-92); version 17: flow hints (E-93); version 18: density by group and areas rolled anew (E-94); version 19: storeys (E-102); version 20: a wall's align; version 21: a path's smoothing, ends, order, light blocking and closing (DC-156), buildings (DC-154); version 22: water (DC-157); version 23: a map is a folder, its own picture named in it alone (E-106); version 24: an id, references by id (E-107); version 25: a light's animation (DC-172); version 26: a storey's cave (DC-155, E-108); version 27: transitions between storeys, roofs and the sun (DC-160, E-109); version 28: names, hidden and locked in the editor (DC-177, E-110); version 29: materials (DC-161, E-111). */
-export const MAP_VERSION = 29;
+export const MAP_VERSION = 30;
 /** Version 2: scene overrides and own areas follow the map's area format (DC-013); version 15: a scene's own mood (E-97); version 17: `map` names the map's `map.json` (E-106); version 18: references by id (E-107); version 19: a light's animation (DC-172); version 20: roofs opened or closed by hand (DC-160). */
 export const SCENE_VERSION = 20;
 
@@ -313,12 +313,12 @@ export const groundSchema = z.object({
 
 /**
  * A storey's cave (version 26, DC-155, E-108): the dug area is a painted mask beside the map file
- * (`<storey>.cave.png`); here how it looks. `rock`: the whole storey is rock (`all`) or a band of
- * `bandCells` round the cave; textures are references (a pack's or the DM's own); `edgeWidth` in px;
+ * (`<storey>.cave.png`); here how it looks. `rock`: the whole storey is rock (`all`), a band of
+ * `bandCells` round the cave, or rock under the ground of the storey above (`under`, version 30, DC-205); textures are references (a pack's or the DM's own); `edgeWidth` in px;
  * `roughness`, `shadow` (into the cave) and `rim` (rock darker at the edge) 0–1.
  */
 export const caveSchema = z.object({
-  rock: z.enum(['all', 'band']).default('all'),
+  rock: z.enum(['all', 'band', 'under']).default('all'),
   bandCells: z.number().min(0.5).max(20).default(3),
   rockColor: color.default('#2b2723'),
   rockTexture: z.string().min(1).optional(),
@@ -378,8 +378,8 @@ export const roofSchema = z.object({
   overhang: z.number().min(0).default(0),
   ridge: z.number().default(0),
   /**
-   * A ceiling (DC-200): instead of tiles it shows what is built on the storey above – a plateau over a
-   * cave, an overhang, a bridge. It opens as a roof does.
+   * A ceiling: instead of tiles it shows the storey above. Never drawn by hand and not in the file –
+   * worked out from the ground of the storey above (E-113) and from a building's floors (DC-201).
    */
   ceiling: z.boolean().optional(),
   ...editorFlags,
@@ -387,11 +387,35 @@ export const roofSchema = z.object({
 export type Roof = z.infer<typeof roofSchema>;
 
 /**
- * A cutout (DC-199): an area of its storey that is open – nothing of the storey is drawn there, the
- * storey below shows, darker the deeper it lies. Cutouts that meet melt into one.
+ * A piece of a storey's ground (E-113, version 30): where the storey has ground to stand on – a rise
+ * drawn from the storey below. Pieces that meet melt into one. `fill` is the texture of its surface
+ * (none: only what is built on it shows). Its edge (DC-206): `rim` says what it is – a cliff or a wall
+ * (seen from the storey below they block sight like a cliff: down from above, not up from below), a
+ * slope or none (they do not); none set: a cliff. `rimSight` overrides whether it blocks. `rimTexture`
+ * is a strip drawn along the inside of its outline, `rimWidth` px wide (none: half a cell). Its rock
+ * (DM 2026-12-04), as the storey it stands on shows it – apart from the look of a cave dug into it:
+ * `rockTexture` and `rockColor` (none: the storey's cave look), how rough its outline is (`roughness`),
+ * the shadow it casts onto the ground round it (`shadow`) and how much darker it gets toward its
+ * outline (`darken`), 0–1 each. `ways` (DC-206): the ramps, stairs and ladders at its edge – a point on its
+ * outline, a kind and a width in cells each (`ways.ts`).
  */
-export const cutoutSchema = z.object({ id, shape: z.array(polygonSchema).min(1), ...editorFlags });
-export type Cutout = z.infer<typeof cutoutSchema>;
+export const landSchema = z.object({
+  id,
+  shape: z.array(polygonSchema).min(1),
+  fill: z.string().min(1).optional(),
+  rim: z.enum(['cliff', 'wall', 'slope', 'none']).optional(),
+  rimTexture: z.string().min(1).optional(),
+  rimWidth: z.number().positive().optional(),
+  rimSight: z.boolean().optional(),
+  rockTexture: z.string().min(1).optional(),
+  rockColor: color.optional(),
+  roughness: z.number().min(0).max(1).optional(),
+  shadow: z.number().min(0).max(1).optional(),
+  darken: z.number().min(0).max(1).optional(),
+  ways: z.array(z.object({ id, kind: z.enum(['ramp', 'stairs', 'ladder']), x: z.number().finite(), y: z.number().finite(), width: z.number().positive() })).optional(),
+  ...editorFlags,
+});
+export type Land = z.infer<typeof landSchema>;
 
 export const storeySchema = z.object({
   id,
@@ -400,7 +424,11 @@ export const storeySchema = z.object({
   height: z.number().min(-10000).max(10000).optional(),
   /** Whether walls cast the sun's shadow here (DC-198); none: they do. */
   sunShadows: z.boolean().optional(),
-  cutouts: z.array(cutoutSchema).optional(),
+  /**
+   * Where the storey has ground (E-113); none: everywhere. Where it has none (and no building), it is
+   * open and the storey below shows; under it, the storey below is covered.
+   */
+  land: z.array(landSchema).optional(),
   ground: groundSchema.default({ slots: [], blend: 'organic' }),
   patterns: z.array(patternSchema).default([]),
   buildings: z.array(buildingSchema).default([]),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anyDug, caveFileData, caveFileName, caveFromFile, computeBand, copyCave, dugAt, emptyCave, paintCave, paintCaveShape } from './cave';
+import { anyDug, caveFileData, caveFileName, caveFromFile, computeBand, copyCave, coverEnds, markCover, dugAt, emptyCave, paintCave, paintCaveShape } from './cave';
 
 /** The cave's mask (DC-155, E-108). */
 describe('the cave mask', () => {
@@ -51,5 +51,25 @@ describe('the cave mask', () => {
     const c = copyCave(m);
     paintCave(c, { x: 0, y: 0, radius: 2 }, true);
     expect(dugAt(m, 0, 0)).toBe(0);
+  });
+
+  it('rock under a shape only: G inside it, and nothing counts as dug beyond it', () => {
+    const m = emptyCave(20, 10);
+    // A tunnel dug across the rock's edge at x = 10.
+    paintCaveShape(m, [[{ x: 4, y: 3 }, { x: 16, y: 3 }, { x: 16, y: 7 }, { x: 4, y: 7 }]], true);
+    markCover(m, [[[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]]]);
+    const g = (x: number, y: number) => m.data[(y * 20 + x) * 4 + 1]!;
+    expect(g(5, 5)).toBe(255);
+    expect(g(9, 9)).toBe(255);
+    expect(g(10, 5)).toBe(0);
+    expect(dugAt(m, 6, 5)).toBe(255);
+    expect(dugAt(m, 12, 5)).toBe(0);
+    // The rock's own edge, not the dug one's.
+    expect(coverEnds(m, 9.5, 5)).toBe(true);
+    expect(coverEnds(m, 5.5, 3)).toBe(false);
+    // Marked anew, the old cover goes.
+    markCover(m, []);
+    expect(g(5, 5)).toBe(0);
+    expect(anyDug(m)).toBe(false);
   });
 });

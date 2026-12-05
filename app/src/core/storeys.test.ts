@@ -3,7 +3,7 @@ import { keepUnknown } from './documents';
 import { sceneFromDocuments, sceneOverrideFromScene } from './persistence';
 import { DEFAULT_GRID } from './grid';
 import { MAP_VERSION, MapFileSchema, SCENE_VERSION, SceneFileSchema, type MapFile, type SceneFile } from './sidecar';
-import { atStorey, partyStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyAt, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
+import { atStorey, tvStartStorey, shownStoreyOf, storeyBelow, storeysOf, withStoreyAdded, withStoreyAt, withStoreyRemoved, withStoreyRenamed, groundOf, patternsOf, withPatterns, mapFromFile, mapToFile, readMapFile, readSceneFile, sceneForStorey, sceneFromFile, sceneToFile, withGround } from './storeys';
 
 /** Storeys and the file formats of the new map editor (E-102, docs/KARTENEDITOR-DATEIEN.md). */
 /** A map file of the current version with the plain elements the flat form shows, and an unknown field. */
@@ -61,7 +61,7 @@ describe('map files', () => {
 
 /** A map of the current version with what the old tools cannot show and a second storey. */
 const built: MapFile = MapFileSchema.parse({
-  kind: 'map', schemaVersion: 29, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 30, name: 'Wachturm', widthPx: 2100, heightPx: 1540, grid: DEFAULT_GRID,
   storeys: [
     {
       id: 'eg', name: 'Erdgeschoss',
@@ -299,7 +299,7 @@ describe('states of what a scene does not show', () => {
   });
 });
 
-describe('storey values and cutouts (DC-198, DC-199)', () => {
+describe('storey values and ground (DC-198, E-113)', () => {
   const file = (storeys: object[]) => MapFileSchema.parse({ kind: 'map', schemaVersion: MAP_VERSION, name: 'k', widthPx: 100, heightPx: 100, grid: DEFAULT_GRID, storeys });
 
   it('heights: ten feet a storey with the first storey of the map at 0; a height given counts from there on', async () => {
@@ -312,32 +312,45 @@ describe('storey values and cutouts (DC-198, DC-199)', () => {
     expect(depthBelow(map.aside, 'eg')).toBe(10);
   });
 
-  it('a storey\'s own values and its cutouts go to the file and come back; cleared, they leave no field', async () => {
-    const { withStoreyValues, withCutouts, cutoutsOf, sunShadowsOf } = await import('./storeys');
+  it('a storey\'s own values and its ground go to the file and come back; cleared values leave no field, the ground stays said', async () => {
+    const { withStoreyValues, withLand, landOf, sunShadowsOf } = await import('./storeys');
     const map = mapFromFile(file([{ id: 'eg', name: 'Boden' }]));
     const shape = [{ outer: [[0, 0], [10, 0], [10, 10]] as [number, number][], holes: [] }];
     let aside = withStoreyValues(map.aside!, 'eg', { height: -20, sunShadows: false });
-    aside = withCutouts(aside, [{ id: 'c1', shape }]);
+    aside = withLand(aside, [{ id: 'c1', shape, fill: 'grass' }]);
     const back = mapFromFile(MapFileSchema.parse(JSON.parse(JSON.stringify(mapToFile({ ...map, aside })))));
     expect(storeysOf(back)[0]!.height).toBe(-20);
     expect(sunShadowsOf(back.aside)).toBe(false);
-    expect(cutoutsOf(back.aside).map((c) => c.id)).toEqual(['c1']);
-    const cleared = withCutouts(withStoreyValues(back.aside!, 'eg', { height: null, sunShadows: true }), []);
+    expect(landOf(back.aside)).toEqual([{ id: 'c1', shape, fill: 'grass' }]);
+    const cleared = withLand(withStoreyValues(back.aside!, 'eg', { height: null, sunShadows: true }), []);
     const storey = mapToFile({ ...back, aside: cleared }).storeys[0]!;
-    expect('height' in storey || 'sunShadows' in storey || 'cutouts' in storey).toBe(false);
+    expect('height' in storey || 'sunShadows' in storey).toBe(false);
+    // No ground left is not "ground everywhere".
+    expect(storey.land).toEqual([]);
+  });
+
+  it('a storey added on top is air, one added below lies under the map; a step raises onto a new storey', async () => {
+    const { withStoreyAdded, withMapStep } = await import('./storeys');
+    const map = mapFromFile(file([{ id: 'eg', name: 'Boden' }]));
+    const more = mapToFile(withStoreyAdded(withStoreyAdded(map, 'og', 'Oben'), 'ug', 'Keller', true));
+    expect(more.storeys.map((x) => [x.id, x.land])).toEqual([['ug', undefined], ['eg', undefined], ['og', []]]);
+    const part = { outer: [[10, 10], [60, 10], [60, 60], [10, 60]] as [number, number][], holes: [] };
+    let n = 0;
+    const ids = { land: () => `l${++n}`, storey: { id: 'p', name: 'Plateau' } };
+    const up = withMapStep(map, 1, { x: 20, y: 20 }, part, ids, { fill: 'grass' })!;
+    expect(up.target).toBe('p');
+    expect(shownStoreyOf(up.map)).toBe('eg');
+    expect(mapToFile(up.map).storeys.map((x) => x.id)).toEqual(['eg', 'p']);
+    const down = withMapStep(map, -1, { x: 20, y: 20 }, part, { ...ids, storey: { id: 'g', name: 'Grube' } })!;
+    expect(mapToFile(down.map).storeys.map((x) => x.id)).toEqual(['g', 'eg']);
+    expect(shownStoreyOf(down.map)).toBe('eg');
   });
 });
 
-describe('the storey of the party (DC-202)', () => {
-  const order = ['ug', 'eg', 'og'];
-  it('where most player characters stand', () => {
-    expect(partyStorey(order, ['og', 'og', 'eg'])).toBe('og');
-  });
-  it('of equals the lowest', () => {
-    expect(partyStorey(order, ['og', 'eg'])).toBe('eg');
-  });
-  it('no player character: the first; one without a storey, or on one that is gone, stands on the first', () => {
-    expect(partyStorey(order, [])).toBe('ug');
-    expect(partyStorey(order, [undefined, 'gone', 'og'])).toBe('ug');
+describe('the storey the TV shows until the DM chooses one (DM 2026-12-05)', () => {
+  it('the ground floor; without one of that id the lowest; no storey: none', () => {
+    expect(tvStartStorey(['ug', 'eg', 'og'])).toBe('eg');
+    expect(tvStartStorey(['keller', 'halle'])).toBe('keller');
+    expect(tvStartStorey([])).toBeUndefined();
   });
 });

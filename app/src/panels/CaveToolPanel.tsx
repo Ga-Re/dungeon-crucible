@@ -1,7 +1,7 @@
 /**
- * Panel "Höhle" (DC-155, E-108), as Dungeondraft's cave tool: dig with a brush or a shape (rectangle,
- * ellipse, polygon), Alt fills back; the cave's look – a biome's, rock over the whole storey or a band
- * round the cave, its colour and texture, the floor, the edge's strip, how rough the edge is, the
+ * Panel "Höhle" (DC-155, E-108), as Dungeondraft's cave tool: dig or fill back (the switch; Alt the other
+ * way round) with a brush or a shape (rectangle, ellipse, polygon); the cave's look – a biome's, rock
+ * over the whole storey, a band round the cave or under the ground of the storey above (DC-205), its colour and texture, the floor, the edge's strip, how rough the edge is, the
  * rock's shadow and rim – and removing it. Changing how it digs makes the tool active.
  */
 import { useI18n } from '../i18n/i18n';
@@ -31,7 +31,14 @@ export function CaveToolPanel() {
       {unreadable && <p className="hint warn" role="alert">{t('cave.unreadable')}</p>}
       <p className="hint">{t('toolHint.cave')}</p>
       <div className="sec">{t('cave.dig')}</div>
-      <div className="cmd-row" role="radiogroup" aria-label={t('cave.dig')}>
+      <div className="row">
+        <span className="label">{t('cave.mode')}</span>
+        <div className="seg" role="radiogroup" aria-label={t('cave.mode')}>
+          <button type="button" role="radio" aria-checked={!o.fill} className={o.fill ? '' : 'on'} onClick={() => setCaveOption({ fill: false })}>{t('cave.modeDig')}</button>
+          <button type="button" role="radio" aria-checked={o.fill} className={o.fill ? 'on' : ''} onClick={() => setCaveOption({ fill: true })}>{t('cave.modeFill')}</button>
+        </div>
+      </div>
+      <div className="cmd-row" role="radiogroup" aria-label={t('cave.shape')}>
         {SHAPES.map((x) => (
           <button key={x.id} type="button" role="radio" aria-checked={tool === 'cave' && o.shape === x.id} className={`cmd-icon ${tool === 'cave' && o.shape === x.id ? 'on' : ''}`} title={t(x.label)} aria-label={t(x.label)} onClick={() => setCaveOption({ shape: x.id })}>
             <Icon name={x.icon} />
@@ -74,8 +81,10 @@ export function CaveLook() {
             <div className="seg" role="radiogroup" aria-label={t('cave.rock')}>
               <button type="button" role="radio" aria-checked={cave.rock === 'all'} className={cave.rock === 'all' ? 'on' : ''} onClick={() => setCaveLook({ rock: 'all' })}>{t('cave.rockAll')}</button>
               <button type="button" role="radio" aria-checked={cave.rock === 'band'} className={cave.rock === 'band' ? 'on' : ''} onClick={() => setCaveLook({ rock: 'band' })}>{t('cave.rockBand')}</button>
+              <button type="button" role="radio" aria-checked={cave.rock === 'under'} className={cave.rock === 'under' ? 'on' : ''} title={t('cave.rockUnderHint')} onClick={() => setCaveLook({ rock: 'under' })}>{t('cave.rockUnder')}</button>
             </div>
           </div>
+          {cave.rock === 'under' && <p className="hint">{t('cave.rockUnderHint')}</p>}
           {cave.rock === 'band' && (
             <div className="row">
               <label htmlFor="cv-band">{t('cave.bandWidth')}</label>

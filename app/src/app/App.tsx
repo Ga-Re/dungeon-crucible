@@ -438,16 +438,24 @@ function StatusBar() {
   const map = useStore((s) => s.scene.map);
   const round = useStore((s) => s.round);
   const grid = useStore((s) => s.scene.map.grid);
-  // Counted again when something changed, not with every step of a dragged figure (it is put down with a change).
+  // Counted again when something changed, not with every step of a dragged figure (it is put down with a
+  // change): on its way the fog is another object with every step, so the fog itself is no reason to count.
   const content = useStore(() => getContentVersion());
-  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [fog, content, map.widthPx, map.heightPx]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const explored = useMemo(() => Math.round(exploredShare(fog, visible, map.widthPx, map.heightPx, 40) * 100), [content, map.widthPx, map.heightPx]);
+  // Grid and explored share belong to a map: not shown where none is worked on (assets, creatures).
+  const onMap = ws !== 'vault' && ws !== 'creatures';
   return (
     <footer className="statusbar">
       <span>{t(WORKSPACES[ws].name)}</span>
-      <span className="sep" />
-      <span>{t('props.grid')} {grid.feetPerCell} ft · <span className="mono">{grid.cellWidth.toFixed(1)} px</span></span>
-      <span className="sep" />
-      <span>{t('status.explored')} <span className="mono">{explored} %</span></span>
+      {onMap && (
+        <>
+          <span className="sep" />
+          <span>{t('props.grid')} {grid.feetPerCell} ft · <span className="mono">{grid.cellWidth.toFixed(1)} px</span></span>
+          <span className="sep" />
+          <span>{t('status.explored')} <span className="mono">{explored} %</span></span>
+        </>
+      )}
       {ws === 'play' && (<><span className="sep" /><span>{t('init.round', { n: round })}</span></>)}
       <span className="sep" />
       <span className={!tableOpen ? '' : blackout ? 'bad' : 'safe'}>● {!tableOpen ? t('status.tableOff') : blackout ? t('status.tableBlack') : t('status.tableSafe')}</span>

@@ -127,6 +127,11 @@ describe('the edge at something built, and where no rock is (DC-197)', () => {
     // An open run cut in the middle: the outer ends stay hard.
     const run = { closed: false, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] };
     expect(withoutCalm(run, (p) => p.x > 40 && p.x < 60).map((e) => e.fade)).toEqual([[false, true], [true, false]]);
+    // With a reach (a wall built at the rock, DM 2026-12-05): each run goes on that far into the calm part and ends hard.
+    const butted = withoutCalm(run, (p) => p.x > 40 && p.x < 60, 1, 5);
+    expect(butted.map((e) => e.fade)).toEqual([undefined, undefined]);
+    expect(Math.max(...butted[0]!.points.map((p) => p.x))).toBe(45);
+    expect(Math.min(...butted[1]!.points.map((p) => p.x))).toBe(55);
   });
 
   it('marks where no rock is: dug, or beyond the band', async () => {

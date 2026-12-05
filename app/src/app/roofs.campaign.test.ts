@@ -14,7 +14,7 @@ const SCENE = 'campaigns/c/scenes/dorf.scene.json';
 const rect = (x: number, y: number, w: number, h: number) => ({ outer: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] as [number, number][], holes: [] });
 
 const mapFile = {
-  kind: 'map', schemaVersion: 29, name: 'Dorf', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
+  kind: 'map', schemaVersion: 30, name: 'Dorf', widthPx: 1400, heightPx: 1400, grid: DEFAULT_GRID,
   storeys: [{ id: 'eg', name: 'Erdgeschoss', buildings: [{ id: 'haus', shape: [rect(140, 140, 420, 280)], floor: null, wall: 'builtin:textures/walls/brick' }] }],
 };
 

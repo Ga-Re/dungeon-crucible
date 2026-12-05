@@ -145,7 +145,7 @@ export function TableView({ source }: { source: FrameSource }) {
     let belowToken = 0;
     const showBelow = (r: Renderer, below: PlayerFrame['map']['below'], covered: boolean) => {
       // A storey with its own picture or video is open in its cutouts only (DC-199).
-      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}|${covered}` : '';
+      const key = below ? `${below.imageUrl ?? ''}|${below.pictureUrl ?? ''}|${covered}|${below.under.length ? JSON.stringify([below.cutouts, below.under]) : ''}` : '';
       if (key === belowKey) return;
       belowKey = key;
       const mine = ++belowToken;
@@ -155,11 +155,12 @@ export function TableView({ source }: { source: FrameSource }) {
         return;
       }
       const settle = (p: Promise<MapImage>) => p.then((img): MapImage | null => img, () => null);
-      void Promise.all([
-        below.imageUrl ? settle(loadMapImage(below.imageUrl)) : null,
-        below.pictureUrl ? settle(loadImageOnce(below.pictureUrl)) : null,
-      ]).then((images) => {
-        if (mine === belowToken) r.setBelow(images.filter((x): x is MapImage => !!x), 1, covered);
+      const pictures = (s: { imageUrl: string | null; pictureUrl: string | null }) =>
+        Promise.all([s.imageUrl ? settle(loadMapImage(s.imageUrl)) : null, s.pictureUrl ? settle(loadImageOnce(s.pictureUrl)) : null]).then((images) => images.filter((x): x is MapImage => !!x));
+      // The storeys further down with it (E-114): all set at once.
+      void Promise.all([pictures(below), ...below.under.map(pictures)]).then(([images, ...under]) => {
+        if (mine !== belowToken) return;
+        r.setBelow(images!, 1, covered, { own: below.cutouts, under: under.map((u, i) => ({ images: u, cutouts: below.under[i]!.cutouts })) });
       });
     };
 
@@ -325,7 +326,7 @@ export function TableView({ source }: { source: FrameSource }) {
         if (changed('roofs', [f.roofs, f.sun, cell])) r.setRoofs(roofShapes(f));
         if (changed('grid', [f.map.showGrid, f.map.grid])) r.setGrid(f.map.showGrid && f.map.grid.type === 'square' ? { cellSizePx: cell, offsetXPx: f.map.grid.originX, offsetYPx: f.map.grid.originY, color: '#000000', alpha: 0.35 } : null);
         if (changed('assets', f.assets)) r.setAssets(f.assets.map((a, i) => ({ ...a, id: `asset-${i}` })));
-        if (changed('tokens', [f.tokens, cell])) r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
+        if (changed('tokens', [f.tokens, cell])) r.setTokens(f.tokens.map((t): TokenShape => ({ id: t.id, name: t.label, x: t.x - (t.size * cell) / 2, y: t.y - (t.size * cell) / 2, width: t.size * cell, height: t.size * cell, color: t.ringColor, active: t.active, image: t.image, above: t.above })), { glide: tokenGlideMs(f.map.grid, shownTokens, f.tokens) });
         shownTokens = f.tokens;
         // Applied whole: only now it counts as shown.
         lastSeq = f.seq;

@@ -5,7 +5,8 @@
  * cuts out of every one it touches. Every shape is one undo step.
  */
 import type { Point } from '../core/geometry';
-import { addMaterial, cutMaterials, materialEdgeRings, materialFill, MAX_SOFT_EDGE, type MaterialLook } from '../core/materials';
+import { addMaterial, cutMaterials, edgeStripWidth, materialEdgeRings, materialFill, MAX_SOFT_EDGE, type DrawnMaterial, type MaterialLook } from '../core/materials';
+import { caveEntry } from './caveState';
 import { pathStrip } from '../core/pathLines';
 import { strokeArea } from '../core/poly/shapes';
 import type { Polygon } from '../core/poly/types';
@@ -19,7 +20,7 @@ import type { PathShape } from '../render/pixi/path-layer';
 import type { PatternShape } from '../render/pixi/pattern-layer';
 import { shapesOfPatterns } from './patterns';
 import { textureImage } from './textureImages';
-import { checkpoint, emit, freshId, log, setTool, sightWalls, state } from './store';
+import { checkpoint, emit, freshId, log, setTool, shownTerrainKey, sightWalls, state } from './store';
 import { roomArea } from '../core/roomFill';
 
 export type MaterialOptions = typeof state.materialOptions;
@@ -28,7 +29,7 @@ export function shownMaterials(): readonly Material[] {
   return materialsOf(state.scene.mapAside);
 }
 
-type Drawn = { land: readonly Land[]; rises: readonly Land[]; materials: readonly Material[]; cell: number; size: string; all: readonly Material[] };
+type Drawn = { land: readonly Land[]; rises: readonly Land[]; materials: readonly Material[]; cell: number; size: string; all: readonly DrawnMaterial[] };
 const drawn: { editor: Drawn | null; picture: Drawn | null } = { editor: null, picture: null };
 
 /**
@@ -38,7 +39,7 @@ const drawn: { editor: Drawn | null; picture: Drawn | null } = { editor: null, p
  * the storey picture (all of them). Along the outlines as they are drawn: rough. The same list while
  * nothing of it changed.
  */
-export function drawnMaterials(editor: boolean): readonly Material[] {
+export function drawnMaterials(editor: boolean): readonly DrawnMaterial[] {
   const aside = state.scene.mapAside;
   const map = state.scene.map;
   const land = editor ? shownInEditor(landOf(aside)) : landOf(aside);
@@ -210,7 +211,7 @@ export function materialBrushMask(path: readonly Point[]): Polygon | null {
   }
 }
 
-const edgeCache = new WeakMap<Material, { cell: number; image: unknown; shapes: PathShape[] }>();
+const edgeCache = new WeakMap<Material, { cell: number; image: unknown; dug: unknown; shapes: PathShape[] }>();
 /** Each material's fill, the same object while the material is: the layer rebuilds a fill (and its soft mask) only when it changed. */
 const fillCache = new WeakMap<Material, Pattern>();
 
@@ -220,22 +221,80 @@ function fillOf(m: Material): Pattern {
   return fill;
 }
 
-/** How materials are drawn (the map view, the storey picture): their fills as patterns, their edges as strips. */
-export function materialShapes(materials: readonly Material[], cell = state.scene.map.grid.cellWidth): { fills: PatternShape[]; edges: PathShape[] } {
+/** Where the cave of a storey is dug (map px), and the revision of its mask. */
+export interface DugSpots {
+  readonly revision: number;
+  readonly at: (p: Point) => boolean;
+}
+
+/** Where the cave of the storey shown is dug; null: no cave read there. */
+export function shownDug(): DugSpots | null {
+  const e = caveEntry(shownTerrainKey());
+  if (!e) return null;
+  const { mask } = e;
+  const kx = mask.width / state.scene.map.widthPx;
+  const ky = mask.height / state.scene.map.heightPx;
+  return { revision: e.revision, at: (p) => mask.data[(Math.min(mask.height - 1, Math.max(0, Math.floor(p.y * ky))) * mask.width + Math.min(mask.width - 1, Math.max(0, Math.floor(p.x * kx)))) * 4]! > 127 };
+}
+
+/**
+ * `ring` (closed, the material on its left) as the runs of it under which nothing is dug: tested every
+ * `step` px, `inset` px into the material. The whole ring when nothing is dug along it.
+ */
+function undugRuns(ring: readonly Point[], dug: DugSpots, step: number, inset: number): { points: Point[]; closed: boolean }[] {
+  const pts: Point[] = [];
+  const open: boolean[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!len) continue;
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let k = 0; k < n; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+      pts.push(p);
+      // Left of the way the ring runs: into the material (y points down).
+      open.push(dug.at({ x: p.x + ((b.y - a.y) / len) * inset, y: p.y - ((b.x - a.x) / len) * inset }));
+    }
+  }
+  const first = open.indexOf(true);
+  if (first < 0) return [{ points: [...ring, ring[0]!], closed: true }];
+  // From the first dug spot round once: every stretch between two dug ones is a run.
+  const runs: { points: Point[]; closed: boolean }[] = [];
+  let run: Point[] = [];
+  for (let j = 1; j <= pts.length; j++) {
+    const i = (first + j) % pts.length;
+    if (!open[i]) run.push(pts[i]!);
+    else {
+      if (run.length >= 2) runs.push({ points: run, closed: false });
+      run = [];
+    }
+  }
+  return runs;
+}
+
+/**
+ * How materials are drawn (the map view, the storey picture): their fills as patterns, their edges as
+ * strips. `dug`: where the storey's cave is dug – a rise's strip leaves that out (`edgeSkipsDug`).
+ */
+export function materialShapes(materials: readonly DrawnMaterial[], cell = state.scene.map.grid.cellWidth, dug: DugSpots | null = shownDug()): { fills: PatternShape[]; edges: PathShape[] } {
   // A rise with an edge strip only has no fill (`landSurfaces`).
   const fills = shapesOfPatterns(materials.filter((m) => m.fill).map(fillOf), cell);
   const edges = materials.flatMap((m) => {
     if (!m.edge) return [];
     const image = textureImage(m.edge);
+    const skips = m.edgeSkipsDug && dug ? dug : null;
     const hit = edgeCache.get(m);
-    if (hit && hit.cell === cell && hit.image === image) return hit.shapes;
+    if (hit && hit.cell === cell && hit.image === image && hit.dug === (skips?.revision ?? null)) return hit.shapes;
+    const width = edgeStripWidth(m);
     // A tile as long as the strip is wide (scaled from the texture's shape).
-    const tile = image ? m.edgeWidth * (image.width / Math.max(1, image.height)) : m.edgeWidth;
-    const shapes = materialEdgeRings(m).map((ring, i) => {
-      const middle = [...ring, ring[0]!].map(([x, y]) => ({ x, y }));
-      return { key: `${m.id}~edge~${String(i)}|${cell}|${tile}|${m.edge}|${m.edgeWidth}|${m.edgeSide}|${JSON.stringify(ring)}`, strip: pathStrip(middle, m.edgeWidth, tile, 'hard', 'hard', true), image };
+    const tile = image ? width * (image.width / Math.max(1, image.height)) : width;
+    const shapes = materialEdgeRings(m).flatMap((ring, i) => {
+      const points = ring.map(([x, y]) => ({ x, y }));
+      const runs = skips ? undugRuns(points, skips, cell / 4, width / 2 + cell / 4) : [{ points: [...points, points[0]!], closed: true }];
+      return runs.map((run, j) => ({ key: `${m.id}~edge~${String(i)}~${String(j)}|${cell}|${tile}|${m.edge}|${width}|${m.edgeSide}|${JSON.stringify(run.points)}`, strip: pathStrip(run.points, width, tile, 'hard', 'hard', run.closed), image }));
     });
-    edgeCache.set(m, { cell, image, shapes });
+    edgeCache.set(m, { cell, image, dug: skips?.revision ?? null, shapes });
     return shapes;
   });
   return { fills, edges };

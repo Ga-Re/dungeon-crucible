@@ -140,6 +140,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'settings.mapEditor': 'Kartenschmiede',
   'settings.drawGuide': 'Gestrichelte Hilfslinie zum Mauszeiger beim Zeichnen von Wänden und Pfaden',
   'settings.stepFollows': 'Nach dem Zeichnen einer Erhebung zu ihrer Ebene wechseln (aus: auf der gezeigten Ebene bleiben)',
+  'settings.caveBelowGuide': 'Höhlen der Ebene darunter als gestrichelten Umriss zeigen',
   'settings.roomAsk': 'Nach dem Namen fragen, wenn Wände oder ein Gebäude einen Raum schließen (sonst wird er nummeriert)',
   'rooms.auto': 'Geschlossene Bereiche werden Räume',
   'rooms.autoHint': 'Was Wände oder ein Gebäude ringsum schließen, wird ein Raum: ein Bereich, der seinen Wänden folgt. Umbenennen, ausschalten oder löschen wie jeden Bereich.',

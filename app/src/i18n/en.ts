@@ -140,6 +140,7 @@ export const en = {
   'settings.mapEditor': 'Map Forge',
   'settings.drawGuide': 'Dashed guide to the pointer while drawing walls and paths',
   'settings.stepFollows': 'After drawing a rise, switch to its level (off: stay on the level shown)',
+  'settings.caveBelowGuide': 'Show caves of the level below as a dashed outline',
   'settings.roomAsk': 'Ask for the name when walls or a building close a room (else it is numbered)',
   'rooms.auto': 'Closed places become rooms',
   'rooms.autoHint': 'A place that walls or a building close all round is made a room: an area that follows its walls. Rename, switch off or delete it like any area.',

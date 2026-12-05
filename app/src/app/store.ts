@@ -137,6 +137,8 @@ export interface AppState {
   drawGuide: boolean;
   /** After raising, the storey the rise lies on is shown (E-114; kept on this device). */
   stepFollows: boolean;
+  /** Whether the Map Forge marks what is dug on the storey below with a dashed outline (a device setting, DM 2026-12-05). */
+  caveBelowGuide: boolean;
   /**
    * The test figure of the Map Forge (DC-196): a character put on the map being edited to try sight,
    * light and fog – it stands among the scene's figures while the map is shown, is never saved and is
@@ -384,6 +386,7 @@ export interface AppState {
 // declared further down they were not there yet, and the guide's switch always read as on.
 const DRAW_GUIDE_KEY = 'dc.drawGuide';
 const STEP_FOLLOWS_KEY = 'dc.stepFollows';
+const CAVE_BELOW_GUIDE_KEY = 'dc.caveBelowGuide';
 const AUTO_ROOMS_KEY = 'dc.autoRooms';
 const ROOM_ASK_KEY = 'dc.roomAsk';
 
@@ -404,6 +407,7 @@ function initial(): AppState {
     fogLook: readFogLook(typeof localStorage === 'undefined' ? undefined : localStorage),
     drawGuide: readDrawGuide(),
     stepFollows: readSwitch(STEP_FOLLOWS_KEY, false),
+    caveBelowGuide: readSwitch(CAVE_BELOW_GUIDE_KEY, true),
     testToken: null,
     autoRooms: readSwitch(AUTO_ROOMS_KEY, true),
     roomAsk: readSwitch(ROOM_ASK_KEY, false),
@@ -1211,6 +1215,30 @@ export function commitView(): void {
   state.mapDoc = map;
 }
 
+/**
+ * Runs `read` with storey `id` of the map shown as the view's storey, and the view as it was after –
+ * for reading what another storey shows (its picture, painted beside the one worked on). `read` must
+ * not change anything and takes what it needs at once: nothing of the other storey stays shown.
+ * Null: no map.
+ */
+export function asStorey<T>(id: string, read: () => T): T | null {
+  if (!state.mapDoc) return null;
+  const docs = docsFromView();
+  const at = atStorey(docs.map, docs.ov, id);
+  const scene = state.scene;
+  const resource = state.mapResource;
+  const other = sceneFromDocuments(at.map, at.ov, '', scene.table, state.layer);
+  other.table = scene.table;
+  state.scene = other;
+  state.mapResource = at.map.resource;
+  try {
+    return read();
+  } finally {
+    state.scene = scene;
+    state.mapResource = resource;
+  }
+}
+
 /** Ground being drawn with the step tools: the storeys as shown meanwhile, and as they were before. */
 let stepDraft: { before: Scene['mapAside']; shown: Scene['mapAside'] } | null = null;
 
@@ -1620,6 +1648,17 @@ export function setStepFollows(on: boolean): void {
     // Not kept is no loss: it holds for this session.
   }
   state.stepFollows = on;
+  emit();
+}
+
+/** Whether what is dug on the storey below shows as a dashed outline in the Map Forge; kept on this device. */
+export function setCaveBelowGuide(on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(CAVE_BELOW_GUIDE_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not kept is no loss: it holds for this session.
+  }
+  state.caveBelowGuide = on;
   emit();
 }
 

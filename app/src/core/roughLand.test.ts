@@ -44,3 +44,22 @@ describe('the rough outline of a piece of ground (DM 2026-12-04)', () => {
     expect(drawnStoreys(next, size, 70)[1]).toBe(drawn[1]);
   });
 });
+
+describe('the edge strip of a piece of ground (DM 2026-12-05)', () => {
+  it('reaches a third of its width out over the outline, on its own storey and on the one it stands on; there it leaves out what is dug', async () => {
+    const { landSurfaces, riseEdges } = await import('./land');
+    const { edgeStripWidth, materialEdgeRings } = await import('./materials');
+    const rise = { id: 'l1', shape: [{ outer: square[0]!.outer, holes: [] }], rimTexture: 'cliff', rimWidth: 30 };
+    const [own] = landSurfaces([rise], 70);
+    const [below] = riseEdges([rise], 70);
+    expect([own!.edgeReach, below!.edgeReach]).toEqual([10, 10]);
+    expect([own!.edgeSkipsDug ?? false, below!.edgeSkipsDug]).toEqual([false, true]);
+    expect(edgeStripWidth(own!)).toBe(40);
+    // Its middle line lies 10 px inside the outline: the strip covers from 10 px outside to 30 px inside.
+    const xs = materialEdgeRings(own!)[0]!.map((p) => p[0]);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([710, 1390]);
+    expect(materialEdgeRings(below!)).toEqual(materialEdgeRings(own!));
+    // No strip chosen: none on either storey.
+    expect(riseEdges([{ id: 'l2', shape: rise.shape }], 70)).toEqual([]);
+  });
+});

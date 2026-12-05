@@ -33,7 +33,7 @@ import { fitView, toMap, viewAt, type View } from '../render/viewTransform';
 import { fogOptions } from '../render/fogOptions';
 import { DARKNESS } from '../core/projection';
 import { bindMap } from '../render/mapBinding';
-import { setPicturePainter } from '../app/mapPicture';
+import { KEPT_PICTURES, setPicturePainter } from '../app/mapPicture';
 import { draftPathShapes, pathPointSegments, shownPathLines, shownPathShapes } from '../app/paths';
 import type { PathShape } from '../render/pixi/path-layer';
 import { pathMiddle } from '../core/pathLines';
@@ -52,7 +52,7 @@ import { drawBuildingPart, shownFloors } from '../app/buildings';
 import { drawRoofPart, roofShapes, roofToolClick } from '../app/roofs';
 import { beginTransform, chooseInFrame, chosenRefs, deleteChosen, shiftChoose, type ChosenRef, inChosenFrame, mixedMarks, transformChosen, transformHandles, type TransformBase } from '../app/chosen';
 import { cornerScale, moveBy, turnFromDrag, type Affine } from '../core/transform';
-import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, drawnMaterials } from '../app/materials';
+import { drawMaterialPart, fillMaterialRoom, frayMaterialPart, materialBrushMask, materialShapes, paintMaterialStroke, drawnMaterials, shownDug } from '../app/materials';
 import { elementMarks } from '../app/mapBrowser';
 import { editingMap, shownInEditor, withoutHiddenBuildings } from '../app/editorFlags';
 import { showStorey, shownStorey, shownStoreys } from '../app/storeys';
@@ -225,7 +225,7 @@ function DmMap() {
     let pushedStroke = '';
     let pushedPaths: { list: unknown; waters: unknown; caveEdges: unknown; key: string } = { list: null, waters: null, caveEdges: null, key: '' };
     let pushedWaters: unknown = null;
-    let pushedMaterials: { list: unknown; key: string } = { list: null, key: '' };
+    let pushedMaterials: { list: unknown; key: string; dug: number | null } = { list: null, key: '', dug: null };
     let pushedRoofs: { shapes: unknown; alpha: number } = { shapes: null, alpha: 1 };
     let pushedAnimations = true;
     let pushedWalls: { list: unknown; openings: unknown; open: unknown; key: string } = { list: null, openings: null, open: null, key: '' };
@@ -264,14 +264,19 @@ function DmMap() {
       renderer = r;
       map = bindMap(r, wrap, (e) => console.error(e));
       // The storey picture made on saving (DC-152) is painted on this window's GPU.
-      // The picture painted last is kept (one, of the storey shown): a change paints only its tiles onto it.
-      let kept: { key: string; canvas: HTMLCanvasElement } | null = null;
+      // The pictures painted last are kept (the storey shown and the ones next to it): a change paints only its tiles onto them.
+      const kept = new Map<string, HTMLCanvasElement>();
       dropPainter = setPicturePainter(async (input, part) => {
-        const before = kept && kept.key === part.key && part.dirty !== 'all' ? { canvas: kept.canvas, dirty: part.dirty } : undefined;
+        const had = kept.get(part.key);
+        const before = had && part.dirty !== 'all' ? { canvas: had, dirty: part.dirty } : undefined;
         // Half painted, it must not be painted on: kept again only once it is whole.
-        kept = null;
+        kept.delete(part.key);
         const canvas = await r.paintPicture(input, { onto: before });
-        kept = { key: part.key, canvas };
+        kept.set(part.key, canvas);
+        for (const key of kept.keys()) {
+          if (kept.size <= KEPT_PICTURES) break;
+          kept.delete(key);
+        }
         // Encoded beside the page, not in it.
         const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.9));
         if (!blob) throw new Error('WebP');
@@ -463,9 +468,11 @@ function DmMap() {
         }
         // Materials (DC-161): changed, their pictures loaded, the grid changed (hidden in the editor: not drawn).
         const materials = drawnMaterials(true);
-        if (materials !== pushedMaterials.list || patternKey !== pushedMaterials.key) {
-          pushedMaterials = { list: materials, key: patternKey };
-          const m = materialShapes(materials, cellPx);
+        // A rise's strip is open where its cave is dug: it follows the cave's mask.
+        const dug = materials.some((m) => m.edgeSkipsDug) ? shownDug() : null;
+        if (materials !== pushedMaterials.list || patternKey !== pushedMaterials.key || (dug?.revision ?? null) !== pushedMaterials.dug) {
+          pushedMaterials = { list: materials, key: patternKey, dug: dug?.revision ?? null };
+          const m = materialShapes(materials, cellPx, dug);
           r.setMaterials(m.fills, m.edges);
         }
         // Roofs (DC-160): as the DM's view shows them; built again only when they changed.
@@ -758,7 +765,7 @@ function DmMap() {
         ...allPlacements(state.scene).map((a) => placementLook(a, false)),
         ...(state.layer === 'map' ? [] : state.scene.hidden.assets.map((a) => placementLook(a, true))),
       ],
-      covers: state.ws === 'forge' ? [...(assetExtras(state.scene).covers ?? []), ...caveBelowOutlines()] : [],
+      covers: state.ws === 'forge' ? [...(assetExtras(state.scene).covers ?? []), ...(state.caveBelowGuide ? caveBelowOutlines() : [])] : [],
       changed: new Set(currentChanges().filter((c) => c.status === 'changed').map((c) => c.id)),
     };
   };

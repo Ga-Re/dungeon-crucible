@@ -9,7 +9,8 @@ import { sparedByTools } from './scene';
 import { growAreas, intersectAreas, subtractAreas, uniteAreas } from './poly/fast-clip';
 import { simplifyShape } from './waters';
 import type { Polygon } from './poly/types';
-import type { Land, Material } from './sidecar';
+import type { DrawnMaterial } from './materials';
+import type { Land } from './sidecar';
 
 /** How a piece of ground looks: its surface and its edge. */
 export type LandLook = Pick<Land, 'fill' | 'rim' | 'rimTexture' | 'rimWidth' | 'rimSight' | 'rockTexture' | 'rockColor' | 'roughness' | 'shadow' | 'darken'>;
@@ -46,25 +47,34 @@ export function cutLand(land: readonly Land[], part: Polygon): readonly Land[] {
  * shows the piece from under it. A piece with neither has none; one with a strip only has an empty
  * `fill` (nothing is filled).
  */
-export function landSurfaces(land: readonly Land[], cellPx: number): Material[] {
+export function landSurfaces(land: readonly Land[], cellPx: number): DrawnMaterial[] {
   return land.flatMap((l) => {
-    const edge = stripOf(l);
-    if (!l.fill && !edge) return [];
-    return [{ id: `land-${l.id}`, shape: l.shape, fill: l.fill ?? '', rotation: 0, opacity: 1, softEdge: 0, edge, edgeWidth: edge ? (l.rimWidth ?? cellPx / 2) : 0, edgeSide: 'inside' as const }];
+    const strip = stripOf(l, cellPx);
+    if (!l.fill && !strip) return [];
+    return [{ id: `land-${l.id}`, shape: l.shape, fill: l.fill ?? '', rotation: 0, opacity: 1, softEdge: 0, edge: null, edgeWidth: 0, edgeSide: 'inside' as const, ...strip }];
   });
 }
 
-/** The edge strip of a piece of ground; null: none (no edge, or none chosen). */
-const stripOf = (l: Land) => (l.rim !== 'none' && l.rimTexture ? l.rimTexture : null);
+/**
+ * The edge strip of a piece of ground as a material's; null: none (no edge, or none chosen). It reaches
+ * a third of its width out over the outline (DM 2026-12-05: along a rough outline bare ground showed
+ * between strip and edge) – the same on the storey the piece stands on and on its own.
+ */
+function stripOf(l: Land, cellPx: number): Pick<DrawnMaterial, 'edge' | 'edgeWidth' | 'edgeReach'> | null {
+  if (l.rim === 'none' || !l.rimTexture) return null;
+  const width = l.rimWidth ?? cellPx / 2;
+  return { edge: l.rimTexture, edgeWidth: width, edgeReach: width / 3 };
+}
 
 /**
  * The edge strips of `rises` as they show on the storey they stand on (DM 2026-12-04): the same strip
  * as on the rise's own storey, on its rock – nothing filled, its surface belongs to the storey above.
+ * Not where a cave is dug out of the rise (DM 2026-12-05: its mouth is open).
  */
-export function riseEdges(rises: readonly Land[], cellPx: number): Material[] {
+export function riseEdges(rises: readonly Land[], cellPx: number): DrawnMaterial[] {
   return rises.flatMap((l) => {
-    const edge = stripOf(l);
-    return edge ? [{ id: `rise-${l.id}`, shape: l.shape, fill: '', rotation: 0, opacity: 1, softEdge: 0, edge, edgeWidth: l.rimWidth ?? cellPx / 2, edgeSide: 'inside' as const }] : [];
+    const strip = stripOf(l, cellPx);
+    return strip ? [{ id: `rise-${l.id}`, shape: l.shape, fill: '', rotation: 0, opacity: 1, softEdge: 0, edgeSide: 'inside' as const, ...strip, edgeSkipsDug: true }] : [];
   });
 }
 

@@ -2212,9 +2212,26 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   gemessen (TV-Renderer unverändert). Geprüft: Tests, Build, in der App (Erhebung live gezeichnet, Streifen auf EG
   und OG am selben rauen Umriss, Senke im Plateau, Vertiefung auf Erhebung mit Höhle). Nicht geprüft: TV-Fenster,
   große Karte in der App.
-  **Offen:** Das Kartenbild einer **nicht gezeigten** Ebene wird erst neu gemalt, wenn man sie wieder zeigt und
-  speichert: Wer auf der oberen Ebene eine Vertiefung zeichnet, sieht darunter bis dahin das alte Bild (schwarzer
-  Fels statt Höhle). Abhilfe wäre, Nachbarebenen im Hintergrund neu zu malen (Architekturfrage, DM).
+  **Nachtrag 7 (DM 2026-12-05):**
+  (1) **Kein Randstreifen über dem Höhleneingang:** Auf der Ebene, auf der die Erhebung steht, setzt ihr Streifen
+  aus, wo unter ihm gegraben ist (`edgeSkipsDug`, geprüft alle Viertelfelder an der Maske der Höhle); er folgt
+  dem Graben. Auf der Erhebung selbst läuft er durch (die Kante liegt über dem Eingang).
+  (2) **Keine Grasreste am Rand:** Die Mittellinie des Streifens wird geglättet, am rauen Umriss blieb dazwischen
+  Boden frei. Der Streifen der Erhebung reicht jetzt ein Drittel seiner Breite über den Umriss hinaus
+  (`edgeReach`); auf der eigenen Ebene schneidet der Ausschnitt das ab, darunter liegt es am Fuß des Felsens.
+  Beides sind Angaben nur für das Zeichnen (`DrawnMaterial`), nichts davon steht in einer Datei.
+  (3) **Einstellung „Höhlen der Ebene darunter als gestrichelten Umriss zeigen“** (Gerät, an).
+  (4) **Kartenbilder der Nachbarebenen** (Entscheidung DM: im Hintergrund neu malen): Ändert sich der Boden
+  irgendeiner Ebene, werden nach dem Speichern auch die Bilder der Ebene darunter und darüber gemalt
+  (`saveNeighbourPictures`) – jede nur, wenn sich ihr Inhalt geändert hat. Dazu wird die Nachbarebene kurz als
+  gezeigte Ebene gelesen (`asStorey`: die Ansicht bleibt, es wird nichts geändert), ihr Boden und ihre Höhle bei
+  Bedarf geladen. Der Maler hält jetzt bis zu drei Bilder vor (gezeigte Ebene und Nachbarn, `KEPT_PICTURES`),
+  damit auch dort nur die geänderten Kacheln gemalt werden; das erste Bild einer Nachbarebene je Sitzung wird ganz
+  gemalt. Wartet die Karte des TV auf „Auf den TV“ (E-30), warten auch die Nachbarbilder. **Leistung:** kein
+  zusätzliches Malen, solange sich kein Boden ändert (Vergleich der Böden als Text je Speichern); Speicher: bis zu
+  drei Bilder in Kartenbild-Größe. Nicht auf einer großen Karte gemessen. Geprüft in der App: Vertiefung auf dem
+  Plateau gezeichnet, gespeichert – darunter zeigt sich der Boden statt des alten Felsens; Streifen offen am
+  Höhleneingang.
 - ◐ **DC-209 Draufsicht am TV** (E-114): Der TV folgt schon der Gruppe (DC-202) und zeigt die Ebene darunter in
   offenen Flächen. Neu: über der TV-Ebene liegen die Böden **aller** Ebenen darüber als Decken (`massAbove`), jede
   mit dem Bild ihrer eigenen Ebene, die höhere über der tieferen (bisher nur die nächste Ebene). **Erkunden:**

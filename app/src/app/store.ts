@@ -1872,7 +1872,15 @@ export function answerTransitionAsk(yes: boolean): void {
   const ask = state.transitionAsk;
   state.transitionAsk = null;
   if (!yes && ask?.dropFt !== undefined) staysOverEdge.add(ask.tokenId);
-  if (yes && ask?.dropFt !== undefined) moveTokenToStorey(ask.tokenId, ask.storey);
+  if (yes && ask?.dropFt !== undefined) {
+    const name = state.scene.tokens.find((x) => x.id === ask.tokenId)?.name ?? '';
+    moveTokenToStorey(ask.tokenId, ask.storey);
+    // Falling (2024 rules): 1d6 bludgeoning damage per 10 feet, 20d6 at most – rolled and logged, applied by the DM.
+    const dice = Math.min(20, Math.floor(ask.dropFt / 10));
+    const rolled = dice > 0 ? roll(`${String(dice)}d6`) : null;
+    if (rolled) log('log.fall', { token: name, feet: ask.dropFt, dice, total: rolled.total });
+    else log('log.drop', { token: name, feet: ask.dropFt });
+  }
   else if (yes && ask) {
     const at = transitionsOf(state.scene.mapAside).find((x) => x.id === ask.transitionId);
     const end = at ? transitionEnd(state.scene.mapAside, at) : null;
@@ -4415,7 +4423,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     movementLocked: state.moveLock,
     zoom: tableZoom(tv.scene.map.grid),
     look: lookToWire(state.fogLook),
-    visible: tv.visible,
+    visible: withSightBelow(tv),
     quick: state.fogQuick,
     activeTokenId,
     seedKey: tv.resource,
@@ -4520,6 +4528,33 @@ function seenOnStorey(tv: TvView, id: string): readonly Polygon[] {
     sightOnStorey.set(view.scene, seen);
   }
   return seen;
+}
+
+/** By what is seen on the TV's storey: that with the sight from below, for as long as its parts are the same. */
+const sightWithBelow = new WeakMap<readonly Polygon[], { parts: readonly unknown[]; all: Polygon[] }>();
+
+/**
+ * What the players see on the TV's storey, with what their characters standing on the storeys below see
+ * there (DM 2026-12-05) – where one sees down to them: a figure at the foot of the cliff lights up its
+ * surroundings on the TV as one on the plateau does. A failure of the clipping library: without it.
+ */
+function withSightBelow(tv: TvView): readonly Polygon[] {
+  const brink = brinkOf(tv.scene.mapAside, tv.scene.map.grid, tv.scene.map);
+  if (!brink) return tv.visible;
+  const on = new Set((tv.scene.sceneAside?.tokens ?? []).filter((t) => t.kind === 'pc' && t.hp > 0).map((t) => t.storey ?? tv.scene.mapAside!.storeys[0]!.id));
+  const lower = brink.drops.filter((d) => on.has(d.storey)).map((d) => ({ seen: seenOnStorey(tv, d.storey), through: d.through })).filter((l) => l.seen.length);
+  if (!lower.length) return tv.visible;
+  const parts = lower.flatMap((l) => [l.seen, l.through]);
+  const had = sightWithBelow.get(tv.visible);
+  if (had && had.parts.length === parts.length && had.parts.every((p, i) => p === parts[i])) return had.all;
+  let all: Polygon[] = [...tv.visible];
+  try {
+    for (const l of lower) all.push(...intersectAreas(l.seen, l.through));
+  } catch {
+    all = [...tv.visible];
+  }
+  sightWithBelow.set(tv.visible, { parts, all });
+  return all;
 }
 
 /** The sight of the player characters on each storey above the TV's, by storey id – only storeys one of them stands on. */

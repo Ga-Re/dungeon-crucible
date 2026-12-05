@@ -190,3 +190,14 @@ describe('a figure let go over the edge (DM 2026-12-05)', () => {
     expect(isInside(state.scene.sceneAside!.fogs.eg!.remembered, [1000, 350])).toBe(true);
   });
 });
+
+describe('a character on a storey below the TV’s (DM 2026-12-05)', () => {
+  it('sees live: what it sees at the foot of the cliff is seen on the TV, where one sees down – not the plateau', async () => {
+    write([figure('p1', 'pc', 700, 'eg')]);
+    await play('og');
+    const frame = produceFrame(Date.now());
+    expect(isInside(frame.fog.clear, [1000, 700])).toBe(true);
+    expect(isInside(frame.fog.open, [140, 700])).toBe(false);
+    expect(frame.tokens.map((t) => t.id)).toEqual(['p1']);
+  });
+});

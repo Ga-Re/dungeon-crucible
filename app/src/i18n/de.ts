@@ -1007,6 +1007,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'log.assetPlacedScene': '„{name}“ in diese Szene gestellt',
   'log.interiorOn': '„{name}“: Innenansicht',
   'log.interiorOff': '„{name}“: Außenansicht',
+  'log.fall': '„{token}“ stürzt {feet} ft: {dice}W6 Sturzschaden = {total}',
+  'log.drop': '„{token}“ geht {feet} ft hinunter (kein Sturzschaden)',
   'log.mapToTv': 'Kartenänderungen auf den TV übernommen',
   'tv.mapPending': 'Die Karte der Szene auf dem TV wurde geändert. Der TV zeigt sie noch wie vorher.',
   'tv.mapApply': 'Auf den TV übernehmen',

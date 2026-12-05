@@ -1007,6 +1007,8 @@ export const en = {
   'log.assetPlacedScene': '"{name}" placed in this scene',
   'log.interiorOn': '"{name}": interior shown',
   'log.interiorOff': '"{name}": outside shown',
+  'log.fall': '"{token}" falls {feet} ft: {dice}d6 falling damage = {total}',
+  'log.drop': '"{token}" goes down {feet} ft (no falling damage)',
   'log.mapToTv': 'Map changes put on the TV',
   'tv.mapPending': 'The map of the scene on the TV has changed. The TV still shows it as before.',
   'tv.mapApply': 'On the TV',

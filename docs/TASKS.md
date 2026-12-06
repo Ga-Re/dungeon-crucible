@@ -1573,6 +1573,11 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   nur die sichtbaren Karten; die **Größe** bleibt bewusst an beiden Stellen (Editor neben der Bühne,
   Eigenschaften für mehrere Assets zugleich). Der Dialog „Asset bearbeiten“ nutzt schon die ganze Höhe der Bühne
   und rollt nur, wenn sie nicht reicht – unverändert.
+  (11) **Animierte Vorschau** (DM 2026-12-06): fährt der Zeiger über die Karte eines animierten Assets (Effekt
+  als Video), läuft die Animation in der Karte, beim Verlassen steht wieder das Vorschaubild – im Vault und in
+  der Asset-Auswahl der Kartenschmiede (`panels/AssetThumb.tsx`). Nur die Karte unter dem Zeiger lädt ihr Video;
+  das Abspielen macht der Videodecoder des Browsers, kein eigener Zeichenaufwand. 2 neue Tests, in der App
+  geprüft (Video läuft und endet beim Verlassen).
   **Offen:** das Grundset bringt keine Props mit (leerer Vault ab Werk).
 - ✓ **DC-041 Assets auf der Karte** (E-27; T-144): in der Kartenschmiede platzieren (auch direkt eine Datei wählen),
   drehen in 15°-Schritten, skalieren, Varianten durchschalten; auf dem TV unter dem Nebel, Effekte animiert;

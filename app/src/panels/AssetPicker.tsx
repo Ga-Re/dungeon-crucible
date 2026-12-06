@@ -17,6 +17,7 @@ import { thumbnailUrl } from '../app/thumbs';
 import { importVaultAssets, refreshVault, shownUnder, type VaultItem } from '../app/vault';
 import { ASSET_DRAG, KIND_ICONS } from './VaultPanels';
 import { PlacingPanel } from './PlacingPanel';
+import { AssetThumb } from './AssetThumb';
 import { useSoundName } from './SoundPanels';
 import { BUILTIN_SOUND, BUILTIN_SOUNDS } from '../core/sound';
 
@@ -139,7 +140,7 @@ function PickerTile({ entry }: { entry: CatalogEntry<VaultItem> }) {
         e.dataTransfer.effectAllowed = 'copy';
       }}
     >
-      <div className="vault-thumb">{thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={KIND_ICONS[a.assetKind]} />}</div>
+      <AssetThumb relPath={item.relPath} thumb={thumb} icon={KIND_ICONS[a.assetKind]} />
       <span>{name}</span>
     </li>
   );

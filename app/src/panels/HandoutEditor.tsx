@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { SUBKINDS } from '../core/assets';
-import { HANDOUT_DEFAULT, HANDOUT_FRAMES, HANDOUT_PAPERS, type HandoutLook } from '../core/sidecar';
+import { HANDOUT_DEFAULT, HANDOUT_FRAMES, HANDOUT_PAPERS, type HandoutLook } from '../core/handout';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';

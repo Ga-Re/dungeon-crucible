@@ -6,6 +6,7 @@
  * stale or missing fog results in black.
  */
 import { coverRoofs } from './buildingFloors';
+import { handoutLookSchema } from './handout';
 import { massAbove } from './terrainSteps';
 import { lightAnimationSchema } from './lightAnimation';
 import { z } from 'zod';
@@ -24,7 +25,7 @@ import { allWallLines } from './buildings';
 import { DEFAULT_SUN, inShape, roofClosed, roofFootprint, roofOutline } from './roofs';
 import { sameData } from './sameData';
 
-export const FRAME_VERSION = 24;
+export const FRAME_VERSION = 25;
 
 /** How dark unlit areas look on a dark map (darkvision sees them, dimmed). */
 export const DARKNESS = 0.45;
@@ -161,6 +162,11 @@ export const PlayerFrameSchema = z.object({
    */
   checkSquarePx: z.number().int().positive().nullable().default(null),
   /**
+   * The handout the DM shows (DC-059): its picture and how it is shown, over everything else. Only the
+   * one shown – nothing of the library's other handouts.
+   */
+  handout: z.object({ imageUrl: z.string().min(1), look: handoutLookSchema }).nullable().default(null),
+  /**
    * Door and window pictures as they are now (DC-152): an open door swung open; a secret door only
    * while open. Under the fog like the map.
    */
@@ -214,6 +220,8 @@ export interface ProjectionOptions {
   cut?: { n: number; play: TransitionPlay; ms: number };
   /** The check square's side while the TV is calibrated (DC-054). */
   checkSquarePx?: number | null;
+  /** The handout shown on the TV (DC-059); none: the map shows. */
+  handout?: PlayerFrame['handout'];
   /** The URL of the storey picture of the TV's map (DC-152); none: the map has none. */
   pictureUrl?: string | null;
   /**
@@ -644,6 +652,7 @@ export function buildPlayerFrame(scene: Scene, o: ProjectionOptions): PlayerFram
     templates: scene.templates.map((t) => ({ shape: t.shape, x: t.x, y: t.y, angle: t.angle, sizeFt: t.sizeFt, color: t.color })),
     pings: scene.pings.map((p) => ({ x: p.x, y: p.y, age: Math.max(0, o.now - p.at) })),
     checkSquarePx: o.checkSquarePx ?? null,
+    handout: o.handout ?? null,
     openings: frameOpenings(scene, o),
     pictureCuts: framePictureCuts(scene),
     // On a dark map, a roof no light reaches is darker.

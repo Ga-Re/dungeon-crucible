@@ -11,7 +11,8 @@
 import { addToCollection, assetDefaults, filterAssets, kindFromFile, packDefaults, packOf, parseAssetSidecar, removeCollection, renameCollection, type CatalogFilter, type CatalogItem, type Labels } from '../core/assets';
 import { applyObjects, catalogEntries, followMain, groupsOf, packageFileJson, withUnknown, packageObject, packageOf, packageVariants, parseAssetPackage, sharedOf, type AssetObject, type CatalogEntry, type ObjectFile } from '../core/assetObjects';
 import { keepUnknown } from '../core/documents';
-import { ASSET_VERSION, AssetSidecarSchema, HANDOUT_DEFAULT, type AssetPackage, type AssetSidecar } from '../core/sidecar';
+import { HANDOUT_DEFAULT } from '../core/handout';
+import { ASSET_VERSION, AssetSidecarSchema, type AssetPackage, type AssetSidecar } from '../core/sidecar';
 import { cancelPack, createThingFolder, importAssets, importDropped, importPack, isDesktop, listLibrary, moveInLibrary, onPackProgress, pickPack, pickPackageSound, trashFile, writeText, type LibraryImport } from '../platform/bridge';
 import type { PackImported, PackScanInfo } from '../platform/desktop-api';
 import { emit, log, renameInOpenDocs, setAssetInfo, setAssetUrl, setWorkspace, state, type AssetInfo } from './store';

@@ -18,7 +18,7 @@ export const DEFAULT_PANELS: Record<LayoutId, PanelId[]> = {
   vault: ['browser', 'asset', 'log'],
   creatures: ['browser', 'dice', 'log', 'party', 'encounter'],
   atlas: ['browser', 'encounter', 'party', 'log'],
-  play: ['browser', 'assets', 'fog', 'initiative', 'party', 'mapSound', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
+  play: ['browser', 'assets', 'fog', 'initiative', 'party', 'mapSound', 'handouts', 'table', 'sound', 'dice', 'log', 'preview', 'properties', 'encounter'],
 };
 
 export const panelsKey = (layout: LayoutId): string => `dc.panels.${layout}`;

@@ -6,7 +6,7 @@
  * source out of reach stops and starts again when someone comes near.
  */
 import { mapSoundMix, type MixEntry } from '../core/sound';
-import { playLoop, setLoopVolume, stopLoop } from './audio';
+import { playLoop, playSfxFile, setLoopVolume, stopLoop } from './audio';
 import { soundUrl } from './soundboard';
 import { assetSoundsOf, emit, log, sightWalls, soundListeners, soundView, state, subscribe } from './store';
 
@@ -81,11 +81,42 @@ let previews = 0;
 export function previewSound(sound: string, volume: number): void {
   const n = ++previews;
   stopLoop('preview');
+  stopListening();
   void soundUrl(sound)
     .catch(() => undefined)
     .then((url) => {
       if (n !== previews) return;
       playLoop('preview', sound, volume, url);
       setTimeout(() => n === previews && stopLoop('preview'), 4000);
+    });
+}
+
+function stopListening(): void {
+  if (!state.vault.listening) return;
+  state.vault.listening = null;
+  emit();
+}
+
+/**
+ * "Listen" in the Vault, on this machine: an ambience plays until it is asked for again (or another
+ * sound is), a sound effect (`once`) plays through one time.
+ */
+export function toggleListening(sound: string, once: boolean): void {
+  const stop = state.vault.listening === sound;
+  const n = ++previews;
+  stopLoop('preview');
+  stopListening();
+  if (stop) return;
+  if (!once) {
+    state.vault.listening = sound;
+    emit();
+  }
+  void soundUrl(sound)
+    .catch(() => undefined)
+    .then((url) => {
+      if (n !== previews) return;
+      if (!once) playLoop('preview', sound, 1, url, 0, () => notPlayable(sound));
+      else if (url) playSfxFile(url);
+      else notPlayable(sound);
     });
 }

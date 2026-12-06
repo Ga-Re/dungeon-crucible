@@ -229,6 +229,28 @@ describe('pack import (DC-040b)', () => {
 });
 
 describe('the asset editor (DC-109)', () => {
+
+  it('a handout opens with how it is shown, not with a footprint; OK writes only what was set', async () => {
+    files.set('library/handouts/letter.png', '');
+    await refreshVault();
+    openAssetEditor('library/handouts/letter.png');
+    const draft = state.vault.editor!.draft;
+    expect(draft.sizeCells).toBeUndefined();
+    expect(draft.handout).toEqual({ frame: 'none', paper: 'none', size: 'centred', rotated: false });
+    updateEditorDraft((a) => ({ ...a, subkind: 'letter', handout: { ...a.handout!, frame: 'gold', paper: 'parchment', title: 'From the baron', rotated: true } }));
+    await saveAssetEditor();
+    const saved = JSON.parse(files.get('library/handouts/letter.png.dm.json')!);
+    expect(saved).toMatchObject({ assetKind: 'handout', subkind: 'letter', handout: { frame: 'gold', paper: 'parchment', title: 'From the baron', size: 'centred', rotated: true } });
+    expect(saved.sizeCells).toBeUndefined();
+    closeAssetTab('library/handouts/letter.png');
+  });
+
+  it('a sound does not open in the editor (it has no footprint, mask or light to set)', async () => {
+    await refreshVault();
+    openAssetEditor('library/audio/sfx/door.ogg');
+    expect(state.vault.editor).toBeNull();
+    expect(state.tabs.some((x) => x.kind === 'asset')).toBe(false);
+  });
   it('edits a draft – size, cover, light – and saves it on OK; unknown fields survive', async () => {
     await refreshVault();
     openAssetEditor('library/assets/objects/oak.png');
@@ -270,7 +292,7 @@ describe('asset tabs', () => {
     expect(state.vault.editor).toBeNull();
     expect(state.assetTab).toBeNull();
     expect(draftChanged(state.vault.drafts['library/assets/objects/oak.png']!)).toBe(true);
-    openAssetEditor('library/audio/ambient/wind.ogg');
+    openAssetEditor('library/assets/objects/plain.png');
     expect(state.tabs).toHaveLength(2);
     // Back to the oak: its draft as it was left; not saved yet.
     openAssetEditor('library/assets/objects/oak.png');
@@ -282,7 +304,7 @@ describe('asset tabs', () => {
     expect(state.tabs).toHaveLength(2);
     expect(state.vault.drafts['library/assets/objects/oak.png']).toBeUndefined();
     // Cancel drops the draft and closes the tab.
-    openAssetEditor('library/audio/ambient/wind.ogg');
+    openAssetEditor('library/assets/objects/plain.png');
     closeAssetEditor();
     expect(state.tabs.map((t) => t.id)).toEqual(['asset:library/assets/objects/oak.png']);
     closeAssetTab('library/assets/objects/oak.png');

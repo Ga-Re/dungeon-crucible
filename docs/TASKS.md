@@ -1536,10 +1536,42 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   (2) **Eigenschaften-Panel** läuft nicht mehr rechts über (Felder und lange Pack-Pfade nehmen die Breite, die da
   ist). (3) **Statusleiste** zeigt Raster und „Erkundet“ nur, wo an einer Karte gearbeitet wird. (4) **Doppelklick
   auf ein Pack-Asset** sagt im Log, dass es nur lesbar ist und „Anpassen …“ ein eigenes anlegt.
-  **Geprüft:** 5 neue Tests, alle 1203 grün, Build grün, in der App angesehen.
-  **Offen:** Größe steht im Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit
-  (leerer Vault ab Werk); der Kartenkatalog und die Asset-Auswahl in der Kartenschmiede zeichnen weiter alle
-  Karten; noch nicht durchgesehen: Import, Varianten, Licht/Tür/Innenraum im Editor, Klänge, Handouts, Platzieren.
+  (5) **Doppelklick auf einen Klang** öffnet nicht mehr den Objekt-Editor (leere Bühne mit Feldgröße, Maske und
+  Tür – nichts davon gibt es bei einem Klang).
+  **Durchgesehen (Schritt 4):** Editor mit Maskenvorschlag, Licht, Anker und Türlinie, Effekt-Vorschau, Variante
+  hinzufügen (Objekt mit zwei Varianten), Platzieren in der Kartenschmiede (Klick, rückgängig machbar) –
+  funktioniert. Nicht geprüft: Import (Systemdialog lässt sich in der Testumgebung nicht bedienen), Innenraum
+  zeichnen.
+  **DM-Entscheidungen (2026-12-05) und Umsetzung:**
+  (6) **Klänge anhören:** Abspielen/Stopp auf der Klang-Karte und in den Eigenschaften, Doppelklick spielt
+  ebenfalls; Ambiente läuft bis Stopp, ein Soundeffekt einmal; nur am DM-Rechner.
+  (7) **Varianten:** mehrere Karten wählen → „Als Varianten zusammenfassen“ (das zuerst gewählte ist die
+  Hauptvariante; mit einem Paket gewählt kommen die einzelnen dazu); Assets auf eine Karte ziehen tut dasselbe
+  (die Karte zeigt es beim Darüberziehen); „Variante hinzufügen …“ öffnet statt der Auswahlliste ein Fenster mit
+  Suche und Vorschaubildern (zeichnet nur Sichtbares). Nicht angeboten wird, was nicht zusammengehört: andere
+  Art, Klang, Pack-Asset, zwei Pakete.
+  (8) **Asset-Auswahl der Kartenschmiede:** Suche und Arten stehen fest, die Kacheln rollen darunter und nur die
+  sichtbaren werden aufgebaut; „Zuletzt benutzt“ ist eine Reihe; eingebaute Klänge stehen am Ende desselben
+  Rasters. Gemessen mit 1500 Assets: 1513 → 9–13 Kacheln und Vorschaubilder, Elemente im Fenster 6921 → rund 480.
+  Ein sehr niedriges Panel rollt weiter als Ganzes (die Kacheln behalten zwei Reihen Höhe). Die Höhe des Panels
+  bestimmt das Docking des DM; die Standard-Anordnung blieb unverändert.
+  Worker/Shader: nicht nötig – in (7) und (8) entfällt die Arbeit, statt verlagert zu werden.
+  (9) **Handout-Editor** (DM 2026-12-05: eigener Editor statt Objekt-Editor; Typ + Rahmen, Papier, Titel und
+  Bildunterschrift, Darstellung auf dem Schirm; in der Asset-Datei; erst Editor mit Vorschau, das Zeigen auf dem
+  TV bleibt DC-059): Doppelklick auf ein Handout bzw. „Handout bearbeiten …“ öffnet ihn als Tab wie den
+  Asset-Editor (Entwurf, OK, Abbrechen). Einstellbar: Typ (die Unterart: Brief, Karte, Bild, Porträt, eigene),
+  Rahmen (keiner, schlichte Linie, Pergament, Holz, Gold), worauf es liegt (nichts, Pergament, dunkler Stoff),
+  Titel, Bildunterschrift, Größe (mittig mit Rand / ganzer Schirm), zu gegenübersitzenden Spielern gedreht.
+  Die Bühne zeigt den Spielerschirm im Kleinen (16:9) mit `ui/HandoutView.tsx` – dieselbe Darstellung nimmt
+  später DC-059. **Dateiformat:** neuer optionaler Block `handout` in der Asset-Datei
+  (`frame`, `paper`, `title?`, `caption?`, `size`, `rotated`); die **Version bleibt 6** – der Block ist ein
+  zusätzliches optionales Feld, und eine höhere Version hätte alle vorhandenen Asset-Dateien der Bibliothek
+  unlesbar gemacht (keine Migration vor dem ersten Release). Kein Footprint mehr im Entwurf eines Handouts.
+  **Geprüft:** 9 neue Tests, alle 1207 grün, Build grün, alles in der App durchgespielt.
+  **Offen:** Handouts auf dem TV zeigen (DC-059); viele offene Tabs: die Tab-Leiste bekommt einen Rollbalken,
+  der oben überlappt; der Dialog „Asset bearbeiten“ ist ein kleiner Kasten zum Scrollen; Größe steht im
+  Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit (leerer Vault ab Werk);
+  der Kartenkatalog zeichnet weiter alle Karten.
 - ✓ **DC-041 Assets auf der Karte** (E-27; T-144): in der Kartenschmiede platzieren (auch direkt eine Datei wählen),
   drehen in 15°-Schritten, skalieren, Varianten durchschalten; auf dem TV unter dem Nebel, Effekte animiert;
   Szenen blenden platzierte Assets aus wie andere Kartenelemente (DC-103).

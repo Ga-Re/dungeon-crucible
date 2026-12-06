@@ -10,6 +10,7 @@ import type { AssetKind } from '../core/sidecar';
 import type { MessageKey } from '../i18n/en';
 import { useI18n } from '../i18n/i18n';
 import { Icon } from '../ui/Icon';
+import { useGridWindow } from '../ui/useGridWindow';
 import { placeAsset, recentAssets, startPlacing, useStore } from '../app/store';
 import { mapCommands } from './MapView';
 import { thumbnailUrl } from '../app/thumbs';
@@ -21,6 +22,10 @@ import { BUILTIN_SOUND, BUILTIN_SOUNDS } from '../core/sound';
 
 /** What can stand on a map (a sound as a sound source, E-37); handouts cannot. */
 const PLACEABLE: readonly AssetKind[] = ['prop', 'tile', 'texture', 'effect', 'light', 'sound'];
+/** The tiles' spacing (`.picker-grid`). */
+const PICKER_GRID = { gap: 6, pad: 0, nameLine: 20 };
+/** "Recently used" is one row above the grid: what does not fit in it is cut off. */
+const RECENT_SHOWN = 12;
 
 export function AssetPicker() {
   const { t } = useI18n();
@@ -52,6 +57,9 @@ export function AssetPicker() {
     const byPath = new Map(entries.flatMap((e) => e.variants.map((v) => [v.relPath, e] as const)));
     return [...new Set(recentAssets().map((p) => byPath.get(p)).filter((e): e is CatalogEntry<VaultItem> => !!e))];
   }, [entries]);
+  // One grid for all of it: the library's assets, then the built-in sounds.
+  const tiles = shown.length + builtins.length;
+  const grid = useGridWindow<HTMLDivElement>(tiles, 72, PICKER_GRID);
   return (
     <div className="panel-body asset-picker tool-panel">
       {/* Placing in the Map Forge shows here, in the assets' tool panel (E-102). */}
@@ -73,25 +81,22 @@ export function AssetPicker() {
           </button>
         ))}
       </div>
-      {recent.length > 0 && !query && !kind && (
-        <>
-          <div className="sec">{t('picker.recent')}</div>
-          <ul className="picker-grid">{recent.map((e) => <PickerTile key={`r-${e.key}`} entry={e} />)}</ul>
-        </>
-      )}
-      <div className="sec">{t('picker.all')}</div>
-      {placeable.length === 0 ? (
-        <p className="hint">{t('picker.empty')}</p>
-      ) : (
-        <ul className="picker-grid">{shown.map((e) => <PickerTile key={e.key} entry={e} />)}</ul>
-      )}
-      {builtins.length > 0 && (
-        <>
-          <div className="sec">{t('picker.builtinSounds')}</div>
-          <ul className="picker-grid">{builtins.map((ref) => <SoundTile key={ref} sound={ref} name={soundName(ref)} />)}</ul>
-        </>
-      )}
-      <p className="hint">{t('picker.hint')}</p>
+      {/* Search and kinds stay put; the tiles scroll, and only those in view are drawn (DC-212). */}
+      <div ref={grid.ref} className="picker-scroll">
+        {recent.length > 0 && !query && !kind && (
+          <>
+            <div className="sec">{t('picker.recent')}</div>
+            <ul className="picker-grid picker-recent">{recent.slice(0, RECENT_SHOWN).map((e) => <PickerTile key={`r-${e.key}`} entry={e} />)}</ul>
+          </>
+        )}
+        <div className="sec">{t('picker.all')}</div>
+        {placeable.length === 0 && <p className="hint">{t('picker.empty')}</p>}
+        <ul className="picker-grid windowed" style={grid.style}>
+          {shown.slice(grid.first, grid.last).map((e) => <PickerTile key={e.key} entry={e} />)}
+          {builtins.slice(Math.max(0, grid.first - shown.length), Math.max(0, grid.last - shown.length)).map((ref) => <SoundTile key={ref} sound={ref} name={soundName(ref)} />)}
+        </ul>
+        <p className="hint">{t('picker.hint')}</p>
+      </div>
     </div>
   );
 }

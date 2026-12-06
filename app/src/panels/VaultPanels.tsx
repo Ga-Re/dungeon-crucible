@@ -15,6 +15,7 @@ import { useStore } from '../app/store';
 import { thumbnailUrl } from '../app/thumbs';
 import { toggleListening } from '../app/mapSound';
 import { AssetEditorView } from './AssetEditor';
+import { AssetThumb } from './AssetThumb';
 import { HandoutEditorView } from './HandoutEditor';
 import '../app/start.css';
 import {
@@ -271,9 +272,7 @@ function AssetCard({ entry, selected, selection }: { entry: CatalogEntry<VaultIt
         }
       }}
     >
-      <div className="vault-thumb">
-        {thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name={KIND_ICONS[a.assetKind]} />}
-      </div>
+      <AssetThumb relPath={item.relPath} thumb={thumb} icon={KIND_ICONS[a.assetKind]} />
       <div className="vault-name">
         <Icon name={KIND_ICONS[a.assetKind]} />
         <span title={name}>{name}</span>

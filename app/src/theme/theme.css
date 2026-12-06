@@ -447,7 +447,7 @@ fieldset.plain:disabled { opacity: 0.55; }
 /* A checkerboard shows transparency. */
 .vault-thumb { aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 3px 3px 0 0;
   background: repeating-conic-gradient(var(--panel-2) 0 25%, var(--panel) 0 50%) 0 0 / 16px 16px; color: var(--fg-faint); }
-.vault-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.vault-thumb img, .vault-thumb video { width: 100%; height: 100%; object-fit: contain; }
 .vault-thumb .ic { width: 36%; height: 36%; }
 .vault-name { display: flex; align-items: center; gap: 5px; padding: 4px 6px; font-size: 11.5px; min-width: 0; }
 .vault-name .ic { width: 13px; height: 13px; flex: none; color: var(--fg-faint); }

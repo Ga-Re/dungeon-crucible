@@ -104,7 +104,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .doc-name .ic { width: 14px; height: 14px; color: var(--fg-dim); }
 .doc-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 /* Document tabs (E-30): the open scenes in the title bar. */
-.doc-tabs { display: flex; flex: 0 1 auto; align-items: stretch; align-self: stretch; gap: 1px; margin-left: 8px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.doc-tabs { display: flex; flex: 0 1 auto; align-items: stretch; align-self: stretch; gap: 1px; margin-left: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.doc-tabs::-webkit-scrollbar { display: none; }
 .doc-tab { display: flex; flex: none; align-items: center; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; margin-top: 4px; color: var(--fg-dim); max-width: 220px; min-width: 96px; }
 .doc-tab:hover { background: var(--panel-2); color: var(--fg); }
 .doc-tab.on { background: var(--panel); border-color: var(--line); color: var(--fg); box-shadow: inset 0 2px 0 var(--accent); }
@@ -559,6 +560,12 @@ fieldset.plain:disabled { opacity: 0.55; }
 .picker-grid.windowed .vault-thumb { aspect-ratio: auto; flex: 1; min-height: 0; }
 .picker-grid.picker-recent { display: flex; overflow: hidden; }
 .picker-recent .picker-tile { flex: none; width: 72px; }
+.handout-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; margin-bottom: 6px; }
+.handout-now > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.handout-now .ic { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.handout-tile > button { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.handout-tile > button:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
+.handout-tile.on { border-color: var(--accent); background: var(--accent-soft); }
 .picker-tile { display: flex; flex-direction: column; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); cursor: grab; }
 .picker-tile:hover, .picker-tile:focus-visible { border-color: var(--sel); outline: none; }
 .picker-tile span { padding: 2px 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

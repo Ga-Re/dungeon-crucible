@@ -10,6 +10,7 @@ import type { MapType } from '../core/scene';
 import { useI18n } from '../i18n/i18n';
 import { PopupMenu } from '../ui/PopupMenu';
 import { Icon } from '../ui/Icon';
+import { useGridWindow } from '../ui/useGridWindow';
 import { useStore } from '../app/store';
 import { newSceneOnMap, switchScene } from '../app/campaign';
 import {
@@ -52,6 +53,8 @@ export function MapCatalogView() {
   const selected = useStore((s) => s.mapSelected);
   const thumbPx = useStore((s) => s.vault.thumbPx);
   const shown = useShownMaps();
+  // Only the cards in view are drawn (DC-212), as in the Vault.
+  const grid = useGridWindow<HTMLDivElement>(shown.length, Math.max(thumbPx, 140));
   const [menu, setMenu] = useState<{ mapFile: string; x: number; y: number } | null>(null);
   const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<CatalogDialog>(null);
@@ -107,11 +110,13 @@ export function MapCatalogView() {
       ) : shown.length === 0 ? (
         <p className="vault-empty hint">{t('library.noMatch')}</p>
       ) : (
-        <ul className="vault-grid" role="listbox" aria-label={t('mapCatalog.title')} style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(thumbPx, 140)}px, 1fr))` }}>
-          {shown.map((m) => (
-            <MapCard key={m.mapFile} map={m} selected={m.mapFile === selected} onMenu={(x, y) => setMenu({ mapFile: m.mapFile, x, y })} />
-          ))}
-        </ul>
+        <div ref={grid.ref} className="vault-scroll">
+          <ul className="vault-grid windowed" role="listbox" aria-label={t('mapCatalog.title')} style={grid.style}>
+            {shown.slice(grid.first, grid.last).map((m) => (
+              <MapCard key={m.mapFile} map={m} selected={m.mapFile === selected} onMenu={(x, y) => setMenu({ mapFile: m.mapFile, x, y })} />
+            ))}
+          </ul>
+        </div>
       )}
       {newMenu && (
         <PopupMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>

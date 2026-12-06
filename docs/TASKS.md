@@ -1523,7 +1523,7 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   `light`, `effect` im Asset-Sidecar (Version 2, noch nicht in `main`, daher ohne Versionssprung); Masken und
   Licht in Feld-Koordinaten der Grundfläche. Ton am Effekt kommt mit DC-104; wirksam werden Maske und Licht mit
   DC-041/DC-108.
-- ◐ **DC-212 Asset-Vault: Bestandsaufnahme und große Bibliotheken** (DM 2026-12-05): Vault und Editor in der App
+- ✓ **DC-212 Asset-Vault: Bestandsaufnahme und große Bibliotheken** (DM 2026-12-05): Vault und Editor in der App
   durchgesehen, mit 1500 erzeugten Assets und einem Pack mit 3000 Bildern gemessen.
   (1) **Katalog zeichnet nur die sichtbaren Karten** (`core/gridWindow.ts`, `ui/useGridWindow.ts`, selbst
   geschrieben, keine Abhängigkeit): bisher wurden alle Karten aufgebaut und für alle sofort Vorschaubilder
@@ -1568,10 +1568,12 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
   zusätzliches optionales Feld, und eine höhere Version hätte alle vorhandenen Asset-Dateien der Bibliothek
   unlesbar gemacht (keine Migration vor dem ersten Release). Kein Footprint mehr im Entwurf eines Handouts.
   **Geprüft:** 9 neue Tests, alle 1207 grün, Build grün, alles in der App durchgespielt.
-  **Offen:** Handouts auf dem TV zeigen (DC-059); viele offene Tabs: die Tab-Leiste bekommt einen Rollbalken,
-  der oben überlappt; der Dialog „Asset bearbeiten“ ist ein kleiner Kasten zum Scrollen; Größe steht im
-  Editor-Dialog und in den Eigenschaften doppelt; das Grundset bringt keine Props mit (leerer Vault ab Werk);
-  der Kartenkatalog zeichnet weiter alle Karten.
+  (10) **Nachgezogen (DM 2026-12-06):** die **Tab-Leiste** hat keinen Rollbalken mehr über den Tabs – das
+  Mausrad schiebt sie, der gezeigte Tab kommt von selbst ins Bild; der **Kartenkatalog** zeichnet wie der Vault
+  nur die sichtbaren Karten; die **Größe** bleibt bewusst an beiden Stellen (Editor neben der Bühne,
+  Eigenschaften für mehrere Assets zugleich). Der Dialog „Asset bearbeiten“ nutzt schon die ganze Höhe der Bühne
+  und rollt nur, wenn sie nicht reicht – unverändert.
+  **Offen:** das Grundset bringt keine Props mit (leerer Vault ab Werk).
 - ✓ **DC-041 Assets auf der Karte** (E-27; T-144): in der Kartenschmiede platzieren (auch direkt eine Datei wählen),
   drehen in 15°-Schritten, skalieren, Varianten durchschalten; auf dem TV unter dem Nebel, Effekte animiert;
   Szenen blenden platzierte Assets aus wie andere Kartenelemente (DC-103).
@@ -1736,7 +1738,20 @@ Wünsche des DM nach DC-160, entschieden in E-110. Reihenfolge: DC-178 → DC-17
 - **DC-056 Szenenübergänge** (Überblenden, durch Schwarz, sofort), Vorladen (T-135, später T-147).
 - **DC-057 Pause- und Titelbild** per Knopf; der TV läuft außerhalb des Orchestrators weiter (E-19; T-175).
 - **DC-058 Szenenleiste** mit Vorbereitung der nächsten Szene, Gruppenübersicht (T-182).
-- **DC-059 Handouts auf dem TV** und Generator, Kartenfragmente; Gegenstände vorerst als Handout (E-20)
+- ◐ **DC-059 Handouts auf dem TV** und Generator, Kartenfragmente; Gegenstände vorerst als Handout (E-20).
+  **Handouts auf dem TV erledigt** (DM 2026-12-06: nur aus einem Panel im Orchestrator; über der Karte, bis
+  verborgen; nicht gespeichert; Verdunkeln geht vor; der TV bekommt genau Bild-Adresse und Aussehen des einen
+  gezeigten Handouts): Panel „Handouts“ im Game-Orchestrator (Ribbon „Tisch“, Standard rechts; Suche, Kacheln –
+  nur die sichtbaren werden aufgebaut), ein Klick zeigt, ein weiterer oder „Verbergen“ nimmt es weg, ein anderes
+  ersetzt es. Das TV-Bild (Version 25) trägt `handout: { imageUrl, look } | null`; der Tisch legt es mit
+  `ui/HandoutView.tsx` über die Karte, unter den Bildwechsel, und nimmt es bei Verdunkelung, ungültigem oder
+  ausbleibendem Bild weg (fail-closed). Das Aussehen kommt bei jedem Bild frisch aus der Bibliothek (eine
+  Änderung im Handout-Editor zeigt sich sofort); ein aus der Bibliothek verschwundenes Handout wird nicht mehr
+  gezeigt. Das Aussehen liegt in `core/handout.ts`, getrennt von den Dateischemata (der Tisch darf sie nicht
+  enthalten; Bundle-Prüfung grün). Solange keine Szene auf dem TV liegt oder verdunkelt ist, bleibt der TV
+  schwarz – auch mit gezeigtem Handout. Geprüft: 4 neue Tests (TV-Bild trägt nur das gezeigte, nichts von
+  anderen Handouts; Tisch zeigt und verbirgt), in der App mit der Spieler-Vorschau durchgespielt.
+  **Offen:** Generator, Kartenfragmente.
   (T-137–139).
 - **DC-060 Würfel auf dem TV**, Würfe für viele Ziele (T-211, T-222).
 - **DC-061 Videokarten synchron, Render-Auflösung, kein Webview-Kontextmenü** (T-128, T-116, T-239).

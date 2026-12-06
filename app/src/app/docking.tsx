@@ -16,6 +16,7 @@ import {
 import { PartyPanel } from '../panels/PartyPanel';
 import { AssetPropertiesPanel, VaultPanel } from '../panels/VaultPanels';
 import { AssetPicker } from '../panels/AssetPicker';
+import { HandoutsPanel } from '../panels/HandoutsPanel';
 import { HistoryPanel } from '../panels/HistoryPanel';
 import { TexturesPanel } from '../panels/TexturesPanel';
 import { AreasToolPanel, CalibrateToolPanel, LightToolPanel, SelectToolPanel, WallsToolPanel } from '../panels/ToolPanels';
@@ -56,6 +57,7 @@ export const PANEL_CONTENT: Record<PanelId, () => ReactNode> = {
   sound: () => <SoundPanel />,
   party: () => <PartyPanel />,
   mapSound: () => <MapSoundPanel />,
+  handouts: () => <HandoutsPanel />,
   history: () => <HistoryPanel />,
   textures: () => <TexturesPanel />,
   toolSelect: () => <SelectToolPanel />,

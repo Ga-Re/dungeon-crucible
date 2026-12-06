@@ -11,9 +11,10 @@
  * fog only ever darken. Templates are clipped to the open area. This module must not import
  * DM-side state (src/app/store.ts and friends).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_FRAME_AGE_MS, type PlayerFrame } from '../core/projection';
 import { sameData } from '../core/sameData';
+import { HandoutView } from '../ui/HandoutView';
 import { tokenGlideMs } from '../core/tokenGlide';
 import { transitionLook, type TransitionPlay } from '../core/transition';
 import type { Polygon } from '../core/poly/types';
@@ -44,6 +45,8 @@ export function TableView({ source }: { source: FrameSource }) {
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const cutRef = useRef<HTMLCanvasElement>(null);
   const checkRef = useRef<HTMLCanvasElement>(null);
+  /** The handout of the frame shown; none while the view is black. */
+  const [handout, setHandout] = useState<PlayerFrame['handout']>(null);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -94,8 +97,16 @@ export function TableView({ source }: { source: FrameSource }) {
       map = bindMap(r, host);
     });
 
+    /** The handout laid over the map; set anew only when it changed (this runs every animation frame). */
+    let shownHandout: PlayerFrame['handout'] = null;
+    const showHandout = (h: PlayerFrame['handout']) => {
+      if (sameData(h, shownHandout)) return;
+      shownHandout = h;
+      setHandout(h);
+    };
     const blank = () => {
       host.style.visibility = 'hidden';
+      showHandout(null);
       lastSeq = -1;
     };
 
@@ -337,6 +348,7 @@ export function TableView({ source }: { source: FrameSource }) {
       drawOverlay(overlay, f, camera, s, age);
       // A frame the renderer could not draw stays hidden until it draws again.
       host.style.visibility = r.drawFailed() ? 'hidden' : 'visible';
+      showHandout(r.drawFailed() ? null : f.handout);
       drawCut(now, s);
     };
     raf = requestAnimationFrame(tick);
@@ -356,6 +368,12 @@ export function TableView({ source }: { source: FrameSource }) {
         <div ref={glRef} style={{ position: 'absolute', inset: 0 }} />
         <canvas ref={overlayRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />
       </div>
+      {/* The handout the DM shows (DC-059): over the map, under a change of picture. */}
+      {handout && (
+        <div style={{ position: 'absolute', inset: 0 }}>
+          <HandoutView image={handout.imageUrl} look={handout.look} />
+        </div>
+      )}
       <canvas ref={cutRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', visibility: 'hidden' }} />
       <canvas ref={checkRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', visibility: 'hidden' }} />
     </div>

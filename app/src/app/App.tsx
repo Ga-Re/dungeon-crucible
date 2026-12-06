@@ -235,6 +235,7 @@ function Ribbon() {
       case 'panel:fog': return focusPanel('fog', currentLayout());
       case 'panel:sound': return focusPanel('sound', currentLayout());
       case 'panel:mapSound': return focusPanel('mapSound', currentLayout());
+      case 'panel:handouts': return focusPanel('handouts', currentLayout());
       case 'audio:stop': return stopAll();
       case 'fog:revealAll': return fogAll(true);
       case 'edit:copy': return void copyNow();
@@ -484,6 +485,11 @@ function DocTabs() {
   const pending = useStore((s) => s.dirty || s.saving);
   const [menu, setMenu] = useState<{ id: string; at: DOMRect } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; at: DOMRect; draft?: boolean } | null>(null);
+  // More tabs than fit (DC-212): no scroll bar over them – the wheel moves them, the tab shown comes into view.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector('.doc-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active, catalogOn, tabs.length]);
   const close = (id: string, el: HTMLElement) => {
     const at = el.closest('.doc-tab')!.getBoundingClientRect();
     // The TV's scene and an asset with an unsaved draft ask first.
@@ -497,7 +503,15 @@ function DocTabs() {
     : tab.kind === 'asset' ? assets.find((a) => `asset:${a.relPath}` === tab.id)?.asset.name ?? tab.name
     : tab.name;
   return (
-    <div className="doc-tabs" role="tablist" aria-label={t('tabs.label')}>
+    <div
+      ref={strip}
+      className="doc-tabs"
+      role="tablist"
+      aria-label={t('tabs.label')}
+      onWheel={(e) => {
+        if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+      }}
+    >
       {/* The map catalog (E-32): always first, opens the Map Forge on it. */}
       <div className={`doc-tab doc-tab-fixed ${catalogOn ? 'on' : ''}`}>
         <button role="tab" aria-selected={catalogOn} className="doc-tab-name" title={t('mapCatalog.tabHint')} onClick={() => { if (state.ws !== 'forge') setWorkspace('forge'); showMapCatalog(); }}>

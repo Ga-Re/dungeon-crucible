@@ -11,6 +11,7 @@ import { raySegmentDistance, type Point } from '../core/geometry';
 import { groundAt } from '../core/terrainSteps';
 import { roofFootprint } from '../core/roofs';
 import { opensSight, waysOn, type WayKind } from '../core/ways';
+import { HANDOUT_DEFAULT } from '../core/handout';
 import { checkSquarePx, fromCellSpace, gridFromBox, ppiCorrectionFromCheckSquare, shiftGrid, snapToCell, tableZoomForPhysicalGrid, toCellSpace, type GridBox, type GridConfig, type MeasureUnit } from '../core/grid';
 import type { BrowserKind } from './mapBrowser';
 import type { TextureTarget } from './textureChoice';
@@ -294,6 +295,8 @@ export interface AppState {
   settingsOpen: SettingsSection | null;
   /** The TV shows its check square to be measured (DC-054); the popup for the measurement is open. */
   checkSquare: boolean;
+  /** The handout shown on the TV (DC-059), by its library path, with its picture's URL; not saved. */
+  tvHandout: { path: string; url: string } | null;
   selectedCreatureIdx: number;
   mapFileName: string;
   /** Map resource: path relative to the campaign folder or `builtin:<id>`. */
@@ -491,6 +494,7 @@ function initial(): AppState {
     mapSettingsOpen: false,
     settingsOpen: null,
     checkSquare: false,
+    tvHandout: null,
     selectedCreatureIdx: 0,
     mapFileName: 'builtin: crypt-of-vhal-durn',
     mapResource: 'builtin:crypt',
@@ -4548,6 +4552,14 @@ export function moveTvView(p: Point): void {
   emit('move');
 }
 
+/** The handout shown on the TV with its look as it is now in the library (an edit shows at once); gone from the library: none. */
+function shownHandout(): PlayerFrame['handout'] {
+  const shown = state.tvHandout;
+  if (!shown) return null;
+  const item = state.vault.items.find((i) => i.relPath === shown.path && i.asset.assetKind === 'handout');
+  return item ? { imageUrl: shown.url, look: item.asset.handout ?? HANDOUT_DEFAULT } : null;
+}
+
 /**
  * Builds the next frame for the table (and the preview). With `keepSame`, a frame that shows what
  * the one before shows is not a new one: that one is returned again, with its number.
@@ -4583,6 +4595,7 @@ export function produceFrame(now: number, keepSame = false): PlayerFrame {
     covers: assetExtras(tv.scene).covers,
     cut: state.tvCut,
     checkSquarePx: state.checkSquare ? checkSquarePx(state.scene.table.display) : null,
+    handout: state.checkSquare ? null : shownHandout(),
     pictureUrl: pictureKey ? pictureUrl(pictureKey, pictureVersion(pictureKey)) : null,
     textureUrl: textureRefUrl,
     tokenImages: state.tokenImages,

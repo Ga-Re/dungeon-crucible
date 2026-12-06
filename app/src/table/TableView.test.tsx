@@ -104,6 +104,23 @@ describe('TableView', () => {
     expect(view.host().style.visibility).toBe('hidden');
   });
 
+  it('lays the handout shown over the map; it goes with a blackout and when frames stop coming', async () => {
+    const handout = { imageUrl: 'dc-asset://file/letter.png', look: { frame: 'gold' as const, paper: 'parchment' as const, title: 'From the baron', size: 'centred' as const, rotated: false } };
+    let latest: ReturnType<FrameSource['current']> = { frame: { ...frame(1), handout }, receivedAt: Date.now(), freshAt: Date.now() };
+    const { container } = render(<TableView source={{ current: () => latest }} />);
+    await frames();
+    expect(container.querySelector('.handout-view.paper-parchment .frame-gold img')?.getAttribute('src')).toBe(handout.imageUrl);
+    expect(container.querySelector('.handout-title')?.textContent).toBe('From the baron');
+    latest = { frame: { ...frame(2), handout, blackout: true }, receivedAt: Date.now(), freshAt: Date.now() };
+    await frames();
+    expect(container.querySelector('.handout-view')).toBeNull();
+    latest = { frame: { ...frame(3), handout }, receivedAt: Date.now(), freshAt: Date.now() };
+    await frames();
+    expect(container.querySelector('.handout-view')).not.toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(MAX_FRAME_AGE_MS + 50)));
+    expect(container.querySelector('.handout-view')).toBeNull();
+  });
+
   it('goes black on a blackout frame', async () => {
     const latest = { frame: { ...frame(1), blackout: true }, receivedAt: Date.now(), freshAt: Date.now() };
     const view = shown({ current: () => latest });

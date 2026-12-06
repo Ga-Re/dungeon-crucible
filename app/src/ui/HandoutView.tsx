@@ -3,7 +3,7 @@
  * and a caption below, filling the screen or in its middle, turned for players sitting opposite.
  * Fills the box it is put in (the screen, or the editor's preview of it).
  */
-import type { HandoutLook } from '../core/sidecar';
+import type { HandoutLook } from '../core/handout';
 import './handout.css';
 
 export function HandoutView({ image, look }: { image: string | null; look: HandoutLook }) {
